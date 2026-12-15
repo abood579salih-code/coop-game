@@ -20,6 +20,7 @@ var level: Level00
 
 var _next_line: int = 0
 var _slowed: bool = false
+var _saved_mult: float = 1.0
 var _redirected_at: int = -100000
 
 
@@ -81,10 +82,11 @@ func _mug_sprint(me: Player, inp: InputSource) -> void:
 	if carrying and inp.is_pressed(&"sprint"):
 		if not _slowed:
 			_slowed = true
-			me.speed_mult = Player.WALK_SPEED / Player.SPRINT_SPEED
+			_saved_mult = me.speed_mult
+			me.speed_mult = _saved_mult * Player.WALK_SPEED / Player.SPRINT_SPEED
 	elif _slowed:
 		_slowed = false
-		me.speed_mult = 1.0
+		me.speed_mult = _saved_mult
 
 
 func _sender() -> Player:

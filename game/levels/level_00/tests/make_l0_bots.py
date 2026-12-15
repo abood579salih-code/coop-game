@@ -28,7 +28,8 @@ def course():
     S(t, press=["power_1"]); W(t + 0.6, 39, 0.3, 13.0); t += 1.6           # shrink, into the vent
     S(t, press=["power_1"]); t += 0.8                                      # back to size
     W(t, 43, 0.5, 4.0); S(t + 0.3, look_yaw=180, press=["power_2"]); t += 1.2  # stretch the ceiling handle
-    W(t, 29, 0.5, 21); S(t + 0.3, look_yaw=0, press=["high_five"]); t += 3.0   # BUDDY fires us at the buzzer
+    W(t, 29, 0.5, 21); S(t + 0.2, press=["quick_chat"]); S(t + 0.5, press=["quick_chat"])  # 2nd and 3rd line: "Need a hand!"
+    S(t + 1.0, look_yaw=0, press=["high_five"]); t += 3.7                  # BUDDY (summoned) fires us at the buzzer
     S(t, press=["drop_power"]); S(t + 0.3, press=["drop_power"]); t += 0.8
     W(t, 53, 0.5, 6.6); S(t + 0.3, press=["interact"]); t += 0.8           # Doodle dispenser
     W(t, 58, 0.5, 3.0); S(t + 0.3, look_yaw=180, press=["power_1"]); t += 1.0  # donut on the easel

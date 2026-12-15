@@ -51,6 +51,8 @@ var _monitor: Label3D
 var _buddy_body: Node3D
 var _mug_home: Vector3 = Vector3.ZERO
 var _resetting: bool = false
+var _buddy_cd: Dictionary = {} ## peer -> earliest next BUDDY high-five (host)
+var _collapse_home: Array[Dictionary] = [] ## {node, pos, layer, mask}: restored when the getaway resets
 
 
 # --- public --------------------------------------------------------------------
@@ -119,7 +121,8 @@ func anyone_in(room_id: String, max_y: float = 4.0) -> Player:
 
 
 func solo() -> bool:
-	return players().size() < int(data.get("run_rules", {}).get("buddy_when_players_below", 2))
+	var n: int = Net.players.size() if Net.is_online and not Net.players.is_empty() else players().size()
+	return n < int(data.get("run_rules", {}).get("buddy_when_players_below", 2))
 
 
 func spawn_distance(p: Player) -> float:
@@ -335,14 +338,14 @@ func _build_specials() -> void:
 	easel = DoodleWall.create("DonutEasel", 3, 3, 0.3, "white")
 	easel.position = Vector3(dpos.x - 7.0, 0.0, dpos.z - 6.0)
 	add_child(easel)
-	var sign: Label3D = Label3D.new()
-	sign.text = "DRAW HERE [Doodle]\n(no donuts)"
-	sign.pixel_size = 0.006
-	sign.font_size = 40
-	sign.outline_size = 8
-	sign.position = Vector3(0, 3.5, 0)
-	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	easel.add_child(sign)
+	var easel_sign: Label3D = Label3D.new()
+	easel_sign.text = "DRAW HERE [Doodle]\n(no donuts)"
+	easel_sign.pixel_size = 0.006
+	easel_sign.font_size = 40
+	easel_sign.outline_size = 8
+	easel_sign.position = Vector3(0, 3.5, 0)
+	easel_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	easel.add_child(easel_sign)
 	# The Heavy Lifting Bay's south wall at the Big Door spot: 6 x 6 cells, 2 m thick, doodleable.
 	var bd: Node3D = marker("bigdoor_spot")
 	var wall: DoodleWall = DoodleWall.create("BigDoorWall", 6, 6, 2.0, "gray")
@@ -401,6 +404,9 @@ func _build_collapse() -> void:
 		for n: Node in get_tree().get_nodes_in_group("collapse_t%d" % t):
 			if is_ancestor_of(n):
 				nodes.append(n)
+				var co: CollisionObject3D = n as CollisionObject3D
+				_collapse_home.append({"node": n, "pos": (n as Node3D).position,
+					"layer": co.collision_layer if co != null else 0, "mask": co.collision_mask if co != null else 0})
 		secs.append({"name": "t%d" % t, "at": float(t) / total, "nodes": nodes, "event": str(ev.get("event", ""))})
 	collapse.setup(secs)
 	collapse.section_fell.connect(func(sec: String) -> void:
@@ -427,9 +433,9 @@ func prop_can_use(p: TutorialProp, who: Player) -> bool:
 			return not flag("planted")
 		&"boom_button":
 			return not is_gate_open("boom_gate")
-		&"rope":
-			for peer: int in _timeout:
-				if peer != who.peer_id:
+		&"rope": # knocked_out replicates; _timeout is host-only
+			for q: Player in players():
+				if q != who and q.knocked_out and q.global_position.distance_to(marker("timeout").global_position) <= 4.0:
 					return true
 			return false
 		&"lever":
@@ -454,6 +460,9 @@ func prop_used(p: TutorialProp, who: Player) -> void:
 		&"rope":
 			for peer: int in _timeout.keys():
 				_release(peer, who.peer_id)
+			for q: Player in players(): # also anyone still down in the corner
+				if q != who and q.knocked_out and q.global_position.distance_to(marker("timeout").global_position) <= 4.0:
+					q.revive(who.peer_id)
 		&"lever":
 			var live: int = int(flag_value("trust_live", 0))
 			Log.event("trust_lever", {"by": who.peer_id, "index": p.index, "live": live})
@@ -476,10 +485,11 @@ func prop_used(p: TutorialProp, who: Player) -> void:
 
 ## Host: BUDDY high-five, requested by TutorialComms when a hero presses F next to him.
 func buddy_five(who: Player) -> void:
-	if not flag("buddy_active") or who.knocked_out or who.global_position.distance_to(buddy.global_position) > BUDDY_REACH + 0.5:
+	if not _buddy_ok(who) or _now < float(_buddy_cd.get(who.peer_id, 0.0)):
 		return
+	_buddy_cd[who.peer_id] = _now + 1.5
 	await get_tree().create_timer(0.2).timeout
-	if not is_instance_valid(who):
+	if not is_instance_valid(who) or not _buddy_ok(who):
 		return
 	_buddy_pose.rpc()
 	var slots: Array[StringName] = who.power_slots
@@ -492,6 +502,11 @@ func buddy_five(who: Player) -> void:
 	who.powers.rpc_fx.rpc(&"fusion_vfx", who.global_position + Vector3.UP, Vector3(who.color_index, 1, 0))
 	launch_to_buzzer(who)
 	Log.event("buddy_five", {"by": who.peer_id, "ok": true})
+
+
+func _buddy_ok(who: Player) -> bool:
+	return flag("buddy_active") and not who.knocked_out and who.powers.fusion_def == null \
+		and who.global_position.distance_to(buddy.global_position) <= BUDDY_REACH + 0.5
 
 
 ## Host: fly `who` from where they stand to the buzzer (Pocket Rocket, straight line).
@@ -518,6 +533,7 @@ func on_quick_chat(who: Player, line: int) -> void:
 		set_flag("gate:front_door")
 		director.aside_all("intercom_%d" % line)
 	if line == TutorialComms.NEED_A_HAND and who.global_position.distance_to(buddy.global_position) <= 6.0:
+		set_flag("buddy_summoned")
 		set_flag("buddy_active")
 
 
@@ -560,8 +576,8 @@ func _apply_flag(id: String, value: Variant) -> void:
 			var cone: TutorialProp = _props.get("Cone") as TutorialProp
 			if cone != null:
 				cone.position = (get_node("Markers/Connections/fire_exit") as Node3D).global_position + Vector3(0.9, 0, 1.0)
-		"trust_live":
-			pass
+		"buzzer":
+			Sfx.play(&"alarm", -8.0)
 	for key: String in ["art", "planted", "gate:boom_gate", "gate:d_trust_lab"]:
 		if id == key:
 			_refresh_prop_colors()
@@ -627,6 +643,11 @@ func _on_phase(p: Game.Phase) -> void:
 ## Host: the timer ran out. Everyone back to the office, the Mug back on the desk, try again.
 func _reset_getaway() -> void:
 	_resetting = false
+	if Game.phase != Game.Phase.LOST:
+		return
+	_restore_collapse.rpc()
+	_timeout.clear()
+	Game.set_alarm_level(0)
 	var office: Vector3 = marker("mug").global_position + Vector3(0, 0.0, 2.5)
 	office.y = 6.5
 	var i: int = 0
@@ -639,6 +660,21 @@ func _reset_getaway() -> void:
 	prize._set_carrier.rpc(0, _mug_home)
 	Game.set_phase(Game.Phase.CAPER)
 	Log.event("getaway_reset", {})
+
+
+## Every peer: put the getaway's fallen props back for the retry.
+@rpc("authority", "call_local", "reliable")
+func _restore_collapse() -> void:
+	for h: Dictionary in _collapse_home:
+		var n: Node3D = h["node"] as Node3D
+		if not is_instance_valid(n):
+			continue
+		n.position = h["pos"]
+		n.visible = true
+		var co: CollisionObject3D = n as CollisionObject3D
+		if co != null:
+			co.collision_layer = int(h["layer"])
+			co.collision_mask = int(h["mask"])
 
 
 # --- host tick --------------------------------------------------------------------
@@ -670,9 +706,9 @@ func _host_tick() -> void:
 	for p: Player in ps:
 		if not _spawn_pos.has(p.peer_id):
 			_spawn_pos[p.peer_id] = p.global_position
-	if not flag("buddy_active") and solo():
-		set_flag("buddy_active")
-	collapse.total = float(data.get("run_rules", {}).get("collapse_seconds_solo" if solo() else "collapse_seconds", 30))
+	set_flag("buddy_active", solo() or flag("buddy_summoned"))
+	if Game.phase != Game.Phase.GETAWAY and not Cli.has("collapse-seconds"): # fixed once the timer runs
+		collapse.total = float(data.get("run_rules", {}).get("collapse_seconds_solo" if solo() else "collapse_seconds", 30))
 	match Game.phase:
 		Game.Phase.RIDE_IN:
 			for p: Player in ps:
@@ -758,7 +794,6 @@ func _tick_gym(ps: Array[Player]) -> void:
 				set_flag("buzzer")
 				set_flag("gate:d_gym_crafts")
 				set_flag("gate:d_gym_heavy")
-				Sfx.play(&"alarm", -8.0)
 				break
 	# Co-op Pocket Rocket fires flat; on the rocket pad the shot is aimed up at the buzzer ("aim up" by design).
 	# Owner side handles the redirect (TutorialComms), this only opens the push-bar door from the gym side.
