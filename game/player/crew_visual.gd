@@ -1,130 +1,124 @@
-class_name CrewVisual
 extends Node3D
-## Rigged hero model, child of the player's Body node (Body still owns scale, knockout tilt and Big Guy hiding).
-## One model per color_index, so every peer picks the same one. Meshes are shared (one resource per model); only
-## the Skeleton3D and AnimationPlayer are per instance. The accent piece (scarf / beanie / hair / cape) is tinted
-## to the player's canonical colour with a material cached per (model, colour).
-
+## Visuals only. The existing Body pivot owns scale, disguise visibility and knockout tilt.
+const Gauntlet = preload("res://player/power_gauntlet.gd")
+const Hair = preload("res://player/heavy_hair.gd")
+const Regalia = preload("res://player/crew_regalia.gd")
 const MODELS: Array[PackedScene] = [
 	preload("res://assets/models/crew/showoff.glb"),
 	preload("res://assets/models/crew/heavy.glb"),
 	preload("res://assets/models/crew/menace.glb"),
-	preload("res://assets/models/crew/pro.glb"),
+	preload("res://assets/models/crew/professional.glb"),
 ]
-const ACCENTS: Array[String] = ["Scarf", "Beanie", "Hair", "Cape"]
-const FOOT_OFFSET: float = -0.9 ## Body origin sits at the capsule centre
-const ACCENT_SHADE: float = 0.9 ## slightly darker than the UI/VFX colour so it reads as cloth
-
-static var _accent_mats: Dictionary = {}
-
+const RADII := [0.071, 0.113, 0.076, 0.061]
 var actor: Player
 var animator: AnimationPlayer
-var beanie: MeshInstance3D ## the heavy's beanie: shown only while both power slots are empty
-var accent: MeshInstance3D
-var _pieces: Array[MeshInstance3D] = []
-var _clip: StringName = &""
-var _hf_until_msec: int = 0
-var _on_screen: bool = true
+var skeleton: Skeleton3D
+var hair: Hair
+var regalia: Regalia
+var arms: Array[Gauntlet] = []
+var index: int
+var powered := false
+var fusion: StringName = &""
+var _phased := false
+var _special_time := 0.0
+var _length: float
 
 
-## Returns false (and leaves nothing behind) if the model could not be loaded, so Player keeps its capsule.
-func setup(player: Player) -> bool:
+func setup(player: Player) -> void:
 	actor = player
-	name = "Crew"
-	var idx: int = posmod(actor.color_index, MODELS.size())
-	var scene: PackedScene = MODELS[idx]
-	if scene == null:
-		return false
-	var model: Node3D = scene.instantiate() as Node3D
-	if model == null:
-		return false
-	animator = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	if animator == null or not animator.has_animation(&"idle"):
-		model.free()
-		return false
-	position.y = FOOT_OFFSET
+	index = posmod(actor.color_index, MODELS.size())
+	position.y = -0.9
+	var model := MODELS[index].instantiate() as Node3D
 	add_child(model)
-	for n: Node in model.find_children("*", "MeshInstance3D", true, false):
-		_pieces.append(n as MeshInstance3D)
-	accent = model.find_child(ACCENTS[idx], true, false) as MeshInstance3D
-	beanie = model.find_child("Beanie", true, false) as MeshInstance3D
-	_tint_accent(idx)
-	for c: StringName in [&"idle", &"run"]:
-		animator.get_animation(c).loop_mode = Animation.LOOP_LINEAR
-	animator.get_animation(&"jump").loop_mode = Animation.LOOP_NONE
-	animator.get_animation(&"high_five").loop_mode = Animation.LOOP_NONE
-	actor.power_slots_changed.connect(refresh_outfit)
-	refresh_outfit()
+	animator = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	for clip: StringName in [&"idle", &"run"]:
+		animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	animator.play(&"idle")
-	_clip = &"idle"
-	if DisplayServer.get_name() == "headless":
-		animator.active = false # no renderer: skip skeleton updates; tests step the animator by hand
-		set_process(false)
-	else:
-		var vis: VisibleOnScreenNotifier3D = VisibleOnScreenNotifier3D.new()
-		vis.aabb = AABB(Vector3(-1.2, 0.0, -1.2), Vector3(2.4, 2.2, 2.4))
-		vis.screen_entered.connect(_set_on_screen.bind(true))
-		vis.screen_exited.connect(_set_on_screen.bind(false))
-		add_child(vis)
-	return true
+	var head := _mount(&"Head")
+	var chest := _mount(&"Chest")
+	if index == 1:
+		hair = Hair.new()
+		head.add_child(hair)
+		hair.setup()
+	regalia = Regalia.new()
+	add_child(regalia)
+	regalia.setup(index, head, chest)
+	for side: String in ["Right", "Left"]:
+		var socket := _mount(side + "LowerArm")
+		var elbow := _rest(side + "LowerArm").origin
+		var wrist := _rest(side + "Hand").origin
+		_length = elbow.distance_to(wrist)
+		var arm := Gauntlet.new()
+		socket.add_child(arm)
+		arm.transform = Transform3D(Basis(Quaternion(Vector3.DOWN, (wrist-elbow).normalized())), elbow)
+		arms.append(arm)
+	actor.power_slots_changed.connect(_refresh)
+	_refresh(true)
 
 
-func _tint_accent(idx: int) -> void:
-	if accent == null:
-		return
-	var key: int = idx * 16 + posmod(actor.color_index, Mats.PLAYER_COLORS.size())
-	if not _accent_mats.has(key):
-		var src: BaseMaterial3D = accent.mesh.surface_get_material(0) as BaseMaterial3D
-		var m: BaseMaterial3D = src.duplicate() as BaseMaterial3D if src != null else StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = false
-		m.albedo_color = Mats.player_mat(actor.color_index).albedo_color * ACCENT_SHADE
-		m.albedo_color.a = 1.0
-		_accent_mats[key] = m
-	accent.set_surface_override_material(0, _accent_mats[key])
+func _rest(joint: StringName) -> Transform3D:
+	return skeleton.get_bone_global_rest(skeleton.find_bone(joint))
 
 
-func refresh_outfit() -> void:
-	if beanie != null:
-		beanie.visible = actor.power_slots.count(&"") == actor.power_slots.size()
+func _mount(joint: StringName) -> Node3D:
+	var attach := BoneAttachment3D.new()
+	skeleton.add_child(attach)
+	attach.bone_name = joint
+	var anchor := Node3D.new()
+	attach.add_child(anchor)
+	anchor.transform = _rest(joint).affine_inverse()
+	return anchor
 
 
-## Phase: same 60% see-through as the old capsule.
-func set_phase(on: bool) -> void:
-	for p: MeshInstance3D in _pieces:
-		p.transparency = 0.6 if on else 0.0
+func _refresh(instant := false) -> void:
+	var was := powered
+	powered = false
+	for i in 2:
+		var id := actor.power_slots[i]
+		powered = powered or id != &""
+		arms[i].setup(id, _length, RADII[index], 1.0 if i == 0 else -1.0)
+	if hair:
+		hair.set_powered(powered, instant)
+	regalia.equip(actor.power_slots, instant)
+	if powered and not was and not instant and fusion == &"":
+		_special(&"power_up")
+	_phase()
 
 
-func play_high_five() -> void:
-	if animator == null:
-		return
-	_hf_until_msec = Time.get_ticks_msec() + int(animator.get_animation(&"high_five").length * 1000.0)
-	_set_clip(&"high_five", 0.08)
+func _phase() -> void:
+	_phased = actor.phasing
+	for obj: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		obj.transparency = 0.6 if _phased else 0.0
 
 
-func _set_on_screen(on: bool) -> void:
-	_on_screen = on
-	animator.active = on
+func _special(clip: StringName) -> void:
+	animator.play(clip, 0.08)
+	_special_time = animator.get_animation(clip).length - 0.09
 
 
-func _set_clip(clip: StringName, blend: float) -> void:
-	_clip = clip
-	animator.play(clip, blend)
-
-
-func _process(_delta: float) -> void:
-	if not _on_screen or not actor.is_visible_in_tree():
-		return
+func _process(delta: float) -> void:
+	if _phased != actor.phasing:
+		_phase()
+	var next: StringName = actor.powers.fusion_def.id if actor.powers.fusion_def != null else &""
+	if fusion != next:
+		fusion = next
+		regalia.fuse(fusion)
+		if fusion != &"":
+			_special(&"high_five")
 	if actor.knocked_out:
-		if animator.is_playing():
-			animator.pause()
+		_special_time = 0
+		animator.pause()
 		return
-	if _clip == &"high_five" and Time.get_ticks_msec() < _hf_until_msec:
+	if _special_time > 0:
+		_special_time -= delta
 		return
 	var clip: StringName = &"idle"
-	if absf(actor.velocity.y) > 0.15 and not actor.is_on_floor():
+	if absf(actor.velocity.y) > 0.15:
 		clip = &"jump"
-	elif actor.velocity.x * actor.velocity.x + actor.velocity.z * actor.velocity.z > 0.04:
+	elif actor.velocity.length_squared() > 0.09:
 		clip = &"run"
-	if clip != _clip or not animator.is_playing():
-		if clip != &"jump" or clip != _clip:
-			_set_clip(clip, 0.10)
+	if animator.assigned_animation != clip:
+		animator.play(clip, 0.1)
+	elif not animator.is_playing() and clip != &"jump":
+		animator.play(clip)
