@@ -9,7 +9,7 @@ const TEX_DIR: String = "res://art/textures/"
 
 ## name -> {tex, meters, tint, metallic, rough (multiplier), normal (scale), rim, emission...}
 const DEFS: Dictionary = {
-	"marble": {"tex": "marble_tile", "meters": 2.0, "rough": 1.0, "normal": 0.8},
+	"marble": {"tex": "marble_tile", "meters": 1.2, "rough": 1.0, "normal": 0.8},
 	"marble_white": {"tex": "marble_white", "meters": 3.0, "rough": 1.0, "normal": 0.4},
 	"marble_black": {"tex": "marble_black", "meters": 3.0, "rough": 1.0, "normal": 0.4},
 	"terrazzo": {"tex": "terrazzo", "meters": 1.2, "rough": 1.0, "normal": 0.5},
@@ -23,12 +23,12 @@ const DEFS: Dictionary = {
 	"brick": {"tex": "brick", "meters": 2.0, "rough": 1.0, "normal": 1.2},
 	"brick_navy": {"tex": "brick", "meters": 2.0, "rough": 1.0, "normal": 1.2, "tint": Color(0.55, 0.62, 0.95)},
 	"asphalt": {"tex": "asphalt_wet", "meters": 8.0, "rough": 1.0, "normal": 1.0},
-	"sidewalk": {"tex": "sidewalk", "meters": 2.0, "rough": 1.0, "normal": 1.0},
+	"sidewalk": {"tex": "sidewalk", "meters": 1.8, "rough": 1.0, "normal": 1.0},
 	"kerb": {"tex": "kerb", "meters": 2.0, "rough": 1.0, "normal": 1.0},
-	"steel": {"tex": "steel", "meters": 2.0, "rough": 1.0, "normal": 1.0, "metallic": 0.9},
-	"steel_dark": {"tex": "steel", "meters": 2.0, "rough": 1.0, "normal": 1.0, "metallic": 0.9, "tint": Color(0.55, 0.6, 0.7)},
-	"steel_hall": {"tex": "steel", "meters": 2.0, "rough": 1.0, "normal": 1.0, "metallic": 0.5, "tint": Color(0.82, 0.88, 1.0)},
-	"steel_floor": {"tex": "steel", "meters": 2.0, "rough": 1.0, "normal": 1.0, "metallic": 0.65, "tint": Color(0.6, 0.66, 0.78)},
+	"steel": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.9},
+	"steel_dark": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.9, "tint": Color(0.55, 0.6, 0.7)},
+	"steel_hall": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.5, "tint": Color(0.82, 0.88, 1.0)},
+	"steel_floor": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.65, "tint": Color(0.6, 0.66, 0.78)},
 	"brass": {"tex": "brass", "meters": 0.5, "rough": 1.0, "normal": 0.6, "metallic": 1.0},
 	"velvet": {"tex": "velvet", "meters": 0.5, "rough": 1.0, "normal": 0.5, "rim": 0.8},
 	"carpet": {"tex": "carpet", "meters": 2.0, "rough": 1.0, "normal": 0.6},
