@@ -942,7 +942,7 @@
         "street"
       ],
       "brisk_time_s": 70,
-      "notes": "Front door shutter is down. Exit through the gift shop's spinning turnstile and its window, then sprint to the end of the street. Hard but possible."
+      "notes": "Front door shutter is down. Exit through the gift shop's spinning turnstile and its window, then sprint to the end of the street. Hard but possible. Tuning: 70 s holds only with the heavy prize (2 carriers at walk speed), the exit at the west end of the street and Gary/Shelly posted on the route (FUN_AND_DIFFICULTY.md 5b)."
     }
   ],
   "collapse": [
@@ -1004,5 +1004,91 @@
       "t": 90,
       "event": "Lair folds in. Anyone still inside is captured. If at least one hero escaped with the Centerpiece, the run is a win."
     }
-  ]
+  ],
+  "difficulty": {
+    "_doc": "Targets and rules from docs/design/FUN_AND_DIFFICULTY.md. Not all read by code yet: see section 5b there.",
+    "carry": {
+      "one_holder_speed_mult_of_walk": 0.6,
+      "one_holder_can_sprint": false,
+      "two_holders_speed_mult_of_walk": 1.0,
+      "two_holders_can_sprint": false,
+      "two_holders_max_gap_m": 2.0,
+      "grown_holder_speed_mult_of_sprint": 1.0
+    },
+    "catch": {
+      "result": "holding_cells",
+      "cells_marker": "cells",
+      "rescue_hold_s": 2.0,
+      "alarm_floor_after_catch": 1,
+      "laser_ko_s": 4,
+      "fall_ko_s": 5
+    },
+    "busted": {
+      "rule": "run lost when every hero is in a cell or knocked out at the same time",
+      "phases": [
+        "CAPER",
+        "GETAWAY"
+      ]
+    },
+    "alarm_cooldown_s": 30,
+    "revive_hold_s": 2.0,
+    "getaway_guard_posts": {
+      "g3": [
+        30,
+        7
+      ],
+      "g4": [
+        22,
+        14
+      ]
+    },
+    "long_way_exit_cells": [
+      0,
+      20,
+      1,
+      27
+    ],
+    "giftshop_window": {
+      "smash_hold_s": 3.0,
+      "grown_instant": true,
+      "noise_radius_m": 12
+    },
+    "targets": {
+      "first_clear_min": [
+        12,
+        16
+      ],
+      "repeat_clear_min": [
+        7,
+        10
+      ],
+      "new_group_first_attempt_win_pct": [
+        35,
+        50
+      ],
+      "planted_seconds_left": [
+        20,
+        40
+      ],
+      "long_way_two_carriers_seconds_left": [
+        0,
+        15
+      ],
+      "catches_per_new_run": [
+        1,
+        3
+      ],
+      "spotted_per_new_run": [
+        3,
+        6
+      ]
+    },
+    "medals": [
+      "ghost",
+      "full_set",
+      "nobody_left_behind",
+      "long_way_home",
+      "under_8_min"
+    ]
+  }
 }
