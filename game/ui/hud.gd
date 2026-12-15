@@ -4,6 +4,9 @@ extends CanvasLayer
 ## your two power slots (bottom).
 
 const REFRESH: float = 0.2
+const FINALE := preload("res://ui/finale.gd")
+
+signal exit_requested
 
 @onready var _players: RichTextLabel = $Players
 @onready var _phase: Label = $Phase
@@ -13,6 +16,7 @@ const REFRESH: float = 0.2
 var _accum: float = 0.0
 var _local: Player
 var _timer: Label
+var _finale: FINALE
 
 
 func _ready() -> void:
@@ -43,9 +47,26 @@ func _ready() -> void:
 	_powers.position.y -= 24
 	Net.player_joined.connect(func(_id: int, _i: Dictionary) -> void: _refresh_players())
 	Net.player_left.connect(func(_id: int) -> void: _refresh_players())
-	Game.phase_changed.connect(func(_p: Game.Phase) -> void: _refresh_phase())
+	Game.phase_changed.connect(_on_phase_changed)
 	_refresh_players()
 	_refresh_phase()
+	_on_phase_changed(Game.phase)
+
+func _on_phase_changed(p: Game.Phase) -> void:
+	_refresh_phase()
+	var ended := p == Game.Phase.WON or p == Game.Phase.LOST
+	for item: Control in [_players, _phase, _fps, _powers, _timer]:
+		item.visible = not ended
+	if ended:
+		if _finale != null and is_instance_valid(_finale):
+			return
+		_finale = FINALE.new()
+		_finale.won = p == Game.Phase.WON
+		add_child(_finale)
+		_finale.exit_requested.connect(func() -> void: exit_requested.emit())
+	elif _finale != null and is_instance_valid(_finale):
+		_finale.queue_free()
+		_finale = null
 
 
 func _process(delta: float) -> void:
