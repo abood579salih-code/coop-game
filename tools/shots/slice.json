@@ -1,0 +1,5 @@
+[
+  {"name": "player_view", "player_view": true},
+  {"name": "street_overview", "from": [20, 18, 70], "at": [0, 2, 20], "fov": 60},
+  {"name": "lair_front", "from": [4, 1.7, 14], "at": [0, 4, -4], "fov": 75}
+]

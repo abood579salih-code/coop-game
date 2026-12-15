@@ -26,6 +26,10 @@ func _ready() -> void:
 	var port: int = Cli.get_int("port", Net.DEFAULT_PORT)
 	if Cli.has("host"):
 		_start_host(port)
+		if Cli.has("shot-tour"):
+			var tour: ShotTour = ShotTour.new()
+			tour.out_dir = Cli.get_value("shot-tour", "user://shots")
+			add_child(tour)
 	elif Cli.has("join"):
 		_start_join(Cli.get_value("join", "") if not Cli.get_value("join").is_empty() else "127.0.0.1", port)
 	else:
