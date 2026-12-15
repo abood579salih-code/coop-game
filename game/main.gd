@@ -8,7 +8,11 @@ const LEVELS: Dictionary = {
 	"power_lab": "res://world/power_lab.tscn",
 	"big_guy_lab": "res://world/big_guy_lab.tscn",
 	"level_01": "res://levels/level_01/level_01.tscn",
+	"gadget_lab": "res://gadgets/gadget_lab.tscn",
 	"move_lab": "res://world/move_lab.tscn",
+	"level_00": "res://levels/level_00/level_00.tscn",
+	"level_02": "res://levels/level_02/level_02.tscn",
+	"level_03": "res://levels/level_03/level_03.tscn",
 }
 const HUD_SCENE: PackedScene = preload("res://ui/hud.tscn")
 
@@ -18,10 +22,15 @@ var _menu: Menu
 
 
 func _ready() -> void:
+	add_child(ControlsLayer.new()) # prompts, pause menu, rebinding, ping and quick chat (game/input/README.md)
 	Net.local_name = Cli.get_value("name", "Player")
 	Game.level_name = Cli.get_value("level", "test_level")
 	Net.disconnected_from_host.connect(_show_menu)
 	Net.connection_failed.connect(_show_menu)
+	NetGuard.level_required.connect(func(_l: String) -> void:
+		_enter_level()
+		NetGuard.level_ready())
+	NetGuard.rejoin_requested.connect(_start_join)
 	if Cli.has("quit-after"):
 		get_tree().create_timer(float(Cli.get_value("quit-after", "10"))).timeout.connect(_quit)
 	var port: int = Cli.get_int("port", Net.DEFAULT_PORT)
@@ -79,9 +88,15 @@ func _show_menu() -> void:
 	add_child(_menu)
 
 
+## Pause menu: "Leave heist".
+func leave_heist() -> void:
+	_show_menu()
+
+
 func _clear() -> void:
 	for n: Node in [_level, _hud, _menu]:
 		if n != null and is_instance_valid(n):
+			remove_child(n) # out of the tree now, so a new level with the same root name keeps its exact node path
 			n.queue_free()
 	_level = null
 	_hud = null

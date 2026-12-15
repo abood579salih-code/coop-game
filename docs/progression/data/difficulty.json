@@ -5,7 +5,7 @@
   "p1": {
    "guard_count_mult": 0.55,
    "vision_range_mult": 0.85,
-   "alarm_decay_s": 14,
+   "alarm_decay_s": 40,
    "villain_eta_s": 780,
    "collapse_timer_s": 120,
    "loot_value_mult": 0.75,
@@ -18,33 +18,33 @@
   "p2": {
    "guard_count_mult": 0.75,
    "vision_range_mult": 0.92,
-   "alarm_decay_s": 12,
+   "alarm_decay_s": 36,
    "villain_eta_s": 720,
    "collapse_timer_s": 105,
    "loot_value_mult": 0.88,
-   "revive_time_s": 3.5,
+   "revive_time_s": 2.5,
    "juice_mult": 0.92,
    "helper": "sidekick_drone_optional"
   },
   "p3": {
    "guard_count_mult": 0.9,
    "vision_range_mult": 0.97,
-   "alarm_decay_s": 10,
+   "alarm_decay_s": 33,
    "villain_eta_s": 690,
    "collapse_timer_s": 95,
    "loot_value_mult": 0.96,
-   "revive_time_s": 3.0,
+   "revive_time_s": 2.0,
    "juice_mult": 1.0,
    "helper": "none"
   },
   "p4": {
    "guard_count_mult": 1.0,
    "vision_range_mult": 1.0,
-   "alarm_decay_s": 9,
+   "alarm_decay_s": 30,
    "villain_eta_s": 660,
    "collapse_timer_s": 90,
    "loot_value_mult": 1.0,
-   "revive_time_s": 2.5,
+   "revive_time_s": 2.0,
    "juice_mult": 1.1,
    "helper": "none"
   }
@@ -55,11 +55,12 @@
    12
   ],
   "vision_range_m": 14,
-  "vision_cone_deg": 70,
-  "alarm_decay_s_base": 9,
+  "vision_cone_deg": 100,
+  "alarm_decay_s_base": 30,
   "villain_eta_s_base": 660,
   "collapse_timer_s_base": 90,
-  "downed_timer_s": 10
+  "downed_timer_s": 10,
+  "_tuning_note": "2026-12-15: vision cone matches game/ai/guard_config.gd (100). alarm decay is seconds of quiet per level dropped (built: 20 s, target 30 s). revive is a hold time. See docs/design/FUN_AND_DIFFICULTY.md."
  },
  "solo_helpers": {
   "sidekick_drone": {

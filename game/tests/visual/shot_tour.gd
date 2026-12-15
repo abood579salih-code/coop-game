@@ -9,6 +9,8 @@ const SETTLE_FRAMES: int = 6
 var out_dir: String = ""
 ## --perf-log: print draw calls, primitives and objects per viewpoint (see docs/PERFORMANCE.md).
 var perf_log: bool = Cli.has("perf-log")
+## The HUD is hidden for every shot except player_view (the real gameplay frame); --hide-hud hides it there too.
+var hide_hud_always: bool = Cli.has("hide-hud")
 
 
 func _ready() -> void:
@@ -42,6 +44,7 @@ func _run() -> void:
 			cam.position = Vector3(f[0], f[1], f[2])
 			cam.look_at(Vector3(a[0], a[1], a[2]))
 			cam.make_current()
+		_set_hud_visible(s.get("player_view", false) and not hide_hud_always and bool(s.get("hud", true)))
 		for i: int in SETTLE_FRAMES:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -55,7 +58,14 @@ func _run() -> void:
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))])
-	get_tree().quit(0)
+	_set_hud_visible(true)
+	# The software Vulkan driver can deadlock while tearing down on a normal quit: all shots are on disk and printed, so end hard.
+	OS.kill(OS.get_process_id())
+
+
+func _set_hud_visible(on: bool) -> void:
+	for n: Node in get_tree().root.find_children("*", "CanvasLayer", true, false): # the Hud and a level's own overlay (slice)
+		(n as CanvasLayer).visible = on
 
 
 ## --shot-dummies: three extra visual-only crew models beside the host (colour_index 1..3, the last two with powers)

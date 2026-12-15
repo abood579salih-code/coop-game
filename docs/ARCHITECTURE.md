@@ -35,6 +35,9 @@ tools/run_tests.sh  runs every test headless, exit 0 = all passed
 - Interaction: owner RPCs `Player._request_interact(path)` to the host; host runs `Interactable.try_interact(player)` (can_interact + 2.5 m range, +0.75 m slack) then `interact(player)`. Revive is a `ReviveInteractable` child of every Player.
 - Level scenes are loaded locally by every peer from `--level` BEFORE connecting (so spawner paths exist); the host spawns players via `World` (world/world.gd) when `Net.player_joined` fires.
 
+## Physics layers
+Layer 1 (default) is the world, players, guards and everything gameplay. Layer 5 "decor" (bit value 16) holds the set-dressing collision boxes built by `art/dress/decor_collision.gd` on every peer. Players collide with it (`collision_mask |= 16` in `player.gd`); guards, guard sight rays, the camera and the floor/ledge probes using mask 1 do not see it.
+
 ## Command line (used by tests and by players)
 `godot --path game -- --host --port=7777` · `--join=127.0.0.1 --port=7777` · `--name=Kiko` · `--bot=tests/bots/x.json` · `--quit-after=20` · `--test-log=/tmp/x.log` · `--level=slice`.
 Headless runs write one JSON line per event to the test log via `Log.event(name, data)`; tests assert on those lines.

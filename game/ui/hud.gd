@@ -1,14 +1,13 @@
 class_name Hud
 extends CanvasLayer
 ## Minimal HUD (CAPERS theme): player list (top left), phase + collapse timer + alarm (top center), FPS (top right),
-## your two power slots (bottom).
+## (the power slots, prompts and toasts live in PromptHud, game/input/).
 
 const REFRESH: float = 0.2
 
 @onready var _players: RichTextLabel = $Players
 @onready var _phase: Label = $Phase
 @onready var _fps: Label = $Fps
-@onready var _powers: Label = $Powers
 
 var _accum: float = 0.0
 var _local: Player
@@ -18,7 +17,6 @@ var _timer: Label
 func _ready() -> void:
 	_phase.theme_type_variation = &"HudLabel"
 	_fps.theme_type_variation = &"HudSmallLabel"
-	_powers.theme_type_variation = &"HudLabel"
 	_timer = Label.new()
 	_timer.theme_type_variation = &"BigNumberLabel"
 	_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -38,9 +36,6 @@ func _ready() -> void:
 	_phase.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_fps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_powers.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_powers.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_powers.position.y -= 24
 	Net.player_joined.connect(func(_id: int, _i: Dictionary) -> void: _refresh_players())
 	Net.player_left.connect(func(_id: int) -> void: _refresh_players())
 	Game.phase_changed.connect(func(_p: Game.Phase) -> void: _refresh_phase())
@@ -56,7 +51,6 @@ func _process(delta: float) -> void:
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if _local == null or not is_instance_valid(_local):
 		_local = _find_local_player()
-	_powers.text = _power_text()
 	_refresh_phase()
 
 
@@ -66,18 +60,6 @@ func _find_local_player() -> Player:
 		if p != null and p.is_multiplayer_authority():
 			return p
 	return null
-
-
-func _power_text() -> String:
-	if _local == null:
-		return ""
-	var parts: PackedStringArray = []
-	for i: int in Player.SLOT_COUNT:
-		parts.append("[%d] %s" % [i + 1, _local.powers.slot_status(i)])
-	var text: String = "   ".join(parts)
-	if _local.powers.fusion_def != null:
-		text = "FUSION %s %.0fs\n" % [_local.powers.fusion_def.display_name, _local.powers.fusion_left] + text
-	return "KNOCKED OUT - wait for a teammate\n" + text if _local.knocked_out else text
 
 
 func _refresh_players() -> void:

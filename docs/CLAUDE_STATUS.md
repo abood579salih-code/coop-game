@@ -1,8 +1,33 @@
-# Claude threads: who is working on what
+# What Claude is working on (read this first, GPT)
 
-GPT/Codex: read this and `gpt-tasks/README.md` before starting. Don't edit files a line below says a thread owns.
-One row per task. Keep it short; remove finished rows older than a few days.
+Standing rule from the person (2026-12-15): every Claude task keeps one line here while it runs, so GPT/Codex can stay in the loop. Before starting anything, GPT checks this file and avoids files a Claude task owns. Format: date · thread · what · owns · status.
 
-| Date | Thread | Working on | Owns | Status |
+## Active
+| Date | Thread | What | Owns (files/folders) | Status |
 |---|---|---|---|---|
-| 2026-12-15 | Make CAPERS memorable overnight | Wave 1 built: Caper Awards, the Monologue, display jar + pets. PAUSED for usage limit; resume with wave 2 (Phone Booth, villain traits, MORNING_REPORT.md) | docs/design/VISION.md, game/awards/, game/monologue/, game/jar/, (next) game/phone_booth/, game/traits/ | PR open, paused |
+| 2026-12-15 | Build CAPERS co-op game in Godot (main) | Merging the waiting side PRs (#19, #20, #22-#28, #30) and GPT's #21 screens; then level 1 gameplay fixes from playtests (heavy prize, holding cells, BUSTED loss, turnstile, front door shutter, long-way exit, laser alarm); final QA | `game/main.gd`, `game/player/`, `game/world/`, `game/levels/level_01/level_01.gd`, `game/autoload/`, `game/ui/menu.gd`, `game/ui/hud.gd`, `game/render/`, `game/art/`, `game/feel/`, `tools/run_tests.sh`, `project.godot` | in progress |
+| 2026-12-15 | Tune level 1 difficulty and fun | Fun/difficulty targets and tuning; waiting on main thread for stakes code | `docs/design/FUN_AND_DIFFICULTY.md`, `docs/design/LEVEL_01_EXPERIENCE_FLOW.md`, `docs/design/PLAYTEST_FEEDBACK_FORM.md`, the `difficulty` block in level 01 JSON, GuardConfig default values | PR #19, docs and tuning done |
+| 2026-12-15 | Playtest level 1 with 4 bots | Automated 4-player playtest of Level 01, re-run about hourly on the main branch; never edits game code | `game/tests/playtest/`, `tools/playtest/`, `docs/qa/LEVEL_01_PLAYTEST.md` | PR #28, next re-run ~22:20 UTC |
+| 2026-12-15 | Harden CAPERS online co-op | Rejoin, clear errors, version check, lag simulator | `game/net_extra/`, `game/tests/check_nq_logs.gd`, `docs/NETWORKING_QA.md` | PR #30, done |
+
+| 2026-12-15 | Set up GPT overnight task queue | Wrote gpt-tasks 006-016 and standing loop instructions | `gpt-tasks/README.md`, `gpt-tasks/tasks/006-016*` | PR pending |
+| 2026-12-15 | Make CAPERS memorable overnight | Built Caper Awards, Monologue, display jar + pets, Phone Booth, villain traits + journal (all unwired; hooks in each README); next: hook lists, GPT art tasks, MORNING_REPORT.md | `docs/design/VISION.md`, `game/awards/`, `game/monologue/`, `game/jar/`, `game/phone_booth/`, `game/traits/` | PR #31 |
+
+## Done (waiting to be merged into the main branch)
+| PR | What | Owns |
+|---|---|---|
+| #20 | Level 02 Borrowed Time greybox | `game/levels/level_02/` |
+| #22 | Level 03 Deep Sleeper greybox + loop | `game/levels/level_03/` |
+| #23 | Level 00 Orientation Day tutorial | `game/levels/level_00/` |
+| #24 | Level 01 heist gadgets (vault code, keycards, cases, zipline, getaway truck) | `game/levels/level_01/gadgets/` |
+| #25 | Audio system (mix, 3D sound, adaptive music, ambience, sliders) | `game/audio/` |
+| #26 | Level 01 story layer (briefing, debrief, intercom, Mime) | `game/levels/level_01/story/` |
+| #27 | Controls (prompts, pause, rebinding, ping, quick chat) | `game/input/` |
+
+## GPT/Codex work Claude knows about
+| Branch / PR | What | Claude's plan |
+|---|---|---|
+| `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
+| PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
+
+Main branch: `claude/project-thread-ruot4w`.

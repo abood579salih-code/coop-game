@@ -48,7 +48,8 @@ func build(root: Node3D) -> void:
 	parent.name = "StreetDressing"
 	root.add_child(parent)
 	_rng.seed = seed_v
-	_ground_overlays()
+	if DecorCollision.visuals:
+		_ground_overlays()
 	_lamps()
 	_trees()
 	_furniture()
@@ -108,9 +109,6 @@ func _lamps() -> void:
 	_lamp_nodes = Node3D.new()
 	_lamp_nodes.name = "StreetLamps"
 	parent.add_child(_lamp_nodes)
-	var mm: MultiMesh = MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = PropFactory.mesh("streetlamp")
 	var xs: Array[Transform3D] = []
 	var idx: int = 0
 	for row: int in 2:
@@ -122,6 +120,11 @@ func _lamps() -> void:
 			if _free(p, 1.2):
 				var xf: Transform3D = Transform3D(Basis(Vector3.UP, yaw_for(arm_dir)), p)
 				xs.append(xf)
+				DecorCollision.note("streetlamp", 0, xf)
+				if not DecorCollision.visuals:
+					idx += 1
+					s += 14.0
+					continue
 				var holder: Node3D = Node3D.new()
 				holder.name = "Lamp%d" % idx
 				holder.transform = xf
@@ -136,6 +139,11 @@ func _lamps() -> void:
 				_lamp_nodes.add_child(holder)
 				idx += 1
 			s += 14.0
+	if not DecorCollision.visuals:
+		return
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = PropFactory.mesh("streetlamp")
 	mm.instance_count = xs.size()
 	for i: int in xs.size():
 		mm.set_instance_transform(i, xs[i])
@@ -149,9 +157,6 @@ func _lamps() -> void:
 
 func _trees() -> void:
 	for variant: int in 2:
-		var mm: MultiMesh = MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = PropFactory.mesh("tree", variant)
 		var xs: Array[Transform3D] = []
 		for row: int in 2:
 			var t: float = (-road_half - walk_a + 1.0) if row == 0 else (road_half + walk_b - 0.9)
@@ -164,6 +169,13 @@ func _trees() -> void:
 				s += 12.0
 		if xs.is_empty():
 			continue
+		for txf: Transform3D in xs:
+			DecorCollision.note("tree", variant, txf)
+		if not DecorCollision.visuals:
+			continue
+		var mm: MultiMesh = MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = PropFactory.mesh("tree", variant)
 		mm.instance_count = xs.size()
 		for i: int in xs.size():
 			mm.set_instance_transform(i, xs[i])
@@ -175,9 +187,6 @@ func _trees() -> void:
 
 
 func _furniture() -> void:
-	var bol: MultiMesh = MultiMesh.new()
-	bol.transform_format = MultiMesh.TRANSFORM_3D
-	bol.mesh = PropFactory.mesh("bollard")
 	var bxs: Array[Transform3D] = []
 	var wall_t: float = -road_half - walk_a
 	# benches + bins against the building side; hydrants on the kerb; bollard rows at the kerb
@@ -202,7 +211,12 @@ func _furniture() -> void:
 		if _free(bp, 1.0) and fmod(s, 24.0) < 8.0:
 			bxs.append(Transform3D(Basis.IDENTITY, bp))
 		s += 2.0
-	if not bxs.is_empty():
+	for bxf: Transform3D in bxs:
+		DecorCollision.note("bollard", 0, bxf)
+	if not bxs.is_empty() and DecorCollision.visuals:
+		var bol: MultiMesh = MultiMesh.new()
+		bol.transform_format = MultiMesh.TRANSFORM_3D
+		bol.mesh = PropFactory.mesh("bollard")
 		bol.instance_count = bxs.size()
 		for i: int in bxs.size():
 			bol.set_instance_transform(i, bxs[i])

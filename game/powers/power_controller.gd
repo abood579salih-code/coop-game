@@ -86,6 +86,7 @@ func press(slot: int) -> void:
 		return
 	var id: StringName = player.power_slots[slot]
 	if id == &"":
+		Sfx.play(&"power_denied")
 		return
 	var b: PowerBehavior = get_behavior(id)
 	if b == null:
@@ -96,6 +97,7 @@ func press(slot: int) -> void:
 		return
 	if float(_cd.get(id, 0.0)) > 0.0 or not b.can_activate():
 		Log.event("power_blocked", {"id": player.peer_id, "power": String(id)})
+		Sfx.play(&"power_denied")
 		return
 	b.activate()
 	Log.event("power_activated", {"id": player.peer_id, "power": String(id), "slot": slot})
@@ -191,6 +193,39 @@ func rpc_root(seconds: float) -> void:
 func rpc_fx(kind: StringName, a: Vector3, b: Vector3) -> void:
 	if _from_host():
 		PowerFx.play(player, kind, a, b)
+
+
+## Host side: a power (or the fusion, `power_id` == &"") found no target. Give the cooldown back and tell the owner.
+func host_miss(power_id: StringName, text: String = "No target") -> void:
+	if not multiplayer.is_server():
+		return
+	if power_id != &"":
+		_host_cd[power_id] = 0.0
+	rpc_refund.rpc_id(player.peer_id, power_id, text)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_refund(power_id: StringName, text: String) -> void:
+	if not (_from_host() and player.is_multiplayer_authority()):
+		return
+	if power_id == &"":
+		_fusion_cd = 0.0
+	else:
+		var b: PowerBehavior = behaviors.get(power_id)
+		if b != null and b.active:
+			b.deactivate()
+		_cd[power_id] = 0.0
+	rpc_toast(text)
+
+
+## Host -> owner: a short message in the controls layer's toast line (also usable directly by the owner).
+@rpc("any_peer", "call_local", "reliable")
+func rpc_toast(text: String) -> void:
+	if not (_from_host() and player.is_multiplayer_authority()):
+		return
+	var layer: Node = get_tree().current_scene.get_node_or_null("Controls") if get_tree().current_scene != null else null
+	if layer is ControlsLayer and (layer as ControlsLayer).prompts != null:
+		(layer as ControlsLayer).prompts.toast(text)
 
 
 ## Position only: velocity is deliberately kept (Swap quirk: swap mid-fall and you keep falling).
