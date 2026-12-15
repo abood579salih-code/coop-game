@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PowerDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://powers/power_def.gd" id="1"]
+[ext_resource type="Script" path="res://powers/behaviors/stretch.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"stretch"
+display_name = "Stretch"
+description = "Grab a teammate or object up to 12 m away and yank it to you."
+quirk = "Two stretchers within 3 m tangle their limbs: both rooted for 2 s."
+cooldown = 5.0
+duration = 4.0
+behavior = ExtResource("2")
+color = Color(0.32, 0.72, 0.53, 1)

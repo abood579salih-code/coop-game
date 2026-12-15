@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PowerDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://powers/power_def.gd" id="1"]
+[ext_resource type="Script" path="res://powers/behaviors/doodle.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"doodle"
+display_name = "Doodle"
+description = "Draw a door (or, looking up, a ladder) on a doodleable wall for 10 s."
+quirk = "The door is real for guards too."
+cooldown = 8.0
+duration = 0.0
+behavior = ExtResource("2")
+color = Color(0.96, 0.72, 0.0, 1)

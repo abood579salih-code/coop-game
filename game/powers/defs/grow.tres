@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PowerDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://powers/power_def.gd" id="1"]
+[ext_resource type="Script" path="res://powers/behaviors/grow.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"grow"
+display_name = "Grow"
+description = "Giant (2.5): pushes heavy doors and objects."
+quirk = "Cannot fit through 1 m doorways and every step is loud."
+cooldown = 6.0
+duration = 12.0
+behavior = ExtResource("2")
+color = Color(0.9, 0.22, 0.27, 1)

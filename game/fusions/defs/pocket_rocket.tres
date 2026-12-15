@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="FusionDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://fusions/fusion_def.gd" id="1"]
+[ext_resource type="Script" path="res://fusions/behaviors/pocket_rocket.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"pocket_rocket"
+display_name = "Pocket Rocket"
+description = "The Stretch player fires the Shrunk player along their aim as a fast projectile that ignores laser grids."
+power_a = &"shrink"
+power_b = &"stretch"
+duration = 20.0
+cooldown = 2.0
+rider_radius = 0.0
+behavior = ExtResource("2")

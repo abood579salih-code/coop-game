@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="FusionDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://fusions/fusion_def.gd" id="1"]
+[ext_resource type="Script" path="res://fusions/behaviors/elevator.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"elevator"
+display_name = "Elevator"
+description = "Both players and anyone within 3 m sink through a phase floor to the level below."
+power_a = &"grow"
+power_b = &"phase"
+duration = 3.5
+cooldown = 2.0
+rider_radius = 3.0
+behavior = ExtResource("2")

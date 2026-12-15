@@ -58,9 +58,10 @@ func _power_text() -> String:
 		return ""
 	var parts: PackedStringArray = []
 	for i: int in Player.SLOT_COUNT:
-		var id: StringName = _local.power_slots[i]
-		parts.append("[%d] %s" % [i + 1, "empty" if id == &"" else String(id)])
+		parts.append("[%d] %s" % [i + 1, _local.powers.slot_status(i)])
 	var text: String = "   ".join(parts)
+	if _local.powers.fusion_def != null:
+		text = "FUSION %s %.0fs\n" % [_local.powers.fusion_def.display_name, _local.powers.fusion_left] + text
 	return "KNOCKED OUT - wait for a teammate\n" + text if _local.knocked_out else text
 
 

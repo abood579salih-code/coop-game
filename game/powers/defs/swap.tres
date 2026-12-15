@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PowerDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://powers/power_def.gd" id="1"]
+[ext_resource type="Script" path="res://powers/behaviors/swap.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"swap"
+display_name = "Swap"
+description = "Trade places with the player or object you look at, up to 25 m away."
+quirk = "You keep your momentum: swap mid-fall and you keep falling."
+cooldown = 8.0
+duration = 0.0
+behavior = ExtResource("2")
+color = Color(0.98, 0.52, 0.0, 1)

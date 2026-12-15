@@ -23,6 +23,8 @@ const KNOCKOUT_TIME: float = 10.0
 const REVIVE_GRACE: float = 3.0
 const SLOT_COUNT: int = 2
 const POS_LOG_INTERVAL: float = 2.0
+const CLIMB_SPEED: float = 4.0
+const MAX_COLLIDER_HEIGHT: float = 3.8 ## a Grown player's collider stops growing here so a 4 m doorway fits
 
 ## Set by World's spawn function before the node enters the tree.
 var peer_id: int = 1
@@ -39,6 +41,33 @@ var knocked_out: bool = false:
 		_update_down_visual()
 		knocked_out_changed.emit(v)
 
+## Powers state. body_scale and phasing replicate from the owner (MoveSync); carried_id from the host (PowerSync).
+var body_scale: float = 1.0:
+	set(v):
+		if not is_equal_approx(v, body_scale):
+			body_scale = v
+			_apply_body_scale()
+			Log.event("body_scale", {"id": peer_id, "scale": snappedf(v, 0.01)})
+var phasing: bool = false:
+	set(v):
+		if v != phasing:
+			phasing = v
+			if _body != null:
+				_body.transparency = 0.6 if v else 0.0
+			Log.event("phasing", {"id": peer_id, "on": v})
+var carried_id: StringName = &"": ## what this player is holding (host-authoritative); Phase makes you drop it
+	set(v):
+		if v != carried_id:
+			carried_id = v
+			Log.event("carried", {"id": peer_id, "what": String(v)})
+var speed_mult: float = 1.0 ## owner side
+var rooted_left: float = 0.0 ## owner side: cannot move (Stretch tangle)
+var launch_vel: Vector3 = Vector3.ZERO
+var launch_left: float = 0.0
+var ladder_contacts: int = 0
+var laser_immune_until_msec: int = 0 ## host side: Pocket Rocket passengers pass laser grids
+var powers: PowerController
+
 var input_source: InputSource
 var look_yaw: float = 0.0
 var look_pitch: float = -0.25
@@ -53,6 +82,8 @@ var _camera: PlayerCamera
 @onready var _body: MeshInstance3D = $Body
 @onready var _power_sync: MultiplayerSynchronizer = $PowerSync
 @onready var _camera_rig: PlayerCamera = $CameraRig
+@onready var _shape_node: CollisionShape3D = $Shape
+var _label: Label3D
 
 
 func _enter_tree() -> void:
@@ -63,6 +94,10 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	_shape_node.shape = _shape_node.shape.duplicate() # the scene's shape resource is shared between instances
+	powers = PowerController.new()
+	powers.name = "Powers"
+	add_child(powers)
 	_body.material_override = Mats.player_mat(color_index)
 	$Body/Nose.material_override = Mats.get_mat("white")
 	_make_name_label()
@@ -78,6 +113,9 @@ func _ready() -> void:
 	else:
 		_camera_rig.queue_free()
 	_update_down_visual()
+	_apply_body_scale()
+	if Cli.has("give") and is_multiplayer_authority():
+		_test_setup.rpc_id(1, Cli.get_value("give"), Cli.get_value("carry"))
 	Log.event("player_spawned", {"id": peer_id, "owner": is_multiplayer_authority(), "color_index": color_index})
 
 
@@ -128,10 +166,19 @@ func _find_player(id: int) -> Player:
 
 
 func _move(delta: float) -> void:
+	if launch_left > 0.0:
+		# Launched (Stretch pull, Pocket Rocket): fly straight, ignore gravity and input.
+		launch_left -= delta
+		velocity = launch_vel
+		move_and_slide()
+		if launch_left <= 0.0:
+			velocity = launch_vel * 0.25
+		return
 	var on_floor: bool = is_on_floor()
-	var move_in: Vector2 = Vector2.ZERO if knocked_out else input_source.get_move()
+	rooted_left = maxf(rooted_left - delta, 0.0)
+	var move_in: Vector2 = Vector2.ZERO if knocked_out or rooted_left > 0.0 else input_source.get_move()
 	var wish: Vector3 = Basis(Vector3.UP, look_yaw) * Vector3(move_in.x, 0.0, move_in.y)
-	var speed: float = SPRINT_SPEED if input_source.is_pressed(&"sprint") else WALK_SPEED
+	var speed: float = (SPRINT_SPEED if input_source.is_pressed(&"sprint") else WALK_SPEED) * speed_mult
 	var target: Vector3 = wish * speed
 
 	var horiz: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
@@ -146,7 +193,7 @@ func _move(delta: float) -> void:
 
 	# Jump with coyote time, input buffering and variable height.
 	_coyote = COYOTE_TIME if on_floor else maxf(_coyote - delta, 0.0)
-	if not knocked_out and input_source.just_pressed(&"jump"):
+	if not knocked_out and rooted_left <= 0.0 and input_source.just_pressed(&"jump"):
 		_jump_buffer = JUMP_BUFFER
 	else:
 		_jump_buffer = maxf(_jump_buffer - delta, 0.0)
@@ -159,7 +206,9 @@ func _move(delta: float) -> void:
 		g *= FALL_GRAVITY_MULT
 	elif velocity.y > 0.0 and not input_source.is_pressed(&"jump"):
 		g *= CUT_JUMP_MULT
-	if not on_floor:
+	if ladder_contacts > 0 and move_in.y < -0.1:
+		velocity.y = CLIMB_SPEED # drawn ladders: push forward to climb
+	elif not on_floor:
 		velocity.y -= g * delta
 	elif velocity.y < 0.0:
 		velocity.y = 0.0
@@ -183,6 +232,10 @@ func _handle_actions() -> void:
 		_on_power_pressed(0)
 	if input_source.just_pressed(&"power_2"):
 		_on_power_pressed(1)
+	if input_source.just_pressed(&"drop_power"):
+		_request_drop_power.rpc_id(1, powers.last_slot)
+	if input_source.just_pressed(&"high_five"):
+		_request_high_five.rpc_id(1)
 
 
 func _find_interactable() -> Interactable:
@@ -215,9 +268,65 @@ func _request_interact(target: NodePath) -> void:
 	Log.event("interact", {"by": peer_id, "target": String(it.name), "ok": ok})
 
 
-## Hook for the powers system: owner pressed power key `slot`. Later code replaces the body.
+## Owner pressed power key `slot`; the PowerController does the rest.
 func _on_power_pressed(slot: int) -> void:
 	Log.event("power_pressed", {"id": peer_id, "slot": slot, "power": String(power_slots[slot])})
+	powers.press(slot)
+
+
+## Owner side: start a straight-line flight (Stretch pull, Pocket Rocket).
+func launch(vel: Vector3, time: float) -> void:
+	launch_vel = vel
+	launch_left = time
+
+
+## Owner side. Scale replicates through MoveSync; collider, mesh, label and camera follow on every peer.
+func set_body_scale(s: float) -> void:
+	body_scale = s
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _request_drop_power(slot: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	if sender != peer_id:
+		return
+	if slot < 0 or slot >= SLOT_COUNT or power_slots[slot] == &"":
+		slot = SLOT_COUNT - 1 if power_slots[SLOT_COUNT - 1] != &"" else 0
+	if power_slots[slot] != &"":
+		Log.event("power_dropped", {"id": peer_id, "slot": slot, "power": String(power_slots[slot])})
+		clear_power(slot)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _request_high_five() -> void:
+	if not multiplayer.is_server():
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	if sender == peer_id and not knocked_out:
+		FusionSystem.of(self).high_five(self)
+
+
+## Test helper (only honored on a host that is logging, i.e. under tools/run_tests.sh): `--give=shrink,phase --carry=crate`.
+@rpc("any_peer", "call_local", "reliable")
+func _test_setup(give: String, carry: String) -> void:
+	if not multiplayer.is_server() or not Log.enabled:
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	if sender != peer_id:
+		return
+	var ids: PackedStringArray = give.split(",", false)
+	for i: int in mini(ids.size(), SLOT_COUNT):
+		give_power(i, StringName(ids[i]))
+	if not carry.is_empty():
+		set_carried(StringName(carry))
 
 
 # --- host-only state -------------------------------------------------------
@@ -236,10 +345,16 @@ func clear_power(slot: int) -> void:
 	give_power(slot, &"")
 
 
-func knock_out() -> void:
+func set_carried(id: StringName) -> void:
+	if not multiplayer.is_server():
+		return
+	carried_id = id
+
+
+func knock_out(duration: float = KNOCKOUT_TIME) -> void:
 	if not multiplayer.is_server() or knocked_out or _grace_left > 0.0:
 		return
-	_ko_left = KNOCKOUT_TIME
+	_ko_left = duration
 	knocked_out = true
 	Log.event("knocked_out", {"id": peer_id})
 
@@ -266,11 +381,28 @@ func _update_down_visual() -> void:
 	if _body == null:
 		return
 	_body.rotation.x = deg_to_rad(90.0) if knocked_out else 0.0
-	_body.position.y = 0.4 if knocked_out else 0.9
+	_body.position.y = (0.4 if knocked_out else 0.9) * body_scale
+
+
+func _apply_body_scale() -> void:
+	if _body == null or _shape_node == null:
+		return
+	var s: float = body_scale
+	var cap: CapsuleShape3D = _shape_node.shape as CapsuleShape3D
+	cap.radius = 0.4 * s
+	cap.height = minf(1.8 * s, MAX_COLLIDER_HEIGHT)
+	_shape_node.position.y = cap.height * 0.5
+	_body.scale = Vector3.ONE * s
+	_update_down_visual()
+	if _label != null:
+		_label.position.y = 2.2 * s
+	if _camera != null:
+		_camera.zoom = clampf(s, 0.6, 2.5)
 
 
 func _make_name_label() -> void:
 	var label: Label3D = Label3D.new()
+	_label = label
 	label.text = display_name
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.position = Vector3(0, 2.2, 0)
