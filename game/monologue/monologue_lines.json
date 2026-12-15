@@ -1,0 +1,555 @@
+{
+	"version": 1,
+	"_doc": "THE MONOLOGUE data. Per villain: speech (spoken in order, loops; lines starting 'REFLECTION:' are Count Mirror's reflection; [bracketed] lines are mime captions), choices (great = lands, okay = polite, bad = backfires comically; looks=true marks looks-flattery, which counts double for the Vain trait), reactions (great/okay/bad/timeout lines shown after a pick), finale (when patience runs out). Option order is shuffled at runtime. Keep every line under 90 characters.",
+	"traits": {
+		"insomniac": {
+			"label": "Insomniac",
+			"immune": true,
+			"note": "Never sits still for a monologue. Refused, straight to capture."
+		},
+		"vain": {
+			"label": "Vain",
+			"looks_multiplier": 2.0,
+			"note": "Flattery about looks counts double."
+		}
+	},
+	"villains": {
+		"collector": {
+			"name": "The Collector",
+			"banner": "THE COLLECTOR",
+			"default_traits": [],
+			"silent": false,
+			"speech": [
+				"It began when I was six. My mother threw away my sticker collection.",
+				"A complete set. Even the shiny one. I have not felt complete since.",
+				"So I resolved to own one of everything. Then two, in case of scratches.",
+				"Your powers sat at my coat check for thirty-one days. Read your ticket.",
+				"Thirty days, they're yours. Thirty-one, they're an exhibit.",
+				"I don't even USE them. Using things lowers the resale value.",
+				"This museum has a wing for my wings. The wing wing. I'm very proud of it.",
+				"The snow globe? I'm holding it for a friend. Quiet fellow. Tips poorly.",
+				"You shall go in case fifteen, between a rare stamp and a rarer stamp.",
+				"I once bought a lighthouse. For the lamp. The sea is still furious.",
+				"Do you know what a spoon is worth in mint condition? Neither do I. I never opened one.",
+				"My lawyers have lawyers. My lawyers' lawyers have a dog. I own the dog.",
+				"People say I'm obsessive. I say I'm thorough, with a very large budget.",
+				"I have a first edition of the second edition. Don't ask. It's complicated and framed.",
+				"Where was I? Ah yes. I was six. Stickers."
+			],
+			"reactions": {
+				"great": [
+					"You noticed the plaques? I engrave them myself. With a tiny chisel.",
+					"Finally, someone with an eye. Possibly two.",
+					"Go on. Say 'curated' again.",
+					"Hm! Taste. I'll have it appraised."
+				],
+				"okay": [
+					"Hm. Fine. That's acceptable. Barely collectible.",
+					"Noted. Filed under 'pleasant, common'.",
+					"Yes, yes, thank you. Don't touch the rope."
+				],
+				"bad": [
+					"I beg your pardon? That's a FLAW. I'll have to catalogue it.",
+					"Wait. You're stalling. That's MY move.",
+					"Compliments are free. I distrust anything free."
+				],
+				"timeout": [
+					"Hello? A pause. I charge for those.",
+					"Silence. How rare. I'll frame it.",
+					"Cat got your tongue? I own the cat."
+				]
+			},
+			"finale": [
+				"Oh, look at the time. GUARDS! Put this one on a shelf.",
+				"Enough! I've lost my train of thought and my patience. Display case!"
+			],
+			"choices": [
+				{
+					"great": "What a magnificent museum. Every plaque is a masterpiece!",
+					"okay": "Nice place you have here.",
+					"bad": "Is that plaque spelled right? 'Priceles'?"
+				},
+				{
+					"great": "The lighting in here is simply curated to perfection.",
+					"okay": "It's very bright in here.",
+					"bad": "You know you can just buy a lamp, right?"
+				},
+				{
+					"great": "Your sticker collection must have been a wonder.",
+					"okay": "Stickers are fun, I guess.",
+					"bad": "Honestly, stickers peel. It's what they do."
+				},
+				{
+					"great": "That's the finest hat stand I have ever not touched.",
+					"okay": "It's a good stand.",
+					"bad": "Whom is it for? Not 'who'. Whom."
+				},
+				{
+					"great": "The way you stand next to your own statue, tremendous.",
+					"okay": "Your statue looks okay.",
+					"bad": "Is the statue taller than you? Looks taller.",
+					"looks": true
+				},
+				{
+					"great": "Only a true visionary files things under 'Mint'.",
+					"okay": "Filing is important.",
+					"bad": "Have you thought about throwing something away?"
+				},
+				{
+					"great": "Everyone says the Collector has impeccable taste.",
+					"okay": "People say stuff.",
+					"bad": "Everyone also says you're a hoarder."
+				},
+				{
+					"great": "That monocle is a work of art. Is it the original?",
+					"okay": "Cool monocle.",
+					"bad": "You only need one monocle, you know.",
+					"looks": true
+				},
+				{
+					"great": "Your handwriting on these tags is museum-grade.",
+					"okay": "Your handwriting is legible.",
+					"bad": "Your handwriting looks like a doctor's. A nervous one."
+				},
+				{
+					"great": "I'd pay a fortune to see the second wing wing.",
+					"okay": "How many wings are there?",
+					"bad": "Can I get a discount? I'm a student."
+				},
+				{
+					"great": "That moustache has been curated by time itself.",
+					"okay": "Nice moustache.",
+					"bad": "Is the moustache part of the collection or just... there?",
+					"looks": true
+				},
+				{
+					"great": "A complete set! Truly, the shiny sticker would weep.",
+					"okay": "Sounds like a big set.",
+					"bad": "Stickers are not even collectible. They're stickers."
+				},
+				{
+					"great": "Your lawyer's dog is probably the best-dressed dog alive.",
+					"okay": "Dogs are nice.",
+					"bad": "Does the dog know it's owned?"
+				},
+				{
+					"great": "This coat check is flawless. I'd give it five stars.",
+					"okay": "Fine coat check.",
+					"bad": "My coat came back damp. Two stars."
+				},
+				{
+					"great": "You have the cheekbones of a man who appraises things.",
+					"okay": "You look fine.",
+					"bad": "Is that your real face or a replica?",
+					"looks": true
+				},
+				{
+					"great": "Honestly? It's the best case fifteen I've ever seen.",
+					"okay": "Case fifteen is okay.",
+					"bad": "Case fifteen has a smudge. I'm judging."
+				},
+				{
+					"great": "The velvet rope alone is worth a gala.",
+					"okay": "The rope is red.",
+					"bad": "The velvet rope is fraying. I'm saying nothing. Fraying."
+				},
+				{
+					"great": "Please, go on about the thirty-one days. It's riveting.",
+					"okay": "Thirty-one days is a while.",
+					"bad": "Thirty-one days is a month, minus a day. Math is hard, huh."
+				}
+			]
+		},
+		"gardener": {
+			"name": "The Gardener",
+			"banner": "THE GARDENER",
+			"default_traits": [],
+			"silent": false,
+			"speech": [
+				"I lost forty-one houseplants before Petunia. There's a memorial wall.",
+				"Then I gave a dying fern one drop of your friend's Grow. Just a drop.",
+				"By morning she had eaten the shed. By lunch, the neighbours' shed.",
+				"I'm not saying she's in charge. I'm saying I ask permission to sit down.",
+				"Petunia likes sunlight, compliments and the occasional postman.",
+				"Please keep your voice down. The hedge is very sensitive about its trim.",
+				"I once said 'weed' in front of the lawn. We don't talk about the lawn."
+			],
+			"reactions": {
+				"great": [
+					"You think the roses look healthy? Nobody's ever... excuse me. Pollen.",
+					"Do go on about my mulch.",
+					"Lush! Yes! Petunia, did you hear? Lush!"
+				],
+				"okay": [
+					"Hm. Kind. Petunia is... reserving judgement.",
+					"That's nice, dear. Mind the roots."
+				],
+				"bad": [
+					"Oh dear. Petunia heard that. Oh dear.",
+					"Weeds? WEEDS? Please apologise to the hedge.",
+					"I'll need a moment. And a watering can."
+				],
+				"timeout": [
+					"Sh. Even the ferns are waiting for you.",
+					"A silence. Very mulchy of you."
+				]
+			},
+			"finale": [
+				"Oh dear, Petunia's lost her patience. Do forgive her. And the vines.",
+				"That's quite enough. Petunia, would you be a dear?"
+			],
+			"choices": [
+				{
+					"great": "These grounds are absolutely lush, Basil.",
+					"okay": "Nice garden.",
+					"bad": "It smells like a compost heap in here."
+				},
+				{
+					"great": "Tell me more about your mulch. It sounds divine.",
+					"okay": "Mulch is brown, right?",
+					"bad": "Is the mulch just dirt with good PR?"
+				},
+				{
+					"great": "Petunia is clearly the most distinguished fern in the land.",
+					"okay": "Petunia seems big.",
+					"bad": "Wait, the plant is the boss? That's weird."
+				},
+				{
+					"great": "Your hedge is trimmed with the precision of a surgeon.",
+					"okay": "The hedge is square.",
+					"bad": "The hedge has a bald patch. Just saying."
+				},
+				{
+					"great": "You have a very green thumb, I can tell.",
+					"okay": "Your thumb is fine.",
+					"bad": "Forty-one plants, though. That's a lot of plants.",
+					"looks": true
+				},
+				{
+					"great": "Those tulips look like they're blushing for you.",
+					"okay": "Tulips are okay.",
+					"bad": "I'm slightly allergic to your whole vibe."
+				},
+				{
+					"great": "The way you whisper to the roses is so tender.",
+					"okay": "You whisper a lot.",
+					"bad": "Do the roses answer? Because that's concerning."
+				},
+				{
+					"great": "What a handsome waistcoat. Did the ivy knit it?",
+					"okay": "Nice waistcoat.",
+					"bad": "There's a leaf stuck in your hair. Always has been.",
+					"looks": true
+				}
+			]
+		},
+		"count_mirror": {
+			"name": "Count Mirror",
+			"banner": "COUNT MIRROR",
+			"default_traits": [],
+			"silent": false,
+			"speech": [
+				"As a boy I had no friends. Then one day I polished a spoon.",
+				"He agreed with everything I said. The happiest day of our life.",
+				"REFLECTION: I did not agree. I was repeating you sarcastically.",
+				"Ten thousand mirrors, and every one finds me radiant. Unanimously!",
+				"REFLECTION: Eight of them have asked to be moved to the attic.",
+				"I could never steal. Why would I? Every treasure already looks better on me.",
+				"Behold my profile. My OTHER profile. Ah, that one. A masterpiece."
+			],
+			"reactions": {
+				"great": [
+					"You think I am the fairest? Say it to the mirror. He needs to hear it.",
+					"REFLECTION: Fine. That was a good one. Do me next.",
+					"Superb! The mirror blushed. It does that once a decade."
+				],
+				"okay": [
+					"Adequate. The mirror raises one eyebrow. I raise both.",
+					"REFLECTION: I've heard better. I've said better."
+				],
+				"bad": [
+					"My other profile is the better one. You've insulted BOTH.",
+					"REFLECTION: Ooh. He's going to sulk in the powder room.",
+					"Cruelty! I am a delicate man with enormous hair."
+				],
+				"timeout": [
+					"Speechless! Yes, I have that effect. Take your time.",
+					"REFLECTION: He's waiting. He hates waiting. Look at the face."
+				]
+			},
+			"finale": [
+				"Oh, I'm bored of this angle. Seize them! The mirror shall decide.",
+				"REFLECTION: He's done. He ran out of hair spray. Seize them."
+			],
+			"choices": [
+				{
+					"great": "Count, you are the fairest in the entire land of reflections.",
+					"okay": "You look good, Count.",
+					"bad": "You look much taller in the mirror.",
+					"looks": true
+				},
+				{
+					"great": "And your reflection! Such a thoughtful, dry wit.",
+					"okay": "Your reflection seems fine.",
+					"bad": "Your reflection is clearly the funnier one."
+				},
+				{
+					"great": "That hair has its own gravity. Astronomers are baffled.",
+					"okay": "Big hair.",
+					"bad": "Is the hair load-bearing? Looks overbuilt.",
+					"looks": true
+				},
+				{
+					"great": "The frames on these mirrors? Ornate. Opulent. Obscene!",
+					"okay": "Frames are nice.",
+					"bad": "Do you ever dust, or is it a look?"
+				},
+				{
+					"great": "Your cheekbones could slice a baguette in half.",
+					"okay": "Nice face.",
+					"bad": "Your forehead is in a different time zone.",
+					"looks": true
+				},
+				{
+					"great": "Such a thrilling accent. Say 'ravishing' again.",
+					"okay": "Fun accent.",
+					"bad": "Where is that accent from, exactly? Be honest."
+				},
+				{
+					"great": "Only you could make a cape and a ruff look inevitable.",
+					"okay": "Ruff is neat.",
+					"bad": "The ruff is a dog collar for people.",
+					"looks": true
+				}
+			]
+		},
+		"madame_minute": {
+			"name": "Madame Minute",
+			"banner": "MADAME MINUTE",
+			"default_traits": [],
+			"silent": false,
+			"speech": [
+				"I was born eleven days late. I've been apologising to calendars since.",
+				"So I built a home where time does as it's told. Except the kitchen.",
+				"In the slow room I have been drinking one cup of tea since spring.",
+				"Nine hundred clocks. Nine hundred and one, if you count the sarcastic cuckoo.",
+				"You are four seconds behind schedule. I admire the commitment to lateness.",
+				"Punctuality is the politeness of kings. Also of headmistresses.",
+				"I never raise my voice. I simply lower the temperature of the room."
+			],
+			"reactions": {
+				"great": [
+					"You like my clocks? All nine hundred? Even the sarcastic cuckoo?",
+					"Punctual AND polite. I'm adding a minute to your doom. As a treat.",
+					"Prompt! Yes! You may stand up straight."
+				],
+				"okay": [
+					"Acceptable. Tick. Tick. Tick.",
+					"Hm. Roughly adequate. No. Exactly adequate."
+				],
+				"bad": [
+					"'Roughly'? Did you say 'roughly'? Detention. Fifty minutes.",
+					"Late, rude and wrong. A rare triple.",
+					"That's three demerits and a tut."
+				],
+				"timeout": [
+					"Tick. Tock. You are wasting MY time. Mine is expensive.",
+					"I'm checking my watch. It's checking me."
+				]
+			},
+			"finale": [
+				"Time's up, dear. Quite literally. Show them to the slow room.",
+				"I have run out of minutes. Guards. Seat them in the quiet corner."
+			],
+			"choices": [
+				{
+					"great": "Your clocks are the most punctual decor I've ever seen.",
+					"okay": "Nice clocks.",
+					"bad": "Is that clock running, like, roughly on time?"
+				},
+				{
+					"great": "You wear 'prompt' better than anyone alive, Madame.",
+					"okay": "You look prompt.",
+					"bad": "You look like my school principal. Compliment!",
+					"looks": true
+				},
+				{
+					"great": "That cuckoo is a genius. Sarcasm is an art.",
+					"okay": "The cuckoo is loud.",
+					"bad": "The cuckoo seems unionised."
+				},
+				{
+					"great": "A tea that lasts since spring? Such discipline!",
+					"okay": "Tea is nice.",
+					"bad": "It's probably cold by now."
+				},
+				{
+					"great": "Your posture could straighten a clock tower.",
+					"okay": "You stand up straight.",
+					"bad": "You stand like a coat hanger.",
+					"looks": true
+				},
+				{
+					"great": "Eleven days late? That's fashionably late, then.",
+					"okay": "That's a long delay.",
+					"bad": "Honestly, eleven days late is a bit rude."
+				},
+				{
+					"great": "Your watch ticks with such authority.",
+					"okay": "Cool watch.",
+					"bad": "My watch says you owe me ten minutes."
+				}
+			]
+		},
+		"leviathan": {
+			"name": "Leviathan",
+			"banner": "CAPTAIN LEVIATHAN",
+			"default_traits": [],
+			"silent": false,
+			"speech": [
+				"They call me Leviathan. I asked them to. Several times. In writing.",
+				"I found the beast asleep in the bay and did what any visionary would.",
+				"Forty rooms, a ballroom and a gift shop, all on one snoring landlord.",
+				"AHOY! Starboard! Port! The other one! Larboard? I only know four.",
+				"The hat is load-bearing. Do not ask which load.",
+				"I am the terror of the seven seas. Four, technically. The others are lakes.",
+				"Shh. Whisper near the floor. The landlord is a very light sleeper."
+			],
+			"reactions": {
+				"great": [
+					"You think the hat is impressive? It's load-bearing, you know.",
+					"A fine captain? Me? Go on. Use nautical words.",
+					"Shiver me timbers! Is that a salute? I'm blushing."
+				],
+				"okay": [
+					"Aye. That'll do, sailor. Barely.",
+					"Hm. Passable. Like a damp biscuit."
+				],
+				"bad": [
+					"Mutiny! You said 'boat' in front of the hat! Say 'vessel'!",
+					"That's the wrong end of the ship, landlubber.",
+					"Don't touch the hat. NOBODY touches the hat."
+				],
+				"timeout": [
+					"Silence on deck? Fine. I'll hear the barnacles.",
+					"Hello? Anybody on the poop deck?"
+				]
+			},
+			"finale": [
+				"Abandon ship! Not me. You. Into the brig. It's a closet. It's a nice closet.",
+				"That's enough, matey. All hands! Put them below. Below is the basement."
+			],
+			"choices": [
+				{
+					"great": "What a magnificent hat, Captain! Truly legendary.",
+					"okay": "Nice hat.",
+					"bad": "Is the hat sinking, or is that just you?",
+					"looks": true
+				},
+				{
+					"great": "Ahoy, Captain! You know all the best nautical words.",
+					"okay": "I like boats.",
+					"bad": "That's not even a word. 'Larboard'? Really?"
+				},
+				{
+					"great": "A salute for the finest captain of the four seas!",
+					"okay": "Good day, sir.",
+					"bad": "You're basically a small man in a big hat."
+				},
+				{
+					"great": "Living on a sea monster? Brilliant real estate.",
+					"okay": "Cool lair.",
+					"bad": "Does the rent get cheaper if it wakes up?"
+				},
+				{
+					"great": "You wear that hat like a lighthouse wears a lamp.",
+					"okay": "The hat is big.",
+					"bad": "You wear that hat like a hat wears a man.",
+					"looks": true
+				},
+				{
+					"great": "Your whisper near the floor is chilling and elegant.",
+					"okay": "Quiet voice.",
+					"bad": "Can you stop whispering? I can't hear you."
+				},
+				{
+					"great": "The gift shop alone is worth the voyage.",
+					"okay": "There's a gift shop.",
+					"bad": "The gift shop only sells hats."
+				}
+			]
+		},
+		"the_mime": {
+			"name": "The Mime",
+			"banner": "THE MIME",
+			"default_traits": [],
+			"silent": true,
+			"speech": [
+				"[Mimes a coat check. Hands you a ticket. Holds out his hat. Keeps holding.]",
+				"[Mimes capes flapping. Covers his ears. Mimes a headache the size of a city.]",
+				"[Mimes filing a noise complaint. The form is blank. He files 400 more.]",
+				"[Pulls an invisible rope. The rope pulls back. He loses. Nods respectfully.]",
+				"[Is trapped in a box. It's a very nice box. He decorates it. He stays.]",
+				"[Points at you. Points at himself. Draws a heart. Tears it up. Draws a bigger one.]",
+				"[Pretends to be a lighthouse. Sweeps the room. Finds you. Gasps. Wonderful.]"
+			],
+			"reactions": {
+				"great": [
+					"[Hand on heart. One mimed tear. He catches it and puts it in his pocket.]",
+					"[Gestures: more. Bigger. From the diaphragm.]",
+					"[Bows so low he finds a coin. Mimes keeping it.]"
+				],
+				"okay": [
+					"[A polite tip of an invisible hat.]",
+					"[Claps with just two fingers. It still counts.]"
+				],
+				"bad": [
+					"[Gasps. Clutches pearls. Faints into an invisible armchair.]",
+					"[Mimes writing a very short review. One star. He draws the star.]",
+					"[Locks you in a tiny box. Unlocks it. Apologises. Locks it again.]"
+				],
+				"timeout": [
+					"[Taps an invisible watch. Taps it harder. It's a very sarcastic watch.]",
+					"[Yawns. Mimes tumbleweed. Mimes sad tumbleweed.]"
+				]
+			},
+			"finale": [
+				"[Mimes a drum roll. Mimes a gavel. Mimes 'take them away', gently, with jazz hands.]",
+				"[Takes a long bow. The curtain, which is invisible, falls. They applaud.]"
+			],
+			"choices": [
+				{
+					"great": "[Applaud wildly. Whistle. Throw an imaginary rose.]",
+					"okay": "[Give a polite thumbs up.]",
+					"bad": "[Shout 'SPEAK UP!' Oh no.]"
+				},
+				{
+					"great": "[Bow deeply. He can't resist bowing back.]",
+					"okay": "[Nod, with some respect.]",
+					"bad": "[Ask him to say something. Anything.]"
+				},
+				{
+					"great": "[Mime a standing ovation. Cry a little.]",
+					"okay": "[Clap twice, slowly.]",
+					"bad": "[Mime 'boring' and yawn like a bear.]"
+				},
+				{
+					"great": "[Hold up a 10/10 card. Wipe an eye.]",
+					"okay": "[Hold up a 6/10 card.]",
+					"bad": "[Hold up a 'LOUDER' sign. He can't.]"
+				},
+				{
+					"great": "[Do a flourish and gasp: 'Bravo!' silently.]",
+					"okay": "[Shrug admiringly.]",
+					"bad": "[Pretend to rescue him from a box he loves.]"
+				},
+				{
+					"great": "[Imitate his walk. Badly. With love.]",
+					"okay": "[Mime 'nice outfit'.]",
+					"bad": "[Poke the invisible wall. It falls over.]",
+					"looks": true
+				}
+			]
+		}
+	}
+}
