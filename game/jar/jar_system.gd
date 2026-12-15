@@ -58,7 +58,7 @@ var _cam: Camera3D = null
 var _cam_pos: Vector3 = Vector3.ZERO
 var _hud: CanvasLayer = null
 var _hud_label: Label = null
-var _snapshot_asked: bool = false
+var _log_accum: float = 0.0
 var _hold_station_hint: int = -1
 
 
@@ -79,6 +79,7 @@ func _ready() -> void:
 		level_root = get_parent()
 	Net.player_left.connect(_on_player_left)
 	Net.player_joined.connect(_on_player_joined)
+	Net.connected_to_host.connect(_request_snapshot)
 	if not multiplayer.is_server():
 		_request_snapshot.call_deferred()
 
@@ -88,6 +89,8 @@ func _exit_tree() -> void:
 		Net.player_left.disconnect(_on_player_left)
 	if Net.player_joined.is_connected(_on_player_joined):
 		Net.player_joined.disconnect(_on_player_joined)
+	if Net.connected_to_host.is_connected(_request_snapshot):
+		Net.connected_to_host.disconnect(_request_snapshot)
 
 
 # --- queries -------------------------------------------------------------------
@@ -612,6 +615,13 @@ func _ensure_hud() -> void:
 
 
 func _process(delta: float) -> void:
+	_log_accum += delta
+	if Log.enabled and _log_accum >= 0.5:
+		_log_accum = 0.0
+		for peer: int in pets.keys():
+			var lp: Pet = pets[peer] as Pet
+			if lp != null:
+				Log.event("pet_pos", {"id": peer, "x": snappedf(lp.global_position.x, 0.01), "y": snappedf(lp.global_position.y, 0.01), "z": snappedf(lp.global_position.z, 0.01), "state": int(lp.state)})
 	for peer: int in pets.keys():
 		var pet: Pet = pets[peer] as Pet
 		if pet != null and is_instance_valid(pet) and not multiplayer.is_server():
@@ -664,10 +674,9 @@ func _jarred_text(e: Entry) -> String:
 # --- late joiners --------------------------------------------------------------------
 
 func _request_snapshot() -> void:
-	if _snapshot_asked or multiplayer.is_server() or multiplayer.multiplayer_peer == null:
+	if multiplayer.is_server() or multiplayer.multiplayer_peer == null:
 		return
-	_snapshot_asked = true
-	_ask_snapshot.rpc_id(1)
+	_ask_snapshot.rpc_id(1) # idempotent: entries we already have are skipped
 
 
 @rpc("any_peer", "call_remote", "reliable")

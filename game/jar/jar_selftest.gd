@@ -33,6 +33,7 @@ func run() -> void:
 	await _pet_movement()
 	await _tricks()
 	_guards_ignore_pets()
+	await _late_joiner()
 	await _real_player()
 	finished.emit(failures)
 
@@ -333,3 +334,34 @@ func _real_player() -> void:
 	await frames(2)
 	check(not p.knocked_out and _freed_log == [[1, 2]], "smashing the jar also revives the body, freed by peer 2")
 	p.queue_free()
+
+
+## A second JarSystem (a client that joins late) rebuilds the jarred state from a snapshot.
+func _late_joiner() -> void:
+	_jars.host_jar(1, 2, "Late")
+	_jars.entries[1].smash = 0.4
+	var snap: Array = _jars._snapshot()
+	var jar_a: JarStation = _level.get_node("Jar_A") as JarStation
+	jar_a.remove_from_group(JarStation.JAR_GROUP) # one level per tree in the real game: hide the first level's jar from the second system
+	var level2: Node3D = Node3D.new()
+	level2.name = "Level2"
+	get_tree().root.add_child(level2)
+	var st: JarStation = JarStation.new()
+	st.name = "Jar_A"
+	st.position = Vector3(5, 0, 5)
+	level2.add_child(st)
+	var late: JarSystem = JarSystem.new()
+	late.local_presentation = false
+	late.attach(level2)
+	await frames(2)
+	check(not late.is_jarred(1), "the late joiner starts with nothing")
+	late._send_snapshot(snap)
+	check(late.is_jarred(1) and late.pet_of(1) != null and late.pet_of(1).state == Pet.State.CONTROLLED, "snapshot recreates the jarred player and their pet")
+	check(late.station_at(0).occupied and late.station_at(0).occupant_peer == 1 and is_equal_approx(late.station_at(0).smash_progress, 0.4), "snapshot restores the occupied jar and its cracks")
+	late._send_snapshot(snap)
+	check(late.jarred_count() == 1, "a repeated snapshot is harmless")
+	late.queue_free()
+	level2.queue_free()
+	jar_a.add_to_group(JarStation.JAR_GROUP)
+	_jars.host_free(1, 0, false)
+	await frames(2)

@@ -216,7 +216,7 @@ func _build_goldfish() -> void:
 
 func _build_vacuum() -> void:
 	var shell: StandardMaterial3D = mat(Color("3a3f4d"), 0.35, 0.3)
-	var top: StandardMaterial3D = mat(Color("e7ecf2"), 0.25, 0.1)
+	var top: StandardMaterial3D = mat(Color("7f93b0"), 0.3, 0.1)
 	var bumper: StandardMaterial3D = mat(Color("ffb703"), 0.6)
 	var dark: StandardMaterial3D = mat(Color("121217"), 0.4)
 	var led: StandardMaterial3D = mat(Color("52ff8a"), 0.2)
