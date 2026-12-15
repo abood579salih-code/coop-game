@@ -15,7 +15,9 @@ Self-contained guard module: patrol from level data, vision cone, hearing, a sus
 | `guard_agent.gd` | Gray-box body with `?` / `!` and subtitle labels. Replaceable. |
 | `guard_config.gd` | `GuardConfig` Resource with every tunable. |
 
-## Wiring it into a level (every peer runs this, same as level loading)
+## Wiring it into a level
+Done for you by `world/guard_setup.gd` (`GuardSetup.install`, used by the slice and Level 01); the snippet below is what it does (every peer runs this, same as level loading).
+
 ```gdscript
 var guards := GuardManager.new()
 guards.name = "Guards"                 # same path on every peer, e.g. World/Guards next to World/Players

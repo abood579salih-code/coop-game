@@ -8,7 +8,7 @@ ground `y=0`, upper `y=6`, roof `y=12`.
 |---|---|
 | `level_01_greybox.tscn` | The level. Plain nodes only, no scripts, so it opens anywhere. Generated, see below. |
 | `level_01.tscn` | What the game loads: inherits the greybox and adds `level_01.gd`. |
-| `level_01.gd` | `class_name Level01 extends World`. Adds `set_gate_open(id, open)` and `get_collapse_floors(t)`. |
+| `level_01.gd` | `class_name Level01 extends World`. `set_gate_open`, `get_collapse_floors(t)`, and the playable loop (see `docs/ARCHITECTURE.md`, "Level 01 as built"). `level_01.json` is its runtime copy of the design JSON. |
 | `tools/build_level_01.gd` | Generator. Reads the JSON, writes `level_01_greybox.tscn`, bakes the navmesh. |
 | `tools/screenshot_level_01.gd` | Renders the images in `screenshots/`. |
 | `../../tests/test_level_01.gd` | Headless test, picked up by `tools/run_tests.sh`. |
@@ -20,13 +20,12 @@ ground `y=0`, upper `y=6`, roof `y=12`.
 ## Loading it from the core game
 
 The scene root extends `World` and already has `Players`, `Spawner` and `SpawnPoints` (S0 to S3 on Gala Street), so players
-spawn exactly as in `test_level`. One line is needed in `game/main.gd` (not changed by this PR):
+spawn exactly as in `test_level`. `game/main.gd` has the `level_01` entry now (shown here for reference):
 
 ```gdscript
 const LEVELS: Dictionary = {
-	"test_level": "res://world/test_level.tscn",
-	"slice": "res://world/slice_level.tscn",
-	"level_01": "res://levels/level_01/level_01.tscn",   # add this
+	# ...
+	"level_01": "res://levels/level_01/level_01.tscn",
 }
 ```
 
