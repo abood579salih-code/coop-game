@@ -6,6 +6,10 @@ extends Node
 ##  - Quick chat (T): opens a list; 1-6 says a line to the crew (feed on the left + bubble over your head).
 ## Lives at the same node path on every peer (ControlsLayer adds it), so plain RPCs reach everyone.
 
+## Emitted on every peer for each ping / chat line (levels such as the tutorial listen to react to them).
+signal ping_placed(peer: int, pos: Vector3, kind: StringName)
+signal chat_said(peer: int, idx: int)
+
 const PING_LIFE: float = 8.0
 const PING_COOLDOWN_MS: int = 400
 const CHAT_COOLDOWN_MS: int = 700
@@ -206,6 +210,7 @@ func _ping(peer: int, pos: Vector3, text: String, kind: StringName, follow: Node
 	l.text = text
 	Sfx.play(&"ui_confirm", -6.0)
 	Log.event("ping", {"by": peer, "kind": String(kind), "text": text})
+	ping_placed.emit(peer, pos, kind)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -243,6 +248,7 @@ func _chat(peer: int, idx: int) -> void:
 					b.queue_free())
 	Sfx.play(&"ui_click", -6.0)
 	Log.event("quick_chat", {"by": peer, "line": idx})
+	chat_said.emit(peer, idx)
 
 
 func marker_count() -> int:

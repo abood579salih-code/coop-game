@@ -24,6 +24,37 @@ var _saved_mult: float = 1.0
 var _redirected_at: int = -100000
 
 
+## ControlsLayer's PingChat (MMB ping, T quick chat) serves human players; the tutorial listens to it on the host.
+## Bots (tests) have no mouse, so for them this node still pings and chats by itself.
+const CORE_CHAT_TO_LINE: Array[int] = [3, 0, 1, 0, 2, 2] ## PingChat line -> LINES index (Over here, Go go go, Wait, Guard, High-five me, Help)
+
+var _core: PingChat
+
+
+func _ready() -> void:
+	var layer: Node = get_tree().current_scene.get_node_or_null("Controls") if get_tree().current_scene != null else null
+	_core = layer.get_node_or_null("PingChat") as PingChat if layer != null else null
+	if _core != null and multiplayer.is_server():
+		_core.ping_placed.connect(_on_core_ping)
+		_core.chat_said.connect(_on_core_chat)
+
+
+func _human(me: Player) -> bool:
+	return _core != null and not (me.input_source is BotInput)
+
+
+func _on_core_ping(peer: int, pos: Vector3, _kind: StringName) -> void:
+	for p: Player in level.players():
+		if p.peer_id == peer:
+			level.on_ping(p, p.global_position + Vector3.UP * 1.6, pos)
+
+
+func _on_core_chat(peer: int, idx: int) -> void:
+	for p: Player in level.players():
+		if p.peer_id == peer and idx >= 0 and idx < CORE_CHAT_TO_LINE.size():
+			level.on_quick_chat(p, CORE_CHAT_TO_LINE[idx])
+
+
 ## The Player this peer controls, or null.
 func local_player() -> Player:
 	var me: int = multiplayer.get_unique_id() if multiplayer.has_multiplayer_peer() else 1
@@ -38,9 +69,9 @@ func _physics_process(_delta: float) -> void:
 	if me == null or me.input_source == null:
 		return
 	var inp: InputSource = me.input_source
-	if inp.just_pressed(&"ping"):
+	if inp.just_pressed(&"ping") and not _human(me):
 		_do_ping(me)
-	if inp.just_pressed(&"quick_chat"):
+	if inp.just_pressed(&"quick_chat") and not _human(me):
 		_req_chat.rpc_id(1, _next_line)
 		_next_line = (_next_line + 1) % LINES.size()
 	if inp.just_pressed(&"high_five") and level.buddy != null and level.flag("buddy_active") \
