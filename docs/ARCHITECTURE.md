@@ -1,0 +1,54 @@
+# CAPERS: Architecture (read before any code work)
+
+Godot 4.8, GDScript, Forward+. Project root is `game/`. Static typing everywhere (`var x: int`), `class_name` on reusable scripts.
+
+## Folder layout
+```
+game/
+  project.godot
+  autoload/        Net.gd (connection + players), Game.gd (run state), Log.gd (test logging)
+  core/            input_source.gd, bot_input.gd, player_input.gd, interactable.gd
+  player/          player.tscn, player.gd, player_camera.gd
+  powers/          power_def.gd (Resource), power_behavior.gd (base), behaviors/*.gd, defs/*.tres
+  fusions/         fusion_def.gd (Resource), fusion_system.gd, behaviors/*.gd, defs/*.tres
+  big_guy/         big_guy.tscn, big_guy.gd
+  world/           level_builder.gd, slice_level.tscn, guard.tscn/.gd, collapse.gd, escape_*.gd
+  ui/              hud.tscn/.gd, menu.tscn/.gd
+  tests/           bot scripts + test scenes
+tools/run_tests.sh  runs every test headless, exit 0 = all passed
+```
+
+## Networking model
+- **Listen server, ENet, max 4 peers.** `Net.host(port)` / `Net.join(ip, port)`. Peer 1 is the host and is also a player.
+- **Movement is owned by the owning peer** (`set_multiplayer_authority(peer_id)` on each Player; a `MultiplayerSynchronizer` replicates transform, velocity, scale, anim state). It's co-op, so feel beats anti-cheat.
+- **Everything else is host-authoritative:** power pickups, fusions, doors, guards, alarms, suspicion, collapse timer, escape planting. Clients ask via `@rpc("any_peer", "call_local", "reliable")` request functions on the host; the host validates and applies, then state replicates (synchronizers or `@rpc("authority")` broadcasts).
+- Players spawn through a `MultiplayerSpawner` under `World/Players`, node name = peer id.
+- `Game` (autoload) holds run state: `phase` (RIDE_IN, CAPER, GETAWAY, WON, LOST), `planted_escape` (String), `collapse_time_left`, `alarm_level`. Host changes it, broadcasts via RPC.
+
+## Input abstraction (makes headless tests possible)
+- `InputSource` (base, `core/input_source.gd`): `get_move() -> Vector2`, `get_look_delta() -> Vector2`, `is_pressed(action: StringName) -> bool`, `just_pressed(action) -> bool`.
+- `PlayerInput` reads real devices. `BotInput` plays a script: an Array of steps `{t: float, move: Vector2, press: [actions], look_yaw: float}` or loads one from `tests/bots/*.json`.
+- Player only ever reads its `input_source`. Never call `Input.*` inside gameplay code.
+- Actions (InputMap): `move_*`, `jump`, `interact`, `power_1`, `power_2`, `drop_power`, `high_five`, `ping`, `quick_chat`.
+
+## Command line (used by tests and by players)
+`godot --path game -- --host --port=7777` · `--join=127.0.0.1 --port=7777` · `--name=Kiko` · `--bot=tests/bots/x.json` · `--quit-after=20` · `--test-log=/tmp/x.log` · `--level=slice`.
+Headless runs write one JSON line per event to the test log via `Log.event(name, data)`; tests assert on those lines.
+
+## Powers (data-driven)
+- `PowerDef` Resource: `id: StringName`, `display_name`, `description`, `quirk`, `cooldown: float`, `duration: float`, `behavior: Script`, `color: Color`.
+- `PowerBehavior` (Node, child of Player): `activate()`, `deactivate()`, `physics_tick(delta)`, `can_activate() -> bool`. Has `player` reference. Quirks live in the behavior.
+- Player has 2 slots: `power_slots: Array[StringName]` (host-authoritative, synced). Activation: owner presses `power_1/2`, behavior runs locally for movement effects AND the host is told via RPC so world effects (doodled doors, swap targets) are created by the host and replicated.
+- Adding a power = one `.tres` + one behavior script. No edits elsewhere.
+
+## Fusions
+- `FusionDef` Resource: `id`, `display_name`, `power_a`, `power_b`, `duration`, `behavior: Script`.
+- `FusionSystem` (host) handles high-five: two players within 2 m press `high_five` within 0.5 s; if any of A's powers plus any of B's matches a recipe (order-free), both get the fusion behavior for `duration`. No match → both "fall over" for 1 s and the combo is logged as discovered-failed.
+
+## Performance rules
+Gray-box meshes share one material per color. Repeated props use MultiMeshInstance3D. No `get_node` in `_physics_process` (cache refs). Guards use simple raycast vision at 10 Hz, not every frame. Profile with `--print-fps` in a windowed run before merging anything heavy.
+
+## Testing
+- Unit-style tests: `game/tests/test_*.gd` extending `SceneTree`, run with `godot --headless --path game -s tests/test_x.gd`, exit code 0/1.
+- Multiplayer tests: `tools/run_tests.sh` launches 1 host + up to 3 clients headless with bot scripts and `--test-log`, waits, then checks logs with a small GDScript or shell assertions.
+- Every new system ships with at least one test.

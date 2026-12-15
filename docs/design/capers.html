@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>CAPERS</title>
+<style>
+@page{size:A4;margin:12mm}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:Segoe UI,Arial,sans-serif;color:#1a1f33;font-size:10.3pt;line-height:1.35;margin:0}
+.hero{background:#0f1a3a;color:#fff;padding:20px 26px;border-radius:10px;border-bottom:6px solid #f5b800;position:relative}
+.hero:after{content:"";position:absolute;left:26px;bottom:-6px;width:90px;height:6px;background:#e63946}
+.hero h1{margin:0;font-size:38pt;letter-spacing:5px;color:#f5b800;line-height:1}
+.hero .tag{font-size:11.5pt;color:#dfe4f5;margin-top:6px}
+.hero .sub{font-size:10pt;color:#e63946;font-weight:700;letter-spacing:1px;margin-top:2px}
+.hero p{margin:10px 0 0;font-size:10.8pt}
+h2{font-size:14pt;margin:14px 0 6px;color:#0f1a3a;border-left:6px solid #f5b800;padding-left:8px;break-after:avoid}
+h2 .k{color:#e63946;font-size:10pt;font-weight:600;margin-left:6px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+.grid4{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:7px}
+.card{background:#eef1f8;border-radius:8px;padding:7px 10px;break-inside:avoid}
+.card b{color:#0f1a3a}
+.card small{color:#4a5068}
+.act{background:#0f1a3a;color:#fff;border-radius:8px;padding:10px 12px;break-inside:avoid;border-top:5px solid #f5b800}
+.act.mid{border-top-color:#e63946}
+.act .n{font-size:22pt;font-weight:800;color:#f5b800;line-height:1}
+.act.mid .n{color:#e63946}
+.act b{display:block;font-size:11.5pt;letter-spacing:1px;margin:2px 0}
+.act small{color:#cfd5ea}
+.key{text-align:center;font-weight:700;font-size:12pt;color:#0f1a3a;margin:8px 0 0;padding:6px;border:2px dashed #e63946;border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:9.4pt;break-inside:avoid}
+td,th{border-bottom:1px solid #d8dcea;padding:3px 6px;text-align:left;vertical-align:top}
+th{background:#0f1a3a;color:#f5b800}
+tr:nth-child(even) td{background:#f6f7fb}
+.feature{background:#fff6d6;border:2px solid #f5b800;border-radius:8px;padding:8px 12px;break-inside:avoid}
+.feature b.t{color:#e63946;letter-spacing:1px}
+.story{background:#fff6d6;border-left:6px solid #e63946;padding:8px 12px;border-radius:6px;font-style:italic;break-inside:avoid}
+.paper{font-family:Georgia,serif;font-weight:700;font-style:normal;text-align:center;border-top:2px solid #0f1a3a;border-bottom:2px solid #0f1a3a;padding:4px;margin-top:6px;font-size:10.5pt}
+.build{background:#0f1a3a;color:#fff;border-radius:8px;padding:10px 14px;break-inside:avoid;border-left:6px solid #e63946}
+.build b{color:#f5b800}
+.foot{margin-top:10px;text-align:center;color:#777;font-size:9pt}
+ul{margin:3px 0;padding-left:17px}
+li{margin:1px 0}
+p{margin:4px 0}
+.pb{break-before:page}
+.avoid{break-inside:avoid}
+</style></head><body>
+
+<div class="hero">
+<h1>CAPERS</h1>
+<div class="tag">A 1–4 player co-op superhero heist roguelite (working title)</div>
+<div class="sub">CAPER = HEIST. CAPE = HERO.</div>
+<p>A supervillain confiscated your team's powers. Cruise across the city to his lair. Break in. Steal powers back from his vault (anyone's, not just yours). Mash them together. Rescue whoever he's holding. Get out before he comes home. Then survive the getaway.</p>
+</div>
+
+<h2>The run in three acts</h2>
+<div class="grid3">
+<div class="act"><div class="n">1</div><b>THE RIDE IN</b><small>Fun and playful. You set things up. (3–5 min)</small></div>
+<div class="act mid"><div class="n">2</div><b>THE CAPER</b><small>Sneak, steal powers, fuse them, solve the vault.</small></div>
+<div class="act"><div class="n">3</div><b>THE GETAWAY</b><small>The lair collapses. The villain is out for blood. Everything you set up on the way in pays off.</small></div>
+</div>
+<div class="key">"What you do on the way in decides how you get out."</div>
+
+<h2>Act 1: The Ride In <span class="k">fun on the way</span></h2>
+<div class="grid">
+<div class="card"><b>The city is a playground.</b> Rooftop runs, gliding, Stretch-slingshotting teammates across streets, riding on a giant (Grow) teammate's shoulders.</div>
+<div class="card"><b>The Heromobile.</b> Your crew's ride, upgraded at HQ. Co-op driving: one steers, one does pedals, one works gadget/boost, one stands on the roof using powers. Chaos guaranteed.</div>
+<div class="card"><b>Street Heroics.</b> Quick optional good deeds: stop a purse snatcher, catch a runaway bus, Stretch a cat down from a tree. Raises City Opinion, earns Juice.</div>
+<div class="card"><b>Secret Identity.</b> You're in civvies. Fans and paparazzi spot you; change in phone booths. Blow your cover and the villain hears you're coming (shorter Villain ETA).</div>
+<div class="card"><b>Prep Stops.</b> Buy a henchman uniform at the costume shop, meet an informant on a park bench, pick up blueprints.</div>
+<div class="card"><b>Plant the Escape.</b> Park a getaway car, rig a rooftop zipline, bribe the drawbridge operator, doodle a door on an alley wall. Pays off only later.</div>
+<div class="card"><b>Choose your way in.</b> Front door in the Big Guy disguise, rooftop drop, sewer, hidden in pizza boxes, or human cannonball.</div>
+<div class="card"><b>Replays.</b> Mastered it? The Express Route skips straight to the action.</div>
+</div>
+
+<h2 class="pb">Act 2: The Caper <span class="k">powers are the loot</span></h2>
+<p>Each hero has <b>one innate trait</b> plus <b>2 slots for stolen powers</b> that change every run.</p>
+<table>
+<tr><th style="width:15%">Power</th><th style="width:43%">What it does</th><th>The quirk</th></tr>
+<tr><td><b>Phase</b></td><td>Walk through walls</td><td>You drop whatever you're holding</td></tr>
+<tr><td><b>Shrink</b></td><td>Mouse-sized: vents, keyholes, ride in a teammate's pocket</td><td>Things can step on you; your voice chat pitches up</td></tr>
+<tr><td><b>Grow</b></td><td>Giant: lift vault doors, carry the team</td><td>Doesn't fit through doors; every step is loud</td></tr>
+<tr><td><b>Stretch</b></td><td>Rubber limbs, grab from far, act as a slingshot</td><td>Limbs tangle with teammates'</td></tr>
+<tr><td><b>Swap</b></td><td>Trade places with anything you can see</td><td>You keep your momentum, including falling</td></tr>
+<tr><td><b>Throw Voice</b></td><td>Your real voice comes out of any object you tag</td><td>Guards hear everything you say through it</td></tr>
+<tr><td><b>Possess</b></td><td>Take over a guard</td><td>Your empty body lies on the floor</td></tr>
+<tr><td><b>Rewind</b></td><td>An echo replays your last 5 seconds</td><td>The echo sets off alarms too</td></tr>
+<tr><td><b>Doodle</b></td><td>Draw a door, ladder or rope; it's real for 10 s</td><td>It's real for guards too</td></tr>
+<tr><td><b>Speed</b></td><td>Superspeed</td><td>You can't stop; braking = hitting a wall</td></tr>
+<tr><td><b>Gravity</b></td><td>Flip your personal gravity</td><td>Your loot falls "up" with you</td></tr>
+<tr><td><b>Copycat</b></td><td>Copy the last power you touched</td><td>You get its quirk too</td></tr>
+</table>
+
+<h2>Fusions <span class="k">two players high-five to fuse · ~40 to discover</span></h2>
+<div class="grid3">
+<div class="card"><b>Pocket Rocket</b><br><small>Shrink + Stretch: fire a tiny teammate through a laser grid.</small></div>
+<div class="card"><b>Puppet Show</b><br><small>Possess + Throw Voice: the possessed guard says whatever you say.</small></div>
+<div class="card"><b>The Big Door</b><br><small>Doodle + Grow: a doorway the size of a building.</small></div>
+<div class="card"><b>Elevator</b><br><small>Grow + Phase: sink through the floor dragging the team along.</small></div>
+<div class="card"><b>Echo Army</b><br><small>Rewind + Speed: a trail of clones distracts guards.</small></div>
+<div class="card"><b>Upside-Down Heist</b><br><small>Swap + Gravity: the whole team on the ceiling.</small></div>
+</div>
+
+<h2>THE BIG GUY <span class="k">signature mechanic</span></h2>
+<div class="feature">Up to 4 heroes stack inside one stolen henchman suit.
+<div class="grid4" style="margin-top:6px">
+<div class="card" style="background:#fff"><b>Legs</b><br><small>Walks, but can't see.</small></div>
+<div class="card" style="background:#fff"><b>Arms</b><br><small>Swipes keycards, shakes hands.</small></div>
+<div class="card" style="background:#fff"><b>Head</b><br><small>Talks to guards.</small></div>
+<div class="card" style="background:#fff"><b>Hat</b><br><small>Only one who sees over crowds. Directs everyone.</small></div>
+</div>
+<p style="margin-top:6px"><b class="t">Disagree</b> and the henchman wobbles. Suspicion rises.</p></div>
+
+<h2 class="pb">The villain comes home</h2>
+<div class="grid">
+<div class="card"><b>Villain ETA clock.</b> Ticks while he's at a gala; watch him live on the lair's TVs. Stall him with side jobs: prank calls, let his tyres down, fake news report.</div>
+<div class="card"><b>When he returns</b> he roams as an unbeatable boss. Get caught and <b>the Monologue</b> starts: pick flattering prompts ("Tell me about your childhood!") to keep him talking while the team finishes.</div>
+</div>
+
+<h2>Missions</h2>
+<div class="grid3">
+<div class="card"><b>Heist</b><br><small>Powers and loot.</small></div>
+<div class="card"><b>Rescue "the Package"</b><br><small>A person with personality: a scientist who stops to study everything, a sleepwalking mayor, an influencer livestreaming the rescue, a defecting henchman who still salutes guards, a very heavy baby kaiju.</small></div>
+<div class="card"><b>Sabotage</b><br><small>A doomsday device is always ticking somewhere. Stopping it is optional.</small></div>
+</div>
+
+<h2>Villains &amp; lairs</h2>
+<table>
+<tr><th style="width:18%">Villain</th><th style="width:44%">Lair twist</th><th>Vault puzzle</th></tr>
+<tr><td><b>Madame Minute</b></td><td>Rooms run at different speeds of time</td><td>Opens only at midnight in its own time zone</td></tr>
+<tr><td><b>The Gardener</b></td><td>A living plant that regrows into new layouts</td><td>Grow the vine key without waking the flytrap</td></tr>
+<tr><td><b>Count Mirror</b></td><td>Half the lair is a mirror world; guards live in reflections</td><td>Do every step in mirror image</td></tr>
+<tr><td><b>Leviathan</b></td><td>Built on a sleeping kaiju; waking it tilts the level</td><td>The vault is in the stomach; acid is rising</td></tr>
+<tr><td><b>The Collector</b></td><td>Keeps everything in display cases, including heroes</td><td>Home of most rescue missions</td></tr>
+<tr><td><b>The Mime</b></td><td>Total silence: in-game voice cut, pings and emotes only</td><td>Charades puzzles</td></tr>
+</table>
+<p><b>Beaten villains escape later</b> with lair upgrades that counter how you beat them.</p>
+
+<div class="card" style="margin-top:6px"><b>Escape-room teamwork:</b> the Hat directs the Big Guy · the Telepath sees what everyone sees · Throw Voice and Shrink change how you talk · split-knowledge vault puzzles where each player holds one piece.</div>
+
+<h2>Act 3: The Getaway <span class="k">intense</span></h2>
+<div class="grid">
+<div class="card"><b>Lair Collapse.</b> Grabbing the prize triggers self-destruct. Rooms flood, floors crumble, the route rebuilds itself as you run. Countdown on screen.</div>
+<div class="card"><b>He uses what you left behind.</b> Every power you didn't steal, the villain now uses against you. Greed is strategy: steal more, face a weaker villain.</div>
+<div class="card"><b>Unstable powers.</b> Vault containment broke. Every 30 s stolen powers surge and swap at random. Adapt on the fly.</div>
+<div class="card"><b>Heavy choices.</b> Loot is physical and slows you. Carry the Package and you're slower still. "Drop the gold or leave the scientist?"</div>
+</div>
+
+<div class="pb"></div>
+<div class="card avoid"><b>Three-stage escape:</b>
+<b style="color:#e63946">(1)</b> collapsing lair → <b style="color:#e63946">(2)</b> city chase vs henchmen, police and the villain's war machine → <b style="color:#e63946">(3)</b> extraction: rooftop helicopter, train jump, harbour boat, or whatever you planted.</div>
+<div class="grid" style="margin-top:7px">
+<div class="card"><b>Your setup pays off.</b> The getaway car you parked, the zipline you rigged, the doodled door in the alley.</div>
+<div class="card"><b>The city remembers.</b> City Opinion from Act 1 decides who helps. Saved people? Civilians block henchmen, open shortcuts, lend you a car. Ignored them? The police think <i>you're</i> the criminals.</div>
+<div class="card"><b>Last Stand.</b> One hero holds the door so the others make it out. They get captured, unlocking a rescue mission next run.</div>
+<div class="card"><b>The finale.</b> Slow-motion final jump, music at full blast. Then a newspaper front page generated from the run:
+<div class="paper">HEROES SAVE CITY. ALSO, WHERE IS THE MAYOR'S CAT?</div></div>
+</div>
+
+<h2>No one sits out</h2>
+<div class="card">Downed heroes go into the villain's <b>display jar</b> and control his pet (cat, goldfish or robot vacuum) to help. Teammates smash the jar to revive them.</div>
+
+<h2>Between floors &amp; between runs</h2>
+<div class="grid">
+<div class="card"><b>Phone Booth checkpoint</b> <small>(bigger on the inside)</small>
+<ul><li>Swap powers</li><li>Power them up with Juice</li><li>Pay to remove a quirk, or take a cursed power for a big upside</li><li>Practice fusions</li></ul></div>
+<div class="card"><b>HQ under a laundromat</b>
+<ul><li>Rescued heroes join the roster with innate traits: <b>Telepath</b> sees what all teammates see but can't touch anything; <b>Brute</b> has no stolen powers but carries anything; <b>Twins</b>: one player controls two small bodies</li><li>Upgrade the Heromobile</li><li>Rogues Gallery of beaten villains</li></ul></div>
+</div>
+
+<h2>One run, in one scene</h2>
+<div class="story">Kiko, Dev, Sam and Rin pile into the Heromobile. Rin steers, Dev does the pedals, and they wipe out a fruit stand. Sam Stretches a cat out of a tree; the grateful owner turns out to be a bridge operator. They rig a zipline on the roof opposite the lair. Inside, Sam's voice comes out of a vase: "Uh... guards, the boss wants pizza." Kiko, shrunk, gets fired through the lasers as a Pocket Rocket. Rin doodles a door on the vault. Then the lair starts collapsing, the villain is home, and he's using the Speed power they left behind. Their powers surge and swap mid-run. Dev holds the door. The rest zipline out, the bridge operator raises the bridge behind them, and the villain's war machine goes into the river.
+<div class="paper">MYSTERY HEROES ESCAPE. VILLAIN DESCRIBED AS 'VERY HURT.'</div>
+<div style="text-align:right;margin-top:4px;font-style:normal"><b>Next run: rescue Dev.</b></div></div>
+
+<h2>Modes &amp; extras</h2>
+<div class="grid4">
+<div class="card"><b>Hench</b><br><small>Play as the minions robbing the heroes' HQ.</small></div>
+<div class="card"><b>Small Hours</b><br><small>All-Shrink mode in a normal house.</small></div>
+<div class="card"><b>Heist Heist</b><br><small>Two crews, one lair. PvPvE.</small></div>
+<div class="card"><b>Return Policy</b><br><small>Reverse heists: put the stolen thing back.</small></div>
+</div>
+
+<h2>Build first</h2>
+<div class="build">Prototype the riskiest fun first:
+<ul><li><b>6 powers + 3 fusions</b> in a gray-box room</li><li><b>The Big Guy</b></li><li><b>Ride In → Getaway payoff:</b> plant one escape route, use it under a collapse timer</li></ul>
+If friends are laughing and shouting within a week of testing, the game works.</div>
+
+<div class="foot">CAPERS: concept pitch, working title, all ideas subject to change.</div>
+</body></html>
