@@ -13,6 +13,9 @@ extends Node3D
 func _ready() -> void:
 	_spawner.spawn_function = _spawn_player
 	_build()
+	# Visual passes: materials and set dressing first, then lights/sky/post (see docs/GRAPHICS.md).
+	LevelDressing.apply(self, Game.level_name)
+	LevelLighting.apply(self, Game.level_name)
 	Net.player_joined.connect(_on_player_joined)
 	Net.player_left.connect(_on_player_left)
 	if Net.is_host():
