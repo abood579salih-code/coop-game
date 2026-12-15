@@ -1,0 +1,1 @@
+{"steps": [{"t": 1.8, "press": ["interact"]}, {"t": 2.5, "look_yaw": 0, "look_pitch": -15}, {"t": 5.0, "press": ["ping"]}, {"t": 7.0, "press": ["ping"]}, {"t": 9.0, "press": ["ping"]}, {"t": 11.0, "press": ["ping"]}, {"t": 13.0, "press": ["ping"]}, {"t": 15.5, "press": ["interact"]}]}

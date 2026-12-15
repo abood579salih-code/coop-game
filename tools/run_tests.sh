@@ -78,7 +78,8 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/check_logs.gd -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* ]] && checker=check_sl_logs.gd
+	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
 }
@@ -98,6 +99,21 @@ run_scenario pl_fusion_a 12 14 11 "pl_hf_late.json:--level=power_lab --give=grow
 run_scenario pl_fusion_b 13 17 14 "pl_hf_late.json:--level=power_lab --give=swap" "pl_hf_idle.json:--level=power_lab --give=phase" \
 	"pl_bigdoor_actor.json:--level=power_lab --give=doodle" "pl_bigdoor_grow.json:--level=power_lab --give=grow"
 run_scenario pl_pedestal 14 10 8 "idle.json:--level=power_lab" "pl_pedestal_user.json:--level=power_lab"
+
+# The Big Guy (bg_*, ports +90..+99), level big_guy_lab. Client bot clocks start ~2 s after the host's; roles follow boarding order.
+run_scenario bg_four 90 24 21.5 "bg_legs_a.json:--level=big_guy_lab" "bg_hat_a.json:--level=big_guy_lab" \
+	"bg_arms_a.json:--level=big_guy_lab" "bg_head_a.json:--level=big_guy_lab"
+run_scenario bg_two 91 20 17.5 "bg_legs_arms_b.json:--level=big_guy_lab" "bg_hat_head_b.json:--level=big_guy_lab"
+run_scenario bg_bust 92 17 14.5 "bg_legs_c.json:--level=big_guy_lab" "bg_hat_c.json:--level=big_guy_lab" "bg_arms_head_c.json:--level=big_guy_lab"
+
+# Slice level loop (sl_*, ports +30..+39), level slice. --warps=t:x,y,z;... are host-or-client test teleports (only under --test-log).
+# sl_zip: client plants the zipline from the anchor roof, host robs the vault and rides the line. sl_timeout: nothing planted, 6 s collapse.
+# sl_guard: a guard spots and knocks out a client standing in its cone. sl_car: client WALKS to the car spot, plants it, enters, robs, is driven out.
+SL="--level=slice --no-guards"
+run_scenario sl_zip 30 22 19 "sl_zip_host.json:$SL --warps=8.2:0,5.2,-16.5;10.8:-6,10.4,-2.5" "sl_zip_planter.json:$SL --warps=0.3:14,6.1,16;2.0:0,0.5,-4"
+run_scenario sl_timeout 31 17 14.5 "sl_grab_host.json:$SL --collapse-seconds=6 --warps=4.5:0,0.5,-4;5.4:0,5.2,-16.5" "idle.json:$SL --collapse-seconds=6"
+run_scenario sl_guard 32 12 9.5 "idle.json:--level=slice" "idle.json:--level=slice --warps=0.3:-6,0.3,-15"
+run_scenario sl_car 33 24 21 "idle.json:$SL" "sl_car_walker.json:$SL --warps=9.4:0,5.2,-16.5;11.8:-8,0.3,6.5"
 
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL TESTS PASSED"; else echo "SOME TESTS FAILED (logs: set KEEP_LOGS=1 to keep $OUT)"; fi

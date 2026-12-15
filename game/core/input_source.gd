@@ -30,6 +30,15 @@ func get_look_yaw() -> float:
 	return 0.0
 
 
+## BotInput only: an absolute pitch (radians, negative = looking down), used by the Big Guy's Hat.
+func has_look_pitch() -> bool:
+	return false
+
+
+func get_look_pitch() -> float:
+	return 0.0
+
+
 ## Peer id to face (BotInput only). 0 = none, -1 = nearest other player.
 func get_face_peer() -> int:
 	return 0

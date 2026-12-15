@@ -67,6 +67,8 @@ var launch_left: float = 0.0
 var ladder_contacts: int = 0
 var laser_immune_until_msec: int = 0 ## host side: Pocket Rocket passengers pass laser grids
 var powers: PowerController
+var suit: BigGuy = null ## set by the Big Guy suit while this player is inside (cannot move or use powers)
+var disguised: bool = false ## true inside the Big Guy suit: guards should ignore this player
 
 var input_source: InputSource
 var look_yaw: float = 0.0
@@ -126,6 +128,9 @@ func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		return
 	input_source.poll(delta)
+	if suit != null:
+		suit.occupant_tick(self, delta)
+		return
 	_update_look()
 	_move(delta)
 	_handle_actions()

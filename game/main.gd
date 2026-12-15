@@ -6,6 +6,7 @@ const LEVELS: Dictionary = {
 	"test_level": "res://world/test_level.tscn",
 	"slice": "res://world/slice_level.tscn",
 	"power_lab": "res://world/power_lab.tscn",
+	"big_guy_lab": "res://world/big_guy_lab.tscn",
 }
 const HUD_SCENE: PackedScene = preload("res://ui/hud.tscn")
 

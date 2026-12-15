@@ -2,7 +2,7 @@ class_name BotInput
 extends InputSource
 ## Plays a timed script. Step format (JSON file is {"steps": [...]} or a bare array):
 ##   {"t": seconds, "move": [x, y], "press": ["interact"], "hold": ["sprint"],
-##    "look_yaw": degrees, "face_peer": peer_id}
+##    "look_yaw": degrees, "look_pitch": degrees (absolute, negative = down; used by the Big Guy suit), "face_peer": peer_id}
 ## A step becomes active when time >= t and stays active until the next step. Missing "move" and "hold"
 ## keep their previous value; "press" fires once (just_pressed true for exactly one tick);
 ## "look_yaw" is absolute (0 = facing -Z, positive = counter-clockwise seen from above); "face_peer"
@@ -20,6 +20,8 @@ var _just: Dictionary = {}
 var _yaw: float = 0.0
 var _has_yaw: bool = false
 var _face_peer: int = 0
+var _pitch: float = 0.0
+var _has_pitch: bool = false
 
 
 static func from_file(path: String) -> BotInput:
@@ -75,6 +77,9 @@ func _apply(step: Dictionary) -> void:
 		_yaw = deg_to_rad(float(step["look_yaw"]))
 		_has_yaw = true
 		_face_peer = 0
+	if step.has("look_pitch"):
+		_pitch = deg_to_rad(float(step["look_pitch"]))
+		_has_pitch = true
 	if step.has("face_peer"):
 		_face_peer = int(step["face_peer"])
 
@@ -101,3 +106,11 @@ func get_look_yaw() -> float:
 
 func get_face_peer() -> int:
 	return _face_peer
+
+
+func has_look_pitch() -> bool:
+	return _has_pitch
+
+
+func get_look_pitch() -> float:
+	return _pitch
