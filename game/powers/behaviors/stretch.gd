@@ -15,6 +15,7 @@ func host_activate(aim: Dictionary) -> void:
 	if t == null:
 		Log.event("stretch_miss", {"by": player.peer_id})
 		return
+	player.powers.rpc_fx.rpc(&"stretch_vfx", player.global_position + Vector3.UP * 1.2, t.global_position + Vector3.UP * 0.9)
 	var to_me: Vector3 = player.global_position - t.global_position
 	var dist: float = to_me.length()
 	if t is Player:

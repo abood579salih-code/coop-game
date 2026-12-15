@@ -24,6 +24,9 @@ func host_activate(aim: Dictionary) -> void:
 		Log.event("doodle_miss", {"by": player.peer_id})
 		return
 	var wall: DoodleWall = h["wall"] as DoodleWall
+	player.powers.rpc_fx.rpc(&"doodle_vfx", h["pos"], h["normal"])
+	if float(aim.get("pitch", 0.0)) <= LADDER_PITCH: # guards come to stare at a door that was not there
+		player.get_tree().call_group(GuardSetup.GROUP, "add_lure", h["pos"], &"door", 6.0)
 	if float(aim.get("pitch", 0.0)) > LADDER_PITCH:
 		wall.ladder_at(h["pos"], h["normal"], DOOR_TIME)
 	else:

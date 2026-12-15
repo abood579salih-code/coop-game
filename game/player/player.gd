@@ -45,13 +45,16 @@ var knocked_out: bool = false:
 var body_scale: float = 1.0:
 	set(v):
 		if not is_equal_approx(v, body_scale):
+			var old_scale: float = body_scale
 			body_scale = v
+			PowerFx.scale_changed(self, old_scale, v)
 			_apply_body_scale()
 			Log.event("body_scale", {"id": peer_id, "scale": snappedf(v, 0.01)})
 var phasing: bool = false:
 	set(v):
 		if v != phasing:
 			phasing = v
+			PowerFx.phase_changed(self, v)
 			if _body != null:
 				_body.transparency = 0.6 if v else 0.0
 			Log.event("phasing", {"id": peer_id, "on": v})

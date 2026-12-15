@@ -17,6 +17,7 @@ var fusion_slot: int = -1
 var _cd: Dictionary = {} ## owner-side cooldowns, power id -> seconds left
 var _host_cd: Dictionary = {} ## host-side copy so a client cannot spam
 var _fusion_cd: float = 0.0
+var _filled: int = 0
 
 
 func _ready() -> void:
@@ -104,6 +105,10 @@ func press(slot: int) -> void:
 func _on_slots_changed() -> void:
 	if not player.is_multiplayer_authority():
 		return
+	var filled: int = player.power_slots.size() - player.power_slots.count(&"")
+	if filled > _filled:
+		Sfx.play(&"pickup")
+	_filled = filled
 	for id: StringName in behaviors:
 		if not player.power_slots.has(id) and (behaviors[id] as PowerBehavior).active:
 			(behaviors[id] as PowerBehavior).deactivate()
@@ -157,6 +162,7 @@ func request_activate(slot: int, aim: Dictionary) -> void:
 	_host_cd[id] = maxf((b.def as PowerDef).cooldown + (b.def as PowerDef).duration - 0.4, 0.0)
 	Log.event("power_host", {"id": player.peer_id, "power": String(id)})
 	b.host_activate(clean)
+	rpc_fx.rpc(id, player.global_position, Vector3.ZERO)
 
 
 # --- effect RPCs (host -> owner) --------------------------------------------------
@@ -178,6 +184,13 @@ func rpc_root(seconds: float) -> void:
 	if _from_host() and player.is_multiplayer_authority():
 		player.rooted_left = seconds
 		Log.event("rooted", {"id": player.peer_id, "seconds": seconds})
+
+
+## Cosmetic only (vfx/power_fx.gd): the host tells everyone to play an effect and/or sound. No gameplay state.
+@rpc("any_peer", "call_local", "reliable")
+func rpc_fx(kind: StringName, a: Vector3, b: Vector3) -> void:
+	if _from_host():
+		PowerFx.play(player, kind, a, b)
 
 
 ## Position only: velocity is deliberately kept (Swap quirk: swap mid-fall and you keep falling).

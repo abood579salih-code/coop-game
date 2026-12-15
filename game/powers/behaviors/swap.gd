@@ -13,6 +13,9 @@ func host_activate(aim: Dictionary) -> void:
 		return
 	var mine: Vector3 = player.global_position
 	var theirs: Vector3 = t.global_position
+	player.powers.rpc_fx.rpc(&"swap_vfx", mine, theirs)
+	if t is Player:
+		player.get_tree().call_group(GuardSetup.GROUP, "notify_swap", player.peer_id, (t as Player).peer_id)
 	player.powers.rpc_teleport.rpc_id(player.peer_id, theirs + Vector3.UP * 0.05)
 	if t is Player:
 		var tp: Player = t as Player

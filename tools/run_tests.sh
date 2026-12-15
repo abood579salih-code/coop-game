@@ -46,6 +46,17 @@ for t in "$GAME"/tests/test_*.gd; do
 	fi
 done
 
+# The VFX smoke test lives next to the effects (game/vfx/test_vfx.gd) and prints its own verdict line.
+if [ -z "${ONLY:-}" ]; then
+	timeout 60 "$GODOT" --headless --path "$GAME" -s res://vfx/test_vfx.gd >"$OUT/test_vfx.out" 2>&1
+	rc=$?
+	if [ $rc -eq 0 ] && grep -q "VFX TEST: ALL PASSED" "$OUT/test_vfx.out" && scan_errors "$OUT/test_vfx.out" "test_vfx"; then
+		echo "PASS test_vfx"
+	else
+		echo "FAIL test_vfx (exit $rc)"; cat "$OUT/test_vfx.out"; fail
+	fi
+fi
+
 # --- multiplayer scenarios ---------------------------------------------------
 # run_scenario NAME PORT_OFFSET HOST_QUIT CLIENT_QUIT HOST_BOT CLIENT_BOT...   (clients are launched 0.3 s apart)
 # A bot spec is "file.json" or "file.json:--extra=arg --more" (extra process arguments, e.g. --give=shrink --carry=crate).
