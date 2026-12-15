@@ -68,6 +68,9 @@ func _ready() -> void:
 	var settings: Button = _button(box, "Settings")
 	settings.theme_type_variation = &"GhostButton"
 	settings.pressed.connect(_show_settings)
+	var controls: Button = _button(box, "Controls")
+	controls.theme_type_variation = &"GhostButton"
+	controls.pressed.connect(_show_controls)
 	var credits: Button = _button(box, "Credits")
 	credits.theme_type_variation = &"GhostButton"
 	credits.pressed.connect(_show_credits)
@@ -83,6 +86,12 @@ func _show_credits() -> void:
 	var c: Credits = Credits.new()
 	c.name = "Credits"
 	add_child(c)
+
+
+func _show_controls() -> void:
+	var r: RebindMenu = RebindMenu.new()
+	r.name = "Controls"
+	add_child(r)
 
 
 func _show_settings() -> void:

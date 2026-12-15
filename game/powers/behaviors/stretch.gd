@@ -14,6 +14,7 @@ func host_activate(aim: Dictionary) -> void:
 	var t: Node3D = pick_target(player, aim, RANGE, &"stretchable")
 	if t == null:
 		Log.event("stretch_miss", {"by": player.peer_id})
+		player.powers.host_miss(&"stretch")
 		return
 	player.powers.rpc_fx.rpc(&"stretch_vfx", player.global_position + Vector3.UP * 1.2, t.global_position + Vector3.UP * 0.9)
 	var to_me: Vector3 = player.global_position - t.global_position

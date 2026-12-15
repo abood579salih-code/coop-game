@@ -10,6 +10,7 @@ func host_activate(aim: Dictionary) -> void:
 	var t: Node3D = pick_target(player, aim, RANGE, &"swappable")
 	if t == null:
 		Log.event("swap_miss", {"by": player.peer_id})
+		player.powers.host_miss(&"swap")
 		return
 	var mine: Vector3 = player.global_position
 	var theirs: Vector3 = t.global_position

@@ -4,7 +4,7 @@ extends Node
 ## if some power of A and some power of B match a recipe (order-free) both get the fusion; otherwise both fall over.
 ## Created lazily on the host by FusionSystem.of(node).
 
-const WINDOW: float = 0.5
+const WINDOW: float = 0.6 ## a little wider so the "wants to high-five" cue is catchable
 const RANGE: float = 2.0
 const RANGE_SLACK: float = 0.3 ## owner-authoritative positions lag a little on the host
 const FAIL_KO: float = 1.0
@@ -91,6 +91,13 @@ func high_five(p: Player) -> void:
 			continue
 		_resolve(p, q)
 		return
+	# Nobody pressed yet: cue nearby teammates so they can answer inside the window.
+	for n: Node in get_tree().get_nodes_in_group(&"players"):
+		var q: Player = n as Player
+		if q == null or q == p or q.knocked_out or q.powers.fusion_def != null:
+			continue
+		if q.global_position.distance_to(p.global_position) <= RANGE * 2.0 * maxf(p.body_scale, q.body_scale):
+			q.powers.rpc_toast.rpc_id(q.peer_id, "%s wants to high-five (press %s)" % [Net.get_player_name(p.peer_id), Bindings.glyph(&"high_five")])
 
 
 func _resolve(a: Player, b: Player) -> void:

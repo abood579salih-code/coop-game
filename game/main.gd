@@ -18,6 +18,7 @@ var _menu: Menu
 
 
 func _ready() -> void:
+	add_child(ControlsLayer.new()) # prompts, pause menu, rebinding, ping and quick chat (game/input/README.md)
 	Net.local_name = Cli.get_value("name", "Player")
 	Game.level_name = Cli.get_value("level", "test_level")
 	Net.disconnected_from_host.connect(_show_menu)
@@ -81,6 +82,11 @@ func _show_menu() -> void:
 		_menu.queue_free()
 		_start_join(ip, port))
 	add_child(_menu)
+
+
+## Pause menu: "Leave heist".
+func leave_heist() -> void:
+	_show_menu()
 
 
 func _clear() -> void:

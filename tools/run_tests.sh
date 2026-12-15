@@ -159,6 +159,13 @@ LAG="delay=20 cut=1:5:10" run_scenario nq_rejoin 65 28 25 idle.json "walk_south.
 LAG="delay=20 cut=1:5:10" run_scenario nq_rejoin_stale 67 28 25 "idle.json:--net-peer-timeout=30000" "walk_south.json:--give=shrink"
 LAG="delay=60 jitter=30 loss=1" run_scenario nq_lag_four 66 20 17 walk_south.json walk_south.json sprint_jump_south.json walk_south.json
 
+# Controls (ping, quick chat, pause) over 4 real processes; see game/input/README.md.
+if [ -z "${ONLY:-}" ] || [[ "controls_mp" =~ $ONLY ]]; then
+	ctl_out="$("$ROOT/game/input/tests/run_controls_mp.sh" 2>&1)"; ctl_rc=$?
+	echo "$ctl_out" | grep -E "^(PASS|FAIL|SKIP|ALL CONTROLS)"
+	[ $ctl_rc -eq 0 ] || { echo "$ctl_out" | tail -15; fail; }
+fi
+
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL TESTS PASSED"; else echo "SOME TESTS FAILED (logs: set KEEP_LOGS=1 to keep $OUT)"; fi
 exit $FAILED
