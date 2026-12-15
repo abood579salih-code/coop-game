@@ -60,6 +60,11 @@ func _on_player_joined(peer_id: int, _info: Dictionary) -> void:
 @rpc("authority", "call_local", "reliable")
 func _apply_phase(p: Phase) -> void:
 	phase = p
+	Sfx.loop(&"alarm_loop", p == Phase.GETAWAY)
+	if p == Phase.WON:
+		Sfx.play(&"win")
+	elif p == Phase.LOST:
+		Sfx.play(&"lose")
 	Log.event("phase", {"phase": phase_name(p)})
 	phase_changed.emit(p)
 
@@ -72,6 +77,8 @@ func _apply_escape(id: String) -> void:
 
 @rpc("authority", "call_local", "reliable")
 func _apply_alarm(level: int) -> void:
+	if level > alarm_level:
+		Sfx.play(&"alarm")
 	alarm_level = level
 	alarm_level_changed.emit(level)
 

@@ -36,6 +36,7 @@ var _alert: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
+	manager.bark.connect(_on_bark) # every peer: audio
 	var host: bool = manager.is_host()
 	if not host:
 		return
@@ -59,6 +60,16 @@ func _physics_process(delta: float) -> void:
 	_log_accum = 0.0
 	for b: GuardBrain in manager.brains:
 		Log.event("guard_pos", {"name": "Guard_%s" % b.id, "x": snappedf(b.pos.x, 0.1), "z": snappedf(b.pos.z, 0.1)})
+
+
+func _on_bark(_guard_id: StringName, bark_id: StringName, _line: String) -> void:
+	var id: String = String(bark_id)
+	if id.begins_with("spotted"):
+		Sfx.play(&"guard_alert")
+	elif id in ["huh", "heard", "heard_noise", "lure", "lure_snack", "lure_door"]:
+		Sfx.play(&"guard_huh", -6.0)
+	elif id == "caught":
+		Sfx.play(&"guard_hey")
 
 
 func _on_spotted(guard_id: StringName, peer_id: int) -> void:

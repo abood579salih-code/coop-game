@@ -74,6 +74,7 @@ func _fall(idx: int) -> void:
 		return
 	var sec: Dictionary = sections[idx]
 	Log.event("collapse_section", {"name": String(sec["name"]), "index": idx})
+	Sfx.play(&"collapse")
 	for n: Node3D in sec["nodes"]:
 		if is_instance_valid(n):
 			var base_x: float = n.position.x
