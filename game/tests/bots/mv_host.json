@@ -1,0 +1,8 @@
+{"steps": [
+ {"t": 4.0, "look_yaw": 0, "move": [0, -1], "hold": ["sprint"]},
+ {"t": 5.2, "press": ["jump"]}, {"t": 5.5, "press": ["jump"]}, {"t": 5.8, "press": ["jump"]},
+ {"t": 6.1, "press": ["jump"]}, {"t": 6.4, "press": ["jump"]},
+ {"t": 7.4, "look_yaw": 90, "hold": []},
+ {"t": 8.2, "look_yaw": 180},
+ {"t": 9.0, "move": [0, 0]}
+]}

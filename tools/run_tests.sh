@@ -89,7 +89,7 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd
 	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
@@ -132,6 +132,9 @@ L1="--level=level_01"
 run_scenario l1_full 40 17 14.5 "l1_host.json:$L1 --no-guards --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,43" \
 	"l1_client.json:$L1 --no-guards --warps=0.5:24,0.5,52;1.6:9,0.3,44.5"
 run_scenario l1_guard 41 12 9.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
+
+# Movement (mv_*, ports +50..+59), level move_lab: kerb step-up, 2 m ledge mantle, and the remote player's interpolated visual vs truth.
+run_scenario mv_mantle 50 14 11.5 "mv_host.json:--level=move_lab" "mv_client.json:--level=move_lab"
 
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL TESTS PASSED"; else echo "SOME TESTS FAILED (logs: set KEEP_LOGS=1 to keep $OUT)"; fi
