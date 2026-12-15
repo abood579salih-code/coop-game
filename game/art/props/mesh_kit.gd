@@ -212,12 +212,66 @@ func blob(slot: int, center: Vector3, radius: Vector3, seed_v: float, noise_amt:
 			var b: Array = grid[r][s2]
 			var c: Array = grid[r + 1][s2]
 			var d: Array = grid[r + 1][s]
-			var ca: Color = col_lo.lerp(col_hi, (a[1].y * 0.5 + 0.5))
-			var cb: Color = col_lo.lerp(col_hi, (d[1].y * 0.5 + 0.5))
+			var ja: float = 0.12 * sin(a[0].x * 7.3 + a[0].z * 5.1 + seed_v * 3.0)
+			var jb: float = 0.12 * sin(d[0].x * 7.3 + d[0].z * 5.1 + seed_v * 3.0)
+			var ca: Color = col_lo.lerp(col_hi, clampf((a[1].y * 0.5 + 0.5) + ja, 0.0, 1.0))
+			var cb: Color = col_lo.lerp(col_hi, clampf((d[1].y * 0.5 + 0.5) + jb, 0.0, 1.0))
 			if r > 0:
 				tri_n(slot, a[0], b[0], c[0], a[1], b[1], c[1], ca, ca, cb)
 			if r < rings - 1:
 				tri_n(slot, a[0], c[0], d[0], a[1], c[1], d[1], ca, cb, cb)
+
+
+## Frustum (box whose top rectangle is smaller / shifted), bottom at y=0 of `center`, for cabins and roofs.
+func frustum(slot: int, center: Vector3, bottom: Vector2, top: Vector2, height: float, top_shift_x: float = 0.0, col: Color = Color.WHITE) -> void:
+	var b: Array[Vector3] = [Vector3(-bottom.x, 0, -bottom.y) * 0.5, Vector3(bottom.x, 0, -bottom.y) * 0.5,
+		Vector3(bottom.x, 0, bottom.y) * 0.5, Vector3(-bottom.x, 0, bottom.y) * 0.5]
+	var t: Array[Vector3] = [Vector3(-top.x, 0, -top.y) * 0.5, Vector3(top.x, 0, -top.y) * 0.5,
+		Vector3(top.x, 0, top.y) * 0.5, Vector3(-top.x, 0, top.y) * 0.5]
+	for i: int in 4:
+		b[i] += center
+		t[i] += center + Vector3(top_shift_x, height, 0)
+	for i: int in 4:
+		var j: int = (i + 1) % 4
+		var mid: Vector3 = (b[i] + b[j] + t[i] + t[j]) * 0.25 - (center + Vector3(top_shift_x * 0.5, height * 0.5, 0))
+		quad(slot, b[i], b[j], t[j], t[i], col, mid.normalized())
+	quad(slot, t[0], t[1], t[2], t[3], col, Vector3.UP)
+
+
+## Tube along a polyline (ropes, pipes, rails). Radius r, `segs` sides.
+func tube(slot: int, pts: Array, r: float, segs: int = 6, col: Color = Color.WHITE, xf: Transform3D = Transform3D.IDENTITY) -> void:
+	var n: int = pts.size()
+	var rings: Array = []
+	for i: int in n:
+		var p: Vector3 = pts[i]
+		var dir: Vector3 = ((pts[mini(i + 1, n - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
+		var ref: Vector3 = Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT
+		var u: Vector3 = dir.cross(ref).normalized()
+		var v: Vector3 = dir.cross(u).normalized()
+		var ring: Array = []
+		for s: int in segs:
+			var a: float = TAU * float(s) / segs
+			var off: Vector3 = u * cos(a) + v * sin(a)
+			ring.append([xf * (p + off * r), (xf.basis * off).normalized()])
+		rings.append(ring)
+	for i: int in n - 1:
+		for s: int in segs:
+			var s2: int = (s + 1) % segs
+			var a: Array = rings[i][s]
+			var b: Array = rings[i][s2]
+			var c: Array = rings[i + 1][s2]
+			var d: Array = rings[i + 1][s]
+			tri_n(slot, a[0], b[0], c[0], a[1], b[1], c[1], col, col, col)
+			tri_n(slot, a[0], c[0], d[0], a[1], c[1], d[1], col, col, col)
+
+
+## Torus around local Z (a ring standing up, like a vault wheel): major radius R, minor r.
+func torus(slot: int, big_r: float, small_r: float, major_segs: int = 24, minor_segs: int = 8, col: Color = Color.WHITE, xf: Transform3D = Transform3D.IDENTITY) -> void:
+	var pts: Array = []
+	for i: int in major_segs + 1:
+		var a: float = TAU * float(i) / major_segs
+		pts.append(Vector3(cos(a) * big_r, sin(a) * big_r, 0))
+	tube(slot, pts, small_r, minor_segs, col, xf)
 
 
 func build(materials: Array = []) -> ArrayMesh:

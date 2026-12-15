@@ -12,7 +12,7 @@ const DEFS: Dictionary = {
 	"marble": {"tex": "marble_tile", "meters": 2.0, "rough": 1.0, "normal": 0.8},
 	"marble_white": {"tex": "marble_white", "meters": 3.0, "rough": 1.0, "normal": 0.4},
 	"marble_black": {"tex": "marble_black", "meters": 3.0, "rough": 1.0, "normal": 0.4},
-	"terrazzo": {"tex": "terrazzo", "meters": 2.0, "rough": 1.0, "normal": 0.5},
+	"terrazzo": {"tex": "terrazzo", "meters": 1.2, "rough": 1.0, "normal": 0.5},
 	"wood": {"tex": "wood_panel", "meters": 1.0, "rough": 1.0, "normal": 1.0, "tint": Color(1.1, 1.0, 0.95)},
 	"wallpaper": {"tex": "wallpaper", "meters": 2.0, "rough": 1.0, "normal": 1.0},
 	"wallpaper_navy": {"tex": "wallpaper", "meters": 2.0, "rough": 1.0, "normal": 1.0, "tint": Color(0.45, 0.62, 1.15)},
@@ -103,8 +103,8 @@ static func _special(mat_name: String) -> StandardMaterial3D:
 			m.cull_mode = BaseMaterial3D.CULL_DISABLED if false else BaseMaterial3D.CULL_BACK
 		"window_dark":
 			m.albedo_color = Color(0.03, 0.05, 0.09)
-			m.roughness = 0.08
-			m.metallic = 0.3
+			m.roughness = 0.3
+			m.metallic = 0.0
 		"window_lit":
 			m.albedo_color = Color(0.2, 0.15, 0.08)
 			m.roughness = 0.2

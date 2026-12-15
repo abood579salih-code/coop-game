@@ -1,0 +1,255 @@
+class_name Level01Dresser
+extends RefCounted
+## Set dressing for level_01 "Opening Night": Gala Street (z 40..56), museum facade, interior art and furniture,
+## roof clutter, skyline. All positions derive from the level's own metadata (room zones, markers, gates).
+
+
+static var batch: PropBatcher ## shadow-casting decor (cars, statues)
+static var batch_ns: PropBatcher ## small decor without shadows
+
+
+static func begin_batch() -> void:
+	batch = PropBatcher.new()
+	batch_ns = PropBatcher.new()
+
+
+static func end_batch(root: Node3D) -> void:
+	batch.build(root, "DecorShadowed", true)
+	batch_ns.build(root, "DecorSmall", false, 150.0)
+	batch = null
+	batch_ns = null
+
+
+static func apply(world: Node3D) -> void:
+	begin_batch()
+	var root: Node3D = Node3D.new()
+	root.name = "ArtDressing"
+	world.add_child(root)
+	_street(world, root)
+	_facade(world, root)
+	_museum(world, root)
+	_roof(root)
+	Backdrop.build_skyline(root, Rect2(-46, -50, 176, 136), 190.0, 21)
+	Backdrop.build_shop_row(root, Vector3(-10, 0, 58), Vector3.RIGHT, Vector3.BACK, 104.0, 5)
+	end_batch(root)
+
+
+static func collect_avoid(world: Node) -> Dictionary:
+	var pts: Array[Vector4] = []
+	var rects: Array[Rect2] = []
+	for g: String in ["spawn_point", "escape_plant", "objective", "canister"]:
+		for n: Node in world.get_tree().get_nodes_in_group(g):
+			if n is Node3D and world.is_ancestor_of(n):
+				var p: Vector3 = (n as Node3D).global_position
+				pts.append(Vector4(p.x, p.y, p.z, 3.0))
+	for n: Node in world.get_tree().get_nodes_in_group("exit_zone"):
+		if n is Area3D and world.is_ancestor_of(n):
+			for c: Node in n.get_children():
+				if c is CollisionShape3D and (c as CollisionShape3D).shape is BoxShape3D:
+					var sz: Vector3 = ((c as CollisionShape3D).shape as BoxShape3D).size
+					var cp: Vector3 = (c as CollisionShape3D).global_position
+					rects.append(Rect2(cp.x - sz.x * 0.5, cp.z - sz.z * 0.5, sz.x, sz.z))
+	return {"pts": pts, "rects": rects}
+
+
+static func _street(world: Node3D, root: Node3D) -> void:
+	var st: StreetDresser = StreetDresser.new()
+	st.center = Vector3(0, 0, 48.5)
+	st.d = Vector3.RIGHT
+	st.side = Vector3.BACK
+	st.length = 80.0
+	st.road_half = 4.2
+	st.walk_a = 4.3
+	st.walk_b = 3.3
+	var av: Dictionary = collect_avoid(world)
+	st.avoid = av["pts"]
+	st.avoid_rects = av["rects"]
+	# the van, news box and fire escape live in Props: keep clear of them too
+	for pn: String in ["LaundryVan", "NewsBox"]:
+		var n: Node = world.find_child(pn, true, false)
+		if n is Node3D:
+			var p: Vector3 = (n as Node3D).global_position
+			st.avoid.append(Vector4(p.x, p.y, p.z, 4.5))
+	st.avoid.append(Vector4(57.0, 0, 41.5, 3.5)) # fire escape landing
+	st.avoid.append(Vector4(67.0, 0, 41.5, 4.0)) # museum front door
+	st.batch = batch
+	st.batch_ns = batch_ns
+	st.build(root)
+
+
+static func _facade(world: Node3D, root: Node3D) -> void:
+	var k: MeshKit = MeshKit.new(4) # 0 frame, 1 lit glass, 2 dark glass, 3 stone sill
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 41
+	var z: float = 40.0
+	var skip: Array[Vector2] = [Vector2(8, 26), Vector2(54, 60), Vector2(62, 73)]
+	var xs_ground: Array[float] = [30.0, 36.0, 42.0, 48.0, 52.0 - 0.0]
+	var rows: Array = [[1.3, 3.6, 28.0, 54.0], [7.4, 10.2, 3.0, 54.0]]
+	for row: Array in rows:
+		var x: float = row[2]
+		while x < row[3]:
+			var skipped: bool = false
+			for sk: Vector2 in skip:
+				if x + 1.2 > sk.x and x - 1.2 < sk.y and row[0] < 5.0:
+					skipped = true
+			if not skipped:
+				var y0: float = row[0]
+				var y1: float = row[1]
+				var gm: int = 1 if rng.randf() < 0.4 else 2
+				k.box(gm, Vector3(x, (y0 + y1) * 0.5, z + 0.02), Vector3(1.8, y1 - y0, 0.05), 0.0)
+				k.box(0, Vector3(x, y1 + 0.08, z + 0.05), Vector3(2.2, 0.16, 0.14), 0.02)
+				k.box(0, Vector3(x - 0.92, (y0 + y1) * 0.5, z + 0.05), Vector3(0.12, y1 - y0, 0.12), 0.02)
+				k.box(0, Vector3(x + 0.92, (y0 + y1) * 0.5, z + 0.05), Vector3(0.12, y1 - y0, 0.12), 0.02)
+				k.box(0, Vector3(x, (y0 + y1) * 0.5, z + 0.05), Vector3(0.07, y1 - y0, 0.1), 0.01)
+				k.box(0, Vector3(x, (y0 + y1) * 0.5 + 0.2, z + 0.05), Vector3(1.8, 0.07, 0.1), 0.01)
+				k.box(3, Vector3(x, y0 - 0.07, z + 0.12), Vector3(2.4, 0.14, 0.32), 0.03)
+			x += 6.0 if row[0] < 5.0 else 5.0
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = "FacadeWindows"
+	mi.mesh = k.build([ArtMats.get_mat("painted_dark"), ArtMats.get_mat("window_lit"), ArtMats.get_mat("window_dark"), ArtMats.get_mat("marble_white")])
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 140.0
+	root.add_child(mi)
+	# entrance
+	var front: MeshInstance3D = PropFactory.instance("museum_front", 10, 0.0)
+	front.name = "MuseumFront"
+	front.position = Vector3(67.0, 0, 40.0)
+	root.add_child(front)
+	var title: Label3D = Label3D.new()
+	title.text = "THE COLLECTOR"
+	title.font_size = 160
+	title.pixel_size = 0.0065
+	title.modulate = Color("f5b800")
+	title.outline_modulate = Color("5a3a00")
+	title.outline_size = 26
+	title.shaded = false
+	title.position = Vector3(67.0, 5.62, 40.58)
+	title.visibility_range_end = 120.0
+	root.add_child(title)
+	var sub: Label3D = Label3D.new()
+	sub.text = "MUSEUM OF BORROWED GLORY"
+	sub.font_size = 72
+	sub.pixel_size = 0.0065
+	sub.modulate = Color("f4e9c9")
+	sub.outline_size = 12
+	sub.outline_modulate = Color("1a1008")
+	sub.shaded = false
+	sub.position = Vector3(67.0, 4.78, 40.12)
+	sub.visibility_range_end = 70.0
+	root.add_child(sub)
+
+
+static func _room_box(world: Node, id: String) -> AABB:
+	var zr: Node = world.find_child("Rooms", true, false)
+	if zr != null:
+		var a: Node = zr.get_node_or_null("Room_" + id)
+		if a != null:
+			var cs: CollisionShape3D = a.get_node_or_null("Shape") as CollisionShape3D
+			if cs != null and cs.shape is BoxShape3D:
+				var sz: Vector3 = (cs.shape as BoxShape3D).size
+				return AABB(cs.global_position - sz * 0.5, sz)
+	return AABB()
+
+
+## Bakes a prop into the static batch. Statues cast shadows, everything small does not.
+static func _place(_parent: Node3D, kind: String, variant: int, pos: Vector3, yaw: float, _vis_end: float = 60.0, scale: float = 1.0, _shadows: bool = true) -> void:
+	var xf: Transform3D = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale), pos)
+	(batch if kind in ["statue", "car", "display_case"] else batch_ns).add(kind, variant, xf)
+
+
+static func _light_hint(parent: Node3D, kind: String, pos: Vector3, color: Color, energy: float, rng: float) -> void:
+	var h: Marker3D = Marker3D.new()
+	h.name = "LightHint_" + kind
+	h.position = pos
+	h.set_meta("kind", kind)
+	h.set_meta("color", color)
+	h.set_meta("energy", energy)
+	h.set_meta("range", rng)
+	parent.add_child(h)
+
+
+static func _chandelier(parent: Node3D, pos: Vector3, scale: float, hint_energy: float) -> void:
+	var holder: Node3D = Node3D.new()
+	holder.name = "Chandelier"
+	holder.position = pos
+	parent.add_child(holder)
+	batch_ns.add("chandelier", 0, Transform3D(Basis.from_scale(Vector3.ONE * scale), pos))
+	_light_hint(holder, "chandelier", Vector3(0, -1.2 * scale, 0), Color(1.0, 0.82, 0.55), hint_energy, 16.0)
+
+
+static func _museum(world: Node3D, root: Node3D) -> void:
+	var m: Node3D = Node3D.new()
+	m.name = "MuseumProps"
+	root.add_child(m)
+	var up: float = PI * 0.5
+	# --- Hall of Borrowed Glory (gallery, x 2..26, z 2..24): paintings, statues in the corners, benches by the wall
+	var pv: int = 0
+	for x: float in [6.0, 11.0, 17.0, 22.0]:
+		_place(m, "frame", pv, Vector3(x, 2.7, 2.07), 0.0, 45.0)
+		pv += 1
+	for z: float in [7.0, 14.0, 20.0]:
+		_place(m, "frame", pv, Vector3(2.07, 2.7, z), up, 45.0)
+		pv += 1
+	for x: float in [5.0, 20.0]:
+		_place(m, "frame", pv, Vector3(x, 2.7, 23.93), PI, 45.0)
+		pv += 1
+	_place(m, "statue", 0, Vector3(3.6, 0, 22.4), PI * 0.25, 60.0)
+	_place(m, "statue", 0, Vector3(24.4, 0, 22.4), -PI * 0.25, 60.0)
+	_place(m, "museum_bench", 0, Vector3(24.7, 0, 14.0), -up, 45.0)
+	_place(m, "museum_bench", 0, Vector3(3.3, 0, 14.0), up, 45.0)
+	_place(m, "potted_plant", 0, Vector3(3.2, 0, 3.2), 0.0, 50.0)
+	_place(m, "potted_plant", 1, Vector3(24.8, 0, 3.2), 0.0, 50.0)
+	_chandelier(m, Vector3(14.0, 5.5, 13.0), 1.2, 4.0)
+	# --- Atrium (x 28..52, z 2..38): rope ring round the statue, plants, paintings, chandeliers high up
+	var sc: Vector3 = Vector3(40.0, 0, 24.0)
+	var half: float = 4.0
+	var ring: Array[Vector3] = []
+	for i: int in 8:
+		var a: float = float(i) / 8.0 * TAU
+		var r: float = half / maxf(absf(cos(a)), absf(sin(a))) # square ring
+		ring.append(sc + Vector3(cos(a) * r, 0, sin(a) * r))
+	for i: int in ring.size():
+		_place(m, "stanchion", 0, ring[i], 0.0, 50.0)
+		var a1: Vector3 = ring[i]
+		var b1: Vector3 = ring[(i + 1) % ring.size()]
+		var dv: Vector3 = b1 - a1
+		batch_ns.add("rope", int(dv.length() * 10.0), Transform3D(Basis(Vector3.UP, atan2(-dv.z, dv.x)), a1 + Vector3(0, 0.95, 0)))
+	for pos: Vector3 in [Vector3(30.2, 0, 4.2), Vector3(49.8, 0, 4.2), Vector3(30.2, 0, 35.8), Vector3(49.8, 0, 35.8)]:
+		_place(m, "potted_plant", int(pos.x) % 2, pos, 0.0, 60.0, 1.3)
+	for z: float in [7.0, 17.0, 31.0]:
+		_place(m, "frame", int(z) % 5, Vector3(28.07, 2.9, z), up, 50.0, 1.5)
+	for z: float in [8.0, 33.0]:
+		_place(m, "frame", int(z) % 5 + 1, Vector3(51.93, 2.9, z), -up, 50.0, 1.5)
+	for x: float in [34.0, 46.0]:
+		_place(m, "frame", int(x) % 5, Vector3(x, 2.9, 2.07), 0.0, 50.0, 1.5)
+	for pos: Vector3 in [Vector3(31.0, 11.7, 22.0), Vector3(49.0, 11.7, 22.0), Vector3(40.0, 11.7, 8.0), Vector3(40.0, 11.7, 34.0)]:
+		_chandelier(m, pos, 1.9, 6.0)
+	# --- Lobby (x 54..78, z 12..38): benches and plants flanking the entrance, chandelier over the visitor side
+	_place(m, "museum_bench", 0, Vector3(58.5, 0, 36.9), PI, 45.0)
+	_place(m, "museum_bench", 0, Vector3(75.0, 0, 36.9), PI, 45.0)
+	_place(m, "potted_plant", 0, Vector3(63.0, 0, 37.0), 0.0, 50.0, 1.2)
+	_place(m, "potted_plant", 1, Vector3(71.0, 0, 37.0), 0.0, 50.0, 1.2)
+	for z: float in [18.0, 31.0]:
+		_place(m, "frame", int(z) % 5, Vector3(54.07, 2.7, z), up, 45.0)
+	_chandelier(m, Vector3(66.0, 5.5, 32.0), 1.3, 4.0)
+	_place(m, "display_case", 0, Vector3(76.2, 0, 33.0), 0.0, 40.0)
+	# --- Gift shop and security: a painting each
+	_place(m, "frame", 2, Vector3(60.0, 2.6, 2.07), 0.0, 40.0)
+	# --- Vault door wheel
+	for g: Node in world.get_tree().get_nodes_in_group("gate"):
+		if g is Node3D and world.is_ancestor_of(g) and String(g.get_meta("gate_id", "")) == "vault_door":
+			var gp: Vector3 = (g as Node3D).global_position
+			batch_ns.add("vault_ring", 0, Transform3D(Basis(Vector3.UP, -up).scaled(Vector3.ONE * 0.62), Vector3(gp.x - 0.32, gp.y, gp.z)))
+	# --- Upper floor plants (mezzanine corners)
+	for pos: Vector3 in [Vector3(30.0, 6.0, 36.2), Vector3(50.0, 6.0, 36.2)]:
+		_place(m, "potted_plant", 1, pos, 0.0, 50.0, 1.2)
+
+
+static func _roof(root: Node3D) -> void:
+	var r: Node3D = Node3D.new()
+	r.name = "RoofProps"
+	root.add_child(r)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 9
+	for x: float in [8.0, 18.0, 30.0, 44.0, 70.0]:
+		batch_ns.add("rooftop_unit", int(x) % 2, Transform3D(Basis.IDENTITY, Vector3(x, 12.0, 3.4)))

@@ -103,7 +103,7 @@ def mix_arr(base, c, t):
 def gen_marble_tile():
     x, y = grid_xy()
     a1, v1 = marble(11, "e9e3d6", "7d8a8c")
-    a2, v2 = marble(23, "2f3a3c", "c9c1a8", veins=0.8)
+    a2, v2 = marble(23, "3d4b4d", "cfc7ae", veins=0.9)
     n = 2  # 2x2 tiles per texture (texture = 2 m, tile = 1 m)
     cx = (np.floor(x * n) + np.floor(y * n)) % 2
     albedo = a1 * (1 - cx[..., None]) + a2 * cx[..., None]
@@ -228,8 +228,8 @@ def gen_plaster():
 def gen_brick():
     x, y = grid_xy()
     # texture = 2 m x 2 m; brick 0.25 x 0.0625... stylized chunky: 8 courses x 4 bricks per metre
-    rows = 16
-    cols = 8
+    rows = 12
+    cols = 6
     ry = y * rows
     row = np.floor(ry)
     off = (row % 2) * 0.5
@@ -237,7 +237,7 @@ def gen_brick():
     bx = cx % 1.0
     by = ry % 1.0
     d = np.minimum(np.minimum(bx, 1 - bx) / 1.0 * 0.5, np.minimum(by, 1 - by) * 1.0)
-    mortar_w = 0.09
+    mortar_w = 0.1
     dist = np.minimum(np.minimum(bx, 1 - bx) * 0.5, np.minimum(by, 1 - by))
     mortar = 1 - smooth(dist, mortar_w * 0.55, mortar_w)
     id_ = (np.floor(cx) * 13.37 + row * 7.11) % 1.0
@@ -348,9 +348,12 @@ def gen_gravel():
 def gen_terrazzo():
     """Lobby floor alternative: speckled terrazzo (used for the lobby)."""
     n1 = noise(S, 1.0, 151)
-    chips = noise(S, 0.1, 152)
-    c1 = smooth(chips, 0.78, 0.82)
-    c2 = smooth(noise(S, 0.1, 153), 0.8, 0.84)
+    chips = blur(noise(S, 0.1, 152), 1.4)
+    chips = (chips - chips.min()) / (chips.max() - chips.min())
+    c1 = smooth(chips, 0.70, 0.74)
+    c3 = blur(noise(S, 0.1, 153), 1.4)
+    c3 = (c3 - c3.min()) / (c3.max() - c3.min())
+    c2 = smooth(c3, 0.74, 0.77)
     base = mix(col("cfc7b8"), col("b9b1a2"), n1)
     albedo = mix_arr(base, col("3a4a52"), c1)
     albedo = mix_arr(albedo, col("a8473a"), c2)

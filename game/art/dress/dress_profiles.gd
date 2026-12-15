@@ -133,7 +133,7 @@ class Level01Profile extends BaseProfile:
 		if n.begins_with("FireEscape"):
 			return "painted_dark"
 		if n.begins_with("Partition"):
-			return "plaster"
+			return "wood"
 		return ""
 
 	func _gate_mat(body: StaticBody3D) -> String:

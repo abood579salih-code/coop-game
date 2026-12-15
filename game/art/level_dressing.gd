@@ -15,4 +15,9 @@ static func apply(world: Node3D, level_name: String) -> void:
 	var bodies: Array[StaticBody3D] = DressProfiles.collect_bodies(world, ["Geometry", "Props", "Gates"])
 	var sd: SurfaceDresser = SurfaceDresser.new(profile)
 	sd.run(bodies, world)
+	match level_name:
+		"level_01":
+			Level01Dresser.apply(world)
+		"slice":
+			SliceDresser.apply(world)
 	print("[art] dressed %s: %d bodies merged in %d ms" % [level_name, sd.merged_bodies, Time.get_ticks_msec() - t0])

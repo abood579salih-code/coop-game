@@ -9,7 +9,7 @@ extends RefCounted
 ##   top_mat(body, probe) -> String, ceiling_mat(body, probe) -> String
 ##   keep_mat(body) -> String ("" = merge this body)
 
-const CHUNK_XZ: float = 24.0
+const CHUNK_XZ: float = 40.0
 const CHUNK_Y: float = 6.5
 const SEG: float = 2.0
 
