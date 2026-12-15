@@ -6,5 +6,7 @@
   {"name": "gallery", "from": [23, 1.7, 20], "at": [10, 1.2, 6], "fov": 75},
   {"name": "vault", "from": [57, 7.7, 22], "at": [66, 7.2, 14], "fov": 75},
   {"name": "lobby", "from": [67, 1.7, 36], "at": [62, 1.5, 20], "fov": 75},
-  {"name": "laser_hall", "from": [30, 7.7, 6], "at": [52, 7.0, 6], "fov": 70}
+  {"name": "laser_hall", "from": [30, 7.7, 6], "at": [52, 7.0, 6], "fov": 70},
+  {"name": "street_walk", "from": [8, 1.7, 53], "at": [40, 4.5, 40], "fov": 70},
+  {"name": "street_hero", "from": [66, 2.0, 54], "at": [28, 6, 40], "fov": 62}
 ]

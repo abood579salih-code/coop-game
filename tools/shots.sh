@@ -9,4 +9,4 @@ mkdir -p "$OUT"
 export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}"
 timeout 900 xvfb-run -a -s "-screen 0 ${RES}x24" godot --path "$ROOT/game" --rendering-driver vulkan \
   --resolution "$RES" -- --host --port=$((19000 + RANDOM % 900)) --level="$LEVEL" --name=Shots \
-  --shot-tour="$OUT" "$@" 2>&1 | grep -E "^shot |ERROR|SCRIPT" || true
+  --shot-tour="$OUT" "$@" 2>&1 | grep -E "^shot |^perf |ERROR|SCRIPT" || true

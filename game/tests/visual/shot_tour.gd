@@ -7,6 +7,8 @@ extends Node
 const SETTLE_FRAMES: int = 6
 
 var out_dir: String = ""
+## --perf-log: print draw calls, primitives and objects per viewpoint (see docs/PERFORMANCE.md).
+var perf_log: bool = Cli.has("perf-log")
 
 
 func _ready() -> void:
@@ -45,4 +47,10 @@ func _run() -> void:
 		var path: String = out_dir.path_join("%s.png" % s["name"])
 		img.save_png(path)
 		print("shot ", path)
+		if perf_log:
+			# Monitors report the frame that was just drawn. Format is parsed by tools/perf_shots.sh.
+			print("perf %s quality=%s draws=%d prims=%d objects=%d" % [s["name"], Gfx.preset,
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))])
 	get_tree().quit(0)
