@@ -1,0 +1,1645 @@
+{
+  "id": "level_02",
+  "name": "Borrowed Time",
+  "villain": "Madame Minute",
+  "version": 1,
+  "units": {
+    "cell_m": 2.0,
+    "grid": [
+      44,
+      30
+    ],
+    "axes": "cell [col, row]. World x = col*2+1, z = row*2+1 (cell centre). +x east, +z south (toward the street). y = floor height.",
+    "floors": {
+      "ground": 0.0,
+      "upper": 6.0,
+      "roof": 12.0
+    },
+    "wall_height": 6.0,
+    "player_jump_m": 1.5
+  },
+  "run_rules": {
+    "target_length_min": [
+      16,
+      22
+    ],
+    "collapse_seconds": 75,
+    "vault_code_digits": 3,
+    "vault_code_random_per_run": true,
+    "default_time_scale": 1.0,
+    "time_rules": "Room time_scale slows or speeds everything that lives in the room: guards, doors, timers, hazards, falling objects, Doodle lifetimes, carried props. Players keep their own speed everywhere. A prop carried across a doorway switches to the new room's speed at once. Madame Minute ignores time scales.",
+    "vault_clock": {
+      "start_vault_min_range": [
+        480,
+        570
+      ],
+      "midnight_min": 720,
+      "open_window_min": 2,
+      "base_rate_vault_min_per_s": 1.0,
+      "notes": "Vault minutes since 12:00 noon. Rate = base * time_scale of the room the regulator bob is in. The bob keeps swinging while carried, so it drifts in transit. Door unlatches for good when the clock lands in 11:58 to 12:02. Past 12:02 the clock must be reset at clock_reset (new random start)."
+    },
+    "eta": {
+      "start_s": 780,
+      "alarm2_penalty_s": 90,
+      "min_after_penalty_s": 30,
+      "true_display": "tv_hall (Grand Hall) and the tower master clock. Every other TV shows ETA in its own room's time.",
+      "stalls": [
+        {
+          "id": "stall_cones",
+          "add_s": 45,
+          "loud": false,
+          "where": "street",
+          "how": "Carry 3 traffic cones from the bus stop to the crossing."
+        },
+        {
+          "id": "stall_phone",
+          "add_s": 60,
+          "loud": false,
+          "where": "wardrobe",
+          "how": "Phone the gala as her dressmaker. Head picks the lines. Needs the gala stamp number from the study."
+        },
+        {
+          "id": "stall_cake",
+          "add_s": 45,
+          "loud": false,
+          "where": "mail_room",
+          "how": "Stamp a parcel with the gala address (study stamp) and fire it down the pneumatic tube: 400 cupcakes."
+        },
+        {
+          "id": "stall_gears",
+          "add_s": 120,
+          "loud": true,
+          "where": "tower",
+          "how": "Hold all three master-gear brakes for 5 s. Alarm +1. Gears needed = min(players, 3)."
+        }
+      ],
+      "arrival": {
+        "floor": "ground",
+        "start": [
+          21,
+          22
+        ],
+        "speed_mps": 3.0,
+        "vision_cone_deg": 90,
+        "avoid_rooms": [
+          "ballroom"
+        ],
+        "behavior": "roams toward the loudest recent noise, else walks the rounds: lobby, grand_hall, mezzanine, vault_hall, wardrobe, lobby. Cannot be hurt, blocked or slowed by time zones. Will not enter a stopped-time room.",
+        "notes": "Arrives through the front door at ETA 0:00 if the Spare Minute is still inside. If it is already lifted she arrives anyway and stands at the shutter, shouting."
+      }
+    },
+    "monologue": {
+      "trigger": "Madame Minute sees a hero while she is roaming",
+      "bar_start_s": 45,
+      "correct_line_s": 8,
+      "wrong_line_s": -10,
+      "bar_max_s": 60,
+      "choices_per_round": 3,
+      "mood_cycle_s": 10,
+      "moods": [
+        "vain",
+        "punctual",
+        "nostalgic"
+      ],
+      "mood_shown_on": "every ETA TV (the caught hero cannot see it, teammates can)",
+      "ends": "bar hits 0 (caught heroes go to the Time-Out Room, she resumes roaming) or the Spare Minute is lifted (she drops everything and runs for the shutter)",
+      "immune_trait": "insomniac"
+    }
+  },
+  "rooms": [
+    {
+      "id": "street",
+      "name": "Gala Street",
+      "floor": "ground",
+      "rect": [
+        0,
+        24,
+        32,
+        29
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "tram_yard",
+      "name": "Tram Yard",
+      "floor": "ground",
+      "rect": [
+        34,
+        24,
+        43,
+        29
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "slow_parlour",
+      "name": "The Slow Parlour",
+      "floor": "ground",
+      "rect": [
+        1,
+        1,
+        10,
+        10
+      ],
+      "time_scale": 0.5
+    },
+    {
+      "id": "ballroom",
+      "name": "The Stopped Ballroom",
+      "floor": "ground",
+      "rect": [
+        1,
+        12,
+        10,
+        22
+      ],
+      "time_scale": 0.0
+    },
+    {
+      "id": "grand_hall",
+      "name": "Grand Hall",
+      "floor": "ground",
+      "rect": [
+        12,
+        1,
+        31,
+        13
+      ],
+      "open_above": [
+        16,
+        3,
+        27,
+        10
+      ]
+    },
+    {
+      "id": "lobby",
+      "name": "Lobby",
+      "floor": "ground",
+      "rect": [
+        12,
+        15,
+        25,
+        22
+      ]
+    },
+    {
+      "id": "cells",
+      "name": "Time-Out Room",
+      "floor": "ground",
+      "rect": [
+        27,
+        15,
+        31,
+        22
+      ]
+    },
+    {
+      "id": "sprint_hall",
+      "name": "The Sprint Hall",
+      "floor": "ground",
+      "rect": [
+        33,
+        1,
+        42,
+        10
+      ],
+      "time_scale": 2.0
+    },
+    {
+      "id": "mail_room",
+      "name": "Mail Room",
+      "floor": "ground",
+      "rect": [
+        33,
+        12,
+        42,
+        22
+      ]
+    },
+    {
+      "id": "study",
+      "name": "Madame's Study",
+      "floor": "upper",
+      "rect": [
+        1,
+        1,
+        10,
+        10
+      ]
+    },
+    {
+      "id": "hall_hours",
+      "name": "Hall of Hours",
+      "floor": "upper",
+      "rect": [
+        1,
+        12,
+        10,
+        22
+      ]
+    },
+    {
+      "id": "mezzanine",
+      "name": "Mezzanine",
+      "floor": "upper",
+      "rect": [
+        12,
+        1,
+        31,
+        13
+      ],
+      "void": [
+        16,
+        3,
+        27,
+        10
+      ]
+    },
+    {
+      "id": "wardrobe",
+      "name": "Gala Wardrobe",
+      "floor": "upper",
+      "rect": [
+        12,
+        15,
+        31,
+        22
+      ]
+    },
+    {
+      "id": "vault_hall",
+      "name": "The Midnight Vault",
+      "floor": "upper",
+      "rect": [
+        33,
+        5,
+        42,
+        10
+      ]
+    },
+    {
+      "id": "inner_safe",
+      "name": "The Hour Safe",
+      "floor": "upper",
+      "rect": [
+        34,
+        1,
+        41,
+        3
+      ]
+    },
+    {
+      "id": "east_landing",
+      "name": "East Landing",
+      "floor": "upper",
+      "rect": [
+        33,
+        12,
+        42,
+        22
+      ]
+    },
+    {
+      "id": "tower",
+      "name": "Clock Tower Works",
+      "floor": "roof",
+      "rect": [
+        15,
+        3,
+        28,
+        10
+      ],
+      "void": [
+        18,
+        4,
+        25,
+        9
+      ]
+    },
+    {
+      "id": "roof_w",
+      "name": "West Roof",
+      "floor": "roof",
+      "rect": [
+        0,
+        0,
+        13,
+        23
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "roof_n",
+      "name": "North Roof",
+      "floor": "roof",
+      "rect": [
+        14,
+        0,
+        29,
+        1
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "roof_s",
+      "name": "South Roof",
+      "floor": "roof",
+      "rect": [
+        14,
+        12,
+        29,
+        23
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "roof_e",
+      "name": "East Roof",
+      "floor": "roof",
+      "rect": [
+        30,
+        0,
+        43,
+        23
+      ],
+      "outdoor": true
+    }
+  ],
+  "connections": [
+    {
+      "id": "d_par_hall",
+      "floor": "ground",
+      "cell": [
+        11,
+        5
+      ],
+      "type": "door",
+      "a": "slow_parlour",
+      "b": "grand_hall"
+    },
+    {
+      "id": "d_par_ball",
+      "floor": "ground",
+      "cell": [
+        5,
+        11
+      ],
+      "type": "door",
+      "a": "slow_parlour",
+      "b": "ballroom",
+      "notes": "Slow to stopped in one step. Hank's slow-motion yawn is visible from here."
+    },
+    {
+      "id": "d_ball_lobby",
+      "floor": "ground",
+      "cell": [
+        11,
+        21
+      ],
+      "type": "door",
+      "a": "ballroom",
+      "b": "lobby"
+    },
+    {
+      "id": "d_hall_lobby",
+      "floor": "ground",
+      "cell": [
+        21,
+        14
+      ],
+      "type": "door",
+      "a": "grand_hall",
+      "b": "lobby"
+    },
+    {
+      "id": "d_hall_sprint",
+      "floor": "ground",
+      "cell": [
+        32,
+        5
+      ],
+      "type": "door",
+      "a": "grand_hall",
+      "b": "sprint_hall"
+    },
+    {
+      "id": "d_sprint_mail",
+      "floor": "ground",
+      "cell": [
+        37,
+        11
+      ],
+      "type": "door",
+      "a": "sprint_hall",
+      "b": "mail_room",
+      "notes": "The only ground-floor way into the Mail Room. Through the fast room, or upstairs and down."
+    },
+    {
+      "id": "d_lobby_cells",
+      "floor": "ground",
+      "cell": [
+        26,
+        18
+      ],
+      "type": "cell_door",
+      "a": "lobby",
+      "b": "cells",
+      "notes": "Locked. Opened from the lobby side by any teammate (interact 2 s)."
+    },
+    {
+      "id": "front_door",
+      "floor": "ground",
+      "cell": [
+        21,
+        23
+      ],
+      "type": "front_door",
+      "a": "street",
+      "b": "lobby",
+      "notes": "Tick lets staff in. The Big Guy passes. Shutter drops at collapse start."
+    },
+    {
+      "id": "lobby_window",
+      "floor": "ground",
+      "cell": [
+        15,
+        23
+      ],
+      "type": "window",
+      "a": "street",
+      "b": "lobby",
+      "notes": "Breaks (alarm +1) or opens from inside during the collapse. The long way out."
+    },
+    {
+      "id": "platform_gate",
+      "floor": "ground",
+      "cell": [
+        39,
+        23
+      ],
+      "type": "door",
+      "a": "mail_room",
+      "b": "tram_yard",
+      "notes": "Staff gate onto the tram tracks."
+    },
+    {
+      "id": "yard_fence",
+      "floor": "ground",
+      "cell": [
+        33,
+        27
+      ],
+      "type": "fence_gate",
+      "a": "street",
+      "b": "tram_yard",
+      "notes": "Locked. Open from the yard side at collapse start. Grow, Stretch, Shrink (bars) or a Doodle ladder get past it earlier."
+    },
+    {
+      "id": "stairs_main",
+      "floor": "ground",
+      "rect": [
+        29,
+        11,
+        30,
+        12
+      ],
+      "type": "stairs",
+      "a": "grand_hall",
+      "b": "mezzanine",
+      "upper_rect": [
+        29,
+        11,
+        30,
+        12
+      ]
+    },
+    {
+      "id": "stairs_back",
+      "floor": "ground",
+      "rect": [
+        1,
+        20,
+        2,
+        22
+      ],
+      "type": "stairs",
+      "a": "ballroom",
+      "b": "hall_hours",
+      "notes": "Stairs inside the stopped room: the steps hang in a freeze-frame until you step on them.",
+      "upper_rect": [
+        1,
+        20,
+        2,
+        22
+      ]
+    },
+    {
+      "id": "stairs_east",
+      "floor": "ground",
+      "rect": [
+        33,
+        20,
+        34,
+        22
+      ],
+      "type": "stairs",
+      "a": "mail_room",
+      "b": "east_landing",
+      "upper_rect": [
+        33,
+        20,
+        34,
+        22
+      ]
+    },
+    {
+      "id": "hoist",
+      "floor": "ground",
+      "cell": [
+        6,
+        23
+      ],
+      "type": "hoist",
+      "a": "street",
+      "b": "roof_w",
+      "notes": "Bakery flour hoist. Counterweight: one rides up while another loads the sacks (2 players, quiet). Doodle ladder or Stretch also work.",
+      "reaches": [
+        "roof_w"
+      ]
+    },
+    {
+      "id": "d_study_mezz",
+      "floor": "upper",
+      "cell": [
+        11,
+        5
+      ],
+      "type": "door",
+      "a": "study",
+      "b": "mezzanine"
+    },
+    {
+      "id": "d_study_hall",
+      "floor": "upper",
+      "cell": [
+        5,
+        11
+      ],
+      "type": "door",
+      "a": "study",
+      "b": "hall_hours"
+    },
+    {
+      "id": "d_hall_mezz",
+      "floor": "upper",
+      "cell": [
+        11,
+        12
+      ],
+      "type": "door",
+      "a": "hall_hours",
+      "b": "mezzanine"
+    },
+    {
+      "id": "d_hall_ward",
+      "floor": "upper",
+      "cell": [
+        11,
+        18
+      ],
+      "type": "door",
+      "a": "hall_hours",
+      "b": "wardrobe"
+    },
+    {
+      "id": "d_mezz_ward",
+      "floor": "upper",
+      "cell": [
+        21,
+        14
+      ],
+      "type": "door",
+      "a": "mezzanine",
+      "b": "wardrobe"
+    },
+    {
+      "id": "d_ward_land",
+      "floor": "upper",
+      "cell": [
+        32,
+        18
+      ],
+      "type": "door",
+      "a": "wardrobe",
+      "b": "east_landing"
+    },
+    {
+      "id": "vault_door",
+      "floor": "upper",
+      "cell": [
+        32,
+        7
+      ],
+      "type": "vault_door",
+      "a": "mezzanine",
+      "b": "vault_hall",
+      "notes": "Midnight Door. Unlatches for good when the vault clock lands in 11:58 to 12:02."
+    },
+    {
+      "id": "inner_door",
+      "floor": "upper",
+      "cell": [
+        37,
+        4
+      ],
+      "type": "vault_door",
+      "a": "vault_hall",
+      "b": "inner_safe",
+      "notes": "Hour Safe door. 3-digit code on keypad k_inner. Two wrong codes = alarm +1."
+    },
+    {
+      "id": "exit_door",
+      "floor": "upper",
+      "cell": [
+        37,
+        11
+      ],
+      "type": "door",
+      "a": "vault_hall",
+      "b": "east_landing",
+      "notes": "One-way emergency exit. Locked and unreadable from outside until the Spare Minute is lifted."
+    },
+    {
+      "id": "stairs_roof",
+      "floor": "upper",
+      "rect": [
+        29,
+        1,
+        30,
+        2
+      ],
+      "type": "stairs",
+      "a": "mezzanine",
+      "b": "roof_e",
+      "roof_rect": [
+        30,
+        1,
+        31,
+        2
+      ]
+    },
+    {
+      "id": "tower_door_w",
+      "floor": "roof",
+      "cell": [
+        14,
+        6
+      ],
+      "type": "door",
+      "a": "roof_w",
+      "b": "tower"
+    },
+    {
+      "id": "tower_door_e",
+      "floor": "roof",
+      "cell": [
+        29,
+        6
+      ],
+      "type": "door",
+      "a": "tower",
+      "b": "roof_e"
+    },
+    {
+      "id": "tower_shaft",
+      "floor": "roof",
+      "rect": [
+        18,
+        4,
+        25,
+        9
+      ],
+      "type": "shaft",
+      "a": "tower",
+      "b": "grand_hall",
+      "notes": "Open shaft down to the Grand Hall (12 m). Pocket Rocket goes up it. Falling down it is fast and loud."
+    }
+  ],
+  "markers": [
+    {
+      "id": "spawn",
+      "type": "spawn",
+      "floor": "ground",
+      "cells": [
+        [
+          2,
+          27
+        ],
+        [
+          3,
+          27
+        ],
+        [
+          4,
+          27
+        ],
+        [
+          5,
+          27
+        ]
+      ]
+    },
+    {
+      "id": "extraction",
+      "type": "extraction",
+      "floor": "ground",
+      "rect": [
+        0,
+        24,
+        1,
+        29
+      ],
+      "notes": "Long-way finish line: any hero holding the Spare Minute reaches the west end of the street."
+    },
+    {
+      "id": "van",
+      "type": "big_guy_suit",
+      "floor": "ground",
+      "cell": [
+        14,
+        26
+      ],
+      "notes": "Dry-cleaner's van, 'Sundial Cleaners: Back By Noon'. Inspector coat on a hanger. 2+ players climb in."
+    },
+    {
+      "id": "cones_pile",
+      "type": "stall_item",
+      "floor": "ground",
+      "cell": [
+        4,
+        25
+      ],
+      "notes": "Three traffic cones. Carry them to cone_spot."
+    },
+    {
+      "id": "cone_spot",
+      "type": "stall",
+      "floor": "ground",
+      "cell": [
+        30,
+        25
+      ],
+      "stall": "stall_cones",
+      "notes": "Set the cones at the crossing. ETA +45 s."
+    },
+    {
+      "id": "plant_tram",
+      "type": "escape_plant",
+      "floor": "ground",
+      "cell": [
+        28,
+        27
+      ],
+      "escape": "night_tram",
+      "notes": "Throw the points lever and wedge a cone under the brake plate: the night tram rolls into the Tram Yard and waits there (2 players, 5 s)."
+    },
+    {
+      "id": "tram_stop",
+      "type": "prop",
+      "floor": "ground",
+      "cell": [
+        40,
+        27
+      ],
+      "notes": "Where the tram parks. Leaves at t=68 of the collapse."
+    },
+    {
+      "id": "plant_balloon",
+      "type": "escape_plant",
+      "floor": "roof",
+      "cell": [
+        8,
+        12
+      ],
+      "escape": "gala_balloon",
+      "notes": "Patch and fill the gala advertising balloon (bellows, 2 players, 8 s). Basket cuts loose at t=72."
+    },
+    {
+      "id": "tv_hall",
+      "type": "eta_tv",
+      "floor": "ground",
+      "cell": [
+        21,
+        1
+      ],
+      "true_eta": true,
+      "notes": "The honest ETA."
+    },
+    {
+      "id": "tv_parlour",
+      "type": "eta_tv",
+      "floor": "ground",
+      "cell": [
+        9,
+        2
+      ],
+      "notes": "Shows ETA in slow time: looks calm, is lying."
+    },
+    {
+      "id": "tv_ballroom",
+      "type": "eta_tv",
+      "floor": "ground",
+      "cell": [
+        9,
+        13
+      ],
+      "notes": "Frozen on 13:00 forever. Comforting."
+    },
+    {
+      "id": "tv_sprint",
+      "type": "eta_tv",
+      "floor": "ground",
+      "cell": [
+        41,
+        2
+      ],
+      "notes": "Shows ETA in fast time: looks terrifying."
+    },
+    {
+      "id": "tv_lobby",
+      "type": "eta_tv",
+      "floor": "ground",
+      "cell": [
+        14,
+        15
+      ]
+    },
+    {
+      "id": "tv_study",
+      "type": "eta_tv",
+      "floor": "upper",
+      "cell": [
+        9,
+        2
+      ]
+    },
+    {
+      "id": "tv_ward",
+      "type": "eta_tv",
+      "floor": "upper",
+      "cell": [
+        15,
+        22
+      ]
+    },
+    {
+      "id": "tv_vault",
+      "type": "eta_tv",
+      "floor": "upper",
+      "cell": [
+        41,
+        6
+      ]
+    },
+    {
+      "id": "tv_land",
+      "type": "eta_tv",
+      "floor": "upper",
+      "cell": [
+        41,
+        13
+      ]
+    },
+    {
+      "id": "cradle_normal",
+      "type": "regulator_cradle",
+      "floor": "ground",
+      "cell": [
+        24,
+        12
+      ],
+      "zone": "normal",
+      "notes": "Grand Hall cradle. The regulator bob starts seated here."
+    },
+    {
+      "id": "cradle_slow",
+      "type": "regulator_cradle",
+      "floor": "ground",
+      "cell": [
+        5,
+        5
+      ],
+      "zone": "slow"
+    },
+    {
+      "id": "cradle_fast",
+      "type": "regulator_cradle",
+      "floor": "ground",
+      "cell": [
+        40,
+        3
+      ],
+      "zone": "fast"
+    },
+    {
+      "id": "cradle_still",
+      "type": "regulator_cradle",
+      "floor": "ground",
+      "cell": [
+        8,
+        20
+      ],
+      "zone": "stopped"
+    },
+    {
+      "id": "regulator_bob",
+      "type": "regulator_bob",
+      "floor": "ground",
+      "cell": [
+        24,
+        12
+      ],
+      "carry_speed_mult": 0.6,
+      "notes": "Brass bob, wardrobe-sized. 2 heroes carry it at 60%, or 1 Grown hero at full speed, or 1 hero alone at 45%. Clangs on every door frame."
+    },
+    {
+      "id": "mantle_slow",
+      "type": "mantle_clock",
+      "floor": "ground",
+      "cell": [
+        8,
+        8
+      ],
+      "zone": "slow",
+      "notes": "Chimes N times every 20 clock-seconds. N is one code digit."
+    },
+    {
+      "id": "mantle_still",
+      "type": "mantle_clock",
+      "floor": "ground",
+      "cell": [
+        3,
+        14
+      ],
+      "zone": "stopped",
+      "notes": "Frozen mid-chime. Carry it out of the room and it chimes at once."
+    },
+    {
+      "id": "mantle_fast",
+      "type": "mantle_clock",
+      "floor": "ground",
+      "cell": [
+        36,
+        8
+      ],
+      "zone": "fast"
+    },
+    {
+      "id": "stall_stamp",
+      "type": "stall_item",
+      "floor": "upper",
+      "cell": [
+        3,
+        2
+      ],
+      "notes": "Gala parcel stamp on Madame's desk."
+    },
+    {
+      "id": "stall_phone",
+      "type": "stall",
+      "floor": "upper",
+      "cell": [
+        15,
+        21
+      ],
+      "stall": "stall_phone"
+    },
+    {
+      "id": "stall_cake",
+      "type": "stall",
+      "floor": "ground",
+      "cell": [
+        40,
+        14
+      ],
+      "stall": "stall_cake",
+      "notes": "Pneumatic tube console. Needs the stamped parcel."
+    },
+    {
+      "id": "brake_1",
+      "type": "gear_brake",
+      "floor": "roof",
+      "cell": [
+        16,
+        5
+      ],
+      "stall": "stall_gears"
+    },
+    {
+      "id": "brake_2",
+      "type": "gear_brake",
+      "floor": "roof",
+      "cell": [
+        27,
+        5
+      ],
+      "stall": "stall_gears"
+    },
+    {
+      "id": "brake_3",
+      "type": "gear_brake",
+      "floor": "roof",
+      "cell": [
+        21,
+        10
+      ],
+      "stall": "stall_gears"
+    },
+    {
+      "id": "sweeper",
+      "type": "hazard",
+      "floor": "upper",
+      "rect": [
+        2,
+        13,
+        9,
+        21
+      ],
+      "notes": "The Minute Hand: a brass arm sweeping the Hall of Hours once per 20 clock-seconds. Jump it, Shrink under it, or Swap past it."
+    },
+    {
+      "id": "vault_clock",
+      "type": "vault_clock",
+      "floor": "upper",
+      "cell": [
+        35,
+        5
+      ],
+      "notes": "Vault clock face. Visible only in the Midnight Vault. Driven by the regulator bob."
+    },
+    {
+      "id": "clock_reset",
+      "type": "lever",
+      "floor": "upper",
+      "cell": [
+        34,
+        9
+      ],
+      "notes": "Resets the vault clock to a new random start. Used after an overshoot."
+    },
+    {
+      "id": "k_inner",
+      "type": "keypad",
+      "floor": "upper",
+      "cell": [
+        38,
+        5
+      ],
+      "target": "inner_door"
+    },
+    {
+      "id": "rocket_pad",
+      "type": "fusion_spot",
+      "floor": "ground",
+      "cell": [
+        20,
+        11
+      ],
+      "fusion": "pocket_rocket",
+      "notes": "Grand Hall floor under the shaft. Aim up: lands on the tower catwalk."
+    },
+    {
+      "id": "echo_pad",
+      "type": "fusion_spot",
+      "floor": "roof",
+      "cell": [
+        21,
+        3
+      ],
+      "fusion": "echo_army",
+      "notes": "Tower north walkway. Echo Army holds the gear brakes while you hold the third."
+    },
+    {
+      "id": "elevator_down",
+      "type": "fusion_spot",
+      "floor": "upper",
+      "cell": [
+        38,
+        10
+      ],
+      "fusion": "elevator",
+      "notes": "Midnight Vault south edge. Sinks into the Sprint Hall, one door from the Mail Room: the tram shortcut (and a fast room full of Sue)."
+    }
+  ],
+  "canisters": [
+    {
+      "power": "doodle",
+      "floor": "ground",
+      "cell": [
+        8,
+        26
+      ],
+      "where": "bus shelter chalk box",
+      "gate": "none"
+    },
+    {
+      "power": "shrink",
+      "floor": "ground",
+      "cell": [
+        3,
+        2
+      ],
+      "where": "music box in the Slow Parlour",
+      "gate": "lid closes slowly; open 6 s every 24 s (at 0.5x that is 12 s open every 48 s of yours)"
+    },
+    {
+      "power": "speed",
+      "floor": "ground",
+      "cell": [
+        38,
+        5
+      ],
+      "where": "hour carousel in the Sprint Hall",
+      "gate": "passes the doorway every 4 s at 2x: grab it from the doorway, or Stretch, or Doodle a net"
+    },
+    {
+      "power": "rewind",
+      "floor": "ground",
+      "cell": [
+        5,
+        17
+      ],
+      "where": "frozen waiter's tray, Stopped Ballroom",
+      "gate": "lift it off the tray; the champagne stays frozen until it leaves the room"
+    },
+    {
+      "power": "stretch",
+      "floor": "ground",
+      "cell": [
+        41,
+        19
+      ],
+      "where": "Mail Room sorting belt",
+      "gate": "passes every 12 s; Return To Sender label means it goes back to the shelf if missed"
+    },
+    {
+      "power": "swap",
+      "floor": "upper",
+      "cell": [
+        8,
+        2
+      ],
+      "where": "cuckoo clock in the Study",
+      "gate": "bird pops every 30 s; Sid sleeps right under it"
+    },
+    {
+      "power": "grow",
+      "floor": "upper",
+      "cell": [
+        35,
+        8
+      ],
+      "where": "Midnight Vault pedestal",
+      "gate": "midnight door"
+    },
+    {
+      "power": "phase",
+      "floor": "upper",
+      "cell": [
+        40,
+        8
+      ],
+      "where": "Midnight Vault pedestal",
+      "gate": "midnight door"
+    }
+  ],
+  "prize": {
+    "id": "spare_minute",
+    "name": "The Spare Minute",
+    "floor": "upper",
+    "cell": [
+      37,
+      2
+    ],
+    "notes": "A wardrobe-sized hourglass holding one extra minute that nobody asked for. The sand falls upward. Heavy: 2 normal heroes carry it at 60% speed, or 1 Grown hero at full speed. Phasing while holding it drops it through the floor into the Sprint Hall. Lifting it starts the collapse and stops the ETA clock.",
+    "carry_speed_mult": 0.6
+  },
+  "guards": [
+    {
+      "id": "g1",
+      "name": "Doorman Tick",
+      "floor": "ground",
+      "start": [
+        22,
+        24
+      ],
+      "route": [],
+      "behavior": "static",
+      "look_sweep_deg": 70,
+      "look_period_s": 6,
+      "notes": "Checks his wristwatch every 10 s (3 s head down). Asks everyone what time it is. 'Early' is the right answer."
+    },
+    {
+      "id": "g2",
+      "name": "Tock",
+      "floor": "ground",
+      "start": [
+        13,
+        16
+      ],
+      "route": [
+        [
+          13,
+          16
+        ],
+        [
+          24,
+          16
+        ],
+        [
+          24,
+          21
+        ],
+        [
+          13,
+          21
+        ]
+      ],
+      "behavior": "patrol",
+      "speed_mps": 2.0,
+      "notes": "Tick's twin. Walks the lobby. Finishes Tick's sentences from across the room."
+    },
+    {
+      "id": "g3",
+      "name": "Hourly Hank",
+      "floor": "ground",
+      "start": [
+        4,
+        8
+      ],
+      "route": [
+        [
+          4,
+          8
+        ],
+        [
+          9,
+          8
+        ],
+        [
+          9,
+          5
+        ],
+        [
+          14,
+          5
+        ],
+        [
+          14,
+          12
+        ],
+        [
+          14,
+          5
+        ],
+        [
+          9,
+          5
+        ],
+        [
+          9,
+          8
+        ]
+      ],
+      "behavior": "patrol",
+      "wait_s": {
+        "4,8": 6,
+        "14,12": 4
+      },
+      "speed_mps": 2.0,
+      "notes": "Walks at half speed inside the Slow Parlour, normal speed in the hall. Reaction time doubles in slow time."
+    },
+    {
+      "id": "g4",
+      "name": "Sprinter Sue",
+      "floor": "ground",
+      "start": [
+        34,
+        2
+      ],
+      "route": [
+        [
+          34,
+          2
+        ],
+        [
+          41,
+          2
+        ],
+        [
+          41,
+          9
+        ],
+        [
+          34,
+          9
+        ]
+      ],
+      "behavior": "patrol",
+      "speed_mps": 2.0,
+      "notes": "Runs the Sprint Hall at double speed. Loop takes about 14 s of yours."
+    },
+    {
+      "id": "g5",
+      "name": "Frozen Frank",
+      "floor": "ground",
+      "start": [
+        6,
+        15
+      ],
+      "route": [],
+      "behavior": "frozen",
+      "notes": "Stuck mid-sentence in the Stopped Ballroom. Thaws when pulled out of the room, finishes the sentence."
+    },
+    {
+      "id": "g6",
+      "name": "Snooze Sid",
+      "floor": "upper",
+      "start": [
+        4,
+        3
+      ],
+      "route": [
+        [
+          4,
+          3
+        ],
+        [
+          9,
+          3
+        ],
+        [
+          9,
+          8
+        ],
+        [
+          3,
+          8
+        ],
+        [
+          3,
+          3
+        ]
+      ],
+      "behavior": "doze_patrol",
+      "wait_s": {
+        "4,3": 25
+      },
+      "speed_mps": 1.8,
+      "notes": "Dozes at the desk for 25 s, blind. His alarm clock goes off, he walks one lap, dozes again."
+    },
+    {
+      "id": "g7",
+      "name": "Deja Vu Dave",
+      "floor": "upper",
+      "start": [
+        14,
+        16
+      ],
+      "route": [
+        [
+          14,
+          16
+        ],
+        [
+          29,
+          16
+        ],
+        [
+          29,
+          21
+        ],
+        [
+          14,
+          21
+        ]
+      ],
+      "behavior": "patrol_reverse",
+      "loops_before_reverse": 2,
+      "speed_mps": 2.0,
+      "notes": "Walks the wardrobe twice, stops 5 s to scratch his head, then walks it backwards."
+    },
+    {
+      "id": "g8",
+      "name": "Pendulum Pete",
+      "floor": "roof",
+      "start": [
+        16,
+        3
+      ],
+      "route": [
+        [
+          16,
+          3
+        ],
+        [
+          27,
+          3
+        ],
+        [
+          27,
+          10
+        ],
+        [
+          16,
+          10
+        ]
+      ],
+      "behavior": "patrol",
+      "speed_mps": 1.8,
+      "look_period_s": 6,
+      "notes": "Hypnotised by the big pendulum: blind for 3 s every 6 s while it swings across his face."
+    }
+  ],
+  "alarm": {
+    "levels": [
+      {
+        "level": 0,
+        "name": "calm"
+      },
+      {
+        "level": 1,
+        "name": "suspicious",
+        "effects": [
+          "guards +25% speed",
+          "vision cone +30%",
+          "Tick checks everyone twice, Big Guy suspicion fills 2x faster"
+        ]
+      },
+      {
+        "level": 2,
+        "name": "lockdown",
+        "effects": [
+          "guards chase on sight",
+          "shutters drop on d_hall_lobby and d_mezz_ward (Phase, Grow, or Doodle a door to pass)",
+          "Madame's phone buzzes: ETA -90 s (never below 0:30)",
+          "the three mantle-clock digits flash on every TV, so anyone can open the Hour Safe"
+        ]
+      }
+    ],
+    "notes": "Going loud is not failing: lockdown makes the safe code public but moves Madame closer."
+  },
+  "escapes": [
+    {
+      "id": "night_tram",
+      "planted_at": "plant_tram",
+      "route": [
+        "vault_hall",
+        "east_landing",
+        "mail_room",
+        "tram_yard"
+      ],
+      "brisk_time_s": 26,
+      "shortcut": "Elevator from the vault south edge [38,10] into the Sprint Hall, then one door to the Mail Room (saves about 8 s, lands in a 4x room)."
+    },
+    {
+      "id": "gala_balloon",
+      "planted_at": "plant_balloon",
+      "route": [
+        "vault_hall",
+        "mezzanine",
+        "roof_e",
+        "tower",
+        "roof_w"
+      ],
+      "brisk_time_s": 38,
+      "shortcut": "Pocket Rocket from the Grand Hall floor up the shaft onto the tower catwalk (skips the mezzanine stairs). The tower is frozen from t=55 to t=65."
+    },
+    {
+      "id": "long_way",
+      "planted_at": null,
+      "route": [
+        "vault_hall",
+        "mezzanine",
+        "grand_hall",
+        "lobby",
+        "street"
+      ],
+      "brisk_time_s": 58,
+      "notes": "Front shutter is down. Break or open the lobby window, then sprint west along the street to the extraction line. Tight but possible, which is why you plant."
+    }
+  ],
+  "collapse": [
+    {
+      "t": 0,
+      "event": "Spare Minute lifted. Siren. Front shutter drops. exit_door and yard_fence unlock. ETA clock stops; Madame appears on every TV: 'You are NOT leaving before I get there.'"
+    },
+    {
+      "t": 10,
+      "event": "Midnight Vault floor tiles fall into the Sprint Hall.",
+      "rooms": [
+        "vault_hall"
+      ]
+    },
+    {
+      "t": 15,
+      "event": "Time shuffle 1: the Slow Parlour and Stopped Ballroom jump to normal speed (Frank thaws, the frozen tray lands), the Sprint Hall jumps to 4x.",
+      "rooms": [
+        "slow_parlour",
+        "ballroom",
+        "sprint_hall"
+      ],
+      "time_scales": {
+        "slow_parlour": 1.0,
+        "ballroom": 1.0,
+        "sprint_hall": 4.0
+      }
+    },
+    {
+      "t": 25,
+      "event": "East Landing floor splits: 4 m gap across rows 15 to 16. Sprint jump (or Speed), Doodle plank, Stretch, Swap or Pocket Rocket.",
+      "rooms": [
+        "east_landing"
+      ]
+    },
+    {
+      "t": 30,
+      "event": "Time shuffle 2: the Grand Hall and Mezzanine drop to 0.5x (the ceiling comes down in slow motion), the Sprint Hall settles to 1x.",
+      "rooms": [
+        "grand_hall",
+        "mezzanine",
+        "sprint_hall"
+      ],
+      "time_scales": {
+        "grand_hall": 0.5,
+        "mezzanine": 0.5,
+        "sprint_hall": 1.0
+      }
+    },
+    {
+      "t": 40,
+      "event": "Gala Wardrobe floor falls in strips north to south, hats everywhere. Study cuckoo clock cuckoos 12 times, then falls.",
+      "rooms": [
+        "wardrobe",
+        "study"
+      ]
+    },
+    {
+      "t": 50,
+      "event": "Time shuffle 3: the Mail Room jumps to 2x (the floor falls twice as fast, the platform gate stays open).",
+      "rooms": [
+        "mail_room"
+      ],
+      "time_scales": {
+        "mail_room": 2.0
+      }
+    },
+    {
+      "t": 55,
+      "event": "The Clock Tower stops dead (0x). The great bell hangs in mid-air above the catwalk. Walk under it.",
+      "rooms": [
+        "tower"
+      ],
+      "time_scales": {
+        "tower": 0.0
+      }
+    },
+    {
+      "t": 65,
+      "event": "The Clock Tower restarts at 1x. The bell lands.",
+      "rooms": [
+        "tower"
+      ],
+      "time_scales": {
+        "tower": 1.0
+      }
+    },
+    {
+      "t": 68,
+      "event": "Night tram whistles and leaves the Tram Yard.",
+      "rooms": [
+        "tram_yard"
+      ]
+    },
+    {
+      "t": 70,
+      "event": "Lobby chandelier drops. Hall of Hours Minute Hand snaps off and rolls through the lobby wall.",
+      "rooms": [
+        "lobby",
+        "hall_hours"
+      ]
+    },
+    {
+      "t": 72,
+      "event": "Gala balloon cuts its tether and drifts.",
+      "rooms": [
+        "roof_w"
+      ]
+    },
+    {
+      "t": 75,
+      "event": "Lair folds in. Anyone still inside is captured. If at least one hero escaped with the Spare Minute, the run is a win."
+    }
+  ]
+}
