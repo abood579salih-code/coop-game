@@ -58,6 +58,9 @@ func _ready() -> void:
 	join.pressed.connect(func() -> void:
 		_apply_level()
 		join_requested.emit(_name.text.strip_edges(), _ip.text.strip_edges(), _port_value()))
+	var settings: Button = _button(box, "Settings")
+	settings.theme_type_variation = &"GhostButton"
+	settings.pressed.connect(_show_settings)
 	var credits: Button = _button(box, "Credits")
 	credits.theme_type_variation = &"GhostButton"
 	credits.pressed.connect(_show_credits)
@@ -73,6 +76,12 @@ func _show_credits() -> void:
 	var c: Credits = Credits.new()
 	c.name = "Credits"
 	add_child(c)
+
+
+func _show_settings() -> void:
+	var s: SettingsMenu = SettingsMenu.new()
+	s.name = "Settings"
+	add_child(s)
 
 
 func _button(parent: Control, text: String) -> Button:
