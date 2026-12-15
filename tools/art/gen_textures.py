@@ -374,6 +374,37 @@ def gen_painted_metal():
     save("painted_metal", albedo, normal_from_height(n2 * 0.04 + n1 * 0.03 - chips * 0.1, 2.5), 0.45 + 0.2 * n1 + 0.2 * chips)
 
 
+def gen_limestone():
+    """Ashlar limestone, texture = 1.2 m square at 1K: courses 0.30 m high, blocks 0.60 m long, fine joints."""
+    global S
+    S = 1024
+    x, y = grid_xy()
+    rows, cols = 4, 2
+    row = np.floor(y * rows)
+    cx = x * cols + (row % 2) * 0.5
+    bx = cx % 1.0
+    by = (y * rows) % 1.0
+    dx = np.minimum(bx, 1 - bx) * (1.2 / cols)
+    dy = np.minimum(by, 1 - by) * (1.2 / rows)
+    d = np.minimum(dx, dy)
+    joint = 1 - smooth(d, 0.0025, 0.005)
+    bid = (np.sin(np.floor(cx) * 12.9898 + row * 78.233) * 43758.5453) % 1.0
+    n1 = noise(S, 2.4, 701)
+    n2 = noise(S, 0.6, 702)
+    n3 = noise(S, 3.4, 703)
+    base = 0.62 + 0.06 * (bid - 0.5) + 0.10 * (n1 - 0.5) + 0.05 * (n2 - 0.5) + 0.04 * (n3 - 0.5)
+    albedo = np.stack([base * 1.0, base * 0.95, base * 0.84], -1)
+    # pits and fossil flecks
+    pits = smooth(noise(S, 0.2, 704), 0.9, 0.97)
+    albedo *= (1 - 0.3 * pits)[..., None]
+    albedo = albedo * (1 - 0.45 * joint[..., None])
+    bevel = smooth(d, 0.0, 0.012)
+    h = bevel * 0.4 - joint * 0.3 + n1 * 0.05 + n2 * 0.02 - pits * 0.1
+    rough = 0.78 + 0.12 * n2 - 0.1 * pits + 0.05 * joint
+    save("limestone", albedo, normal_from_height(h, 3.5), rough)
+    S = 512
+
+
 def gen_gravel():
     n0 = noise(S, 0.0, 141)
     n1 = noise(S, 0.5, 142)
@@ -425,6 +456,7 @@ if __name__ == "__main__":
     gen_kerb()
     gen_steel()
     gen_painted_metal()
+    gen_limestone()
     gen_gravel()
     gen_terrazzo()
     gen_carpet()

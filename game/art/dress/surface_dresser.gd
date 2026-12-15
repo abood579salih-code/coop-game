@@ -24,6 +24,7 @@ func _init(p: RefCounted) -> void:
 
 ## Dress every StaticBody3D child (recursively) of `roots`. Returns the root node of merged meshes.
 func run(bodies: Array[StaticBody3D], parent: Node3D) -> Node3D:
+	ArchKit.begin()
 	for body: StaticBody3D in bodies:
 		var mi: MeshInstance3D = _first_mesh(body)
 		if mi == null:
@@ -40,6 +41,7 @@ func run(bodies: Array[StaticBody3D], parent: Node3D) -> Node3D:
 		_merge_box(body, mi, bm)
 		mi.queue_free()
 		merged_bodies += 1
+	ArchKit.finish(self)
 	var out: Node3D = Node3D.new()
 	out.name = "ArtGeometry"
 	parent.add_child(out)
@@ -152,6 +154,8 @@ func _merge_box(body: StaticBody3D, mi: MeshInstance3D, bm: BoxMesh) -> void:
 			var probe: Vector3 = origin + t * tm + n * 0.3
 			probe.y = mn.y + minf(1.0, bm.size.y * 0.5)
 			styles.append(profile.wall_style(probe, n, body, mn.y))
+		if styles.size() > 0 and styles[0].get("arch", false):
+			ArchKit.note_face(n, origin, t, t_min, t_max, mn.y, mx.y)
 		var k: int = 0
 		while k < styles.size():
 			var j: int = k
@@ -166,12 +170,15 @@ func _merge_box(body: StaticBody3D, mi: MeshInstance3D, bm: BoxMesh) -> void:
 			var p01: Vector3 = origin + t * t0 + Vector3(0, mx.y, 0)
 			_quad(st["mat"], p00, p10, p11, p01, n)
 			var hgt: float = mx.y - mn.y
-			if st.get("dado", "") != "" and hgt > 2.0:
-				_relief(st["dado"], origin, n, t, t0, t1, mn.y, mn.y + 1.1, 0.035, false)
-				_relief("brass", origin, n, t, t0, t1, mn.y + 1.1, mn.y + 1.2, 0.07)
-			if st.get("crown", "") != "" and hgt > 4.0:
-				_relief(st["crown"], origin, n, t, t0, t1, mx.y - 0.25, mx.y, 0.12, true)
-				_relief("brass", origin, n, t, t0, t1, mx.y - 0.3, mx.y - 0.25, 0.13)
+			if st.get("arch", false):
+				ArchKit.dress_run(self, st, origin, n, t, t0, t1, mn.y, mx.y)
+			else:
+				if st.get("dado", "") != "" and hgt > 2.0:
+					_relief(st["dado"], origin, n, t, t0, t1, mn.y, mn.y + 1.1, 0.035, false)
+					_relief("brass", origin, n, t, t0, t1, mn.y + 1.1, mn.y + 1.2, 0.07)
+				if st.get("crown", "") != "" and hgt > 4.0:
+					_relief(st["crown"], origin, n, t, t0, t1, mx.y - 0.25, mx.y, 0.12, true)
+					_relief("brass", origin, n, t, t0, t1, mx.y - 0.3, mx.y - 0.25, 0.13)
 			k = j + 1
 	# Top face
 	var top_probe: Vector3 = Vector3(c.x, mx.y + 0.3, c.z)

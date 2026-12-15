@@ -9,7 +9,7 @@ extends Node3D
 const HEIGHT: float = 1.6
 const FOLLOW_RATE: float = 18.0 ## horizontal follow (slight lag)
 const FOLLOW_RATE_Y: float = 11.0 ## vertical follow: a softer rise and fall
-const BASE_FOV: float = 80.0
+const BASE_FOV: float = 72.0
 const FOV_KICK: float = 7.0
 const SNAP_DIST: float = 6.0 ## farther than this (teleport, boarding the suit) the pivot snaps instead of gliding
 const WALL_MARGIN: float = 0.15

@@ -171,10 +171,11 @@ static func _ssil_quality(i: int) -> RenderingServer.EnvironmentSSILQuality:
 func apply_to_environment(env: Environment, fog_density: float = 0.0, vfog_density: float = 0.0) -> void:
 	var d: Dictionary = data()
 	env.ssao_enabled = int(d["ssao"]) > 0
-	env.ssao_radius = 1.6
-	env.ssao_intensity = 2.2
-	env.ssao_power = 1.6
-	env.ssao_detail = 0.5
+	env.ssao_radius = 0.7
+	env.ssao_intensity = 3.0
+	env.ssao_power = 1.8
+	env.ssao_detail = 0.8
+	env.ssao_horizon = 0.06
 	env.ssao_light_affect = 0.25
 	env.ssil_enabled = int(d["ssil"]) > 0
 	env.ssil_radius = 4.0
