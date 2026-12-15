@@ -323,6 +323,7 @@ func _move(delta: float) -> void:
 		if sliding:
 			sliding = false
 			_set_crouch(false)
+		Sfx.play_at(&"jump", global_position, 0.0, 1.0, self)
 		if feel != null:
 			feel.on_jump()
 	var g: float = t.gravity

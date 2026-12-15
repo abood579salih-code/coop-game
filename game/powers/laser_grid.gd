@@ -42,4 +42,5 @@ func _on_body_entered(body: Node3D) -> void:
 		Log.event("laser_ignored", {"id": p.peer_id})
 		return
 	Log.event("laser_triggered", {"id": p.peer_id})
+	Sfx.play_at(&"laser_zap", p.global_position)
 	p.knock_out(KO_TIME)

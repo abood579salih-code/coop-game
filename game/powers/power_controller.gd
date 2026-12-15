@@ -86,6 +86,7 @@ func press(slot: int) -> void:
 		return
 	var id: StringName = player.power_slots[slot]
 	if id == &"":
+		Sfx.play(&"power_denied")
 		return
 	var b: PowerBehavior = get_behavior(id)
 	if b == null:
@@ -96,6 +97,7 @@ func press(slot: int) -> void:
 		return
 	if float(_cd.get(id, 0.0)) > 0.0 or not b.can_activate():
 		Log.event("power_blocked", {"id": player.peer_id, "power": String(id)})
+		Sfx.play(&"power_denied")
 		return
 	b.activate()
 	Log.event("power_activated", {"id": player.peer_id, "power": String(id), "slot": slot})

@@ -90,11 +90,11 @@ static func play(p: Player, kind: StringName, a: Vector3, b: Vector3) -> void:
 			Sfx.play(&"power_doodle")
 		&"fusion_vfx":
 			FusionBurstVFX.play_fusion(parent, a, color_of(int(b.x)), color_of(int(b.y)))
-			Sfx.play(&"high_five")
-			Sfx.play(&"fusion")
+			Sfx.play_at(&"high_five", a)
+			Sfx.play_at(&"fusion", a)
 		&"fusion_fail_vfx":
 			FusionBurstVFX.play_fail(parent, a)
-			Sfx.play(&"high_five")
+			Sfx.play_at(&"high_five", a)
 			Sfx.play(&"fusion_fail")
 		_:
-			Sfx.power(kind)
+			Sfx.power(kind, p)
