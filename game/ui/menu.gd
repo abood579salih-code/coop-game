@@ -37,6 +37,13 @@ func _ready() -> void:
 	title.theme_type_variation = &"TitleLabel"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
+	if not NetGuard.last_message.is_empty(): # why we are back here: rejected, host left, timed out...
+		var status: Label = Label.new()
+		status.text = NetGuard.last_message
+		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		status.custom_minimum_size = Vector2(340, 0)
+		status.add_theme_color_override("font_color", Color("ffb347"))
+		box.add_child(status)
 	_name = _field(box, "Name", Net.local_name)
 	_port = _field(box, "Port", str(Net.DEFAULT_PORT))
 	var lvl_label: Label = Label.new()
@@ -53,7 +60,7 @@ func _ready() -> void:
 	host.pressed.connect(func() -> void:
 		_apply_level()
 		host_requested.emit(_name.text.strip_edges(), _port_value()))
-	_ip = _field(box, "Host IP", "127.0.0.1")
+	_ip = _field(box, "Host IP", NetGuard.last_ip)
 	var join: Button = _button(box, "Join")
 	join.pressed.connect(func() -> void:
 		_apply_level()

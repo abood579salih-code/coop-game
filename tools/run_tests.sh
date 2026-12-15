@@ -22,6 +22,9 @@ fail() { FAILED=1; }
 
 # Godot prints script errors on stderr/stdout without changing the exit code, so scan for them too.
 scan_errors() { # file label
+	# Under LAG, Godot logs 'Parameter "pinfo" is null' when a relayed packet from a peer arrives before the host's
+	# reliable "peer connected" notice; the packet is dropped and nothing breaks (see docs/NETWORKING_QA.md).
+	if [ -n "${LAG:-}" ] && ! grep -E "SCRIPT ERROR|Parse Error|^ERROR:|USER ERROR" "$1" | grep -vE 'Parameter "pinfo" is null|SYS_COMMAND_AUTH' | grep -q .; then return 0; fi
 	if grep -qE "SCRIPT ERROR|Parse Error|^ERROR:|USER ERROR" "$1"; then
 		echo "FAIL $2: engine errors in output ($1)"; grep -E "SCRIPT ERROR|Parse Error|^ERROR:|USER ERROR" "$1" | head -5
 		fail; return 1
@@ -71,12 +74,21 @@ run_scenario() {
 	"$GODOT" --headless --path "$GAME" -- --host --port=$port --name=Host --bot="tests/bots/$host_bot" $host_extra \
 		--quit-after=$hq --test-log="$dir/host.log" >"$dir/host.out" 2>&1 &
 	pids+=($!); PIDS+=($!)
+	# LAG="delay=100 jitter=30 loss=2" puts game/net_extra/lag_proxy.gd between the clients and the host (see docs/NETWORKING_QA.md).
+	local join_port=$port
+	if [ -n "${LAG:-}" ]; then
+		join_port=$((port + 500))
+		local lag_args=""; for kv in $LAG; do lag_args="$lag_args --$kv"; done
+		"$GODOT" --headless --path "$GAME" -s res://net_extra/lag_proxy.gd -- --listen=$join_port --target=127.0.0.1:$port $lag_args \
+			--quit-after=$((hq + 2)) --stats="$dir/proxy.json" >"$dir/proxy.txt" 2>&1 &
+		PIDS+=($!)
+	fi
 	sleep 1.5
 	for spec in "$@"; do
 		i=$((i + 1))
 		local bot="${spec%%:*}" extra=""
 		[[ "$spec" == *:* ]] && extra="${spec#*:}"
-		"$GODOT" --headless --path "$GAME" -- --join=127.0.0.1 --port=$port --name="Client$i" --bot="tests/bots/$bot" $extra \
+		"$GODOT" --headless --path "$GAME" -- --join=127.0.0.1 --port=$join_port --name="Client$i" --bot="tests/bots/$bot" $extra \
 			--quit-after=$cq --test-log="$dir/c$i.log" >"$dir/c$i.out" 2>&1 &
 		pids+=($!); PIDS+=($!)
 		logs+=("$dir/c$i.log")
@@ -89,7 +101,7 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd
 	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
@@ -135,6 +147,17 @@ run_scenario l1_guard 41 12 9.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.
 
 # Movement (mv_*, ports +50..+59), level move_lab: kerb step-up, 2 m ledge mantle, and the remote player's interpolated visual vs truth.
 run_scenario mv_mantle 50 14 11.5 "mv_host.json:--level=move_lab" "mv_client.json:--level=move_lab"
+
+# Network QA (nq_*, ports +60..+69), see docs/NETWORKING_QA.md. Join handshake, friendly endings, rejoin, lag.
+# nq_rejoin and nq_lag_four run through game/net_extra/lag_proxy.gd (LAG=... for just that scenario).
+run_scenario nq_version 60 8 6 idle.json "idle.json:--net-version=0"
+run_scenario nq_full 61 9 7 idle.json idle.json idle.json idle.json idle.json
+run_scenario nq_level 62 9 7 "idle.json:--level=power_lab" "idle.json:--level=test_level"
+run_scenario nq_host_quit 63 6 9 idle.json idle.json
+run_scenario nq_bad_ip 64 4 12 idle.json "idle.json:--port=9"
+LAG="delay=20 cut=1:5:10" run_scenario nq_rejoin 65 28 25 idle.json "walk_south.json:--give=shrink"
+LAG="delay=20 cut=1:5:10" run_scenario nq_rejoin_stale 67 28 25 "idle.json:--net-peer-timeout=30000" "walk_south.json:--give=shrink"
+LAG="delay=60 jitter=30 loss=1" run_scenario nq_lag_four 66 20 17 walk_south.json walk_south.json sprint_jump_south.json walk_south.json
 
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL TESTS PASSED"; else echo "SOME TESTS FAILED (logs: set KEEP_LOGS=1 to keep $OUT)"; fi

@@ -33,9 +33,10 @@ func local_id() -> int:
 
 func host(port: int = DEFAULT_PORT) -> Error:
 	var peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
-	var err: Error = peer.create_server(port, MAX_PLAYERS - 1)
+	var err: Error = peer.create_server(port, MAX_PLAYERS + 1) # 2 spare slots so a 5th or stale peer gets a "full" message
 	if err != OK:
-		push_error("Net.host failed on port %d: %s" % [port, error_string(err)])
+		NetGuard.host_failed(port, err)
+		push_warning("Net.host failed on port %d: %s" % [port, error_string(err)])
 		return err
 	multiplayer.multiplayer_peer = peer
 	is_online = true
@@ -48,14 +49,17 @@ func join(ip: String, port: int = DEFAULT_PORT) -> Error:
 	var peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
 	var err: Error = peer.create_client(ip, port)
 	if err != OK:
-		push_error("Net.join failed: %s" % error_string(err))
+		NetGuard.join_started(ip, port, err)
+		push_warning("Net.join failed: %s" % error_string(err))
 		return err
 	multiplayer.multiplayer_peer = peer
 	is_online = true
+	NetGuard.join_started(ip, port)
 	return OK
 
 
 func shutdown() -> void:
+	NetGuard.before_shutdown()
 	if multiplayer.multiplayer_peer != null:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -79,7 +83,9 @@ func _add_player(peer_id: int, player_name: String) -> void:
 	var used: Array = []
 	for info: Dictionary in players.values():
 		used.append(info["color_index"])
-	var color: int = 0
+	var color: int = NetGuard.preferred_color(peer_id, used) # a rejoining player keeps their colour
+	if color < 0:
+		color = 0
 	while used.has(color):
 		color += 1
 	players[peer_id] = {"name": player_name, "color_index": color}
@@ -102,7 +108,7 @@ func _register(player_name: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender: int = multiplayer.get_remote_sender_id()
-	if players.size() >= MAX_PLAYERS:
+	if not NetGuard.is_verified(sender) or players.size() >= MAX_PLAYERS:
 		multiplayer.multiplayer_peer.disconnect_peer(sender)
 		return
 	_add_player(sender, player_name.left(16))
@@ -123,8 +129,8 @@ func _on_connection_failed() -> void:
 
 
 func _on_server_disconnected() -> void:
-	Log.event("host_disconnected")
 	shutdown()
+	Log.event("host_disconnected") # after shutdown: the dead ENet peer has no unique id any more
 	disconnected_from_host.emit()
 
 
