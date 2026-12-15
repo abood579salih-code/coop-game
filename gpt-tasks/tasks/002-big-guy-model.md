@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #32)
 
 # 002: The Big Guy henchman suit
 
