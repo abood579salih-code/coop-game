@@ -5,7 +5,7 @@ extends RefCounted
 ## stay quick. Usage: Sfx.play(&"ui_click"), Sfx.power(&"shrink"), Sfx.loop(&"alarm", true).
 
 const BASE: String = "res://assets/audio/"
-const POOL: int = 8
+const POOL: int = 12
 const FILES: Dictionary = {
 	&"ui_click": "ui/click.ogg", &"ui_hover": "ui/hover.ogg", &"ui_back": "ui/back.ogg", &"ui_confirm": "ui/confirm.ogg",
 	&"ui_error": "ui/error.ogg", &"pickup": "ui/loot.ogg", &"ui_open": "ui/open.ogg",
@@ -45,6 +45,25 @@ static func play(id: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> 
 			player.pitch_scale = pitch
 			player.play()
 			return
+
+
+## A footstep on `surface` (&"wood", &"metal", &"soft" or anything else = concrete). `volume_db` is relative to full scale.
+static func step(surface: StringName, running: bool, volume_db: float, pitch: float) -> void:
+	if not available():
+		return
+	if surface == &"soft":
+		play(StringName("fs/step_soft_0%d" % randi_range(0, 4)), volume_db, pitch)
+		return
+	var kind: String = String(surface) if surface == &"wood" or surface == &"metal" else "concrete"
+	play(StringName("fs/%s_%s_0%d" % ["run" if running else "walk", kind, randi_range(1, 3)]), volume_db, pitch)
+
+
+## A landing thud on `surface`.
+static func land(surface: StringName, volume_db: float, pitch: float) -> void:
+	if not available():
+		return
+	var kind: String = String(surface) if surface == &"wood" or surface == &"metal" else "concrete"
+	play(StringName("fs/land_%s" % kind), volume_db, pitch)
 
 
 ## The power-activation sound for power id `power_id` (Shrink and Grow are pitched so they sound small and big).
@@ -88,6 +107,8 @@ static func _stream(id: StringName) -> AudioStream:
 	if _streams.has(id):
 		return _streams[id]
 	var file: String = FILES.get(id, "")
+	if file == "" and String(id).begins_with("fs/"):
+		file = "footsteps/%s.ogg" % String(id).substr(3)
 	var stream: AudioStream = null
 	if file != "" and ResourceLoader.exists(BASE + file):
 		stream = load(BASE + file) as AudioStream

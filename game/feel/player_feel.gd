@@ -1,0 +1,214 @@
+class_name PlayerFeel
+extends Node
+## Cosmetic feel layer on every Player (all peers): lean into turns, forward lean with speed, landing squash and
+## crouch squash on the visual only (the crew model node, never the physics body), footstep cadence with
+## surface-based sounds, landing/slide/mantle dust, and camera shake triggers (hard landings, Grow stomps).
+## Remote players have no input, so ground contact and landings are derived from the replicated velocity and a
+## short ray under the visual. Footsteps are audio only: the Grow noise for guards stays in GrowBehavior.
+
+signal footstep(foot: int, surface: StringName, strength: float)
+
+const STRIDE_WALK: float = 1.35 ## metres between footfalls at scale 1
+const STRIDE_RUN: float = 1.85
+const HARD_LANDING: float = 12.0 ## fall speed (m/s) from which the camera shakes
+const MAX_AUDIBLE: float = 30.0
+const STOMP_SCALE: float = 1.5 ## body scale from which steps shake the local camera
+
+var player: Player
+var _squash: float = 0.0 ## landing squash amount (spring)
+var _squash_v: float = 0.0
+var _lean_roll: float = 0.0
+var _lean_pitch: float = 0.0
+var _prev_yaw: float = 0.0
+var _yaw_rate: float = 0.0
+var _stride_acc: float = 0.0
+var _foot: int = 0
+var _was_grounded: bool = true
+var _min_vy: float = 0.0
+var _prev_pos: Vector3 = Vector3.ZERO
+var _local: bool = false
+var _surface: StringName = &"concrete"
+var _dust_cd: float = 0.0
+
+
+func setup(p: Player) -> void:
+	player = p
+	_local = p.is_multiplayer_authority()
+	_prev_yaw = p.rotation.y
+	_prev_pos = p.global_position
+	if _local:
+		p.landed.connect(_on_landed)
+		p.slide_started.connect(_on_slide)
+		p.mantle_started.connect(_on_mantle)
+	if DisplayServer.get_name() == "headless":
+		set_process(false)
+
+
+func on_jump() -> void:
+	_squash_v -= 1.2 # small stretch as the legs push off
+	_stride_acc = 0.0
+
+
+func on_mantle_end() -> void:
+	_squash_v += 1.5
+	DustFx.puff(get_tree(), player.global_position, 0.5, player.body_scale)
+
+
+func _physics_process(delta: float) -> void:
+	if player == null:
+		return
+	var yaw: float = player.rotation.y
+	_yaw_rate = lerpf(_yaw_rate, angle_difference(_prev_yaw, yaw) / maxf(delta, 0.0001), 0.35)
+	_prev_yaw = yaw
+	_dust_cd = maxf(_dust_cd - delta, 0.0)
+	var grounded: bool = _grounded()
+	if not _local:
+		_remote_landing(grounded)
+	var h: Vector2 = Vector2(player.velocity.x, player.velocity.z)
+	var speed: float = h.length()
+	if player.mantling or player.knocked_out or player.suit != null:
+		_stride_acc = 0.0
+	elif grounded and speed > 1.0:
+		var sc: float = player.body_scale
+		var running: bool = speed > 7.2 * MovementTuning.speed_scale_for(sc)
+		var stride: float = (STRIDE_RUN if running else STRIDE_WALK) * pow(sc, 0.8)
+		if player.sliding:
+			stride = 99.0
+		_stride_acc += speed * delta
+		if _stride_acc >= stride:
+			_stride_acc = 0.0
+			_foot = 1 - _foot
+			_step(running)
+	else:
+		_stride_acc = minf(_stride_acc, 0.5)
+	if player.sliding and _dust_cd <= 0.0 and speed > 3.0:
+		_dust_cd = 0.12
+		DustFx.puff(get_tree(), player.global_position, 0.25, player.body_scale, -Vector3(player.velocity.x, 0, player.velocity.z))
+	_was_grounded = grounded
+
+
+func _grounded() -> bool:
+	if _local:
+		return player.is_on_floor()
+	# Remote bodies are not simulated here: ask the physics space for ground right under the feet.
+	var from: Vector3 = player.global_position + Vector3.UP * 0.2
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.45, 1, [player.get_rid()])
+	return not player.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+func _remote_landing(grounded: bool) -> void:
+	if not grounded:
+		_min_vy = minf(_min_vy, player.velocity.y)
+	elif not _was_grounded:
+		if -_min_vy > 2.0:
+			_on_landed(-_min_vy)
+		_min_vy = 0.0
+	else:
+		_min_vy = 0.0
+
+
+func _step(running: bool) -> void:
+	var sc: float = player.body_scale
+	_surface = _surface_under()
+	var strength: float = (1.0 if running else 0.6) * clampf(pow(sc, 0.6), 0.5, 2.2)
+	footstep.emit(_foot, _surface, strength)
+	var dist: float = _listener_distance()
+	if dist > MAX_AUDIBLE:
+		return
+	# Louder and deeper when Grown, quieter and higher when Shrunk; fades with distance for remote players.
+	var vol: float = (-3.0 if running else -8.0) + 6.0 * log(maxf(sc, 0.2)) / log(2.0) - dist * 0.55
+	if player.crouching:
+		vol -= 6.0
+	var pitch: float = clampf(pow(sc, -0.4), 0.6, 1.5) * randf_range(0.95, 1.05)
+	Sfx.step(_surface, running, vol, pitch)
+	if sc >= STOMP_SCALE and dist < 25.0:
+		CameraShake.add(0.16 * (1.0 - dist / 25.0) * clampf(sc / 2.5, 0.0, 1.0))
+		DustFx.puff(get_tree(), player.global_position, 0.4, sc)
+
+
+func _on_landed(fall_speed: float) -> void:
+	var sc: float = player.body_scale
+	var k: float = clampf((fall_speed - 2.0) / 22.0, 0.0, 1.0)
+	_squash_v += k * 3.2 + 0.4
+	_stride_acc = 0.0
+	_surface = _surface_under()
+	var dist: float = _listener_distance()
+	if dist < MAX_AUDIBLE:
+		Sfx.land(_surface, -4.0 + 8.0 * k + 6.0 * log(maxf(sc, 0.2)) / log(2.0) - dist * 0.55, clampf(pow(sc, -0.4), 0.6, 1.5))
+	if fall_speed > 5.0:
+		DustFx.puff(get_tree(), player.global_position, k, sc)
+	if _local:
+		if fall_speed >= HARD_LANDING:
+			CameraShake.add(clampf(0.18 + (fall_speed - HARD_LANDING) / 40.0, 0.0, 0.6) * clampf(pow(sc, 0.5), 0.7, 1.6))
+		player.camera_land_dip(clampf(fall_speed / 30.0, 0.0, 1.0) * 0.45 * sc)
+		if sc >= STOMP_SCALE and fall_speed > 6.0:
+			CameraShake.add(0.3)
+
+
+func _on_slide() -> void:
+	DustFx.puff(get_tree(), player.global_position, 0.5, player.body_scale, -Vector3(player.velocity.x, 0, player.velocity.z))
+
+
+func _on_mantle(_h: float) -> void:
+	_squash_v -= 0.8
+	DustFx.puff(get_tree(), player.global_position, 0.35, player.body_scale)
+
+
+func _process(delta: float) -> void:
+	var crew: CrewVisual = player.crew
+	if crew == null or not crew.visible:
+		return
+	# Landing squash: a damped spring on the crew node's scale (pivot is the feet).
+	var m: MovementTuning = player.tuning
+	_squash_v += (-90.0 * _squash - 12.0 * _squash_v) * delta
+	_squash += _squash_v * delta
+	_squash = clampf(_squash, -m.land_squash_max, m.land_squash_max)
+	var crouch_k: float = player.crouch_amount * (1.0 - m.crouch_height_mult) * 0.55 # pose, the collider is already shorter
+	var sy: float = 1.0 - _squash - crouch_k
+	var sxz: float = 1.0 + _squash * 0.6 + crouch_k * 0.4
+	crew.scale = Vector3(sxz, sy, sxz)
+	# Lean: into turns (roll) and forward with speed (pitch); back when sliding.
+	var v: Vector3 = player.velocity
+	var speed: float = Vector2(v.x, v.z).length()
+	var want_roll: float = clampf(_yaw_rate * 0.05 * clampf(speed / 6.0, 0.0, 1.5), -m.lean_max, m.lean_max)
+	var want_pitch: float = -clampf(speed / 9.0, 0.0, 1.0) * 0.1
+	if player.sliding:
+		want_pitch = 0.45
+	elif player.mantling:
+		want_pitch = -0.25
+	_lean_roll = lerpf(_lean_roll, want_roll, 1.0 - exp(-9.0 * delta))
+	_lean_pitch = lerpf(_lean_pitch, want_pitch, 1.0 - exp(-9.0 * delta))
+	crew.rotation = Vector3(_lean_pitch, 0.0, _lean_roll)
+
+
+func _listener_distance() -> float:
+	if _local:
+		return 0.0
+	var cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return 0.0
+	return cam.global_position.distance_to(player.global_position)
+
+
+## Surface kind under the feet from the collider's `surface` meta or group (wood / metal / concrete / soft).
+func _surface_under() -> StringName:
+	var from: Vector3 = player.global_position + Vector3.UP * 0.2
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 0.6, 1, [player.get_rid()])
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return _surface
+	return PlayerFeel.surface_of(hit["collider"] as Node)
+
+
+static func surface_of(n: Node) -> StringName:
+	var cur: Node = n
+	for i: int in 3:
+		if cur == null:
+			break
+		if cur.has_meta(&"surface"):
+			return StringName(cur.get_meta(&"surface"))
+		for g: StringName in [&"surface_wood", &"surface_metal", &"surface_soft"]:
+			if cur.is_in_group(g):
+				return StringName(String(g).substr(8))
+		cur = cur.get_parent()
+	return &"concrete"
