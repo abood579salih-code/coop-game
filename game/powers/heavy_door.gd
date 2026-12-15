@@ -58,6 +58,7 @@ func request_push() -> void:
 	_t = minf(_t + PUSH_STEP / maxf(slide.length(), 0.01), 1.0)
 	position = _start + slide * _t
 	if _t >= 1.0:
+		Sfx.play_at(&"door_open", global_position)
 		Log.event("heavy_door_open", {"by": sender})
 	elif int(_t * 4.0) > _logged_quarter:
 		_logged_quarter = int(_t * 4.0)
