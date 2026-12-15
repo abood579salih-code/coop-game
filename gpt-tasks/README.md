@@ -33,6 +33,7 @@ Keep each session small: one task, one PR. Loop like this:
 | 002 | Big Guy henchman suit model | `game/assets/models/big_guy/` |
 | 003 | Lair modular kit (walls, vault, pedestals) | `game/assets/models/lair_kit/` |
 | 004 | Power + fusion icons | `game/assets/icons/` |
+| 006 | **Realistic environment assets, first batch (top priority)** | `game/assets/models/env/` |
 | 005 | Comedy writing pack (guard lines, Monologue, headlines) | `game/data/writing/` |
 | 006 | Hero animation set (12 clips, 4 personalities) | `game/assets/models/hero/hero_anims.glb` |
 | 007 | Villain: The Collector | `game/assets/models/villains/collector/` |
