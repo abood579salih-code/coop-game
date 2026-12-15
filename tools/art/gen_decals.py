@@ -255,7 +255,7 @@ def grime_drip():
 
 def lane_worn():
     x, y = grid()
-    dash = smooth(np.abs(y - 0.5), 0.5, 0.42)
+    dash = smooth(np.abs(y - 0.5), 0.09, 0.07)
     along = smooth(np.minimum(x, 1 - x), 0.0, 0.03)
     wear = smooth(noise(T, 2.0, 381), 0.3, 0.6) * 0.55 + smooth(noise(T, 0.3, 382), 0.72, 0.8) * 0.4
     return tile(np.broadcast_to(np.array([0.88, 0.86, 0.78], np.float32), (T, T, 3)), dash * along * (1 - wear))

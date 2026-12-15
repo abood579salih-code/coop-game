@@ -28,7 +28,7 @@ static func _arrays() -> Dictionary:
 static func _bucket(p: Vector3, kind: String) -> Dictionary:
 	var ck: Vector3i = Vector3i(floori(p.x / CHUNK), floori(p.y / 6.5), floori(p.z / CHUNK))
 	if not _chunks.has(ck):
-		_chunks[ck] = {"ao": _arrays(), "st": _arrays(), "ao2": _arrays()}
+		_chunks[ck] = {"ao": _arrays(), "st": _arrays(), "ao2": _arrays(), "solid": _arrays()}
 	return _chunks[ck][kind]
 
 
@@ -110,6 +110,26 @@ static func ao_strip(p0: Vector3, p1: Vector3, out: Vector3, width: float = 0.55
 	_quad(bk, a, b, b + out * width, a + out * width, Vector3.UP, Color(0, 0, 0, strength), Vector2(0, 0), Vector2(1, 1))
 
 
+## Solid coloured quad on a floor (inlay bands, borders): corners a,b,c,d in order, `color` alpha = opacity.
+static func solid(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, lift: float = 0.01) -> void:
+	if not DecorCollision.visuals:
+		return
+	var l: Vector3 = Vector3(0, lift, 0)
+	_quad(_bucket((a + c) * 0.5, "solid"), a + l, b + l, c + l, d + l, Vector3.UP, color, Vector2.ZERO, Vector2.ONE)
+
+
+## Rectangular inlay ring: the band between `inner` and `outer` rectangles (xz), floor height y.
+static func ring(outer: Rect2, inner: Rect2, y: float, color: Color) -> void:
+	var o0: Vector2 = outer.position
+	var o1: Vector2 = outer.end
+	var i0: Vector2 = inner.position
+	var i1: Vector2 = inner.end
+	solid(Vector3(o0.x, y, o0.y), Vector3(o1.x, y, o0.y), Vector3(o1.x, y, i0.y), Vector3(o0.x, y, i0.y), color)
+	solid(Vector3(o0.x, y, i1.y), Vector3(o1.x, y, i1.y), Vector3(o1.x, y, o1.y), Vector3(o0.x, y, o1.y), color)
+	solid(Vector3(o0.x, y, i0.y), Vector3(i0.x, y, i0.y), Vector3(i0.x, y, i1.y), Vector3(o0.x, y, i1.y), color)
+	solid(Vector3(i1.x, y, i0.y), Vector3(o1.x, y, i0.y), Vector3(o1.x, y, i1.y), Vector3(i1.x, y, i1.y), color)
+
+
 static func _ao_texture() -> Texture2D:
 	if _ao_tex == null:
 		var g: Gradient = Gradient.new()
@@ -148,7 +168,10 @@ static func _mat(kind: String) -> StandardMaterial3D:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.vertex_color_use_as_albedo = true
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if kind == "st":
+	if kind == "solid":
+		m.roughness = 0.18
+		m.render_priority = 2
+	elif kind == "st":
 		m.albedo_texture = load(ATLAS) as Texture2D
 		m.roughness = 0.6
 		m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
@@ -167,13 +190,13 @@ static func build(parent: Node3D) -> void:
 	if not DecorCollision.visuals or _chunks.is_empty():
 		_chunks.clear()
 		return
-	var mats: Dictionary = {"ao": _mat("ao"), "ao2": _mat("ao2"), "st": _mat("st")}
+	var mats: Dictionary = {"ao": _mat("ao"), "ao2": _mat("ao2"), "st": _mat("st"), "solid": _mat("solid")}
 	var out: Node3D = Node3D.new()
 	out.name = "MeshDecals"
 	parent.add_child(out)
 	for ck: Vector3i in _chunks:
 		var mesh: ArrayMesh = ArrayMesh.new()
-		for kind: String in ["ao", "ao2", "st"]:
+		for kind: String in ["ao", "ao2", "solid", "st"]:
 			var bk: Dictionary = _chunks[ck][kind]
 			if (bk["i"] as PackedInt32Array).is_empty():
 				continue

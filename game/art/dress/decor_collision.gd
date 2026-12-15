@@ -42,7 +42,11 @@ static func begin(with_visuals: bool) -> void:
 static func note(kind: String, variant: int, xf: Transform3D) -> void:
 	var boxes: Array = []
 	var surface: String = "concrete"
-	if kind == "car":
+	var asset_boxes: Array = EnvAssets.collision(kind, variant)
+	if not asset_boxes.is_empty(): # a delivered glb brings its own boxes (meta.json); same on every peer
+		boxes = asset_boxes
+		surface = EnvAssets.footstep(kind, variant)
+	elif kind == "car":
 		var van: bool = variant >= 10
 		surface = "metal"
 		# car forward is +X: length along X
@@ -66,7 +70,8 @@ static func note(kind: String, variant: int, xf: Transform3D) -> void:
 	for b: Array in boxes:
 		var c: Vector3 = b[0]
 		var sz: Vector3 = b[1]
-		(_hits[key]["shapes"] as Array).append([Transform3D(yaw_basis, xf.origin + xf.basis * c), Vector3(sz.x * sc.x, sz.y * sc.y, sz.z * sc.z)])
+		var local_yaw: Basis = Basis(Vector3.UP, float(b[2])) if b.size() > 2 else Basis.IDENTITY
+		(_hits[key]["shapes"] as Array).append([Transform3D(yaw_basis * local_yaw, xf.origin + xf.basis * c), Vector3(sz.x * sc.x, sz.y * sc.y, sz.z * sc.z)])
 	_notes.append({"kind": kind, "pos": xf.origin})
 
 

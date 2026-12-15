@@ -5,6 +5,14 @@ extends RefCounted
 
 const CHUNK: float = 24.0
 
+## kind -> Vector3(length along local X, width along local Z, strength): soft contact shadow under the prop
+const AO_SIZES: Dictionary = {
+	"car": Vector3(5.6, 2.7, 0.75), "laundry_van": Vector3(6.0, 2.9, 0.75), "bench": Vector3(2.4, 1.2, 0.5),
+	"trash_bin": Vector3(1.1, 1.1, 0.55), "hydrant": Vector3(0.9, 0.9, 0.5), "bollard": Vector3(0.6, 0.6, 0.45),
+	"museum_bench": Vector3(2.5, 1.2, 0.5), "display_case": Vector3(1.9, 1.9, 0.6), "plinth": Vector3(1.6, 1.6, 0.5),
+	"potted_plant": Vector3(1.3, 1.3, 0.5), "stanchion": Vector3(0.7, 0.7, 0.4), "statue": Vector3(5.0, 5.0, 0.6),
+	"cone": Vector3(0.6, 0.6, 0.4),
+}
 var _acc: Dictionary = {} ## chunk key -> {material instance id -> {mat, v, n, c, i}}
 var count: int = 0
 
@@ -15,6 +23,13 @@ func add(kind: String, variant: int, xf: Transform3D) -> void:
 		return
 	var mesh: ArrayMesh = PropFactory.mesh(kind, variant)
 	add_mesh(mesh, xf)
+	if AO_SIZES.has(kind):
+		var sz: Vector3 = AO_SIZES[kind]
+		var sc: float = xf.basis.get_scale().x
+		var yaw: float = atan2(-xf.basis.z.x, xf.basis.z.z) if kind == "car" or kind == "laundry_van" else atan2(-xf.basis.x.z, xf.basis.x.x)
+		# cars and vans are modelled along +X, everything else along +X as well: the yaw of the local X axis in the xz plane
+		yaw = atan2(-xf.basis.x.z, xf.basis.x.x)
+		DecalKit.ao_blob(Vector3(xf.origin.x, StreetDresser.ground_y(xf.origin), xf.origin.z), Vector2(sz.x, sz.y) * sc, yaw, sz.z)
 
 
 func add_mesh(mesh: ArrayMesh, xf: Transform3D) -> void:

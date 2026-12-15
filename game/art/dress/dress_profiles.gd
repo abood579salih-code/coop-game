@@ -182,7 +182,7 @@ class Level01Profile extends BaseProfile:
 		if n.begins_with("Floor_"):
 			var key: String = n.substr(6)
 			if key.begins_with("street"):
-				return "asphalt"
+				return "-" # the road surface is drawn by StreetDresser (cambered); the flat top face is skipped
 			if key.begins_with("back_alley"):
 				return "concrete_dark"
 			if key.begins_with("base"):

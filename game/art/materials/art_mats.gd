@@ -185,6 +185,20 @@ static func _special(mat_name: String) -> StandardMaterial3D:
 			m.vertex_color_use_as_albedo = true
 			m.roughness = 0.6
 			m.metallic = 0.2
+		"prize_gold":
+			m.albedo_color = Color(0.95, 0.72, 0.18)
+			m.metallic = 0.9
+			m.roughness = 0.22
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.7, 0.2)
+			m.emission_energy_multiplier = 0.45
+		"light_shaft":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.vertex_color_use_as_albedo = true
+			m.albedo_color = Color.WHITE
 		"ceramic":
 			m.albedo_color = Color("e8e3da")
 			m.roughness = 0.3

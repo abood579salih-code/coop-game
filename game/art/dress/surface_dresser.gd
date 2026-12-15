@@ -182,7 +182,9 @@ func _merge_box(body: StaticBody3D, mi: MeshInstance3D, bm: BoxMesh) -> void:
 			k = j + 1
 	# Top face
 	var top_probe: Vector3 = Vector3(c.x, mx.y + 0.3, c.z)
-	_quad(profile.top_mat(body, top_probe), Vector3(mn.x, mx.y, mn.z), Vector3(mn.x, mx.y, mx.z), Vector3(mx.x, mx.y, mx.z), Vector3(mx.x, mx.y, mn.z), Vector3.UP)
+	var top_name: String = profile.top_mat(body, top_probe)
+	if top_name != "-":
+		_quad(top_name, Vector3(mn.x, mx.y, mn.z), Vector3(mn.x, mx.y, mx.z), Vector3(mx.x, mx.y, mx.z), Vector3(mx.x, mx.y, mn.z), Vector3.UP)
 	# Bottom (ceilings): only where a player can see it
 	if mn.y >= 2.5:
 		var x0: float = mn.x

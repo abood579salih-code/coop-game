@@ -14,6 +14,7 @@ static func apply(world: Node3D, level_name: String) -> void:
 	var merged: int = 0
 	if visuals:
 		DecalKit.begin()
+		StreetDresser.reset_ground()
 		var sd: SurfaceDresser = SurfaceDresser.new(profile)
 		sd.run(DressProfiles.collect_bodies(world, ["Geometry", "Props", "Gates"]), world)
 		merged = sd.merged_bodies

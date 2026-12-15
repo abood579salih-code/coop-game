@@ -13,7 +13,12 @@ static func mesh(kind: String, variant: int = 0) -> ArrayMesh:
 	var key: String = "%s/%d" % [kind, variant]
 	if _cache.has(key):
 		return _cache[key]
-	var m: ArrayMesh
+	var m: ArrayMesh = EnvAssets.mesh("%s_%d" % [kind, variant])
+	if m == null:
+		m = EnvAssets.mesh(kind)
+	if m != null: # a delivered glb wins over the procedural stand-in
+		_cache[key] = m
+		return m
 	match kind:
 		"streetlamp": m = _build_streetlamp(variant)
 		"bench": m = _build_bench(variant)
@@ -39,8 +44,10 @@ static func mesh(kind: String, variant: int = 0) -> ArrayMesh:
 		"display_case": m = _build_display_case(variant)
 		"vault_ring": m = _build_vault_ring(variant)
 		_:
-			push_error("PropFactory: unknown prop " + kind)
-			m = ArrayMesh.new()
+			m = PropSet.build(kind, variant)
+			if m == null:
+				push_error("PropFactory: unknown prop " + kind)
+				m = ArrayMesh.new()
 	m.resource_name = key
 	_cache[key] = m
 	return m
@@ -335,11 +342,18 @@ static func _build_frame(v: int) -> ArrayMesh:
 	if v % 2 == 1:
 		w = 0.9
 		h = 1.2
-	var fw: float = 0.09
-	k.box(0, Vector3(0, h * 0.5 + fw * 0.5, 0.0), Vector3(w + fw * 2, fw, 0.07), 0.015)
-	k.box(0, Vector3(0, -h * 0.5 - fw * 0.5, 0.0), Vector3(w + fw * 2, fw, 0.07), 0.015)
-	k.box(0, Vector3(-w * 0.5 - fw * 0.5, 0, 0.0), Vector3(fw, h, 0.07), 0.015)
-	k.box(0, Vector3(w * 0.5 + fw * 0.5, 0, 0.0), Vector3(fw, h, 0.07), 0.015)
+	var fw: float = 0.13
+	# deep gilded frame: wide outer moulding, a stepped inner lip and a thin sight edge (shadow lines on every side)
+	k.box(0, Vector3(0, h * 0.5 + fw * 0.5, 0.0), Vector3(w + fw * 2, fw, 0.075), 0.02)
+	k.box(0, Vector3(0, -h * 0.5 - fw * 0.5, 0.0), Vector3(w + fw * 2, fw, 0.075), 0.02)
+	k.box(0, Vector3(-w * 0.5 - fw * 0.5, 0, 0.0), Vector3(fw, h, 0.075), 0.02)
+	k.box(0, Vector3(w * 0.5 + fw * 0.5, 0, 0.0), Vector3(fw, h, 0.075), 0.02)
+	k.box(0, Vector3(0, h * 0.5 + fw * 0.5, 0.0), Vector3(w + fw * 1.2, fw * 0.5, 0.11), 0.02)
+	k.box(0, Vector3(0, -h * 0.5 - fw * 0.5, 0.0), Vector3(w + fw * 1.2, fw * 0.5, 0.11), 0.02)
+	k.box(0, Vector3(-w * 0.5 - fw * 0.5, 0, 0.0), Vector3(fw * 0.5, h + fw * 0.2, 0.11), 0.02)
+	k.box(0, Vector3(w * 0.5 + fw * 0.5, 0, 0.0), Vector3(fw * 0.5, h + fw * 0.2, 0.11), 0.02)
+	k.box(0, Vector3(0, h * 0.5 + 0.015, 0.0), Vector3(w + 0.04, 0.03, 0.05), 0.0)
+	k.box(0, Vector3(0, -h * 0.5 - 0.015, 0.0), Vector3(w + 0.04, 0.03, 0.05), 0.0)
 	_canvas(k, 1, w, h, v)
 	# picture light
 	k.box(0, Vector3(0, h * 0.5 + fw + 0.07, 0.14), Vector3(0.6, 0.05, 0.08), 0.015)
