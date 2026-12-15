@@ -29,10 +29,12 @@ scan_errors() { # file label
 	return 0
 }
 
-[ -d "$GAME/.godot" ] || "$GODOT" --headless --path "$GAME" --import >/dev/null 2>&1
+# Always refresh the import/class cache: new class_name scripts are unknown to a stale .godot/global_script_class_cache.cfg.
+"$GODOT" --headless --path "$GAME" --import >/dev/null 2>&1
 
 # --- unit-style tests --------------------------------------------------------
 for t in "$GAME"/tests/test_*.gd; do
+	[ -n "${ONLY:-}" ] && break
 	name="$(basename "$t" .gd)"
 	timeout 60 "$GODOT" --headless --path "$GAME" -s "res://tests/$(basename "$t")" >"$OUT/$name.out" 2>&1
 	rc=$?
@@ -45,18 +47,25 @@ for t in "$GAME"/tests/test_*.gd; do
 done
 
 # --- multiplayer scenarios ---------------------------------------------------
-# run_scenario NAME PORT_OFFSET HOST_QUIT CLIENT_QUIT HOST_BOT CLIENT_BOT...   (clients are launched 0.5 s apart)
+# run_scenario NAME PORT_OFFSET HOST_QUIT CLIENT_QUIT HOST_BOT CLIENT_BOT...   (clients are launched 0.3 s apart)
+# A bot spec is "file.json" or "file.json:--extra=arg --more" (extra process arguments, e.g. --give=shrink --carry=crate).
+# ONLY=regex runs just the matching scenarios (and skips the unit tests): ONLY=pl_ tools/run_tests.sh
 run_scenario() {
-	local name="$1" port=$((BASE_PORT + $2)) hq="$3" cq="$4" host_bot="$5"; shift 5
+	local name="$1" port=$((BASE_PORT + $2)) hq="$3" cq="$4" host_spec="$5"; shift 5
+	if [ -n "${ONLY:-}" ] && ! [[ "$name" =~ $ONLY ]]; then return; fi
+	local host_bot="${host_spec%%:*}" host_extra=""
+	[[ "$host_spec" == *:* ]] && host_extra="${host_spec#*:}"
 	local dir="$OUT/$name"; mkdir -p "$dir"
 	local pids=() logs=("$dir/host.log") i=0
-	"$GODOT" --headless --path "$GAME" -- --host --port=$port --name=Host --bot="tests/bots/$host_bot" \
+	"$GODOT" --headless --path "$GAME" -- --host --port=$port --name=Host --bot="tests/bots/$host_bot" $host_extra \
 		--quit-after=$hq --test-log="$dir/host.log" >"$dir/host.out" 2>&1 &
 	pids+=($!); PIDS+=($!)
 	sleep 1.5
-	for bot in "$@"; do
+	for spec in "$@"; do
 		i=$((i + 1))
-		"$GODOT" --headless --path "$GAME" -- --join=127.0.0.1 --port=$port --name="Client$i" --bot="tests/bots/$bot" \
+		local bot="${spec%%:*}" extra=""
+		[[ "$spec" == *:* ]] && extra="${spec#*:}"
+		"$GODOT" --headless --path "$GAME" -- --join=127.0.0.1 --port=$port --name="Client$i" --bot="tests/bots/$bot" $extra \
 			--quit-after=$cq --test-log="$dir/c$i.log" >"$dir/c$i.out" 2>&1 &
 		pids+=($!); PIDS+=($!)
 		logs+=("$dir/c$i.log")
@@ -77,6 +86,18 @@ run_scenario() {
 run_scenario four_players 0 20 14 walk_south.json walk_south.json sprint_jump_south.json walk_south.json
 run_scenario interact 1 10 8 idle.json lever_puller.json
 run_scenario revive 2 15 12 reviver.json pad_walker.json
+
+# Powers and fusions in the power_lab level (ports +10..+14). --give/--carry are test helpers the host honors under --test-log.
+# Bot clocks start when each player spawns, so the host (spawned first) uses later steps than the clients where they must overlap.
+run_scenario pl_body 10 17 14 "pl_phase_walker.json:--level=power_lab --give=phase --carry=crate" \
+	"pl_shrink_walker.json:--level=power_lab --give=shrink" "pl_doodle_walker.json:--level=power_lab --give=doodle" "pl_grow_walker.json:--level=power_lab --give=grow"
+run_scenario pl_social 11 12 9 "pl_swapper.json:--level=power_lab --give=swap" "idle.json:--level=power_lab" \
+	"pl_stretcher.json:--level=power_lab --give=stretch" "pl_stretcher.json:--level=power_lab --give=stretch"
+run_scenario pl_fusion_a 12 14 11 "pl_hf_late.json:--level=power_lab --give=grow" "pl_hf_idle.json:--level=power_lab --give=phase" \
+	"pl_rocket_actor.json:--level=power_lab --give=stretch" "pl_hf_then_idle.json:--level=power_lab --give=shrink"
+run_scenario pl_fusion_b 13 17 14 "pl_hf_late.json:--level=power_lab --give=swap" "pl_hf_idle.json:--level=power_lab --give=phase" \
+	"pl_bigdoor_actor.json:--level=power_lab --give=doodle" "pl_bigdoor_grow.json:--level=power_lab --give=grow"
+run_scenario pl_pedestal 14 10 8 "idle.json:--level=power_lab" "pl_pedestal_user.json:--level=power_lab"
 
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL TESTS PASSED"; else echo "SOME TESTS FAILED (logs: set KEEP_LOGS=1 to keep $OUT)"; fi
