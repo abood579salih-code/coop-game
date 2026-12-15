@@ -55,11 +55,13 @@ func _enter_level() -> void:
 	add_child(_level)
 	_hud = HUD_SCENE.instantiate()
 	add_child(_hud)
+	Sfx.music(&"stealth")
 
 
 func _show_menu() -> void:
 	_clear()
 	Net.shutdown()
+	Sfx.music(&"menu")
 	_menu = Menu.new()
 	_menu.host_requested.connect(func(n: String, port: int) -> void:
 		Net.local_name = n

@@ -15,9 +15,11 @@ const FILES: Dictionary = {
 	&"high_five": "fusion/high_five_slap.ogg", &"fusion": "fusion/fusion_burst.ogg", &"fusion_fail": "stingers/oops_banjo.ogg",
 	&"guard_alert": "guards/spotted_sting.ogg", &"guard_huh": "guards/guard_huh.ogg", &"guard_hey": "guards/guard_hey.ogg",
 	&"alarm": "alarms/alarm_hit.ogg", &"alarm_loop": "alarms/alarm_loop.ogg", &"collapse": "alarms/alarm_hit.ogg",
-	&"win": "stingers/heist_success.ogg", &"lose": "stingers/heist_failed.ogg",
+	&"win": "music/victory_sting.ogg", &"lose": "music/fail_sting.ogg",
+	&"music_menu": "music/menu_theme.ogg", &"music_stealth": "music/stealth_loop.ogg", &"music_chase": "music/chase_loop.ogg",
 }
-const LOOPS: Array[StringName] = [&"alarm_loop"]
+const LOOPS: Array[StringName] = [&"alarm_loop", &"music_menu", &"music_stealth", &"music_chase"]
+const MUSIC: Array[StringName] = [&"music_menu", &"music_stealth", &"music_chase"]
 
 static var _streams: Dictionary = {}
 static var _host: Node
@@ -74,6 +76,12 @@ static func loop(id: StringName, on: bool) -> void:
 		_loops[id] = existing
 	existing.stream = stream
 	existing.play()
+
+
+## Plays one of &"menu", &"stealth", &"chase" (cross-fade is left for later) or stops the music with &"".
+static func music(which: StringName) -> void:
+	for id: StringName in MUSIC:
+		loop(id, StringName("music_%s" % which) == id)
 
 
 static func _stream(id: StringName) -> AudioStream:

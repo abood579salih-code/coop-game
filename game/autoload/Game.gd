@@ -20,6 +20,14 @@ func _ready() -> void:
 	Net.player_joined.connect(_on_player_joined)
 
 
+## Stealth music while nobody is alerted, chase music from alarm 1 or the getaway, none after the heist ends.
+func _pick_music() -> void:
+	if phase == Phase.WON or phase == Phase.LOST:
+		Sfx.music(&"")
+	else:
+		Sfx.music(&"chase" if alarm_level >= 1 or phase == Phase.GETAWAY else &"stealth")
+
+
 func phase_name(p: Phase = phase) -> String:
 	return Phase.keys()[p]
 
@@ -61,6 +69,7 @@ func _on_player_joined(peer_id: int, _info: Dictionary) -> void:
 func _apply_phase(p: Phase) -> void:
 	phase = p
 	Sfx.loop(&"alarm_loop", p == Phase.GETAWAY)
+	_pick_music()
 	if p == Phase.WON:
 		Sfx.play(&"win")
 	elif p == Phase.LOST:
@@ -80,6 +89,7 @@ func _apply_alarm(level: int) -> void:
 	if level > alarm_level:
 		Sfx.play(&"alarm")
 	alarm_level = level
+	_pick_music()
 	alarm_level_changed.emit(level)
 
 
