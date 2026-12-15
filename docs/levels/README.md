@@ -14,3 +14,5 @@ The JSON is the source of truth: the code thread builds gray-box geometry from i
 | Level | Villain | Status |
 |---|---|---|
 | [01 Opening Night](level_01_opening_night.md) | The Collector | Design v1, slice target |
+| [02 Borrowed Time](level_02_borrowed_time.md) | Madame Minute | Design v1. New: time zones, Villain ETA clock, Monologue, Speed, Rewind, Echo Army |
+| [03 Deep Sleeper](level_03_deep_sleeper.md) | Leviathan | Design v1. New: noise + tilt, rising acid, the Package, villain traits, Last Stand, Gravity, Upside-Down Heist |
