@@ -8,7 +8,7 @@ extends World
 ## beyond the laser (Swap, Stretch); phase floor patch in the vault floor drops to floor 1 (Phase). The landing holds the
 ## ramp to the roof and the zipline. Long way out: ramp down (x 12), west to the gap at x -12, east to the gap at x 12,
 ## west to the door. Extraction is on the street at (-6, 0, 42).
-## Test helper (host or client with --test-log): --warps=t:x,y,z;t:x,y,z teleports the LOCAL player at bot-clock time t.
+## Test helper (host or client with --test-log): --warps=t:x,y,z;t:x,y,z teleports the LOCAL player at bot-clock time t (TestWarps).
 ## --no-guards leaves guards out (pass it to every peer).
 
 const T: float = 0.6
@@ -34,8 +34,6 @@ var _hud_accum: float = 0.0
 var _tick_accum: float = 0.0
 var _alarm_idle: float = 0.0
 var _rescued: Dictionary = {}
-var _warps: Array[Dictionary] = []
-var _warp_clock: float = 0.0
 var _vault_nodes: Array[Node3D] = []
 var _cable: MeshInstance3D
 
@@ -138,8 +136,7 @@ func _build() -> void:
 	_build_hud()
 	Game.planted_escape_changed.connect(_on_planted)
 	Game.alarm_level_changed.connect(func(level: int) -> void: Log.event("alarm", {"level": level}))
-	if Log.enabled and Cli.has("warps"):
-		_parse_warps(Cli.get_value("warps"))
+	TestWarps.install(self)
 
 
 func _build_street() -> void:
@@ -197,19 +194,17 @@ func _build_street() -> void:
 
 
 func _build_guards() -> void:
-	var defs: Array[Dictionary] = [
-		{"name": "Guard_hall", "wps": [Vector3(-8, 0, -2), Vector3(-8, 0, -8)]},
-		{"name": "Guard_corridor", "wps": [Vector3(-13, 0, -15), Vector3(13, 0, -15)]},
-		{"name": "Guard_vault", "wps": [Vector3(-10, 5, -14), Vector3(9, 5, -14)]},
+	# Routes are straight lines through open rooms, so no navmesh/grid is needed (GuardNav null = straight walking).
+	var routes: Array[Dictionary] = [
+		{"id": &"hall", "wps": [Vector3(-8, 0, -2), Vector3(-8, 0, -8)]},
+		{"id": &"corridor", "wps": [Vector3(-13, 0, -15), Vector3(13, 0, -15)]},
+		{"id": &"vault", "wps": [Vector3(-10, 5, -14), Vector3(9, 5, -14)]},
 	]
-	var scene: PackedScene = load("res://world/guard.tscn")
-	for d: Dictionary in defs:
-		var g: Guard = scene.instantiate() as Guard
-		g.name = String(d["name"])
-		g.waypoints = PackedVector3Array(d["wps"])
-		g.alarm_target = PRIZE_POS
-		g.position = g.waypoints[0]
-		add_child(g)
+	var defs: Array = []
+	for r: Dictionary in routes:
+		var wps: PackedVector3Array = PackedVector3Array(r["wps"])
+		defs.append({"id": r["id"], "name": "Guard %s" % r["id"], "pos": wps[0], "route": wps, "speed": 2.5})
+	GuardSetup.install(self, defs, null, PRIZE_POS, 3)
 
 
 func _build_collapse() -> void:
@@ -280,7 +275,6 @@ func _on_planted(id: String) -> void:
 # --- per-frame ------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
-	_tick_warps(delta)
 	_hud_accum += delta
 	if _hud_accum >= 0.1:
 		_hud_accum = 0.0
@@ -335,35 +329,3 @@ func _host_tick() -> void:
 			Log.event("fell_out", {"id": p.peer_id})
 			p.powers.rpc_teleport.rpc_id(p.peer_id, Vector3(randf_range(-3.0, 3.0), 1.0, 4.0))
 			p.knock_out(5.0)
-
-
-# --- test warps -----------------------------------------------------------------
-
-func _parse_warps(spec: String) -> void:
-	for part: String in spec.split(";", false):
-		var bits: PackedStringArray = part.split(":", false)
-		if bits.size() != 2:
-			continue
-		var c: PackedStringArray = bits[1].split(",", false)
-		if c.size() != 3:
-			continue
-		_warps.append({"t": float(bits[0]), "pos": Vector3(float(c[0]), float(c[1]), float(c[2]))})
-	_warps.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["t"]) < float(b["t"]))
-
-
-func _tick_warps(delta: float) -> void:
-	if _warps.is_empty():
-		return
-	var me: Player = null
-	for n: Node in get_tree().get_nodes_in_group(&"players"):
-		var p: Player = n as Player
-		if p != null and p.is_multiplayer_authority():
-			me = p
-	if me == null:
-		return
-	_warp_clock += delta
-	while not _warps.is_empty() and float(_warps[0]["t"]) <= _warp_clock:
-		var w: Dictionary = _warps.pop_front()
-		me.global_position = w["pos"]
-		me.velocity = Vector3.ZERO
-		Log.event("test_warp", {"id": me.peer_id, "x": w["pos"].x, "y": w["pos"].y, "z": w["pos"].z})

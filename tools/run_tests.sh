@@ -78,7 +78,7 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* ]] && checker=check_sl_logs.gd
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd
 	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
@@ -114,6 +114,13 @@ run_scenario sl_zip 30 22 19 "sl_zip_host.json:$SL --warps=8.2:0,5.2,-16.5;10.8:
 run_scenario sl_timeout 31 17 14.5 "sl_grab_host.json:$SL --collapse-seconds=6 --warps=4.5:0,0.5,-4;5.4:0,5.2,-16.5" "idle.json:$SL --collapse-seconds=6"
 run_scenario sl_guard 32 12 9.5 "idle.json:--level=slice" "idle.json:--level=slice --warps=0.3:-6,0.3,-15"
 run_scenario sl_car 33 24 21 "idle.json:$SL" "sl_car_walker.json:$SL --warps=9.4:0,5.2,-16.5;11.8:-8,0.3,6.5"
+
+# Level 01 (l1_*, ports +40..+49): 2 peers. l1_full warps through the whole loop (vault door via keypad, Grow, prize, planted car exit);
+# l1_guard keeps the guards on and parks the client in front of Doorman Dale.
+L1="--level=level_01"
+run_scenario l1_full 40 17 14.5 "l1_host.json:$L1 --no-guards --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,43" \
+	"l1_client.json:$L1 --no-guards --warps=0.5:24,0.5,52;1.6:9,0.3,44.5"
+run_scenario l1_guard 41 12 9.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
 
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL TESTS PASSED"; else echo "SOME TESTS FAILED (logs: set KEEP_LOGS=1 to keep $OUT)"; fi

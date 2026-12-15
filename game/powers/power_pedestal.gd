@@ -3,27 +3,30 @@ extends Interactable
 ## A canister on a pedestal. Interact (host side) puts its power in the player's first free slot. Infinite supply.
 
 @export var power_id: StringName = &"shrink"
+## false = only the glowing canister (levels that already model the plinth or display case).
+@export var show_base: bool = true
 
 
 func _ready() -> void:
 	super()
 	var def: PowerDef = PowerRegistry.get_def(power_id)
 	prompt = "Take %s" % (def.display_name if def != null else String(power_id))
-	var base: MeshInstance3D = MeshInstance3D.new()
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(0.9, 0.8, 0.9)
-	base.mesh = bm
-	base.position.y = 0.4
-	base.material_override = Mats.get_mat("dark")
-	add_child(base)
-	var col: StaticBody3D = StaticBody3D.new()
-	var cs: CollisionShape3D = CollisionShape3D.new()
-	var bs: BoxShape3D = BoxShape3D.new()
-	bs.size = bm.size
-	cs.shape = bs
-	cs.position.y = 0.4
-	col.add_child(cs)
-	add_child(col)
+	if show_base:
+		var base: MeshInstance3D = MeshInstance3D.new()
+		var bm: BoxMesh = BoxMesh.new()
+		bm.size = Vector3(0.9, 0.8, 0.9)
+		base.mesh = bm
+		base.position.y = 0.4
+		base.material_override = Mats.get_mat("dark")
+		add_child(base)
+		var col: StaticBody3D = StaticBody3D.new()
+		var cs: CollisionShape3D = CollisionShape3D.new()
+		var bs: BoxShape3D = BoxShape3D.new()
+		bs.size = bm.size
+		cs.shape = bs
+		cs.position.y = 0.4
+		col.add_child(cs)
+		add_child(col)
 	var can: MeshInstance3D = MeshInstance3D.new()
 	var cm: CylinderMesh = CylinderMesh.new()
 	cm.top_radius = 0.25

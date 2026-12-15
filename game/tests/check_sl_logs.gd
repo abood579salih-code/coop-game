@@ -1,5 +1,5 @@
 extends SceneTree
-## Asserts on the slice-level (sl_*) multiplayer scenario logs. Usage: godot --headless --path game -s tests/check_sl_logs.gd -- <scenario> <host.log> [client.log ...]
+## Asserts on the slice-level (sl_*) and level 01 (l1_*) multiplayer scenario logs. Usage: godot --headless --path game -s tests/check_sl_logs.gd -- <scenario> <host.log> [client.log ...]
 
 var failures: int = 0
 var scenario: String = ""
@@ -20,6 +20,10 @@ func _initialize() -> void:
 			_sl_guard(logs)
 		"sl_car":
 			_sl_car(logs)
+		"l1_full":
+			_l1_full(logs)
+		"l1_guard":
+			_l1_guard(logs)
 		_:
 			check(false, "unknown scenario %s" % scenario)
 	quit(1 if failures > 0 else 0)
@@ -132,3 +136,43 @@ func _sl_car(logs: Array[Array]) -> void:
 	_both(logs, "phase WON", func(l: Array) -> bool: return not _phase(l, "WON").is_empty())
 	_both(logs, "no LOST", func(l: Array) -> bool: return _phase(l, "LOST").is_empty())
 	check(not _ev(cl, "ride_arrived", {"kind": "car", "id": cid}).is_empty(), "client was driven to extraction")
+
+
+## Level 01, 2 peers: client grabs the street canister (Doodle) and plants the car; host opens the vault with the keypad,
+## takes Grow, lifts the Centerpiece and reaches the planted car exit.
+func _l1_full(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var cl: Array = logs[1]
+	var cid: int = _peer_of(cl)
+	check(not _ev(host, "interact", {"by": cid, "target": "Canister_doodle", "ok": true}).is_empty(), "host accepted the client's street canister pickup")
+	check(not _ev(host, "pedestal", {"by": cid, "power": "doodle"}).is_empty(), "client was given Doodle")
+	check(not _ev(host, "escape_planted", {"kind": "car", "by": cid}).is_empty(), "client planted the getaway car")
+	_both(logs, "car planted (replicated)", func(l: Array) -> bool: return not _ev(l, "escape_state", {"planted": "car"}).is_empty())
+	check(not _ev(host, "gate_switch", {"gate": "vault_door", "by": 1}).is_empty(), "host opened the vault door with the keypad")
+	check(not _ev(host, "pedestal", {"by": 1, "power": "grow"}).is_empty(), "host took Grow from the vault")
+	_both(logs, "phase CAPER", func(l: Array) -> bool: return not _phase(l, "CAPER").is_empty())
+	_both(logs, "prize carried by host", func(l: Array) -> bool: return not _ev(l, "prize_state", {"carrier": 1}).is_empty())
+	_both(logs, "phase GETAWAY", func(l: Array) -> bool: return not _phase(l, "GETAWAY").is_empty())
+	_both(logs, "phase WON after GETAWAY", func(l: Array) -> bool: return not _phase(l, "WON").is_empty() and _t(_phase(l, "WON")) > _t(_phase(l, "GETAWAY")))
+	_both(logs, "no LOST", func(l: Array) -> bool: return _phase(l, "LOST").is_empty())
+	check(not _ev(host, "extracted", {"by": 1, "escape": "getaway_car"}).is_empty(), "host extracted through the car exit")
+	check(not _ev(host, "collapse_started", {"seconds": 90}).is_empty(), "collapse started with the canonical 90 s")
+
+
+## Level 01 with guards: Doorman Dale (static, faces the street) catches a client standing in front of the door;
+## the client sees a patrolling guard (Gary) move through replicated snapshots.
+func _l1_guard(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var cid: int = _peer_of(logs[1])
+	check(not _ev(host, "guard_spotted", {"id": cid}).is_empty(), "host: a guard spotted client %d" % cid)
+	check(not _ev(host, "guard_caught", {"id": cid}).is_empty(), "host: a guard caught client %d" % cid)
+	_both(logs, "client %d knocked out" % cid, func(l: Array) -> bool: return not _ev(l, "ko_state", {"id": cid, "down": true}).is_empty())
+	_both(logs, "alarm level >= 1", func(l: Array) -> bool: return _ev(l, "alarm").any(func(e: Dictionary) -> bool: return int(e["data"]["level"]) >= 1))
+	var pos: Array = _ev(logs[1], "guard_pos", {"name": "Guard_g3"})
+	var lo: Vector2 = Vector2(INF, INF)
+	var hi: Vector2 = Vector2(-INF, -INF)
+	for e: Dictionary in pos:
+		var v: Vector2 = Vector2(float(e["data"]["x"]), float(e["data"]["z"]))
+		lo = lo.min(v)
+		hi = hi.max(v)
+	check(not pos.is_empty() and (hi - lo).length() > 3.0, "client sees Gary's replicated position move (%.1f m)" % ((hi - lo).length() if not pos.is_empty() else 0.0))

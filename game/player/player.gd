@@ -382,6 +382,22 @@ func _tick_host(delta: float) -> void:
 
 # --- cosmetics / logging ---------------------------------------------------
 
+## What guards can tell about this hero (GuardTarget bits). Read by ai/guard_manager.gd through has_method().
+func get_guard_flags() -> int:
+	var f: int = 0
+	if body_scale < 0.6:
+		f |= GuardTarget.SHRUNK
+	elif body_scale > 1.5:
+		f |= GuardTarget.GROWN
+	if phasing:
+		f |= GuardTarget.PHASED
+	if disguised:
+		f |= GuardTarget.DISGUISED
+	if knocked_out:
+		f |= GuardTarget.DOWNED
+	return f
+
+
 func _update_down_visual() -> void:
 	if _body == null:
 		return
