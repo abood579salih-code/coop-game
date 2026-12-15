@@ -76,3 +76,25 @@ The benchmark applies these itself with `--preset=recommended`. To make them the
 - Power effects: follow the budget in `game/vfx/README.md` (unshaded billboards, no lights, under ~400 live particles in the worst moment).
 - Hero crew models (game/assets/models/crew): showoff 9.9k, heavy 29.7k, menace 26.4k, pro 14.5k triangles, about 80.5k for a full 4-player lobby, one shared mesh resource per model (instances only own a skeleton and animator), shadows on, automatic LODs. Over the 15k per-hero guideline on purpose; animation is switched off for off-screen players and in headless runs.
 - Re-run `tools\run_perf.bat` after adding a level, a character model or an effect. If it drops below 100, the report's draw calls and memory lines say where to look first.
+
+## Render counters per viewpoint (rendering stream, software Vulkan, 1600x900)
+Measured with `tools/shots.sh level_01 /tmp/out 1600x900 --perf-log --quality=high|low` (add `slice` for the slice). The numbers are `Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME`, `RENDER_TOTAL_PRIMITIVES_IN_FRAME` and `RENDER_TOTAL_OBJECTS_IN_FRAME` for the frame just drawn, shadow passes included, so they are GPU-independent and comparable with the budget in `docs/GRAPHICS.md` (draw calls under 1,500). They include the environment art's props. Frame time is not measured here (no real GPU); run `tools\run_perf.bat` on the laptop.
+
+Level 01, with the environment art as of this measurement:
+
+| Viewpoint | High draws | High prims | High objects | Low draws | Low prims | Low objects |
+|---|---|---|---|---|---|---|
+| player_view | 734 | 218,784 | 877 | 556 | 169,128 | 695 |
+| street_front | 720 | 187,798 | 834 | 507 | 127,002 | 608 |
+| street_level | 854 | 241,530 | 1030 | 678 | 173,928 | 822 |
+| atrium | 1293 | 301,658 | 1507 | 913 | 211,074 | 1086 |
+| gallery | 576 | 98,452 | 703 | 328 | 56,402 | 425 |
+| vault | 647 | 75,504 | 719 | 563 | 52,542 | 628 |
+| lobby | 1252 | 277,178 | 1431 | 902 | 189,510 | 1044 |
+| laser_hall | 1094 | 245,370 | 1229 | 540 | 154,950 | 641 |
+| street_walk | 841 | 239,920 | 1038 | 747 | 207,598 | 931 |
+| street_hero | 1074 | 252,140 | 1254 | 870 | 188,026 | 1022 |
+
+- Lighting, sky and post cost in draw calls is the High minus Low difference: 120 to 380 in the worst rooms (moon cascades and the 8 shadow slots re-draw visible casters), well under the 600 allowance. The remainder is scene content, which is what grows when props are added: the atrium and lobby are the heaviest views at about 1,250 draw calls on High.
+- Slice at High (before the latest props): street overview 431, lair front 824; Low 324 and 692; Ultra 494 and 1,007 (4 cascades, 12 shadow slots, SDFGI).
+- If a view nears 1,500: lower `dir_splits` or `shadow_lights` in `game/render/graphics_settings.gd`, add `visibility_range` to small props, or merge static props into MultiMeshes.
