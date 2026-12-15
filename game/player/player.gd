@@ -5,20 +5,13 @@ extends CharacterBody3D
 
 signal power_slots_changed
 signal knocked_out_changed(is_down: bool)
+signal landed(fall_speed: float) ## owner side: touched the floor after being airborne
+signal mantle_started(ledge_height: float)
+signal slide_started
 
-const WALK_SPEED: float = 6.0
+const TUNING: MovementTuning = preload("res://feel/movement_tuning.tres")
+const WALK_SPEED: float = 6.0 ## documentation mirrors of the tuning defaults (the Resource is the source of truth)
 const SPRINT_SPEED: float = 9.0
-const JUMP_VELOCITY: float = 9.0
-const GRAVITY: float = 26.0
-const FALL_GRAVITY_MULT: float = 1.4
-const CUT_JUMP_MULT: float = 2.2 ## extra gravity when jump is released early
-const GROUND_ACCEL: float = 70.0
-const GROUND_DECEL: float = 80.0
-const AIR_ACCEL: float = 35.0
-const AIR_DECEL: float = 6.0 ## keep momentum in the air
-const COYOTE_TIME: float = 0.12
-const JUMP_BUFFER: float = 0.12
-const TURN_RATE: float = 14.0
 const KNOCKOUT_TIME: float = 10.0
 const REVIVE_GRACE: float = 3.0
 const SLOT_COUNT: int = 2
@@ -80,8 +73,30 @@ var input_source: InputSource
 var look_yaw: float = 0.0
 var look_pitch: float = -0.25
 
+var tuning: MovementTuning = TUNING
+var crouching: bool = false ## owner side, drives the collider height and the crouch pose
+var sliding: bool = false
+var mantling: bool = false
+var crouch_amount: float = 0.0 ## 0 standing .. 1 fully crouched (smoothed), read by the camera and the pose
+var feel: PlayerFeel = null
+var net_interp: NetInterpolator = null
+var visual_offset: Vector3 = Vector3.ZERO ## remote players: visual position relative to the body, local space
+var visual_yaw: float = 0.0
+
 var _coyote: float = 0.0
 var _jump_buffer: float = 0.0
+var _slide_time: float = 0.0
+var _crouch_prev: bool = false
+var _slide_dir: Vector3 = Vector3.ZERO
+var _ground_y: float = 0.0 ## feet height when last on the floor
+var _was_on_floor: bool = true
+var _fall_speed: float = 0.0
+var _mantle_t: float = 0.0
+var _mantle_from: Vector3 = Vector3.ZERO
+var _mantle_to: Vector3 = Vector3.ZERO
+var _mantle_cd: float = 0.0
+var _last_pos: Vector3 = Vector3.ZERO
+var _true_log_accum: float = 0.0
 var _ko_left: float = 0.0
 var _grace_left: float = 0.0
 var _pos_log_accum: float = POS_LOG_INTERVAL ## first sample is logged on the first tick
@@ -110,6 +125,11 @@ func _ready() -> void:
 	$Body/Nose.material_override = Mats.get_mat("white")
 	_setup_crew()
 	_make_name_label()
+	floor_snap_length = 0.35
+	feel = PlayerFeel.new()
+	feel.name = "Feel"
+	add_child(feel)
+	feel.setup(self)
 	add_to_group(&"players")
 	power_slots_changed.connect(func() -> void: Log.event("power_slots", {"id": peer_id, "slots": power_slots.map(func(x: StringName) -> String: return String(x))}))
 	knocked_out_changed.connect(func(down: bool) -> void: Log.event("ko_state", {"id": peer_id, "down": down}))
@@ -121,6 +141,14 @@ func _ready() -> void:
 		look_yaw = rotation.y
 	else:
 		_camera_rig.queue_free()
+		# Remote players: the body sits where MoveSync puts it, the visual is interpolated (feel/net_interpolator.gd).
+		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		net_interp = NetInterpolator.new()
+		net_interp.name = "NetInterp"
+		add_child(net_interp)
+		net_interp.setup(self)
+	_last_pos = global_position
+	_ground_y = global_position.y
 	_update_down_visual()
 	_apply_body_scale()
 	if Cli.has("give") and is_multiplayer_authority():
@@ -138,10 +166,13 @@ func _physics_process(delta: float) -> void:
 	if suit != null:
 		suit.occupant_tick(self, delta)
 		return
+	if global_position.distance_to(_last_pos) > 4.0:
+		reset_physics_interpolation() # teleport (Swap, warp, respawn): do not smear the render over the gap
 	_update_look()
 	_move(delta)
 	_handle_actions()
 	_camera.update_view(global_position, look_yaw, look_pitch, delta)
+	_last_pos = global_position
 
 
 # --- movement --------------------------------------------------------------
@@ -201,58 +232,245 @@ func _find_player(id: int) -> Player:
 	return best
 
 
+## Landing dip for the local camera (called by PlayerFeel).
+func camera_land_dip(amount: float) -> void:
+	if _camera != null:
+		_camera.add_dip(amount)
+
+
+func ground_y() -> float:
+	return _ground_y
+
+
 func _move(delta: float) -> void:
+	var t: MovementTuning = tuning
+	_mantle_cd = maxf(_mantle_cd - delta, 0.0)
+	if mantling:
+		_tick_mantle(delta)
+		return
 	if launch_left > 0.0:
 		# Launched (Stretch pull, Pocket Rocket): fly straight, ignore gravity and input.
 		launch_left -= delta
+		sliding = false
 		velocity = launch_vel
 		move_and_slide()
 		if launch_left <= 0.0:
 			velocity = launch_vel * 0.25
 		return
 	var on_floor: bool = is_on_floor()
+	if on_floor:
+		_ground_y = global_position.y
+	var sc: float = body_scale
 	rooted_left = maxf(rooted_left - delta, 0.0)
-	var move_in: Vector2 = Vector2.ZERO if knocked_out or rooted_left > 0.0 else input_source.get_move()
+	var frozen: bool = knocked_out or rooted_left > 0.0
+	var move_in: Vector2 = Vector2.ZERO if frozen else input_source.get_move()
 	var wish: Vector3 = Basis(Vector3.UP, look_yaw) * Vector3(move_in.x, 0.0, move_in.y)
-	var speed: float = (SPRINT_SPEED if input_source.is_pressed(&"sprint") else WALK_SPEED) * speed_mult
-	var target: Vector3 = wish * speed
-
 	var horiz: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
-	var rate: float
-	if wish.is_zero_approx():
-		rate = GROUND_DECEL if on_floor else AIR_DECEL
+
+	# Crouch and slide.
+	var want_crouch: bool = not frozen and ladder_contacts == 0 and input_source.is_pressed(&"crouch")
+	var crouch_edge: bool = want_crouch and not _crouch_prev
+	_crouch_prev = want_crouch
+	if want_crouch and not crouching:
+		_set_crouch(true)
+	elif not want_crouch and crouching:
+		_set_crouch(false) # stays crouched while there is no headroom
+	if crouch_edge and on_floor and not sliding and input_source.is_pressed(&"sprint") and horiz.length() >= t.slide_min_speed * speed_mult:
+		_begin_slide(horiz)
+	if sliding and (not want_crouch or not crouching):
+		sliding = false
+	crouch_amount = move_toward(crouch_amount, 1.0 if crouching else 0.0, delta * 9.0)
+
+	var accel_k: float = MovementTuning.accel_scale_for(sc)
+	var sprinting: bool = input_source.is_pressed(&"sprint") and not crouching
+	var top_speed: float = t.sprint_speed if sprinting else t.walk_speed
+	if crouching and on_floor:
+		top_speed = t.crouch_speed
+	var target: Vector3 = wish * top_speed * speed_mult * MovementTuning.speed_scale_for(sc)
+
+	if sliding:
+		horiz = _slide_velocity(horiz, wish, delta)
 	else:
-		rate = GROUND_ACCEL if on_floor else AIR_ACCEL
-	horiz = horiz.move_toward(target, rate * delta)
+		var rate: float
+		if wish.is_zero_approx():
+			rate = t.ground_decel if on_floor else t.air_decel
+		else:
+			rate = t.ground_accel if on_floor else t.air_accel
+			if on_floor and not horiz.is_zero_approx():
+				# Reversing or turning hard: brake harder so direction changes feel crisp.
+				var align: float = horiz.normalized().dot(wish.normalized())
+				rate *= 1.0 + (t.turn_accel_mult - 1.0) * clampf(0.5 - align * 0.5, 0.0, 1.0)
+		horiz = horiz.move_toward(target, rate * accel_k * delta)
 	velocity.x = horiz.x
 	velocity.z = horiz.z
 
-	# Jump with coyote time, input buffering and variable height.
-	_coyote = COYOTE_TIME if on_floor else maxf(_coyote - delta, 0.0)
-	if not knocked_out and rooted_left <= 0.0 and input_source.just_pressed(&"jump"):
-		_jump_buffer = JUMP_BUFFER
+	# Jump with coyote time, input buffering and variable height; mantle takes priority at a ledge.
+	_coyote = t.coyote_time if on_floor else maxf(_coyote - delta, 0.0)
+	if not frozen and input_source.just_pressed(&"jump"):
+		_jump_buffer = t.jump_buffer
 	else:
 		_jump_buffer = maxf(_jump_buffer - delta, 0.0)
-	if _jump_buffer > 0.0 and _coyote > 0.0:
-		velocity.y = JUMP_VELOCITY
+	if _try_start_mantle(wish, on_floor, frozen):
+		return
+	if MovementTuning.jump_fires(_jump_buffer, _coyote):
+		velocity.y = t.jump_velocity * MovementTuning.jump_scale_for(sc)
 		_jump_buffer = 0.0
 		_coyote = 0.0
-	var g: float = GRAVITY
+		if sliding:
+			sliding = false
+			_set_crouch(false)
+		if feel != null:
+			feel.on_jump()
+	var g: float = t.gravity
 	if velocity.y < 0.0:
-		g *= FALL_GRAVITY_MULT
+		g *= t.fall_gravity_mult
 	elif velocity.y > 0.0 and not input_source.is_pressed(&"jump"):
-		g *= CUT_JUMP_MULT
+		g *= t.cut_jump_mult
+	elif absf(velocity.y) < t.apex_speed:
+		g *= t.apex_gravity_mult ## hang at the top of a held jump
 	if ladder_contacts > 0 and move_in.y < -0.1:
 		velocity.y = CLIMB_SPEED # drawn ladders: push forward to climb
 	elif not on_floor:
-		velocity.y -= g * delta
+		velocity.y = maxf(velocity.y - g * delta, -t.terminal_velocity)
 	elif velocity.y < 0.0:
 		velocity.y = 0.0
 
-	if not wish.is_zero_approx() and not knocked_out:
-		var want_yaw: float = atan2(-wish.x, -wish.z)
-		rotation.y = lerp_angle(rotation.y, want_yaw, 1.0 - exp(-TURN_RATE * delta))
+	if sliding and not on_floor and _coyote < t.coyote_time - 0.08:
+		sliding = false
+	var face: Vector3 = _slide_dir if sliding else wish
+	if not face.is_zero_approx() and not knocked_out:
+		var want_yaw: float = atan2(-face.x, -face.z)
+		rotation.y = lerp_angle(rotation.y, want_yaw, 1.0 - exp(-t.turn_rate * delta))
+	if on_floor and not sliding:
+		_try_step_up(delta)
+	var pre_vy: float = velocity.y
 	move_and_slide()
+	var now_floor: bool = is_on_floor()
+	if not now_floor:
+		_fall_speed = maxf(_fall_speed, -pre_vy)
+	elif not _was_on_floor:
+		if _fall_speed > 2.0:
+			landed.emit(_fall_speed)
+		_fall_speed = 0.0
+	else:
+		_fall_speed = 0.0
+	_was_on_floor = now_floor
+
+
+func _set_crouch(on: bool) -> void:
+	if on == crouching:
+		return
+	if not on:
+		var stand_extra: float = minf(1.8 * body_scale, MAX_COLLIDER_HEIGHT) * (1.0 - tuning.crouch_height_mult)
+		if test_move(global_transform, Vector3.UP * (stand_extra + 0.02)):
+			return # no headroom: stay crouched
+	crouching = on
+	_apply_collider()
+
+
+func _begin_slide(horiz: Vector3) -> void:
+	sliding = true
+	_slide_time = 0.0
+	_slide_dir = horiz.normalized()
+	velocity.x = horiz.x * tuning.slide_boost
+	velocity.z = horiz.z * tuning.slide_boost
+	slide_started.emit()
+	Log.event("slide", {"id": peer_id, "speed": snappedf(horiz.length(), 0.1)})
+
+
+## Slide physics: friction on flat ground, speed gained going downhill (momentum kept down ramps), slight steering.
+func _slide_velocity(horiz: Vector3, wish: Vector3, delta: float) -> Vector3:
+	var t: MovementTuning = tuning
+	var speed: float = horiz.length()
+	var downhill: Vector3 = Vector3.ZERO
+	if is_on_floor():
+		var n: Vector3 = get_floor_normal()
+		downhill = Vector3(n.x, 0.0, n.z)
+	var slope: float = downhill.length()
+	var along: float = downhill.dot(_slide_dir)
+	speed += t.slide_downhill_gain * along * delta
+	speed -= t.slide_friction * (1.0 if slope < 0.08 else 0.3) * delta
+	if slope < 0.08:
+		_slide_time += delta
+	if not wish.is_zero_approx():
+		_slide_dir = _slide_dir.slerp(wish.normalized(), clampf(1.6 * delta, 0.0, 1.0)).normalized()
+	if speed < t.slide_end_speed or _slide_time > t.slide_max_time:
+		sliding = false
+		return _slide_dir * maxf(speed, 0.0)
+	return _slide_dir * speed
+
+
+## Walk over small steps (<= tuning.step_height * body_scale) without jumping. Only on flat ground.
+func _try_step_up(delta: float) -> void:
+	var h: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
+	if h.length() < 0.8 or get_floor_normal().y < 0.98:
+		return
+	var max_h: float = tuning.step_height * body_scale
+	var probe: Vector3 = h.normalized() * maxf(h.length() * delta, 0.12 * body_scale)
+	var xf: Transform3D = global_transform
+	if not test_move(xf, probe):
+		return
+	var up: Vector3 = Vector3.UP * max_h
+	if test_move(xf, up):
+		return
+	var raised: Transform3D = xf.translated(up)
+	if test_move(raised, probe):
+		return # wall is taller than a step
+	var down: KinematicCollision3D = KinematicCollision3D.new()
+	if not test_move(raised.translated(probe), Vector3.DOWN * (max_h + 0.05), down):
+		return
+	if down.get_normal().y < 0.7:
+		return
+	var rise: float = max_h - down.get_travel().length()
+	if rise > 0.02:
+		global_position.y += rise + 0.01
+
+
+# --- mantle ------------------------------------------------------------------
+
+func _try_start_mantle(wish: Vector3, on_floor: bool, frozen: bool) -> bool:
+	if frozen or _mantle_cd > 0.0 or phasing or ladder_contacts > 0 or wish.length() < 0.3 or sliding:
+		return false
+	if on_floor and _jump_buffer <= 0.0:
+		return false
+	var hit: Dictionary = LedgeProbe.find(self, wish.normalized(), tuning)
+	if hit.is_empty():
+		return false
+	mantling = true
+	_mantle_t = 0.0
+	_mantle_from = global_position
+	_mantle_to = hit["dest"]
+	_jump_buffer = 0.0
+	velocity = Vector3.ZERO
+	if crouching:
+		_set_crouch(false)
+	mantle_started.emit(float(hit["height"]))
+	Log.event("mantle", {"id": peer_id, "height": snappedf(float(hit["height"]), 0.01), "scale": snappedf(body_scale, 0.01)})
+	return true
+
+
+func _tick_mantle(delta: float) -> void:
+	if knocked_out or launch_left > 0.0:
+		mantling = false
+		return
+	_mantle_t += delta / (tuning.mantle_time * pow(maxf(body_scale, 0.3), 0.5))
+	var k: float = clampf(_mantle_t, 0.0, 1.0)
+	var up_k: float = clampf(k / 0.6, 0.0, 1.0)
+	up_k = 1.0 - (1.0 - up_k) * (1.0 - up_k)
+	var fw_k: float = smoothstep(0.0, 1.0, clampf((k - 0.45) / 0.55, 0.0, 1.0))
+	var before: Vector3 = global_position
+	var pos: Vector3 = Vector3(lerpf(_mantle_from.x, _mantle_to.x, fw_k), lerpf(_mantle_from.y, _mantle_to.y, up_k), lerpf(_mantle_from.z, _mantle_to.z, fw_k))
+	global_position = pos
+	velocity = (pos - before) / maxf(delta, 0.0001)
+	if k >= 1.0:
+		mantling = false
+		_mantle_cd = tuning.mantle_cooldown
+		velocity = Vector3.ZERO
+		_ground_y = global_position.y
+		_was_on_floor = true
+		_fall_speed = 0.0
+		if feel != null:
+			feel.on_mantle_end()
 
 
 # --- actions ---------------------------------------------------------------
@@ -433,23 +651,40 @@ func _update_down_visual() -> void:
 	if _body == null:
 		return
 	_body.rotation.x = deg_to_rad(90.0) if knocked_out else 0.0
-	_body.position.y = (0.4 if knocked_out else 0.9) * body_scale
+	_body.rotation.y = visual_yaw
+	_body.position = Vector3(0.0, (0.4 if knocked_out else 0.9) * body_scale, 0.0) + visual_offset
 
 
 func _apply_body_scale() -> void:
 	if _body == null or _shape_node == null:
 		return
 	var s: float = body_scale
-	var cap: CapsuleShape3D = _shape_node.shape as CapsuleShape3D
-	cap.radius = 0.4 * s
-	cap.height = minf(1.8 * s, MAX_COLLIDER_HEIGHT)
-	_shape_node.position.y = cap.height * 0.5
 	_body.scale = Vector3.ONE * s
+	_apply_collider()
 	_update_down_visual()
 	if _label != null:
 		_label.position.y = 2.2 * s
 	if _camera != null:
 		_camera.zoom = clampf(s, 0.6, 2.5)
+
+
+## Capsule radius and height from body scale and crouch. Feet stay on the ground: the shape's centre is half its height up.
+func _apply_collider() -> void:
+	var cap: CapsuleShape3D = _shape_node.shape as CapsuleShape3D
+	var s: float = body_scale
+	cap.radius = 0.4 * s
+	var full: float = minf(1.8 * s, MAX_COLLIDER_HEIGHT)
+	cap.height = maxf(full * (tuning.crouch_height_mult if crouching else 1.0), cap.radius * 2.0 + 0.01)
+	_shape_node.position.y = cap.height * 0.5
+
+
+## Called by NetInterpolator every rendered frame: show the visual at an interpolated place (world-space offset).
+func apply_visual_offset(offset_world: Vector3, yaw_off: float) -> void:
+	visual_offset = global_transform.basis.inverse() * offset_world
+	visual_yaw = yaw_off
+	_update_down_visual()
+	if _label != null:
+		_label.position = Vector3(0.0, 2.2 * body_scale, 0.0) + visual_offset
 
 
 func _make_name_label() -> void:
@@ -467,6 +702,11 @@ func _make_name_label() -> void:
 func _log_position(delta: float) -> void:
 	if not Log.enabled:
 		return
+	if is_multiplayer_authority():
+		_true_log_accum += delta
+		if _true_log_accum >= 0.1:
+			_true_log_accum = 0.0
+			Log.event("net_true", {"id": peer_id, "x": snappedf(global_position.x, 0.01), "y": snappedf(global_position.y, 0.01), "z": snappedf(global_position.z, 0.01), "t": snappedf(Time.get_unix_time_from_system(), 0.001)})
 	_pos_log_accum += delta
 	if _pos_log_accum >= POS_LOG_INTERVAL:
 		_pos_log_accum = 0.0
