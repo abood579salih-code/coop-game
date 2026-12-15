@@ -32,6 +32,40 @@ static func _remove_generated(world: Node3D) -> void:
 		n.queue_free()
 
 
+## Real lights at the environment art's LightHint_<kind> markers (convention in docs/GRAPHICS.md). Street lamps: downward
+## sodium spots, shadows only on the `lamp_prios` lamps nearest the spawn points (lowest number first, see LightingRig).
+## Chandeliers: warm shadowless omnis (`chandelier_prio` may hand a shadow slot to one). Neon: small tinted shadowless omnis.
+## A level with no hints gets no lights from here.
+static func _hint_lights(rig: LightingRig, world: Node3D, lamp_prios: Array[int], chandelier_prio: Callable) -> void:
+	var hints: Array[Node] = world.find_children("LightHint_*", "Marker3D", true, false)
+	var spawns: Array[Vector3] = _pos_of_group(world, &"spawn_point")
+	var focus: Vector3 = Vector3.ZERO
+	for sp: Vector3 in spawns:
+		focus += sp / float(spawns.size())
+	var lamps: Array[Marker3D] = []
+	var ci: int = 0
+	var ni: int = 0
+	for n: Node in hints:
+		var h: Marker3D = n as Marker3D
+		var kind: String = String(h.get_meta("kind", ""))
+		var col: Color = h.get_meta("color", Color.WHITE)
+		var energy: float = float(h.get_meta("energy", 1.0))
+		var range_m: float = float(h.get_meta("range", 8.0))
+		match kind:
+			"streetlamp":
+				lamps.append(h)
+			"chandelier":
+				rig.omni("Chandelier%d" % ci, h.global_position, col, energy * 0.75, range_m, int(chandelier_prio.call(h.global_position)))
+				ci += 1
+			"neon":
+				rig.omni("Neon%d" % ni, h.global_position, col, energy * 1.5, range_m, 0, 1.4, 0.6)
+				ni += 1
+	lamps.sort_custom(func(a: Marker3D, b: Marker3D) -> bool: return a.global_position.distance_squared_to(focus) < b.global_position.distance_squared_to(focus))
+	for i: int in lamps.size():
+		var prio: int = lamp_prios[i] if i < lamp_prios.size() else 0
+		rig.street_lamp("Lamp%d" % i, lamps[i].global_position, prio, float(lamps[i].get_meta("energy", 6.0)) * 2.6)
+
+
 static func _pos_of_group(world: Node, group: StringName) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	for n: Node in world.get_tree().get_nodes_in_group(group):
@@ -52,17 +86,13 @@ static func _level_01(rig: LightingRig, world: Node3D) -> void:
 	rig.fog_density = 0.0018
 	rig.vfog_density = 0.007
 
-	# Street: four sodium lamps along the kerb with pools on the wet asphalt (spots, so one shadow pass each).
-	var lamp_prio: Array[int] = [7, 1, 5, 8]
-	for i: int in 4:
-		rig.street_lamp("Lamp%d" % i, Vector3(10.0 + 20.0 * i, 6.5, 46.0), lamp_prio[i])
-	rig.street_lamp("LampEast", Vector3(90.0, 6.5, 46.0), 0, 12.0)
+	# Street lamps, chandeliers and neon signs get their lights from the art stream's LightHint_* markers (one light per prop).
+	_hint_lights(rig, world, [1, 5, 7, 8], func(p: Vector3) -> int: return 6 if p.x < 26.0 and p.z < 24.0 and p.y < 6.0 else 0)
 	# Facade wash so the museum front reads as a lit set piece.
 	rig.spot("FacadeWashW", Vector3(22, 1.0, 47), Vector3(22, 5.0, 40.5), LightingRig.WARM, 6.0, 12.0, 40.0)
 	rig.spot("FacadeWashE", Vector3(60, 1.0, 47), Vector3(60, 5.0, 40.5), LightingRig.WARM, 6.0, 12.0, 40.0)
 
 	# Gallery (Hall of Borrowed Glory): tungsten ceiling light, picture lights washing the walls.
-	rig.omni("GalleryCeiling", Vector3(14, 4.7, 13), LightingRig.WARM, 3.0, 17.0, 6)
 	for x: float in [6.0, 11.0, 16.0, 21.0]:
 		rig.spot("PicNorth%d" % int(x), Vector3(x, 4.8, 4.4), Vector3(x, 2.2, 2.2), LightingRig.GOLD, 6.0, 7.0, 36.0)
 	for z: float in [8.0, 13.0, 18.0]:
@@ -83,8 +113,6 @@ static func _level_01(rig: LightingRig, world: Node3D) -> void:
 	# Atrium of Me: grand space. Lanterns, a cool skylight fill and the moon shaft through the opening.
 	rig.omni("AtriumN", Vector3(40, 4.5, 9), LightingRig.WARM, 3.6, 15.0, 4)
 	rig.omni("AtriumS", Vector3(40, 4.5, 33), LightingRig.WARM, 3.6, 15.0)
-	rig.omni("AtriumLanternW", Vector3(33, 10.5, 24), LightingRig.WARM, 3.0, 12.0)
-	rig.omni("AtriumLanternE", Vector3(47, 10.5, 24), LightingRig.WARM, 3.0, 12.0)
 	rig.omni("SkylightFill", Vector3(40, 11.2, 25), Color(0.65, 0.78, 1.0), 3.2, 16.0, 0, 1.4, 2.0)
 	for s: Vector3 in _pos_of_group(world, &"statue"):
 		rig.spot("StatueUp", s + Vector3(2.5, 0.3, 2.5), s + Vector3(0, 2.2, 0), LightingRig.GOLD, 5.0, 9.0, 36.0)
@@ -99,9 +127,13 @@ static func _level_01(rig: LightingRig, world: Node3D) -> void:
 	rig.omni("Security", Vector3(14, 10.7, 10), Color(0.6, 0.76, 1.0), 3.2, 16.0)
 	rig.omni("LaserHallA", Vector3(34, 10.7, 6), LightingRig.RED, 1.8, 9.0)
 	rig.omni("LaserHallB", Vector3(46, 10.7, 6), LightingRig.RED, 1.8, 9.0)
-	rig.omni("LaserHallFill", Vector3(40, 10.9, 6), Color(0.85, 0.75, 0.78), 5.0, 17.0)
+	rig.omni("LaserHallFill", Vector3(40, 10.9, 6), Color(0.85, 0.78, 0.82), 7.5, 17.0)
+	rig.omni("LaserHallW", Vector3(33, 10.8, 6), LightingRig.STEEL, 3.0, 12.0)
+	rig.omni("LaserHallE", Vector3(47, 10.8, 6), LightingRig.STEEL, 3.0, 12.0)
 	rig.omni("Mezzanine", Vector3(40, 10.7, 25), LightingRig.WARM, 2.4, 16.0)
-	rig.omni("Vault", Vector3(66, 10.7, 14), LightingRig.STEEL, 6.0, 18.0)
+	rig.omni("Vault", Vector3(66, 10.7, 14), LightingRig.STEEL, 8.0, 18.0)
+	rig.omni("VaultW", Vector3(60, 10.8, 18), LightingRig.STEEL, 2.6, 12.0)
+	rig.omni("VaultE", Vector3(72, 10.8, 18), LightingRig.STEEL, 2.6, 12.0)
 	rig.omni("VaultGold", Vector3(66, 7.5, 18), LightingRig.GOLD, 2.0, 8.0)
 	rig.omni("VaultDoorRed", Vector3(56, 9.0, 10), LightingRig.RED, 2.4, 7.0)
 	rig.omni("Terrace", Vector3(66, 9.5, 33), Color(0.72, 0.82, 1.0), 2.0, 14.0)
@@ -134,12 +166,8 @@ static func _slice(rig: LightingRig, world: Node3D) -> void:
 	rig.add_moon(moon_dir, 0.95)
 	rig.fog_density = 0.0018
 	rig.vfog_density = 0.007
-	rig.street_lamp("LampA", Vector3(-14, 6.5, 14), 4)
-	rig.street_lamp("LampB", Vector3(14, 6.5, 30), 2)
-	rig.street_lamp("LampC", Vector3(-14, 6.5, 44), 5)
-	rig.street_lamp("LampD", Vector3(14, 6.5, 55), 0, 12.0)
+	_hint_lights(rig, world, [4, 2, 5, 7], func(p: Vector3) -> int: return 6 if p.z < 0.0 and p.y < 6.0 else 0)
 	rig.spot("DoorWash", Vector3(0, 7.0, 8.0), Vector3(0, 2.5, -0.5), LightingRig.GOLD, 7.0, 14.0, 34.0, 3)
-	rig.omni("Hall", Vector3(0, 3.9, -5), LightingRig.WARM, 3.0, 13.0, 6)
 	rig.omni("Corridor", Vector3(0, 3.9, -15), LightingRig.WARM, 2.6, 13.0)
 	rig.omni("BackRoom", Vector3(0, 3.9, -25), Color(0.95, 0.35, 0.28), 2.6, 12.0)
 	rig.omni("VaultW", Vector3(-8, 8.8, -15), LightingRig.STEEL, 3.0, 12.0)
