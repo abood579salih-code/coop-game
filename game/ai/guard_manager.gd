@@ -285,7 +285,7 @@ func _show_bark(i: int, bark_id: StringName, line_index: int) -> void:
 func _on_brain_bark(bark_id: StringName, i: int) -> void:
 	var line_index: int = randi() % maxi(1, GuardBarks.count(bark_id))
 	_show_bark(i, bark_id, line_index)
-	if multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+	if multiplayer.has_multiplayer_peer() and multiplayer.is_server() and not multiplayer.get_peers().is_empty():
 		_rpc_bark.rpc(i, bark_id, line_index)
 
 func _on_brain_state(new_state: int, i: int) -> void:
