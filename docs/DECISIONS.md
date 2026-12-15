@@ -25,7 +25,7 @@ These win over `docs/design/CAPERS_CONTEXT.md` where they differ. Each line is a
 | 14 | Downed state | Slice: knocked out for 10 s or until a teammate revives. Jar + pets later. |
 | 15 | Name | CAPERS stays the working title. |
 
-## Open questions for the person (answer whenever)
-1. Do you want to release on Steam? (Decides whether we wire Steam lobbies and voice early.)
-2. Is in-game voice chat a must for the first playable test with friends, or is Discord fine for now?
-3. Keyboard + mouse, controller, or both for your friend group?
+## Answered by the person (2026-12-15)
+- No Steam release planned. Play with friends by direct join; if port forwarding is a pain, use a free LAN-over-internet tool (e.g. Tailscale) instead of Steam.
+- In-game voice is not a must for now (Discord is fine).
+- Keyboard + mouse is the main input. Gamepad bindings stay but get no polish time.
