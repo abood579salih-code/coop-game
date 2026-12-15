@@ -195,13 +195,16 @@ func _update_look() -> void:
 ## Swap the gray-box capsule for this player's crew model. Any failure keeps the capsule.
 func _setup_crew() -> void:
 	var c: CrewVisual = CrewVisual.new()
+	_body.add_child(c) # setup needs the tree (BoneAttachments, rim overlay); removed again on failure
 	if c.setup(self):
 		crew = c
-		_body.add_child(c)
 		_body.mesh = null
 		$Body/Nose.hide()
 		c.set_phase(phasing)
+		if is_multiplayer_authority():
+			PlayerReadability.add_fill_light(self, Mats.player_mat(color_index).albedo_color)
 	else:
+		_body.remove_child(c)
 		c.free()
 		push_warning("crew model failed to load for color_index %d, using capsule" % color_index)
 

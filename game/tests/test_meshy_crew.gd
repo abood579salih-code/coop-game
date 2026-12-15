@@ -75,6 +75,26 @@ func _initialize() -> void:
 		await process_frame
 		await process_frame
 		check(not visual.regalia.halo.visible,"expiry")
+	# Player integration: crew sits under Body (scale / knockout pivot), Phase fades every piece, play_high_five hook,
+	# and the second showoff shares the mesh resource with the first.
+	for actor in actors:
+		var crew := actor.get_node("Body/Crew")
+		check(actor.crew == crew and actor.get_node("Body").mesh == null, "crew under Body")
+		actor.phasing = true
+		for piece: MeshInstance3D in crew.find_children("*", "MeshInstance3D", true, false):
+			check(is_equal_approx(piece.transparency, 0.6), "phase fade")
+		actor.phasing = false
+		actor.set_body_scale(2.0)
+		check(actor.get_node("Body").scale.is_equal_approx(Vector3.ONE * 2.0), "body scale pivot")
+		actor.set_body_scale(1.0)
+		crew.play_high_five()
+		check(crew.animator.current_animation == &"high_five", "high five hook")
+	var again: Node = scene.instantiate()
+	again.name = "9"
+	again.color_index = 0
+	root.add_child(again)
+	check(again.get_node("Body/Crew").find_child("Hero", true, false).mesh == actors[0].get_node("Body/Crew").find_child("Hero", true, false).mesh, "shared mesh")
+	again.free()
 	print("FAIL test_meshy_crew" if failed else "PASS test_meshy_crew")
 	quit(1 if failed else 0)
 

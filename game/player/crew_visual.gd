@@ -1,5 +1,9 @@
+class_name CrewVisual
 extends Node3D
-## Visuals only. The existing Body pivot owns scale, disguise visibility and knockout tilt.
+## Rigged hero model (GPT's Meshy crew), child of the player's Body node. Body still owns scale, knockout tilt and
+## Big Guy hiding; PlayerFeel scales/leans this node and NetInterpolator moves Body. One model per color_index so every
+## peer picks the same one. The player's canonical colour shows through a rim overlay (PlayerReadability) and the
+## name label; the single-texture models are not repainted.
 const Gauntlet = preload("res://player/power_gauntlet.gd")
 const Hair = preload("res://player/heavy_hair.gd")
 const Regalia = preload("res://player/crew_regalia.gd")
@@ -19,19 +23,29 @@ var arms: Array[Gauntlet] = []
 var index: int
 var powered := false
 var fusion: StringName = &""
+var model: Node3D
 var _phased := false
 var _special_time := 0.0
 var _length: float
+var _on_screen := true
 
 
-func setup(player: Player) -> void:
+## Returns false (and leaves nothing behind) if the model could not be loaded, so Player keeps its capsule.
+func setup(player: Player) -> bool:
 	actor = player
 	index = posmod(actor.color_index, MODELS.size())
+	name = "Crew"
 	position.y = -0.9
-	var model := MODELS[index].instantiate() as Node3D
-	add_child(model)
+	model = MODELS[index].instantiate() as Node3D if MODELS[index] != null else null
+	if model == null:
+		return false
 	animator = model.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	skeleton = model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var skeletons: Array[Node] = model.find_children("*", "Skeleton3D", true, false)
+	if animator == null or skeletons.is_empty() or not animator.has_animation(&"idle"):
+		model.free()
+		return false
+	add_child(model)
+	skeleton = skeletons[0] as Skeleton3D
 	for clip: StringName in [&"idle", &"run"]:
 		animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 	animator.play(&"idle")
@@ -55,6 +69,21 @@ func setup(player: Player) -> void:
 		arms.append(arm)
 	actor.power_slots_changed.connect(_refresh)
 	_refresh(true)
+	# Rim light in the player's colour on the hero body mesh only (extras are tiny and unshadowed).
+	PlayerReadability.apply(model, Mats.player_mat(actor.color_index).albedo_color)
+	if DisplayServer.get_name() != "headless":
+		# Off-screen players do not need skeleton updates.
+		var vis := VisibleOnScreenNotifier3D.new()
+		vis.aabb = AABB(Vector3(-1.2, 0.0, -1.2), Vector3(2.4, 2.2, 2.4))
+		vis.screen_entered.connect(_set_on_screen.bind(true))
+		vis.screen_exited.connect(_set_on_screen.bind(false))
+		add_child(vis)
+	return true
+
+
+func _set_on_screen(on: bool) -> void:
+	_on_screen = on
+	animator.active = on
 
 
 func _rest(joint: StringName) -> Transform3D:
@@ -87,9 +116,20 @@ func _refresh(instant := false) -> void:
 
 
 func _phase() -> void:
-	_phased = actor.phasing
+	set_phase(actor.phasing)
+
+
+## Phase: 60% see-through on every piece (called by Player.phasing and after outfit changes).
+func set_phase(on: bool) -> void:
+	_phased = on
 	for obj: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		obj.transparency = 0.6 if _phased else 0.0
+		obj.transparency = 0.6 if on else 0.0
+
+
+## High-five pose, triggered by the host's high_five RPC (Player.play_high_five_anim) on every peer.
+func play_high_five() -> void:
+	if animator != null:
+		_special(&"high_five")
 
 
 func _special(clip: StringName) -> void:
@@ -98,8 +138,6 @@ func _special(clip: StringName) -> void:
 
 
 func _process(delta: float) -> void:
-	if _phased != actor.phasing:
-		_phase()
 	var next: StringName = actor.powers.fusion_def.id if actor.powers.fusion_def != null else &""
 	if fusion != next:
 		fusion = next
@@ -113,8 +151,10 @@ func _process(delta: float) -> void:
 	if _special_time > 0:
 		_special_time -= delta
 		return
+	if not _on_screen or not actor.is_visible_in_tree():
+		return
 	var clip: StringName = &"idle"
-	if absf(actor.velocity.y) > 0.15:
+	if absf(actor.velocity.y) > 0.15 and not actor.is_on_floor():
 		clip = &"jump"
 	elif actor.velocity.length_squared() > 0.09:
 		clip = &"run"
