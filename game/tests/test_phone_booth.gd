@@ -31,6 +31,7 @@ func _initialize() -> void:
 	_test_deck()
 	_test_wallet()
 	_test_session()
+	_test_ui_smoke()
 	_test_data_sync()
 	print("PASS test_phone_booth" if _failures == 0 else "FAIL test_phone_booth (%d)" % _failures)
 	quit(1 if _failures > 0 else 0)
@@ -191,3 +192,21 @@ func _test_data_sync() -> void:
 		var a: String = FileAccess.get_file_as_string(src)
 		var b: String = FileAccess.get_file_as_string("res://phone_booth/data/" + name)
 		_check(JSON.parse_string(a) == JSON.parse_string(b), "%s copy matches docs/progression/data" % name)
+
+
+func _test_ui_smoke() -> void:
+	# The UI view builds and renders its state headless (no audio/rendering needed).
+	var ui_script: GDScript = load("res://phone_booth/phone_booth_ui.gd") as GDScript
+	_check(ui_script != null, "PhoneBoothUI script compiles")
+	if ui_script == null:
+		return
+	var s: PhoneBoothSession = _session()
+	var ui: CanvasLayer = ui_script.new() as CanvasLayer
+	root.add_child(ui)
+	ui.call("bind", s)
+	_check(bool(ui.get("_built")) and (ui.get("_root") as Control).visible, "UI visible after open")
+	s.request_pick(1)
+	s.request_confirm()
+	_check(int(s.state_of(1)["pick"]) == 1 and bool(s.state_of(1)["locked"]), "request_* routes through the host path offline")
+	s.queue_free()
+	ui.queue_free()
