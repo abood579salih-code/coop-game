@@ -1,4 +1,4 @@
-Status: TODO
+Status: DONE
 
 # 001: Hero base character model
 
