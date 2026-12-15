@@ -103,8 +103,12 @@ func _ready() -> void:
 	powers = PowerController.new()
 	powers.name = "Powers"
 	add_child(powers)
-	_body.material_override = Mats.player_mat(color_index)
-	$Body/Nose.material_override = Mats.get_mat("white")
+	_body.mesh = null
+	$Body/Nose.hide()
+	var crew := preload("res://player/crew_visual.gd").new()
+	crew.name = "Crew"
+	_body.add_child(crew)
+	crew.setup(self)
 	_make_name_label()
 	add_to_group(&"players")
 	power_slots_changed.connect(func() -> void: Log.event("power_slots", {"id": peer_id, "slots": power_slots.map(func(x: StringName) -> String: return String(x))}))
