@@ -58,7 +58,16 @@ func _initialize() -> void:
 	_files_and_credits()
 	_coverage()
 	await _runtime()
-	print("test_audio: %s" % ("PASS" if failures == 0 else "FAIL (%d)" % failures))
+	# Release the director (and its music streams) so the engine exits without "resources still in use" errors.
+	var d: AudioDirector = AudioDirector._instance
+	if d != null and is_instance_valid(d):
+		d.music = null
+		d._streams.clear()
+		d.get_parent().remove_child(d)
+		d.free()
+	AudioDirector._instance = null
+	await process_frame
+	print("%s test_audio%s" % ["PASS" if failures == 0 else "FAIL", "" if failures == 0 else " (%d)" % failures])
 	quit(1 if failures > 0 else 0)
 
 
