@@ -1,0 +1,172 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://ui_theme/capers_theme.tres" id="1_dnqxj"]
+[ext_resource type="Shader" path="res://ui_theme/shaders/halftone_bg.gdshader" id="2_ql088"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_djw4n"]
+shader = ExtResource("2_ql088")
+shader_parameter/base_color = null
+shader_parameter/dot_color = null
+shader_parameter/cell = null
+shader_parameter/drift_speed = null
+
+[node name="HostJoin" type="Control" unique_id=475898492]
+layout_mode = 3
+anchors_preset = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("1_dnqxj")
+
+[node name="Background" type="ColorRect" parent="." unique_id=950293859]
+material = SubResource("ShaderMaterial_djw4n")
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Center" type="CenterContainer" parent="." unique_id=1063502836]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="@VBoxContainer@3" type="VBoxContainer" parent="Center" unique_id=1530031957]
+custom_minimum_size = Vector2(1040, 0)
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Header" type="Label" parent="Center/@VBoxContainer@3" unique_id=1778478372]
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+text = "ASSEMBLE THE CREW"
+horizontal_alignment = 1
+
+[node name="Columns" type="HBoxContainer" parent="Center/@VBoxContainer@3" unique_id=1373863676]
+layout_mode = 2
+theme_override_constants/separation = 32
+
+[node name="HostPanel" type="PanelContainer" parent="Center/@VBoxContainer@3/Columns" unique_id=1627326649]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="@VBoxContainer@4" type="VBoxContainer" parent="Center/@VBoxContainer@3/Columns/HostPanel" unique_id=1827081998]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="@Label@5" type="Label" parent="Center/@VBoxContainer@3/Columns/HostPanel/@VBoxContainer@4" unique_id=1922505042]
+layout_mode = 2
+theme_type_variation = &"SubHeaderLabel"
+text = "HOST A HEIST"
+
+[node name="@Label@6" type="Label" parent="Center/@VBoxContainer@3/Columns/HostPanel/@VBoxContainer@4" unique_id=1977093909]
+layout_mode = 2
+theme_type_variation = &"SubtleLabel"
+text = "Your friends join you. You're the host."
+
+[node name="@Label@7" type="Label" parent="Center/@VBoxContainer@3/Columns/HostPanel/@VBoxContainer@4" unique_id=1085945686]
+layout_mode = 2
+theme_type_variation = &"SubtleLabel"
+text = "Hero name"
+
+[node name="HeronameEdit" type="LineEdit" parent="Center/@VBoxContainer@3/Columns/HostPanel/@VBoxContainer@4" unique_id=419014980]
+layout_mode = 2
+text = "Kiko"
+
+[node name="@Label@8" type="Label" parent="Center/@VBoxContainer@3/Columns/HostPanel/@VBoxContainer@4" unique_id=1308354403]
+layout_mode = 2
+theme_type_variation = &"SubtleLabel"
+text = "Port"
+
+[node name="PortEdit" type="LineEdit" parent="Center/@VBoxContainer@3/Columns/HostPanel/@VBoxContainer@4" unique_id=904448961]
+layout_mode = 2
+text = "7777"
+
+[node name="@Control@9" type="Control" parent="Center/@VBoxContainer@3/Columns/HostPanel/@VBoxContainer@4" unique_id=127839948]
+custom_minimum_size = Vector2(0, 8)
+layout_mode = 2
+
+[node name="HostButton" type="Button" parent="Center/@VBoxContainer@3/Columns/HostPanel/@VBoxContainer@4" unique_id=414716992]
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "HOST"
+
+[node name="JoinPanel" type="PanelContainer" parent="Center/@VBoxContainer@3/Columns" unique_id=772716908]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="@VBoxContainer@10" type="VBoxContainer" parent="Center/@VBoxContainer@3/Columns/JoinPanel" unique_id=613695988]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="@Label@11" type="Label" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10" unique_id=121555436]
+layout_mode = 2
+theme_type_variation = &"SubHeaderLabel"
+text = "JOIN THE CREW"
+
+[node name="@Label@12" type="Label" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10" unique_id=632023270]
+layout_mode = 2
+theme_type_variation = &"SubtleLabel"
+text = "Ask the host for their IP (or Tailscale address)."
+
+[node name="@Label@13" type="Label" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10" unique_id=293445823]
+layout_mode = 2
+theme_type_variation = &"SubtleLabel"
+text = "Hero name"
+
+[node name="HeronameEdit" type="LineEdit" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10" unique_id=867016669]
+layout_mode = 2
+text = "Kiko"
+
+[node name="@HBoxContainer@14" type="HBoxContainer" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10" unique_id=432002722]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="@VBoxContainer@15" type="VBoxContainer" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10/@HBoxContainer@14" unique_id=1435680577]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="@Label@16" type="Label" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10/@HBoxContainer@14/@VBoxContainer@15" unique_id=307743635]
+layout_mode = 2
+theme_type_variation = &"SubtleLabel"
+text = "Host IP"
+
+[node name="HostIPEdit" type="LineEdit" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10/@HBoxContainer@14/@VBoxContainer@15" unique_id=523461599]
+layout_mode = 2
+placeholder_text = "100.64.0.12"
+
+[node name="@VBoxContainer@17" type="VBoxContainer" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10/@HBoxContainer@14" unique_id=392567703]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="@Label@18" type="Label" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10/@HBoxContainer@14/@VBoxContainer@17" unique_id=66556760]
+layout_mode = 2
+theme_type_variation = &"SubtleLabel"
+text = "Port"
+
+[node name="PortEdit" type="LineEdit" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10/@HBoxContainer@14/@VBoxContainer@17" unique_id=2089067267]
+layout_mode = 2
+text = "7777"
+
+[node name="JoinButton" type="Button" parent="Center/@VBoxContainer@3/Columns/JoinPanel/@VBoxContainer@10" unique_id=325707840]
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+text = "JOIN"
+
+[node name="Bottom" type="HBoxContainer" parent="Center/@VBoxContainer@3" unique_id=411922378]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="BackButton" type="Button" parent="Center/@VBoxContainer@3/Bottom" unique_id=830751283]
+custom_minimum_size = Vector2(180, 56)
+layout_mode = 2
+theme_type_variation = &"GhostButton"
+text = "BACK"
+
+[node name="StatusLabel" type="Label" parent="Center/@VBoxContainer@3/Bottom" unique_id=516473043]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"SubtleLabel"
+text = "Status: not connected"
+horizontal_alignment = 2
+vertical_alignment = 1
