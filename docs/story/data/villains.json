@@ -1,0 +1,349 @@
+{
+  "version": 1,
+  "_doc": "Villain bios and spoken lines. Ids match docs/progression/data/run_structure.json. Line groups: caught (Monologue opener), monologue (played in order, loops), flattered, suspicious (he notices the stalling), tv_gala (lair TVs while the ETA clock runs), arrives_home, defeated, returns (later runs, with counter-upgrade). Lines starting 'REFLECTION:' are spoken by Count Mirror's reflection. Lines in [brackets] are captions for silent acting. Every line is 90 characters or less.",
+  "villains": [
+    {
+      "id": "collector",
+      "name": "The Collector",
+      "real_name": "Cornelius P. Mint",
+      "run": 1,
+      "one_liner": "Owns one of everything. Two, in case of scratches.",
+      "bio": "A museum curator whose only exhibit is his own stuff. He ran the coat check at the Hero of the Year awards, waited thirty-one days, and declared every checked power legally his. He never uses the powers, because using things lowers the resale value.",
+      "wants": "A complete set of everything, heroes included, in mint condition.",
+      "voice": "Museum audio guide who is also an auctioneer. Pedantic, wounded, proud.",
+      "weak_spot": "Praise the plaques, the lighting or the word 'curated'.",
+      "holds_hero": "telepath",
+      "centerpiece": { "id": "snow_globe", "name": "The Snow Globe", "what_he_says": "I'm holding it for a friend. Quiet fellow." },
+      "lines": {
+        "caught": [
+          "Ah! A hero. Loose. Unboxed. Do you know what that does to your value?",
+          "Don't struggle. You'll crease."
+        ],
+        "monologue": [
+          "It began when I was six. My mother threw away my sticker collection.",
+          "A complete set. Even the shiny one. I have not been complete since.",
+          "So I resolved to own one of everything. Then two, in case of scratches.",
+          "Your powers sat at my coat check for thirty-one days. Read your ticket.",
+          "Thirty days, they're yours. Thirty-one, they're an exhibit.",
+          "I don't even use them. Using things lowers the resale value.",
+          "This museum has a wing for my wings. The wing wing. I'm very proud of it.",
+          "The snow globe? I'm holding it for a friend. Quiet fellow. Tips poorly.",
+          "You shall go in case fifteen, between a rare stamp and a rarer stamp.",
+          "Where was I? Ah yes. I was six. Stickers."
+        ],
+        "flattered": [
+          "You noticed the plaques? I engrave them myself. With a tiny chisel.",
+          "Finally, someone with an eye. Possibly two. I'd need to appraise you.",
+          "Go on. Say 'curated' again."
+        ],
+        "suspicious": [
+          "Wait. You're stalling. That's MY move. I stall at auctions.",
+          "Why do you keep glancing at the vault? Nobody glances at my vault.",
+          "Compliments are free. I distrust anything free."
+        ],
+        "tv_gala": [
+          "Tonight we celebrate the greatest collection in the city. Mine. Thank you.",
+          "Please stop touching the ice sculpture of me. It's a limited edition.",
+          "I'll head home soon. I miss my things. They don't miss me. Yet."
+        ],
+        "arrives_home": [
+          "I'm home! Nobody move. I counted everything before I left.",
+          "Who breathed on the glass?"
+        ],
+        "defeated": [
+          "You've broken the set! Do you know how rare a hero in mint condition is?",
+          "Fine. Take them. I kept the receipts. My lawyers kept the lawyers."
+        ],
+        "returns": [
+          "Welcome back. Everything you see is insured. Especially against you.",
+          "See you in the papers. Page six. I bought page six."
+        ]
+      }
+    },
+    {
+      "id": "gardener",
+      "name": "The Gardener",
+      "real_name": "Basil Thistlewood",
+      "run": 2,
+      "one_liner": "Killed forty-one houseplants. The forty-second is in charge now.",
+      "bio": "A gentle, passive-aggressive man who could not keep a cactus alive until he fed a dying fern one drop of stolen Grow. The fern is now Petunia: his house, his hedge, his security system and, honestly, his boss. He takes the credit. She takes everything else.",
+      "wants": "Petunia's approval, and for people to stay off the grass.",
+      "voice": "Soft, apologetic, a village vicar delivering threats about compost.",
+      "weak_spot": "Call anything 'lush'. Ask about the mulch.",
+      "holds_hero": "brute",
+      "centerpiece": { "id": "quiet_lily", "name": "The Quiet Lily", "what_he_says": "A friend dropped it off. Never said a word about watering." },
+      "lines": {
+        "caught": [
+          "Oh! A visitor. Mind the roots. No, mind them more.",
+          "Shh. You'll wake the flytrap. He's a light sleeper and a heavy eater."
+        ],
+        "monologue": [
+          "I lost forty-one houseplants before Petunia. There's a memorial wall.",
+          "Then I gave a dying fern one drop of your friend's Grow. Just a drop.",
+          "By morning she had eaten the shed. By lunch, the neighbours' shed.",
+          "People say I control her. People are sweet.",
+          "She redecorates every hour. I haven't found my bedroom since March.",
+          "I talk to her every day. She's started talking back. Mostly 'more'.",
+          "The lily in the vault? A friend dropped it off. Never said a word.",
+          "You heroes stomp about. Not once have you asked the grass how it felt.",
+          "You'll make lovely compost. That's a compliment here."
+        ],
+        "flattered": [
+          "You think the roses look healthy? Nobody's ever... excuse me. Pollen.",
+          "Do go on about my mulch.",
+          "Petunia, did you hear? They said 'lush'."
+        ],
+        "suspicious": [
+          "You're buttering me up. I know butter. I'm a toast man.",
+          "Petunia says you're stalling. She's rarely wrong and never polite.",
+          "Compliments grow nothing. I've tried. Forty-one times."
+        ],
+        "tv_gala": [
+          "I'd like to thank my plant. She couldn't come. She is the venue's hedge now.",
+          "No, I don't have a favourite flower. Yes I do. She's listening.",
+          "I should get home. She gets bitey when I'm late."
+        ],
+        "arrives_home": [
+          "I'm back, dear! Who's been walking on you?",
+          "Somebody's pruned something. I can smell the confidence."
+        ],
+        "defeated": [
+          "You've upset her. Do you know how long a hedge holds a grudge?",
+          "Fine. Go. I'll regrow everything. Eventually. With help. Hers."
+        ],
+        "returns": [
+          "I read a book! A whole gardening book. Things will be different now.",
+          "Chapter three was about pests. I highlighted you."
+        ]
+      }
+    },
+    {
+      "id": "count_mirror",
+      "name": "Count Mirror",
+      "real_name": "Count Valentin Mirror (and his reflection, who insists he is the Count)",
+      "run": 3,
+      "one_liner": "Ten thousand mirrors, one opinion, and they don't even share it.",
+      "bio": "A lonely aristocrat who made his first friend in the back of a spoon. He built a lair of mirrors so he would never dine alone. His reflection has since developed its own personality, better judgement and a list of complaints. They are a double act that only one of them enjoys.",
+      "wants": "To be told he is the fairest. His reflection wants a nicer puddle.",
+      "voice": "Grand, theatrical, rolling Rs. The reflection is dry and tired.",
+      "weak_spot": "Compliment him, then compliment the reflection or it sulks.",
+      "holds_hero": "twins",
+      "centerpiece": { "id": "echoless_mirror", "name": "The Echoless Mirror", "what_he_says": "A gift from a quiet associate. It reflects no sound at all." },
+      "lines": {
+        "caught": [
+          "Halt! You stand before Count Mirror. And behind him. And slightly left.",
+          "Look at me when I capture you. No, the other me. He's the handsome one."
+        ],
+        "monologue": [
+          "As a boy I had no friends. Then one day I polished a spoon.",
+          "He agreed with everything I said. The happiest day of our life.",
+          "REFLECTION: I did not agree. I was repeating you sarcastically.",
+          "I built a lair of ten thousand mirrors so I would never dine alone.",
+          "REFLECTION: He chews with his mouth open. Ten thousand times.",
+          "My guards live in the glass. No lunch breaks. Only reflections of lunch.",
+          "The mirror in my vault? From a quiet associate. It reflects no sound.",
+          "REFLECTION: We don't know what it's for. He nodded like he knew.",
+          "Soon you'll live in the glass, where your left shoe is your right shoe."
+        ],
+        "flattered": [
+          "You think I am the fairest? Say it to the mirror. He needs to hear it.",
+          "REFLECTION: Fine. That was a good one. Do me next.",
+          "Flattery! My favourite kind of truth."
+        ],
+        "suspicious": [
+          "Your smile is backwards. That is a lying smile. I know my smiles.",
+          "REFLECTION: They're stalling, you chandelier. Look behind us.",
+          "You compliment like someone holding a door open for a burglar."
+        ],
+        "tv_gala": [
+          "I thank myself, and also myself, who could not be here. He's in the spoon.",
+          "No autographs. I sign backwards. It upsets people.",
+          "We must go. One of us left the oven on. The other left the oven no."
+        ],
+        "arrives_home": [
+          "We're home! Who smudged me?",
+          "REFLECTION: Fingerprints. Hero-sized. I told you to buy the good glass."
+        ],
+        "defeated": [
+          "Seven years of bad luck! Per mirror! Do the sums! I can't, they're backwards!",
+          "REFLECTION: I'm leaving him. I'm moving into a nicer puddle."
+        ],
+        "returns": [
+          "New glass. It stares back. It was very expensive and it judges me.",
+          "REFLECTION: We made up. We're in couples polishing."
+        ]
+      }
+    },
+    {
+      "id": "madame_minute",
+      "name": "Madame Minute",
+      "real_name": "Wilhelmina Minute",
+      "run": 4,
+      "one_liner": "Born eleven days late. Has been apologising to calendars ever since.",
+      "bio": "The most punctual woman alive, in a house where no two rooms agree what time it is. She has not aged since 1987 and has not finished 1987 either. She runs every evening from an agenda, and your capture is item eight.",
+      "wants": "Everything on schedule. Everyone on time. One finished cup of tea.",
+      "voice": "Clipped headmistress. Checks her watch mid-sentence. Never raises her voice.",
+      "weak_spot": "Admire the clocks. Say 'prompt'. Never say 'roughly'.",
+      "holds_hero": "hiccup",
+      "centerpiece": { "id": "pause_watch", "name": "The Pause", "what_he_says": "It belongs to a colleague. It only has a pause button." },
+      "lines": {
+        "caught": [
+          "You're early. Capture was scheduled for 9:40. Stand there until 9:40.",
+          "Tick tock, hero. Actually, just tick. I've confiscated the tock."
+        ],
+        "monologue": [
+          "I was born eleven days late. I've been apologising to calendars since.",
+          "So I built a home where time does as it's told. Except the kitchen.",
+          "In the slow room I have been drinking one cup of tea since spring.",
+          "In the fast room my nephew grew a beard during a hello.",
+          "I haven't aged since 1987. I also haven't finished 1987. It's a trade.",
+          "Your friend's hiccups are in the slow room. One takes a fortnight. Bliss.",
+          "The stopwatch in my vault is a colleague's. It only has a pause button.",
+          "He never explained. He arrived on time and left on time. I respect that.",
+          "Now. Item nine on the agenda: your doom. We're four minutes behind."
+        ],
+        "flattered": [
+          "You like my clocks? All nine hundred? Even the sarcastic cuckoo?",
+          "Punctual AND polite. I'm adding a minute to your doom. As a treat.",
+          "Say 'prompt' again. Slowly. We have the time. I own the time."
+        ],
+        "suspicious": [
+          "This compliment is running long. Nothing runs long here without a permit.",
+          "You're wasting my time. That's theft. I'd know.",
+          "My watch says you're lying. It's a very expensive watch."
+        ],
+        "tv_gala": [
+          "I'd like to thank the organisers, though we began six minutes late. Six.",
+          "The canapes came before the speeches. I've filed a complaint with myself.",
+          "I shall leave at 10:15 sharp. I also said this at 9:15, 9:30 and 9:45."
+        ],
+        "arrives_home": [
+          "I'm home, precisely when I meant to be, give or take your interference.",
+          "Someone has touched a clock. I can hear it. It's ticking with an accent."
+        ],
+        "defeated": [
+          "You've ruined my schedule! Do you know what I had at 10:30? Gloating!",
+          "This isn't over. I've pencilled in revenge for Thursday."
+        ],
+        "returns": [
+          "I've installed a snooze button. On you.",
+          "We meet again, right on... no. You're early again. Unbelievable."
+        ]
+      }
+    },
+    {
+      "id": "leviathan",
+      "name": "Leviathan",
+      "real_name": "\"Admiral\" Barnaby Brine",
+      "run": 5,
+      "one_liner": "Small man, enormous hat, built a lair on someone else's sea monster.",
+      "bio": "A self-taught admiral who has never been to sea and gets seasick in the bath. He found a kaiju asleep in the bay and built forty rooms, a ballroom and a gift shop on it. The kaiju is called Gerald. Gerald does not know about any of this. Leviathan is the name Barnaby asked people to call him, several times, in writing.",
+      "wants": "Respect, rank, and for Gerald to stay asleep until the mortgage is paid.",
+      "voice": "Booming sea captain using nautical words slightly wrong. Whispers near the floor.",
+      "weak_spot": "Salute. Praise the hat. Use any nautical word; he only knows four.",
+      "holds_hero": "moth_mom",
+      "centerpiece": { "id": "foghorn_pearl", "name": "The Foghorn Pearl", "what_he_says": "A silent partner left it. I asked what it's for. He shrugged. Elegantly." },
+      "lines": {
+        "caught": [
+          "Avast! That's naval for 'gotcha'. I looked it up.",
+          "Welcome aboard the Leviathan. Please don't wake the Leviathan."
+        ],
+        "monologue": [
+          "They call me Leviathan. I asked them to. Several times. In writing.",
+          "I found the beast asleep in the bay and did what any visionary would.",
+          "Forty rooms, a ballroom and a gift shop, all on one snoring landlord.",
+          "He rolls over on Tuesdays. We call it the tilt. My insurer calls it 'no'.",
+          "I get seasick. On my own lair. Every day. That's commitment.",
+          "The vault is in the stomach. Safest place there is. Nobody checks twice.",
+          "The humming pearl? A silent partner left it. I asked why. He shrugged.",
+          "The little one keeps crying for its dad. I've told it he's in a meeting.",
+          "Now walk the plank. It's a diving board. I repainted it."
+        ],
+        "flattered": [
+          "You think the hat is impressive? It's load-bearing, you know.",
+          "A fine captain? Me? Go on. Use nautical words. I only know four.",
+          "Finally, a guest who respects rank. I'm an admiral. Self-taught."
+        ],
+        "suspicious": [
+          "Hold on. Nobody likes my sea shanties this much. Nobody.",
+          "You're stalling. I feel it in my good knee. Is the floor moving?",
+          "Flattery won't float here. Nothing floats here. We checked."
+        ],
+        "tv_gala": [
+          "A toast! To the sea. Which I respect from a distance.",
+          "Yes, it's a real admiral's hat. No, you may not see the paperwork.",
+          "I must sail home. By taxi."
+        ],
+        "arrives_home": [
+          "Permission to come aboard? Granted. By me. Who left the stomach open?",
+          "Shh! Tiptoe! If he wakes up we all learn to swim."
+        ],
+        "defeated": [
+          "He's awake! He's walking! That's my ballroom going out to sea!",
+          "I'll go down with my ship. Wait. It's going up. I'll go up with my ship."
+        ],
+        "returns": [
+          "He's awake now, and cranky. We've both started on the antacids.",
+          "New rule aboard: nobody mentions Tuesday."
+        ]
+      }
+    },
+    {
+      "id": "the_mime",
+      "name": "The Mime",
+      "real_name": "Unknown. He has never said.",
+      "run": 6,
+      "secret": true,
+      "one_liner": "The silent partner. Literally.",
+      "bio": "He was the attendant at the coat check. He handed every hero a ticket and waited, politely, for a tip that never came. He also lives above the loudest hero headquarters in the city and has filed four hundred noise complaints, all of them blank. So he gave five villains five parcels 'to hold for a friend'. Together they make the Big Shush, a machine that puts the whole city on mute. He appears somewhere in every earlier lair, standing very still, and nobody notices.",
+      "wants": "One quiet night. And, deep down, a tip.",
+      "voice": "None. All of his lines are captions for what he acts out. He speaks exactly once, at the very end.",
+      "weak_spot": "Applause emotes. He cannot resist a bow.",
+      "holds_hero": null,
+      "centerpiece": { "id": "big_shush", "name": "The Big Shush", "what_he_says": "[finger to lips]" },
+      "lines": {
+        "caught": [
+          "[He points at you. He points at the floor. You are in a box now. Apparently.]",
+          "[He taps his wrist where a watch would be. He has all night.]"
+        ],
+        "monologue": [
+          "[Mimes a coat check. Hands you a ticket. Holds out his hat. Keeps holding.]",
+          "[Mimes capes flapping. Covers his ears. Mimes a headache the size of a city.]",
+          "[Mimes filing a noise complaint. The form is blank. He files 400 more.]",
+          "[Mimes five friends. Hands each one a parcel. Mimes not explaining.]",
+          "[Mimes a snow globe. Shakes it. Finger to lips. The whole city goes shh.]",
+          "[Mimes pulling a very long rope. On the end of it: your patience.]",
+          "[Takes a bow. Nobody claps. He seems to count that as the point.]",
+          "[Mimes locking your box. Swallows the key. Checks. Yes, swallowed.]"
+        ],
+        "flattered": [
+          "[Hand on heart. One mimed tear. He catches it and puts it in his pocket.]",
+          "[Gestures: more. Bigger. From the diaphragm.]",
+          "[Bows so low that his beret touches the floor. The beret also bows.]"
+        ],
+        "suspicious": [
+          "[Narrows his eyes. Mimes a clock. Mimes YOU winding it. Wags a finger.]",
+          "[A slow clap. It makes no sound. It is somehow still sarcastic.]",
+          "[Mimes a wall between you and your friends. Leans on it. It holds.]"
+        ],
+        "tv_gala": [
+          "[On every screen: a man trapped in a box. The box is the TV. He waves.]",
+          "[He holds up a card. BACK IN 5 MINUTES. The card is blank. You just know.]",
+          "[He mimes hailing a taxi. A real taxi stops.]"
+        ],
+        "arrives_home": [
+          "[The front door opens. Nobody comes in. Then you notice he was already here.]",
+          "[He wipes one finger along a shelf. Looks at it. Looks at you.]"
+        ],
+        "defeated": [
+          "[Mimes his heart breaking. Then mimes sweeping it up. Tidy to the end.]",
+          "\"...Thank you.\" [The first thing he has ever said. Nice voice, actually.]"
+        ],
+        "returns": [
+          "[He bows. He holds up one finger. Encore.]",
+          "[He mimes shuffling a deck. Somewhere, five other villains flinch.]"
+        ]
+      }
+    }
+  ]
+}

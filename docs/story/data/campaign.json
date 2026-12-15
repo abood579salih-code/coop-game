@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "_doc": "Campaign story: one entry per run with the briefing script, objective text, debriefs and the Mime's hidden cameo. Villain ids match run_structure.json; hero ids match heroes.json. Speakers: static = Auntie Static (handler), benchley = the park-bench informant. Lines starting '[CARD]' are shown as handwritten cards, not spoken. Every line is 90 characters or less. Level titles for runs 2 to 6 are working titles until those levels are designed.",
+  "setting": {
+    "city": "Port Sunday",
+    "premise": "At the Hero of the Year awards, the venue asked every hero to check their powers at the coat check 'for safety'. They did. The ticket said items left over thirty days become the property of the management. The management was The Collector. On day thirty-one he put the powers on display and lent the spares to five friends. Calling the police doesn't work: he has the paperwork. So the heroes have to steal their own powers back.",
+    "handler": { "id": "static", "name": "Auntie Static", "bio": "Runs the Soap Opera Laundromat and the secret base under it. A retired sidekick who briefs the team over the dryer intercom and has embroidered every lesson she ever learned onto a pillow." },
+    "informant": { "id": "benchley", "name": "Benchley", "bio": "Sits on the same park bench every day feeding the same pigeon. Knows everything. Ends every tip by asking you not to say who told you." }
+  },
+  "runs": [
+    {
+      "run": 1,
+      "villain": "collector",
+      "level_title": "Opening Night",
+      "level_doc": "docs/levels/level_01_opening_night.md",
+      "title_card": "RUN 1: OPENING NIGHT. He kept the ticket. You kept the stub.",
+      "rescue": "telepath",
+      "centerpiece": "snow_globe",
+      "briefing": [
+        { "speaker": "static", "text": "Morning, capes. Well. Ex-capes. Sit down, the dryers are warm." },
+        { "speaker": "static", "text": "Recap: you handed your powers to a coat check. All of you. On purpose." },
+        { "speaker": "static", "text": "The coat check was The Collector. Day thirty-one, he says they're his." },
+        { "speaker": "static", "text": "Tonight his museum opens. He's across town at the gala, toasting himself." },
+        { "speaker": "static", "text": "Six guards, six powers under glass, one snow globe he loves more than people." },
+        { "speaker": "static", "text": "Plant your exit first. How you go in decides how you get out. It's on my pillow." },
+        { "speaker": "static", "text": "Look for case fourteen. Madge Hush is in it. She'll know you're coming." },
+        { "speaker": "static", "text": "Take the laundry van. There's a suit in the back. It fits four. Don't ask." }
+      ],
+      "informant_tip": { "speaker": "benchley", "text": "Henchman Gus hides his doodle pen in the news box. Don't tell him I told you." },
+      "objectives": {
+        "main": "Steal the Centerpiece and get out before the lair comes down.",
+        "side": ["Take back all six powers.", "Discover a fusion.", "Open case 14.", "Leave nobody in the cells."]
+      },
+      "debrief_win": [
+        { "speaker": "static", "text": "You did it! Mostly! The snow globe's on the folding table. It hums. I hate it." },
+        { "speaker": "static", "text": "Bad news. He kept receipts. He lent the rest of your powers to five friends." },
+        { "speaker": "static", "text": "First receipt says 'The Gardener'. Bring gloves." }
+      ],
+      "debrief_fail": [
+        { "speaker": "static", "text": "So that went loud. Loud's fine. Loud is just quiet with enthusiasm." },
+        { "speaker": "static", "text": "He's throwing the gala again tomorrow. Man can't stop toasting himself. Go again." }
+      ],
+      "mime_cameo": "A living-statue busker on Gala Street, hat on the pavement. Nobody at the gala has tipped him."
+    },
+    {
+      "run": 2,
+      "villain": "gardener",
+      "level_title": "Garden Party",
+      "title_card": "RUN 2: GARDEN PARTY. Please keep off the grass. The grass is watching.",
+      "rescue": "brute",
+      "centerpiece": "quiet_lily",
+      "briefing": [
+        { "speaker": "static", "text": "Next receipt: The Gardener. Lovely man. Terrible gardener. The plant runs the place." },
+        { "speaker": "static", "text": "Her name's Petunia. She is the house, the hedge and the security system." },
+        { "speaker": "static", "text": "She regrows the layout, so your blueprints are good for an hour. Like milk." },
+        { "speaker": "static", "text": "The vault wants a vine key. You grow it yourselves. Quietly." },
+        { "speaker": "static", "text": "There's a flytrap by the vault. He naps. Let him." },
+        { "speaker": "static", "text": "Big Dolores is in the compost chamber. Bring a plant to swap. Petunia likes a trade." },
+        { "speaker": "static", "text": "He's at the Rose Society gala, accepting a prize that Petunia won." },
+        { "speaker": "static", "text": "Oh, and the Collector's back. He insured everything and he's suing you in the paper." }
+      ],
+      "informant_tip": { "speaker": "benchley", "text": "She goes quiet when he sings to her. He sings badly. You didn't hear it from me." },
+      "objectives": {
+        "main": "Grow the vine key, take the Centerpiece, and leave before the hedge closes.",
+        "side": ["Take back every power.", "Trade a plant for Big Dolores.", "Don't wake the flytrap."]
+      },
+      "debrief_win": [
+        { "speaker": "static", "text": "Dolores is home. She carried the van back. With you in it." },
+        { "speaker": "static", "text": "That lily eats sound. I dropped a pan next to it. Nothing. Creepy." },
+        { "speaker": "static", "text": "Next receipt is written backwards. Count Mirror. Wear your good side." }
+      ],
+      "debrief_fail": [
+        { "speaker": "static", "text": "Petunia spat you out. Take it as a compliment. She swallows most things." },
+        { "speaker": "static", "text": "The hedge will have regrown by tonight. New layout, same you. Go again." }
+      ],
+      "mime_cameo": "One garden gnome among forty is him, holding a fishing pose. Petunia will not grow near him."
+    },
+    {
+      "run": 3,
+      "villain": "count_mirror",
+      "level_title": "Second Look",
+      "title_card": "RUN 3: SECOND LOOK. Objects in the mirror are guards.",
+      "rescue": "twins",
+      "centerpiece": "echoless_mirror",
+      "briefing": [
+        { "speaker": "static", "text": "Count Mirror. Ten thousand mirrors and one opinion. He's very fond of both." },
+        { "speaker": "static", "text": "Half the lair is behind the glass. The guards live in there." },
+        { "speaker": "static", "text": "You can see them. You can't touch them. They can absolutely touch you." },
+        { "speaker": "static", "text": "Some of you will end up on the wrong side. Then nobody sees it all. So talk." },
+        { "speaker": "static", "text": "The vault opens if you do every step in mirror image. Left is right." },
+        { "speaker": "static", "text": "Up is still up. I checked. That one's a freebie." },
+        { "speaker": "static", "text": "Mo and Jo are in a mirror. Both step out at the same moment, or neither does." },
+        { "speaker": "static", "text": "He's at the Fairest of Them All awards. He's the only nominee. It'll still run long." }
+      ],
+      "informant_tip": { "speaker": "benchley", "text": "The reflection's the smart one. Flatter him too. I was never on this bench." },
+      "objectives": {
+        "main": "Solve the vault in mirror image, take the Centerpiece, and get out through the glass.",
+        "side": ["Take back every power.", "Free both Twins at once.", "Break no mirrors."]
+      },
+      "debrief_win": [
+        { "speaker": "static", "text": "The Twins are out. They're arguing over who's the reflection. Leave it." },
+        { "speaker": "static", "text": "That mirror doesn't echo. I shouted at it for an hour. Felt nice, actually." },
+        { "speaker": "static", "text": "Three gadgets, all 'held for a friend'. Whose friend? Nobody will say. Literally." },
+        { "speaker": "static", "text": "Next receipt has a time stamped on it. Madame Minute. Don't be late. Or early." }
+      ],
+      "debrief_fail": [
+        { "speaker": "static", "text": "Seven years of bad luck is a myth. You got about four minutes of it. Go again." }
+      ],
+      "mime_cameo": "One mirror shows a mime with nobody standing in front of it. Look twice and it's just you."
+    },
+    {
+      "run": 4,
+      "villain": "madame_minute",
+      "level_title": "Fashionably Late",
+      "title_card": "RUN 4: FASHIONABLY LATE. The vault opens at midnight. Whose midnight?",
+      "rescue": "hiccup",
+      "centerpiece": "pause_watch",
+      "briefing": [
+        { "speaker": "static", "text": "Madame Minute. Every room in her house runs at its own speed." },
+        { "speaker": "static", "text": "Slow rooms: the guards crawl. So do you. Pack a snack." },
+        { "speaker": "static", "text": "Fast rooms: blink and you've missed your own plan." },
+        { "speaker": "static", "text": "The vault opens at midnight. ITS midnight. Find out when that is." },
+        { "speaker": "static", "text": "Dr. Hiccup's in a slow room. Help him hold his breath ten seconds. His seconds." },
+        { "speaker": "static", "text": "She's at the Punctuality Gala. It started late. She's furious. That buys you time." },
+        { "speaker": "static", "text": "Watch the TVs. The ETA clock is the only honest clock in the building." }
+      ],
+      "informant_tip": { "speaker": "benchley", "text": "The cuckoo clock lies. The grandfather clock tells on the cuckoo. Forget my face." },
+      "objectives": {
+        "main": "Find the vault's midnight, take the Centerpiece, and leave before she's home.",
+        "side": ["Take back every power.", "Help Dr. Hiccup hold his breath.", "Finish with time on the ETA clock."]
+      },
+      "debrief_win": [
+        { "speaker": "static", "text": "Dr. Hiccup's back. He's also over there. And there. Hide the good mugs." },
+        { "speaker": "static", "text": "A stopwatch with only a pause button. Four gadgets. I put them in dryer six." },
+        { "speaker": "static", "text": "Benchley says a mime's been watching the laundromat." },
+        { "speaker": "static", "text": "I said, how can you tell he's watching? He said, exactly." },
+        { "speaker": "static", "text": "Last receipt smells of fish. Leviathan." }
+      ],
+      "debrief_fail": [
+        { "speaker": "static", "text": "You ran out of time in a house made of time. That takes talent. Again." }
+      ],
+      "mime_cameo": "A man frozen mid-step in a slow room. He is in a normal-speed corner. He's just committed."
+    },
+    {
+      "run": 5,
+      "villain": "leviathan",
+      "level_title": "Let Sleeping Kaiju Lie",
+      "title_card": "RUN 5: LET SLEEPING KAIJU LIE. Shh. No, really.",
+      "rescue": "moth_mom",
+      "centerpiece": "foghorn_pearl",
+      "briefing": [
+        { "speaker": "static", "text": "Last receipt. Leviathan. Little fella, big hat, built his lair on a sea monster." },
+        { "speaker": "static", "text": "The monster's called Gerald. Gerald isn't in on it. Gerald is asleep." },
+        { "speaker": "static", "text": "Go loud and Gerald rolls over. The whole level tilts. Your loot goes downhill." },
+        { "speaker": "static", "text": "The vault's in the stomach. The acid rises while you work. Not the nice boots." },
+        { "speaker": "static", "text": "Moth Mom's in the lantern gallery. She walked in on her own. There were lamps." },
+        { "speaker": "static", "text": "There's a baby kaiju aboard that wants its dad. It weighs a piano. Your call." },
+        { "speaker": "static", "text": "Do this one clean and you've got everything back. Then I'm closing early. Cake." }
+      ],
+      "informant_tip": { "speaker": "benchley", "text": "Gerald sleeps through anything but his kid crying. I'm a pigeon man, I know nothing." },
+      "objectives": {
+        "main": "Empty the vault in the stomach and get off Gerald before he gets up.",
+        "side": ["Take back every power.", "Get Moth Mom away from the lamps.", "Bring Pebble to its dad.", "Never wake Gerald."]
+      },
+      "debrief_win": [
+        { "speaker": "static", "text": "All powers home. All heroes home. Five ugly gadgets in dryer six. Cake!" }
+      ],
+      "debrief_fail": [
+        { "speaker": "static", "text": "Gerald rolled over and so did the plan. He'll nod off by tonight. Once more." }
+      ],
+      "mime_cameo": "A boardwalk performer miming a walk into the wind. When the level tilts, he is the only thing that doesn't."
+    },
+    {
+      "run": 6,
+      "villain": "the_mime",
+      "secret": true,
+      "level_title": "Quiet Night In",
+      "title_card": "RUN 6: QUIET NIGHT IN.",
+      "rescue": null,
+      "centerpiece": "big_shush",
+      "briefing_note": "The city is muted. Auntie Static's mouth moves and nothing comes out, so she briefs with cards. Play no voice and no music until the vault.",
+      "briefing": [
+        { "speaker": "static", "text": "[CARD] CAN'T HEAR A THING. YOU NEITHER? RIGHT. CARDS IT IS." },
+        { "speaker": "static", "text": "[CARD] THE MIME. HE WAS THE COAT CHECK. HE WAS 'THE FRIEND'." },
+        { "speaker": "static", "text": "[CARD] HE WAS IN EVERY LAIR. STANDING STILL. WE WALKED PAST HIM FIVE TIMES." },
+        { "speaker": "static", "text": "[CARD] FIVE GADGETS = ONE BIG SHUSH. WHOLE CITY ON MUTE." },
+        { "speaker": "static", "text": "[CARD] HIS THEATRE. NO TALKING IN THERE. PINGS AND POINTING ONLY." },
+        { "speaker": "static", "text": "[CARD] THE VAULT IS CHARADES. I'M SORRY." },
+        { "speaker": "static", "text": "[CARD] ALSO: HE ONLY EVER WANTED A TIP. NOBODY TIPPED. BRING CHANGE." },
+        { "speaker": "static", "text": "[CARD] (OVER) GOOD LUCK. LOVE, AUNTIE." }
+      ],
+      "informant_tip": { "speaker": "benchley", "text": "[Benchley points at his pigeon. The pigeon points at the theatre.]" },
+      "objectives": {
+        "main": "Win the charades, switch off the Big Shush, and give the city its noise back.",
+        "side": ["Finish without a single alarm.", "Applaud him at least once.", "Put a coin in the hat."]
+      },
+      "debrief_win": [
+        { "speaker": "static", "text": "Oh! Sound! Hello! I've been yelling at you for an hour. Mostly praise." },
+        { "speaker": "static", "text": "He's on the door now. Best doorman we've ever had. Tip him." }
+      ],
+      "debrief_fail": [
+        { "speaker": "static", "text": "[CARD] HE PUT YOU IN A BOX. IT IS NOT A REAL BOX. GO AGAIN." }
+      ],
+      "mime_cameo": null
+    }
+  ],
+  "endings": [
+    {
+      "id": "cake",
+      "name": "Cake",
+      "when": "Leviathan beaten, but the campaign's last run had a full wipe along the way.",
+      "beats": [
+        "Every power is back in its owner. The laundromat closes early.",
+        "Auntie Static cuts a cake shaped like a dryer. Captain Okay gives a speech that ends in 'probably'.",
+        "The newspaper front page reads: HEROES STEAL OWN POWERS, CITY UNSURE HOW TO FEEL.",
+        "Stinger: dryer six is still turning. In the lint trap, one black beret."
+      ],
+      "lines": [
+        { "speaker": "static", "text": "All powers home! Cake's on the folding table. Somebody sing something." },
+        { "speaker": "static", "text": "Funny. I don't remember putting dryer six on." }
+      ]
+    },
+    {
+      "id": "big_shush",
+      "name": "The Big Shush",
+      "when": "All five villains beaten with no full wipe on the last run. Leads into run 6.",
+      "beats": [
+        "Same party, same cake. Mid-song, the singing stops. Mouths still move.",
+        "The Mime is standing by dryer six. He has been there for the whole party.",
+        "He lifts out the five Centerpieces, clicks them together, and shakes the snow globe.",
+        "Outside, Port Sunday goes silent: traffic, pigeons, a marching band.",
+        "He bows, mimes opening a door in thin air, and leaves through it.",
+        "Auntie Static holds up a card: WELL, THAT'S NEW."
+      ],
+      "lines": [
+        { "speaker": "static", "text": "...Did anyone hear the door? No? Me neither. That's what worries me." },
+        { "speaker": "static", "text": "[CARD] WELL, THAT'S NEW." }
+      ]
+    },
+    {
+      "id": "thank_you",
+      "name": "Thank You",
+      "when": "The Mime beaten in run 6.",
+      "beats": [
+        "The Big Shush cracks. The first sound back in the city is a single coin landing in a hat.",
+        "The Mime looks at the coin for a long time. Then he speaks, once: 'Thank you.'",
+        "Every sound in Port Sunday comes back together, very loudly. He winces. Then shrugs.",
+        "He takes a job as the laundromat's doorman. The noise complaints stop.",
+        "The newspaper front page is blank except for a small headline: QUIET MAN HEARD.",
+        "Unlocks Encore (New Game Plus). The five other villains receive a blank invitation."
+      ],
+      "lines": [
+        { "speaker": "the_mime", "text": "\"...Thank you.\"" },
+        { "speaker": "static", "text": "Thirty years I've run this place and THAT'S the first tip anyone's left." }
+      ]
+    },
+    {
+      "id": "standing_ovation",
+      "name": "Standing Ovation",
+      "proposal": true,
+      "when": "Optional true ending: the team tipped the Mime's hat in all five cameos, then beat run 6.",
+      "beats": [
+        "He recognises you. The charades vault opens with one clue instead of three.",
+        "After 'Thank you' he hands back the snow globe himself. Inside, the tiny city now has a tiny laundromat.",
+        "Reward idea: the Slow Clap emote, and the Mime waves from the door on every later run."
+      ],
+      "lines": [
+        { "speaker": "the_mime", "text": "[He counts five coins in his hat. He counts four heroes. He nods. You're square.]" }
+      ]
+    }
+  ],
+  "shared_beats": {
+    "last_stand": [
+      { "speaker": "sir_crumb", "text": "Go! I shall hold the door! Tell the others I was taller!" },
+      { "speaker": "static", "text": "One of ours stayed behind. Right. That's tomorrow's job. Nobody gets left in a case." }
+    ],
+    "wipe": [
+      { "speaker": "static", "text": "Everybody's back, nobody's proud. Here's your Participation Trophy. It's a sock." },
+      { "speaker": "static", "text": "I wash capes, not egos. Spin cycle, then we go again." }
+    ],
+    "centerpiece_pickup": [
+      { "speaker": "static", "text": "You've got it! Now run. That humming is the building changing its mind." }
+    ],
+    "villain_eta_low": [
+      { "speaker": "static", "text": "TV says he's putting his coat on. You've got minutes, not plans." }
+    ]
+  }
+}

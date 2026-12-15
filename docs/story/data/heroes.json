@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "_doc": "Hero bios and short quotes. Roster ids match docs/progression/data/meta_hq.json (r_<id>), and traits there win over anything written here. Starters are flavour only: four callsigns for the four player colours, no mechanics attached. Quotes are 90 characters or less.",
+  "team": {
+    "name": "The Capers",
+    "bio": "The third-best hero team in Port Sunday, by their own count. Famous for one good rescue, a catchy theme song, and handing every power they owned to a coat check without reading the ticket.",
+    "hq": "A secret base under the Soap Opera Laundromat. The entrance is dryer six."
+  },
+  "starters": [
+    {
+      "id": "captain_okay",
+      "slot": 1,
+      "name": "Captain Okay",
+      "bio": "The leader. Not Captain Great, not Captain Amazing: an honest man. Gives inspiring speeches that end in 'probably'.",
+      "select_quote": "We've got this. Probably.",
+      "quotes": ["Good plan, team. Solid six out of ten.", "I've seen worse. I've done worse."]
+    },
+    {
+      "id": "understudy",
+      "slot": 2,
+      "name": "The Understudy",
+      "bio": "Learned every other hero's moves in case one of them called in sick. Nobody ever did. Now nobody has moves, and she is finally equal.",
+      "select_quote": "I know everyone's part. Nobody knows mine. That's the bit.",
+      "quotes": ["I could do your job. I've rehearsed it.", "Places, everyone. Quiet places."]
+    },
+    {
+      "id": "receipts",
+      "slot": 3,
+      "name": "Receipts",
+      "bio": "The team accountant, who is also on the team. Keeps every ticket stub, which is the only reason anybody can prove the powers were theirs.",
+      "select_quote": "I kept the ticket. I keep all the tickets.",
+      "quotes": ["That vase is deductible. Take the vase.", "I'm logging this as a business trip."]
+    },
+    {
+      "id": "nightlight",
+      "slot": 4,
+      "name": "Nightlight",
+      "bio": "A stealth hero who is scared of the dark. Brilliant in shadows as long as somebody else goes first.",
+      "select_quote": "I'll sneak ahead. Right behind you.",
+      "quotes": ["It's dark in the vent. Somebody talk to me.", "I wasn't hiding. I was pre-sneaking."]
+    }
+  ],
+  "roster": [
+    {
+      "id": "telepath",
+      "meta_id": "r_telepath",
+      "name": "Madge Hush",
+      "title": "The Telepath",
+      "rescued_from": "collector",
+      "where": "Display case 14. The plaque reads: 'Telepath. Slight wear.'",
+      "bio": "A retired librarian who can see through everyone's eyes and hear everyone's thoughts, and would like them to think more quietly. Two weeks in a display case gave her nothing to read but six guards, and all six had the same jingle stuck in their heads.",
+      "select_quote": "I know what you're thinking. Please stop. It's a jingle.",
+      "rescue_line": "Two weeks behind glass, and those guards had one thought between them.",
+      "quotes": ["Left. No, YOUR left. I'm looking through your eyes, dear.", "Somebody here is thinking about lunch. Loudly."]
+    },
+    {
+      "id": "brute",
+      "meta_id": "r_brute",
+      "name": "Big Dolores",
+      "title": "The Brute",
+      "rescued_from": "gardener",
+      "where": "The compost chamber, bench-pressing the compost.",
+      "bio": "Thirty years a school lunch lady, ten more moving pianos. She never checked a power at the coat check because she never had one. She carries the safe, the statue and occasionally the team. She does not fit in vents and considers that the vent's problem.",
+      "select_quote": "I don't need powers, sweetheart. Hold my purse.",
+      "rescue_line": "About time. That plant kept trying to tuck me in.",
+      "quotes": ["Is this the heavy one? They said there'd be a heavy one.", "Door's too small. I'll wait. Or I won't."]
+    },
+    {
+      "id": "twins",
+      "meta_id": "r_twins",
+      "name": "Mo and Jo",
+      "title": "The Twins",
+      "rescued_from": "count_mirror",
+      "where": "Inside one mirror. Both must step out at the same moment.",
+      "bio": "Two bodies, one player, one health bar and one ongoing argument. After a month in Count Mirror's glass, neither is sure which of them is the original, and both are certain it's them.",
+      "select_quote": "We're fine. / We're fine. / One of us is fine.",
+      "rescue_line": "I came out first. / We came out together. / I was MORE first.",
+      "quotes": ["You go left. / I AM left.", "That hurt. / I know. I was there."]
+    },
+    {
+      "id": "hiccup",
+      "meta_id": "r_hiccup",
+      "name": "Dr. Hector Hiccup",
+      "title": "Dr. Hiccup",
+      "rescued_from": "madame_minute",
+      "where": "A slow room, mid-hiccup, for what felt to him like one long Tuesday.",
+      "bio": "A physicist who tested a teleporter while he had the hiccups. Now every hiccup moves him three metres in a direction of the universe's choosing. He has tried holding his breath, sugar, and being startled. Being startled made it worse.",
+      "select_quote": "Hic. Sorry. I was over there a second ago.",
+      "rescue_line": "Ten seconds! I held it for ten sec... hic. Oh, come on.",
+      "quotes": ["Nobody scare me. I mean it this time.", "I meant to be here. Hic. I meant to be THERE."]
+    },
+    {
+      "id": "moth_mom",
+      "meta_id": "r_moth_mom",
+      "name": "Moth Mom",
+      "title": "Moth Mom",
+      "rescued_from": "leviathan",
+      "where": "The lantern gallery. Nobody locked her in. There were lamps.",
+      "bio": "Glides, senses light, packs snacks for four. The most organised hero on the team right up until someone switches on a lamp. She was not captured so much as distracted for three weeks.",
+      "select_quote": "Did everyone go before we left? Ooh. Is that a lamp?",
+      "rescue_line": "I was about to leave. I was. After that one lamp. And that one.",
+      "quotes": ["Jackets on, it's cold in a vault.", "Don't look at the light. I'll look at it for all of us."]
+    },
+    {
+      "id": "sir_crumb",
+      "meta_id": "r_sir_crumb",
+      "name": "Sir Crumb the Crustless",
+      "title": "Sir Crumb",
+      "rescued_from": "last_stand",
+      "where": "Whichever lair he last volunteered to hold the door in.",
+      "bio": "A knight of no known kingdom who leaves a trail of crumbs wherever he walks and has never once been seen eating. He volunteers for every Last Stand before anyone asks. Guards follow his crumbs. So do the villain's pets.",
+      "select_quote": "Go! I shall hold the door! It is a very nice door!",
+      "rescue_line": "You came back! I have been holding this door since last time.",
+      "quotes": ["Fear not. Follow the crumbs. Everyone does.", "A knight never retreats. He leaves a trail and walks along it."]
+    }
+  ],
+  "packages": [
+    { "id": "scientist", "name": "Dr. Pilar Quibble", "quirk": "Corrects your rescue technique while being rescued.", "line": "You're carrying me wrong. Lift with the legs. Not MY legs." },
+    { "id": "mayor", "name": "Mayor Winks", "quirk": "Sleepwalks, and campaigns in his sleep.", "line": "Zzz... and if elected... zzz... free parking..." },
+    { "id": "influencer", "name": "Trixie Livewire", "quirk": "Livestreams the rescue, location tag on.", "line": "Hi chat! So I'm being rescued? Say hi, masked person!" },
+    { "id": "henchman", "name": "Henchman Gus", "quirk": "Defecting. Keeps saluting the guards out of habit.", "line": "I quit. Mostly. Has anyone seen my doodle pen?" },
+    { "id": "baby_kaiju", "name": "Pebble", "quirk": "Gerald's kid. Weighs as much as a piano. Hiccups like a foghorn.", "line": "[a very small, very heavy honk]" }
+  ]
+}
