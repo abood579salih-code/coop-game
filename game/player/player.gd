@@ -57,6 +57,8 @@ var phasing: bool = false:
 			PowerFx.phase_changed(self, v)
 			if _body != null:
 				_body.transparency = 0.6 if v else 0.0
+			if crew != null:
+				crew.set_phase(v)
 			Log.event("phasing", {"id": peer_id, "on": v})
 var carried_id: StringName = &"": ## what this player is holding (host-authoritative); Phase makes you drop it
 	set(v):
@@ -73,6 +75,7 @@ var powers: PowerController
 var suit: BigGuy = null ## set by the Big Guy suit while this player is inside (cannot move or use powers)
 var disguised: bool = false ## true inside the Big Guy suit: guards should ignore this player
 
+var crew: CrewVisual = null ## rigged model under Body; null means the gray-box capsule fallback is showing
 var input_source: InputSource
 var look_yaw: float = 0.0
 var look_pitch: float = -0.25
@@ -105,6 +108,7 @@ func _ready() -> void:
 	add_child(powers)
 	_body.material_override = Mats.player_mat(color_index)
 	$Body/Nose.material_override = Mats.get_mat("white")
+	_setup_crew()
 	_make_name_label()
 	add_to_group(&"players")
 	power_slots_changed.connect(func() -> void: Log.event("power_slots", {"id": peer_id, "slots": power_slots.map(func(x: StringName) -> String: return String(x))}))
@@ -155,6 +159,30 @@ func _update_look() -> void:
 			var to: Vector3 = target.global_position - global_position
 			if Vector2(to.x, to.z).length() > 0.05:
 				look_yaw = atan2(-to.x, -to.z)
+
+
+## Swap the gray-box capsule for this player's crew model. Any failure keeps the capsule.
+func _setup_crew() -> void:
+	var c: CrewVisual = CrewVisual.new()
+	if c.setup(self):
+		crew = c
+		_body.add_child(c)
+		_body.mesh = null
+		$Body/Nose.hide()
+		c.set_phase(phasing)
+	else:
+		c.free()
+		push_warning("crew model failed to load for color_index %d, using capsule" % color_index)
+
+
+## Every peer: play the high-five pose (host calls this when a player presses high_five).
+@rpc("any_peer", "call_local", "reliable")
+func play_high_five_anim() -> void:
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender != 0 and sender != 1:
+		return
+	if crew != null:
+		crew.play_high_five()
 
 
 func _find_player(id: int) -> Player:
@@ -431,6 +459,7 @@ func _make_name_label() -> void:
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.position = Vector3(0, 2.2, 0)
 	label.pixel_size = 0.006
+	label.modulate = Mats.player_mat(color_index).albedo_color.lightened(0.25)
 	label.no_depth_test = true
 	add_child(label)
 

@@ -78,6 +78,7 @@ func high_five(p: Player) -> void:
 		return
 	_last_press[p.peer_id] = now
 	Log.event("high_five", {"id": p.peer_id})
+	p.play_high_five_anim.rpc()
 	for n: Node in get_tree().get_nodes_in_group(&"players"):
 		var q: Player = n as Player
 		if q == null or q == p or q.knocked_out or q.powers.fusion_def != null:
