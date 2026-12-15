@@ -8,30 +8,30 @@ const DEFS: Dictionary = {
 	"brick": {"col": "#b0603f", "rough": 0.9, "tex": "brick", "tile": Vector2(0.86, 0.52)},
 	"brick_painted": {"col": "#d8cdb8", "rough": 0.9, "tex": "brick", "tile": Vector2(0.86, 0.52)},
 	"concrete_oily": {"col": "#6b6d6e", "rough": 0.55, "tex": "mottle", "tile": Vector2(2, 2)},
-	"corrugated": {"col": "#8c9498", "rough": 0.45, "metal": 0.8, "tex": "corrugated", "tile": Vector2(0.304, 1.0)},
+	"corrugated": {"col": "#8c9498", "rough": 0.45, "metal": 0.6, "tex": "corrugated", "tile": Vector2(0.304, 1.0)},
 	"enamel_green": {"col": "#2f5d50", "rough": 0.3, "metal": 0.2, "tex": "mottle", "tile": Vector2(1.5, 1.5)},
 	"woodblock": {"col": "#a9763f", "rough": 0.6, "tex": "woodblock", "tile": Vector2(0.9, 0.9)},
 	"wired_glass": {"col": "#bfd8d2", "rough": 0.1, "alpha": 0.28},
 	"timber_dark": {"col": "#4a2f1e", "rough": 0.55, "tex": "planks", "tile": Vector2(0.56, 0.56)},
-	"brass": {"col": "#b8893b", "rough": 0.28, "metal": 1.0},
+	"brass": {"col": "#b8893b", "rough": 0.3, "metal": 0.65},
 	"velvet_burgundy": {"col": "#5e1424", "rough": 0.95},
 	"oak": {"col": "#a77c4b", "rough": 0.55, "tex": "planks", "tile": Vector2(0.56, 0.56)},
 	"green_leather": {"col": "#2e4a37", "rough": 0.5},
 	"newsprint": {"col": "#e0d3b0", "rough": 0.95, "tex": "mottle", "tile": Vector2(0.5, 0.5)},
 	"red_velvet": {"col": "#8a1d24", "rough": 0.95},
 	"plywood": {"col": "#d2ac76", "rough": 0.7, "tex": "planks", "tile": Vector2(1.12, 1.12)},
-	"mirror": {"col": "#d6dede", "rough": 0.03, "metal": 1.0},
+	"mirror": {"col": "#8a99a3", "rough": 0.08, "metal": 0.3},
 	"lino": {"col": "#e8e0cc", "rough": 0.45, "tex": "checker", "tile": Vector2(0.9, 0.9)},
 	"leather_tan": {"col": "#a8743e", "rough": 0.5},
 	"slate": {"col": "#3b4348", "rough": 0.6, "tex": "mottle", "tile": Vector2(0.6, 0.6)},
 	"tar": {"col": "#26272a", "rough": 0.95, "tex": "mottle", "tile": Vector2(1.5, 1.5)},
-	"galvanised": {"col": "#aeb4b8", "rough": 0.35, "metal": 0.85, "tex": "mottle", "tile": Vector2(1, 1)},
+	"galvanised": {"col": "#aeb4b8", "rough": 0.35, "metal": 0.6, "tex": "mottle", "tile": Vector2(1, 1)},
 	"cream": {"col": "#f2e6d0", "rough": 0.9},
-	"plaster": {"col": "#e6dcc4", "rough": 0.95, "tex": "mottle", "tile": Vector2(2, 2)},
+	"plaster": {"col": "#e6dcc4", "rough": 0.95, "tex": "mottle", "tile": Vector2(0.8, 0.8)},
 	"ink": {"col": "#1c1b1a", "rough": 0.7},
 	"red": {"col": "#d8322a", "rough": 0.5},
-	"steel": {"col": "#8d949a", "rough": 0.4, "metal": 0.9, "tex": "mottle", "tile": Vector2(1, 1)},
-	"steel_dark": {"col": "#3d4348", "rough": 0.45, "metal": 0.85},
+	"steel": {"col": "#8d949a", "rough": 0.4, "metal": 0.6, "tex": "mottle", "tile": Vector2(1, 1)},
+	"steel_dark": {"col": "#3d4348", "rough": 0.45, "metal": 0.6},
 	"rubber": {"col": "#161616", "rough": 0.9},
 	"chalk": {"col": "#26302c", "rough": 0.95},
 	"asphalt": {"col": "#18191b", "rough": 0.8, "tex": "mottle", "tile": Vector2(3, 3)},
@@ -106,13 +106,13 @@ static func _tex(kind: String) -> ImageTexture:
 				"planks":
 					var p: int = x * 4 / n
 					var edge: float = fposmod(float(x) / n * 4.0, 1.0)
-					v = 0.5 if edge < 0.05 else 0.82 + 0.18 * sin(float(y) * 0.35 + p * 5.0 + sin(float(x) * 0.4))
+					v = 0.55 if edge < 0.05 else 0.88 + 0.07 * sin(float(y) * 0.06 + p * 5.0) + 0.05 * rng.randf()
 				"checker":
 					v = 1.0 if ((x * 2 / n) + (y * 2 / n)) % 2 == 0 else 0.25
 				"corrugated":
 					v = 0.7 + 0.3 * sin(float(x) / n * TAU)
 				_:
-					v = 0.8 + rng.randf() * 0.2
+					v = 0.9 + rng.randf() * 0.1
 			var g: float = clampf(v, 0.0, 1.0)
 			img.set_pixel(x, y, Color(g, g, g))
 	img.generate_mipmaps()
