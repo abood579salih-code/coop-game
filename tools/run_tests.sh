@@ -101,7 +101,7 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd; [[ "$name" == st_* ]] && checker=check_story_logs.gd
 	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
@@ -144,6 +144,18 @@ L1="--level=level_01"
 run_scenario l1_full 40 22 19.5 "l1_host.json:$L1 --no-guards --vault-code=472 --pad-entry=472 --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,44" \
 	"l1_client.json:$L1 --no-guards --warps=0.5:24,0.5,52;1.6:9,0.3,44.5"
 run_scenario l1_guard 41 12 9.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
+
+# Level 01 story layer (st_*, ports +44..+46), checker tests/check_story_logs.gd. st_full: 4 peers through the whole loop
+# with a 10 s collapse (statue ramp + plush wave), car plant, a launch at the statue, the busker tipped. st_beats: bonk and
+# grown at the vault door, the other beats via --story-beats. st_guard: a catch starts the Monologue.
+ST="--level=level_01 --no-guards"
+# The truck drives 3 s after boarding + 4 s: board 2.3 s after the grab (3 s depart delay + 5 s drive) so it arrives between the plush wave (8/9 of 11 s) and the end.
+run_scenario st_full 44 24 21.5 "st_host.json:$ST --collapse-seconds=11 --vault-code=472 --pad-entry=472 --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;9.9:9,0.5,44" \
+	"l1_client.json:$ST --warps=0.5:24,0.5,52;1.6:9,0.3,44.5" "st_tipper.json:$ST --warps=1.0:33,0.5,47" \
+	"idle.json:$ST --warps=4.0:39,0.5,33;5.0:39,4.5,33"
+run_scenario st_beats 45 12 9.5 "st_grower.json:$ST --give=grow --story-beats=turnstile_bump,mo_donut,phase_drop,plaques --warps=4.0:52,6.1,7.5" \
+	"idle.json:$ST --warps=1.5:51.3,6.1,6.2"
+run_scenario st_guard 46 12 9.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
 
 # Movement (mv_*, ports +50..+59), level move_lab: kerb step-up, 2 m ledge mantle, and the remote player's interpolated visual vs truth.
 run_scenario mv_mantle 50 14 11.5 "mv_host.json:--level=move_lab" "mv_client.json:--level=move_lab"

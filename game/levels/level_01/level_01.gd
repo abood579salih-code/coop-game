@@ -79,6 +79,7 @@ func _build() -> void:
 	Net.player_joined.connect(_on_joined)
 	TestWarps.install(self)
 	Level01Gadgets.install(self) # heist gadgets: vault code, keycards, display cases, zipline + truck (gadgets/README.md)
+	Level01Story.attach(self) # story layer: levels/level_01/story/README.md
 
 
 func _markers(group: StringName) -> Array[Marker3D]:
