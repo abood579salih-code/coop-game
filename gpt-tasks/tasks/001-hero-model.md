@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE
 
 # 001: Hero base character model
 
