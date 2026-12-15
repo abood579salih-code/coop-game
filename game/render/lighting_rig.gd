@@ -87,7 +87,7 @@ func setup_environment(moon_dir: Vector3, ambient: Color, ambient_energy: float)
 	env.fog_aerial_perspective = 0.25
 	env.volumetric_fog_albedo = Color(0.80, 0.88, 1.0)
 	env.volumetric_fog_emission = Color(0, 0, 0)
-	env.volumetric_fog_length = 70.0
+	env.volumetric_fog_length = 55.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_gi_inject = 0.2
 	env.volumetric_fog_ambient_inject = 0.15
