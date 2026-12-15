@@ -26,6 +26,8 @@ The level design is strong: one readable loop (plant, enter, collect powers, spl
 | Car planted, 4 bots | lair entry to extracted 53.7 s, carry 11.6 s, **78.7 s of 90 left** | 20 to 40 s left |
 | Same run | max alarm 0, 3 laser KOs (none raised the alarm), 0 spotted | lasers walked through should raise alarm +1 (design) |
 
+**Guards on** (4 route bots that ignore stealth): two runs both won by car, 80 to 82 s lair to extract, **56 to 68 s of collapse left**, max alarm 2, 12 spotted and 8 to 9 caught per run. Random explorers over 2 min: 25 to 38 caught, never lost. Full table: `docs/qa/LEVEL_01_PLAYTEST.md` (PR #28). This confirms it: a team that plays badly on purpose still wins easily, so the BUSTED rule, holding cells and the heavy prize (5b items 1 to 3) are required before any number tuning matters.
+
 Two holes the bots found: the carrier **jumps over the closed lobby turnstile**, and the **front door shutter never drops** at collapse start, so the "long way" goes straight out the front door. Even the planted route is far too easy: the heavy prize (5b item 1) and the collapse hazards must bite on every route, not only the long way.
 
 ## 3. Targets
