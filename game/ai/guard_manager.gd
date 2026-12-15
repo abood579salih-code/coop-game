@@ -1,0 +1,300 @@
+class_name GuardManager
+extends Node
+## Runs every guard in the level. Add ONE of these at the same node path on every peer (it uses RPCs), then call
+## setup() / setup_from_level() on every peer with the same data. Only the host thinks; clients get a 6-byte-per-guard
+## snapshot at 10 Hz plus bark events, and interpolate. See README.md in this folder.
+
+signal bark(guard_id: StringName, bark_id: StringName, line: String) ## every peer: play VO / show subtitle
+signal guard_state_changed(guard_id: StringName, state: int)         ## every peer
+signal player_spotted(guard_id: StringName, peer_id: int)            ## host only: a chase started
+signal player_caught(guard_id: StringName, peer_id: int)             ## host only: guard reached the hero
+
+@export var sense_hz: float = 10.0          ## ARCHITECTURE.md: vision at 10 Hz, not every frame
+@export var snapshot_hz: float = 10.0
+@export_flags_3d_physics var los_mask: int = 1 ## physics layers that block sight
+@export var spawn_agents: bool = true       ## create the gray-box GuardAgent bodies
+@export var agent_scene: PackedScene        ## optional replacement body (root needs GuardAgent's methods)
+@export var players_root: NodePath = ^"../Players" ## where the default target provider finds Player nodes
+
+var config: GuardConfig = GuardConfig.new()
+var alarm_level: int = 0                    ## host: set from Game.alarm_level_changed
+var brains: Array[GuardBrain] = []
+var agents: Array[Node3D] = []
+var nav: GuardNav
+## Callable() -> Array of GuardTarget. Replace to feed power flags properly (see README).
+var target_provider: Callable = _default_targets
+## Callable(eye: Vector3, point: Vector3, target: GuardTarget) -> bool.
+var los_func: Callable = _default_los
+
+var _index: Dictionary = {} # guard id -> index
+var _next_sense: PackedFloat32Array = PackedFloat32Array()
+var _targets: Array = []
+var _target_pool: Dictionary = {}
+var _lures: Array = []
+var _snap_t: float = 0.0
+var _last_snap: PackedByteArray = PackedByteArray()
+var _force_snap_t: float = 0.0
+var _net_pos: PackedVector3Array = PackedVector3Array()
+var _net_yaw: PackedFloat32Array = PackedFloat32Array()
+var _ray: PhysicsRayQueryParameters3D
+var _nav_call: Callable = Callable()
+
+# --- setup -------------------------------------------------------------------
+
+func setup_from_level(level: Dictionary) -> void:
+	setup(GuardData.defs_from_level(level), GuardNav.from_level(level))
+
+func setup(defs: Array, p_nav: GuardNav = null) -> void:
+	clear()
+	nav = p_nav
+	_nav_call = nav.path if nav != null else Callable()
+	var n: int = defs.size()
+	_next_sense.resize(n)
+	_net_pos.resize(n)
+	_net_yaw.resize(n)
+	for i: int in n:
+		var b: GuardBrain = GuardBrain.new(config).configure(defs[i])
+		brains.append(b)
+		_index[b.id] = i
+		_next_sense[i] = (1.0 / sense_hz) * float(i) / float(n) # spread guards over the 10 Hz window
+		_net_pos[i] = b.pos
+		_net_yaw[i] = b.yaw
+		b.bark.connect(_on_brain_bark.bind(i))
+		b.state_changed.connect(_on_brain_state.bind(i))
+		b.spotted.connect(_on_brain_spotted.bind(i))
+		b.caught.connect(_on_brain_caught.bind(i))
+		if spawn_agents:
+			var a: Node3D = agent_scene.instantiate() if agent_scene != null else GuardAgent.new()
+			a.name = "Guard_%s" % b.id
+			a.position = b.pos
+			a.rotation.y = b.yaw
+			add_child(a)
+			agents.append(a)
+
+func clear() -> void:
+	for a: Node3D in agents:
+		a.queue_free()
+	agents.clear()
+	brains.clear()
+	_index.clear()
+	_lures.clear()
+	_last_snap = PackedByteArray()
+
+func get_guard(guard_id: StringName) -> GuardBrain:
+	return brains[_index[guard_id]] if _index.has(guard_id) else null
+
+func is_host() -> bool:
+	return not multiplayer.has_multiplayer_peer() or multiplayer.is_server()
+
+# --- host API: things the rest of the game tells the guards ------------------
+
+## One-off sound. radius in metres, strength 0..1 (0.4 = "go and look", 0.9 = "run over there").
+func emit_noise(at: Vector3, radius: float, strength: float = 0.5) -> void:
+	for b: GuardBrain in brains:
+		if absf(b.pos.y - at.y) <= config.max_height_diff and b.pos.distance_squared_to(at) <= radius * radius:
+			b.hear_noise(at, strength)
+
+## A thing guards walk over to when they SEE it: kind &"snack", &"door" (Doodle), or anything else.
+func add_lure(at: Vector3, kind: StringName, linger: float = 6.0, lifetime: float = 30.0) -> void:
+	_lures.append({"pos": at, "kind": kind, "linger": linger, "left": lifetime, "seen": {}})
+
+## Call when Swap trades two heroes' places.
+func notify_swap(peer_a: int, peer_b: int) -> void:
+	for b: GuardBrain in brains:
+		b.on_swap(peer_a, peer_b)
+
+func stun_guard(guard_id: StringName, seconds: float) -> void:
+	var b: GuardBrain = get_guard(guard_id)
+	if b != null:
+		b.stun(seconds)
+
+# --- main loop ---------------------------------------------------------------
+
+func _physics_process(delta: float) -> void:
+	if is_host() and not brains.is_empty():
+		step(delta)
+
+## Host tick. Public so tests can drive it without a running scene.
+func step(delta: float) -> void:
+	var interval: float = 1.0 / sense_hz
+	var fresh: bool = false
+	for i: int in range(_lures.size() - 1, -1, -1):
+		_lures[i]["left"] -= delta
+		if _lures[i]["left"] <= 0.0:
+			_lures.remove_at(i)
+	for i: int in brains.size():
+		var b: GuardBrain = brains[i]
+		_next_sense[i] -= delta
+		if _next_sense[i] <= 0.0:
+			_next_sense[i] += interval
+			if not fresh:
+				fresh = true
+				_targets = target_provider.call()
+			if not _lures.is_empty():
+				_sense_lures(b, i)
+			b.sense(_targets, interval, alarm_level, los_func)
+		b.move(delta, alarm_level, _nav_call)
+	_snap_t -= delta
+	if _snap_t <= 0.0:
+		_snap_t = 1.0 / snapshot_hz
+		_send_snapshot(delta)
+
+func _process(delta: float) -> void:
+	if agents.is_empty():
+		return
+	var host: bool = is_host()
+	var k: float = minf(1.0, 12.0 * delta)
+	for i: int in agents.size():
+		var a: Node3D = agents[i]
+		var b: GuardBrain = brains[i]
+		if not host: # smooth toward the last snapshot
+			b.pos = b.pos.lerp(_net_pos[i], k)
+			b.yaw = lerp_angle(b.yaw, _net_yaw[i], k)
+		a.position = b.pos
+		a.rotation.y = b.yaw
+		a.tick(delta)
+
+func _sense_lures(b: GuardBrain, i: int) -> void:
+	if b.is_blind():
+		return
+	var eye: Vector3 = b.pos + Vector3(0.0, config.eye_height, 0.0)
+	for lure: Dictionary in _lures:
+		var seen: Dictionary = lure["seen"]
+		if seen.has(i):
+			continue
+		var p: Vector3 = lure["pos"]
+		if GuardPerception.sees_point(config, b.pos, b.yaw, p, alarm_level) \
+				and (not los_func.is_valid() or los_func.call(eye, p + Vector3(0.0, 0.5, 0.0), null)):
+			if b.notice_lure(p, lure["kind"], lure["linger"]):
+				seen[i] = true
+
+# --- defaults that read the real scene ---------------------------------------
+
+## Reads Player nodes without depending on their script: position, velocity, scale, knocked_out.
+## If a player has `get_guard_flags() -> int` (GuardTarget bits), that wins over the scale guess.
+func _default_targets() -> Array:
+	var out: Array = []
+	var root: Node = get_node_or_null(players_root)
+	if root == null:
+		return out
+	for p: Node in root.get_children():
+		var body := p as Node3D
+		if body == null:
+			continue
+		var t: GuardTarget = _target_pool.get(p.get_instance_id())
+		if t == null:
+			t = GuardTarget.new()
+			t.id = int(p.get("peer_id")) if p.get("peer_id") != null else str(p.name).to_int()
+			t.node = body
+			_target_pool[p.get_instance_id()] = t
+		t.pos = body.global_position
+		var v: Variant = p.get("velocity")
+		t.speed = Vector2(v.x, v.z).length() if v is Vector3 else 0.0
+		if p.has_method(&"get_guard_flags"):
+			t.flags = p.call(&"get_guard_flags")
+		else:
+			t.flags = 0
+			if body.scale.y < 0.6:
+				t.flags |= GuardTarget.SHRUNK
+			elif body.scale.y > 1.5:
+				t.flags |= GuardTarget.GROWN
+			if p.get("knocked_out") == true:
+				t.flags |= GuardTarget.DOWNED
+		out.append(t.refresh())
+	if _target_pool.size() > out.size() + 8: # players left; drop stale entries
+		_target_pool.clear()
+	return out
+
+## One raycast, only called for heroes already inside the cone and range.
+func _default_los(eye: Vector3, point: Vector3, target: GuardTarget) -> bool:
+	var viewport: Viewport = get_viewport()
+	if viewport == null or viewport.world_3d == null:
+		return true
+	if _ray == null:
+		_ray = PhysicsRayQueryParameters3D.new()
+	_ray.from = eye
+	_ray.to = point
+	_ray.collision_mask = los_mask
+	var hit: Dictionary = viewport.world_3d.direct_space_state.intersect_ray(_ray)
+	if hit.is_empty():
+		return true
+	var collider: Object = hit["collider"]
+	if collider is CharacterBody3D or (target != null and collider == target.node):
+		return true # heroes share layer 1 with walls; a body in the way is not cover
+	return (hit["position"] as Vector3).distance_squared_to(point) < 0.36
+
+# --- networking: host -> clients --------------------------------------------
+
+## 6 bytes per guard: x and z in 2 cm steps (u16 each), yaw (u8), state (3 bits) + suspicion (5 bits).
+func encode_snapshot() -> PackedByteArray:
+	var data := PackedByteArray()
+	data.resize(brains.size() * 6)
+	for i: int in brains.size():
+		var b: GuardBrain = brains[i]
+		var o: int = i * 6
+		data.encode_u16(o, clampi(roundi(b.pos.x * 50.0) + 32768, 0, 65535))
+		data.encode_u16(o + 2, clampi(roundi(b.pos.z * 50.0) + 32768, 0, 65535))
+		data[o + 4] = roundi(wrapf(b.yaw, 0.0, TAU) / TAU * 256.0) & 255
+		data[o + 5] = (b.state << 5) | clampi(roundi(b.suspicion * 31.0), 0, 31)
+	return data
+
+func apply_snapshot(data: PackedByteArray) -> void:
+	var n: int = mini(brains.size(), data.size() / 6)
+	for i: int in n:
+		var b: GuardBrain = brains[i]
+		var o: int = i * 6
+		_net_pos[i] = Vector3((data.decode_u16(o) - 32768) / 50.0, b.pos.y, (data.decode_u16(o + 2) - 32768) / 50.0)
+		_net_yaw[i] = float(data[o + 4]) / 256.0 * TAU
+		var new_state: int = data[o + 5] >> 5
+		b.suspicion = float(data[o + 5] & 31) / 31.0
+		if new_state != b.state:
+			b.state = new_state
+			_on_brain_state(new_state, i)
+		elif i < agents.size():
+			agents[i].set_guard_state(b.state, b.suspicion)
+		if agents.is_empty(): # no bodies to interpolate: snap
+			b.pos = _net_pos[i]
+			b.yaw = _net_yaw[i]
+
+func _send_snapshot(delta: float) -> void:
+	if not multiplayer.has_multiplayer_peer() or multiplayer.get_peers().is_empty():
+		return
+	var data: PackedByteArray = encode_snapshot()
+	_force_snap_t -= maxf(delta, 1.0 / snapshot_hz)
+	if data == _last_snap and _force_snap_t > 0.0:
+		return # nothing moved; still resend once a second for late joiners
+	_force_snap_t = 1.0
+	_last_snap = data
+	_rpc_snapshot.rpc(data)
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_snapshot(data: PackedByteArray) -> void:
+	apply_snapshot(data)
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_bark(i: int, bark_id: StringName, line_index: int) -> void:
+	if i >= 0 and i < brains.size():
+		_show_bark(i, bark_id, line_index)
+
+func _show_bark(i: int, bark_id: StringName, line_index: int) -> void:
+	var line: String = GuardBarks.line(bark_id, line_index)
+	if i < agents.size():
+		agents[i].show_bark(bark_id, line)
+	bark.emit(brains[i].id, bark_id, line)
+
+func _on_brain_bark(bark_id: StringName, i: int) -> void:
+	var line_index: int = randi() % maxi(1, GuardBarks.count(bark_id))
+	_show_bark(i, bark_id, line_index)
+	if multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+		_rpc_bark.rpc(i, bark_id, line_index)
+
+func _on_brain_state(new_state: int, i: int) -> void:
+	if i < agents.size():
+		agents[i].set_guard_state(new_state, brains[i].suspicion)
+	guard_state_changed.emit(brains[i].id, new_state)
+
+func _on_brain_spotted(peer_id: int, i: int) -> void:
+	player_spotted.emit(brains[i].id, peer_id)
+
+func _on_brain_caught(peer_id: int, i: int) -> void:
+	player_caught.emit(brains[i].id, peer_id)
