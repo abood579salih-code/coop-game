@@ -34,6 +34,7 @@ static func apply(world: Node3D) -> void:
 		_facade(world, root)
 	_museum(world, root)
 	PlaceholderSwap.apply(world, root)
+	StairKit.apply(world, root)
 	FloorDecor.apply(world, root)
 	if DecorCollision.visuals:
 		_roof(root)
@@ -104,35 +105,44 @@ static func _street(world: Node3D, root: Node3D) -> void:
 
 
 static func _facade(world: Node3D, root: Node3D) -> void:
-	var k: MeshKit = MeshKit.new(4) # 0 frame, 1 interior-mapped glass (window_pane shader), 2 unused, 3 stone sill
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = 41
+	var k: MeshKit = MeshKit.new(4) # 0 painted frame / iron, 1 interior-mapped glass (window_pane shader), 2 unused, 3 limestone
 	var z: float = 40.0
 	var skip: Array[Vector2] = [Vector2(8, 26), Vector2(54, 60), Vector2(62, 73)]
-	var xs_ground: Array[float] = [30.0, 36.0, 42.0, 48.0, 52.0 - 0.0]
 	var rows: Array = [[1.3, 3.6, 28.0, 54.0], [7.4, 10.2, 3.0, 54.0]]
 	for row: Array in rows:
 		var x: float = row[2]
+		var upper: bool = float(row[0]) > 5.0
 		while x < row[3]:
 			var skipped: bool = false
 			for sk: Vector2 in skip:
 				if x + 1.2 > sk.x and x - 1.2 < sk.y and row[0] < 5.0:
 					skipped = true
 			if not skipped:
-				var y0: float = row[0]
-				var y1: float = row[1]
-				k.pane(1, Vector3(x, (y0 + y1) * 0.5, z + 0.05), Vector3.RIGHT, Vector3.BACK, 1.8, y1 - y0, float(int(x * 10.0 + y0 * 3.0) % 997) * 0.01 + 0.003)
-				k.box(0, Vector3(x, y1 + 0.08, z + 0.05), Vector3(2.2, 0.16, 0.14), 0.02)
-				k.box(0, Vector3(x - 0.92, (y0 + y1) * 0.5, z + 0.05), Vector3(0.12, y1 - y0, 0.12), 0.02)
-				k.box(0, Vector3(x + 0.92, (y0 + y1) * 0.5, z + 0.05), Vector3(0.12, y1 - y0, 0.12), 0.02)
-				k.box(0, Vector3(x, (y0 + y1) * 0.5, z + 0.05), Vector3(0.07, y1 - y0, 0.1), 0.01)
-				k.box(0, Vector3(x, (y0 + y1) * 0.5 + 0.2, z + 0.05), Vector3(1.8, 0.07, 0.1), 0.01)
-				k.box(3, Vector3(x, y0 - 0.07, z + 0.12), Vector3(2.4, 0.14, 0.32), 0.03)
+				_window(k, x, float(row[0]), float(row[1]), z, upper, int(x * 10.0 + float(row[0]) * 3.0))
 			x += 6.0 if row[0] < 5.0 else 5.0
+	# corner quoins up both ends of the front, 4 drainpipes, a hopper head under the cornice
+	for qx: float in [0.0, 80.0]:
+		var sgn: float = 1.0 if qx < 40.0 else -1.0
+		var y: float = 1.05
+		var i: int = 0
+		while y < 11.2:
+			var qw: float = 0.62 if i % 2 == 0 else 0.42
+			var proud: float = 0.07 if y < 3.0 else 0.11
+			k.box(3, Vector3(qx + sgn * qw * 0.5, y + 0.2, z + proud * 0.5), Vector3(qw, 0.4, proud), 0.012)
+			y += 0.44
+			i += 1
+	for px: float in [27.0, 56.0, 79.0]:
+		k.cyl(0, 0.05, 11.3, 8, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(px, 0.25, z + 0.1)))
+		k.box(0, Vector3(px, 0.3, z + 0.1), Vector3(0.16, 0.5, 0.16), 0.02)
+		var by: float = 1.0
+		while by < 11.0:
+			k.box(0, Vector3(px, by, z + 0.075), Vector3(0.12, 0.04, 0.12), 0.0)
+			by += 1.6
+		k.box(0, Vector3(px, 11.45, z + 0.14), Vector3(0.28, 0.3, 0.2), 0.03)
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = "FacadeWindows"
-	mi.mesh = k.build([ArtMats.get_mat("painted_dark"), ArtMats.get_mat("window_pane"), ArtMats.get_mat("window_dark"), ArtMats.get_mat("marble_white")])
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.mesh = k.build([ArtMats.get_mat("painted_dark"), ArtMats.get_mat("window_pane"), ArtMats.get_mat("window_dark"), ArtMats.get_mat("limestone")])
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON # reveal, sill and hood shadows give the wall its depth
 	mi.visibility_range_end = 140.0
 	root.add_child(mi)
 	# entrance
@@ -162,6 +172,44 @@ static func _facade(world: Node3D, root: Node3D) -> void:
 	sub.position = Vector3(67.0, 4.78, 40.12)
 	sub.visibility_range_end = 70.0
 	root.add_child(sub)
+
+
+## One facade window: glass 2 cm in front of the wall, painted frame with mullion and transom, limestone jambs, head with a
+## keystone (upper floor: hood moulding, corbelled sill, and on a third of the bays a wrought-iron juliet balcony). Below 3 m
+## nothing is more than 9 cm proud of the wall; above it may project up to 25 cm.
+static func _window(k: MeshKit, x: float, y0: float, y1: float, z: float, upper: bool, salt: int, xf: Transform3D = Transform3D.IDENTITY, with_pane: bool = true) -> void:
+	var bx: Callable = func(slot: int, c: Vector3, sz: Vector3, bev: float) -> void: k.box(slot, c, sz, bev, Color.WHITE, xf)
+	var mid: float = (y0 + y1) * 0.5
+	var h: float = y1 - y0
+	var jp: float = 0.15 if upper else 0.085 # jamb and head projection
+	var sp: float = 0.26 if upper else 0.09 # sill projection
+	var jw: float = 0.26
+	if with_pane:
+		k.pane(1, Vector3(x, mid, z + 0.02), Vector3.RIGHT, Vector3.BACK, 1.8, h, float(salt % 997) * 0.01 + 0.003)
+	# painted frame sits behind the surround: this is what makes the glass read as recessed
+	bx.call(0, Vector3(x - 0.9, mid, z + 0.04), Vector3(0.1, h, 0.06), 0.01)
+	bx.call(0, Vector3(x + 0.9, mid, z + 0.04), Vector3(0.1, h, 0.06), 0.01)
+	bx.call(0, Vector3(x, mid, z + 0.04), Vector3(0.06, h, 0.06), 0.008)
+	bx.call(0, Vector3(x, mid + 0.2, z + 0.04), Vector3(1.8, 0.06, 0.06), 0.008)
+	# limestone surround
+	bx.call(3, Vector3(x - 0.9 - jw * 0.5, mid + 0.1, z + jp * 0.5), Vector3(jw, h + 0.36, jp), 0.02)
+	bx.call(3, Vector3(x + 0.9 + jw * 0.5, mid + 0.1, z + jp * 0.5), Vector3(jw, h + 0.36, jp), 0.02)
+	bx.call(3, Vector3(x, y1 + 0.2, z + (jp + 0.03) * 0.5), Vector3(1.8 + jw * 2.0 + 0.1, 0.32, jp + 0.03), 0.025)
+	bx.call(3, Vector3(x, y0 - 0.08, z + sp * 0.5), Vector3(1.8 + jw * 2.0 + 0.2, 0.16, sp), 0.03)
+	if upper:
+		bx.call(3, Vector3(x, y1 + 0.2, z + jp + 0.08), Vector3(0.3, 0.4, 0.1), 0.02) # keystone
+		bx.call(3, Vector3(x, y1 + 0.42, z + (jp + 0.16) * 0.5), Vector3(1.8 + jw * 2.0 + 0.4, 0.07, jp + 0.16), 0.02) # hood
+		for cbx: float in [-0.95, 0.95]:
+			bx.call(3, Vector3(x + cbx, y0 - 0.24, z + 0.07), Vector3(0.14, 0.16, 0.14), 0.02) # corbels under the sill
+		if salt % 3 == 0: # juliet balcony: floor plate, corner posts, top rail, balusters
+			var bz: float = z + 0.36
+			bx.call(0, Vector3(x, y0 + 0.0, z + 0.2), Vector3(2.3, 0.06, 0.4), 0.01)
+			bx.call(0, Vector3(x, y0 + 1.0, bz), Vector3(2.3, 0.05, 0.05), 0.01)
+			bx.call(0, Vector3(x - 1.15, y0 + 0.5, z + 0.2), Vector3(0.05, 1.0, 0.4), 0.01)
+			bx.call(0, Vector3(x + 1.15, y0 + 0.5, z + 0.2), Vector3(0.05, 1.0, 0.4), 0.01)
+			var nb: int = 20
+			for b: int in nb + 1:
+				bx.call(0, Vector3(x - 1.12 + 2.24 * float(b) / nb, y0 + 0.5, bz), Vector3(0.016, 0.96, 0.016), 0.0)
 
 
 static func _room_box(world: Node, id: String) -> AABB:
@@ -280,6 +328,7 @@ static func _museum(world: Node3D, root: Node3D) -> void:
 	for z: float in [18.0, 30.0]:
 		_hang(m, int(z), Vector3(54.07, 0, z), up, hang[int(z) % 5])
 	_chandelier(m, Vector3(66.0, 5.5, 32.0), 1.3, 4.0)
+	StairKit.columns(Rect2(32, 16, 16, 18), batch)
 	_place(m, "display_case", 0, Vector3(76.2, 0, 33.0), 0.0, 40.0)
 	# --- Gift shop and security: a painting each
 	_hang(m, 2, Vector3(60.0, 0, 2.07), 0.0, 1.3)

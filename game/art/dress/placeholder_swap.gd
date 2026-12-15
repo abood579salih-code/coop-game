@@ -54,12 +54,12 @@ static func _exit_zone(a: Area3D, shafts: MeshKit) -> void:
 			var cp: Vector3 = (c as CollisionShape3D).global_position
 			var floor_y: float = StreetDresser.ground_y(Vector3(cp.x, cp.y - sz.y * 0.5, cp.z))
 			DecalKit.stain(DecalKit.Tile.ZONE, Vector3(cp.x, floor_y, cp.z), Vector2(sz.x, sz.z), 0.0, Color(0.55, 0.95, 0.7, 1.0), 0.02)
-			var h: float = minf(sz.y, 2.4)
+			var h: float = minf(sz.y, 1.8)
 			var x0: float = cp.x - sz.x * 0.5
 			var x1: float = cp.x + sz.x * 0.5
 			var z0: float = cp.z - sz.z * 0.5
 			var z1: float = cp.z + sz.z * 0.5
-			var low: Color = Color(0.55, 1.0, 0.75, 0.03)
+			var low: Color = Color(0.55, 1.0, 0.75, 0.014)
 			var high: Color = Color(0.45, 1.0, 0.7, 0.0)
 			for e: Array in [[Vector3(x0, 0, z0), Vector3(x1, 0, z0)], [Vector3(x1, 0, z0), Vector3(x1, 0, z1)], [Vector3(x1, 0, z1), Vector3(x0, 0, z1)], [Vector3(x0, 0, z1), Vector3(x0, 0, z0)]]:
 				var a0: Vector3 = (e[0] as Vector3) + Vector3(0, floor_y + 0.02, 0)

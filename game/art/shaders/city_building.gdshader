@@ -9,6 +9,9 @@ uniform float lit_ratio : hint_range(0.0, 1.0) = 0.3;
 uniform float emission_strength = 0.85;
 uniform vec2 cell = vec2(3.4, 3.8);
 uniform float seed_default = 1.0;
+// Near shop buildings: a tinted brick texture instead of the flat colour (tex_mix 1); far skyline keeps tex_mix 0.
+uniform sampler2D wall_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float tex_mix : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -48,6 +51,20 @@ void fragment() {
 	vec3 room = mix(window_room(wuv, wsize, dir, seed, max(aa.x, aa.y) * cell.y), window_flat(seed), far) * on;
 	room *= 0.55 + 0.6 * wr_hash2(id + 3.1);
 	vec3 base = wall_color * (0.7 + 0.8 * inst.y);
+	if (tex_mix > 0.0) {
+		vec2 tuv = (xface ? vec2(wpos.z, wpos.y) : vec2(wpos.x, wpos.y)) / 2.0;
+		vec3 tex = texture(wall_tex, tuv).rgb;
+		float h = fract(sin(inst.x * 12.9898) * 43758.5453);
+		vec3 tint = vec3(0.95, 0.8, 0.7);
+		float desat = 0.0;
+		if (h >= 0.35 && h < 0.6) { tint = vec3(0.6, 0.55, 0.58); desat = 0.85; }
+		else if (h >= 0.6 && h < 0.8) { tint = vec3(0.85, 0.66, 0.5); desat = 0.35; }
+		else if (h >= 0.8) { tint = vec3(1.0, 0.95, 0.8); desat = 0.8; }
+		tex = mix(tex, vec3(dot(tex, vec3(0.3, 0.59, 0.11))), desat);
+		vec3 wall = tex * tint * (0.55 + 0.35 * inst.y);
+		wall = mix(wall, vec3(0.035), step(0.5, n.y)); // roofs
+		base = mix(base, wall, tex_mix);
+	}
 	ALBEDO = mix(base, vec3(0.015, 0.025, 0.045), win);
 	ROUGHNESS = mix(0.85, 0.4, win);
 	METALLIC = 0.0;

@@ -281,7 +281,7 @@ func _tree_pit(p: Vector3) -> void:
 	var a: Vector3 = Vector3(p.x - h, y, p.z - h)
 	DecalKit.solid(a, a + Vector3(2 * h, 0, 0), a + Vector3(2 * h, 0, 2 * h), a + Vector3(0, 0, 2 * h), Color(0.07, 0.055, 0.045, 1.0), 0.008)
 	DecalKit.stain(DecalKit.Tile.DRAIN, Vector3(p.x, y, p.z), Vector2(1.2, 1.2), 0.0, Color(0.75, 0.75, 0.8, 1.0), 0.012)
-	DecalKit.stain(DecalKit.Tile.LEAVES, Vector3(p.x, y, p.z), Vector2(2.6, 2.6), _rng.randf() * TAU, Color.WHITE, 0.016)
+	DecalKit.stain(DecalKit.Tile.LEAVES, Vector3(p.x, y, p.z), Vector2(2.6, 2.6), fmod(p.x * 12.9898 + p.z * 78.233, TAU), Color.WHITE, 0.016)
 
 
 # --- furniture ---------------------------------------------------------------

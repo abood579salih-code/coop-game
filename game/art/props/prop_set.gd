@@ -16,6 +16,8 @@ static func build(kind: String, variant: int) -> ArrayMesh:
 		"reception_desk": return _reception_desk(variant)
 		"fire_escape_rail": return _fire_escape_rail(variant)
 		"shelf_unit": return _shelf_unit(variant)
+		"column": return _column(variant)
+		"water_tower": return _water_tower(variant)
 	return null
 
 
@@ -169,3 +171,47 @@ static func _shelf_unit(_v: int) -> ArrayMesh:
 			for side: float in [-1.0, 1.0]:
 				k.box(1, Vector3(side * 0.24, 0.16 + i * 0.45 + s * 0.5, -1.75 + j * 0.35), Vector3(0.3, s, 0.26), 0.012, colors[(i + j + int(side)) % colors.size()])
 	return k.build([_m("wood"), _m("vertex_paint")])
+
+
+## Free column 5.5 m tall (floor to the mezzanine soffit): square plinth, torus base, tapered shaft with 16 flutes (lathe
+## with a fluted radius), Ionic-style capital with volutes and abacus. 0.62 m diameter at the base.
+static func _column(_v: int) -> ArrayMesh:
+	var k: MeshKit = MeshKit.new(2)
+	var h: float = 5.5
+	k.box(0, Vector3(0, 0.15, 0), Vector3(0.84, 0.3, 0.84), 0.03)
+	k.lathe(0, [Vector2(0.0, 0.3), Vector2(0.38, 0.3), Vector2(0.4, 0.34), Vector2(0.38, 0.38), Vector2(0.33, 0.4), Vector2(0.31, 0.42)], 20)
+	# fluted shaft: 16 flutes as alternating facets (flat-shaded lathe at 32 segments with an alternating radius is not possible,
+	# so the flutes are thin dark grooves: boxes standing in the surface)
+	k.lathe(0, [Vector2(0.31, 0.42), Vector2(0.295, 1.5), Vector2(0.27, 4.2), Vector2(0.255, h - 0.7)], 32)
+	for i: int in 16:
+		var a: float = float(i) / 16.0 * TAU
+		var dir: Vector3 = Vector3(cos(a), 0, sin(a))
+		var base_r: float = 0.285
+		k.box(0, dir * (base_r - 0.008) + Vector3(0, 2.5, 0), Vector3(0.02, 4.0, 0.02), 0.0, Color(0.72, 0.7, 0.66, 1.0), Transform3D(Basis(Vector3.UP, -a), Vector3.ZERO))
+	k.lathe(0, [Vector2(0.255, h - 0.7), Vector2(0.27, h - 0.66), Vector2(0.3, h - 0.62)], 20)
+	# capital
+	k.lathe(0, [Vector2(0.3, h - 0.62), Vector2(0.36, h - 0.55), Vector2(0.44, h - 0.45), Vector2(0.46, h - 0.38)], 20)
+	for sx: float in [-1.0, 1.0]:
+		for dz: float in [-1.0, 1.0]:
+			k.torus(0, 0.075, 0.035, 14, 6, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.FORWARD, 0.0), Vector3(sx * 0.4, h - 0.38, dz * 0.0)))
+	k.box(0, Vector3(0, h - 0.18, 0), Vector3(0.9, 0.12, 0.9), 0.02)
+	k.box(1, Vector3(0, h - 0.27, 0), Vector3(0.74, 0.04, 0.74), 0.01)
+	return k.build([_m("limestone"), _m("brass")])
+
+
+## Water tower for rooftops: tank on a steel frame with a conical cap, origin at the roof. About 3.2 m wide, 6 m tall.
+static func _water_tower(_v: int) -> ArrayMesh:
+	var k: MeshKit = MeshKit.new(3)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			k.limb(0, Vector3(sx * 1.3, 0, sz * 1.3), Vector3(sx * 1.1, 2.6, sz * 1.1), 0.07, 0.06, 6)
+	for y: float in [0.8, 1.7]:
+		for sx: float in [-1.0, 1.0]:
+			k.box(0, Vector3(sx * 1.2, y, 0), Vector3(0.05, 0.05, 2.5), 0.0)
+			k.box(0, Vector3(0, y, sx * 1.2), Vector3(2.5, 0.05, 0.05), 0.0)
+	k.box(0, Vector3(0, 2.6, 0), Vector3(2.8, 0.14, 2.8), 0.03)
+	k.cyl(1, 1.45, 2.4, 20, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 2.68, 0)), 0.05)
+	for y: float in [3.0, 3.6, 4.2, 4.8]:
+		k.lathe(0, [Vector2(1.44, y), Vector2(1.5, y + 0.02), Vector2(1.5, y + 0.06), Vector2(1.44, y + 0.08)], 20)
+	k.lathe(2, [Vector2(1.55, 5.08), Vector2(1.2, 5.5), Vector2(0.6, 5.95), Vector2(0.0, 6.2)], 20)
+	return k.build([_m("painted_dark"), _m("wood"), _m("gravel")])
