@@ -7,6 +7,7 @@ extends CharacterBody3D
 enum State { PATROL, INVESTIGATE, ALERT }
 
 const VIEW_RANGE: float = 12.0
+const SHRUNK_VIEW_FACTOR: float = 0.3
 const VIEW_HALF_ANGLE: float = 35.0 ## degrees, so the cone is 70 degrees wide
 const VIEW_INTERVAL: float = 0.1 ## 10 Hz
 const EYE_HEIGHT: float = 1.6
@@ -142,7 +143,8 @@ func _scan() -> void:
 		if p == null:
 			continue
 		add_collision_exception_with(p) # guards walk through heroes (no pushing, no getting stuck on a knocked-out one)
-		if p.knocked_out:
+		# Heroes inside the Big Guy suit pass as henchmen; the suit's own suspicion handles getting caught.
+		if p.knocked_out or p.disguised:
 			continue
 		var chest: Vector3 = p.global_position + Vector3.UP * p.body_scale
 		var to: Vector3 = chest - eye
@@ -150,7 +152,9 @@ func _scan() -> void:
 			continue
 		var flat: Vector3 = Vector3(to.x, 0.0, to.z)
 		var dist: float = flat.length()
-		if dist > VIEW_RANGE:
+		# Shrunk heroes are hard to spot: guards only notice them up close.
+		var view_range: float = VIEW_RANGE * (SHRUNK_VIEW_FACTOR if p.body_scale < 0.5 else 1.0)
+		if dist > view_range:
 			continue
 		if dist > 0.5 and fwd.angle_to(flat / dist) > deg_to_rad(VIEW_HALF_ANGLE):
 			continue
