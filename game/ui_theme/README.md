@@ -12,7 +12,7 @@ Comic-book look for every menu and the HUD: navy `#0f1a3a`, gold `#f5b800`, red 
 ```
 ui_theme/
   capers_theme.tres        the Theme (generated, don't hand-edit)
-  fonts/                   Bangers + Nunito (OFL, see CREDITS.md)
+  fonts/                   Bangers + Nunito, each with its OFL licence and copyright notice (see CREDITS.md)
   icons/*.svg              6 powers + empty slot, fusion, alarm, timer, player, crown, ready, loot, package, KO, ping, keycap, logo burst
   shaders/halftone_bg.gdshader   animated halftone menu backdrop
   examples/*.tscn          main_menu, host_join, lobby, hud_example, pause_menu, results
