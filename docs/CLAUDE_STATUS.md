@@ -5,4 +5,4 @@ One row per task. Keep it short; remove finished rows older than a few days.
 
 | Date | Thread | Working on | Owns | Status |
 |---|---|---|---|---|
-| 2026-12-15 | Make CAPERS memorable overnight | Vision doc + backlog; Caper Awards, the Monologue, display jar + villain pets, then Phone Booth and villain traits | docs/design/VISION.md, docs/MORNING_REPORT.md, game/awards/, game/monologue/, game/jar/, game/phone_booth/, game/traits/ | in progress |
+| 2026-12-15 | Make CAPERS memorable overnight | Wave 1 built: Caper Awards, the Monologue, display jar + pets. PAUSED for usage limit; resume with wave 2 (Phone Booth, villain traits, MORNING_REPORT.md) | docs/design/VISION.md, game/awards/, game/monologue/, game/jar/, (next) game/phone_booth/, game/traits/ | PR open, paused |
