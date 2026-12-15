@@ -1,0 +1,904 @@
+{
+ "version": 1,
+ "_doc": "Powers with 3 levels, mutually exclusive L3 branches (a/b), cursed variants for Phone Booth, synergy_tags for fusion hints. juice_cost per contract (L2=40, L3=90). params are read by code.",
+ "powers": [
+  {
+   "id": "phase",
+   "display_name": "Phase",
+   "role": "both",
+   "base_quirk": "Drops whatever you are holding",
+   "cooldown_s": 8,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Ghost Walk",
+     "effect": "Walk through walls for 2s",
+     "params": {
+      "duration_s": 2.0,
+      "drop_held": true
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Butter Fingers Insurance",
+     "effect": "Dropped items land in a little parachute bag at your feet instead of rolling away",
+     "params": {
+      "duration_s": 2.5,
+      "drop_held": true,
+      "drop_stays_near_m": 1.0
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Polite Ghost",
+     "effect": "Held items phase WITH you but squeak like ghosts, guards hear it only within 3m",
+     "params": {
+      "duration_s": 3.0,
+      "drop_held": false,
+      "squeak_radius_m": 3.0
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Wall Tourist",
+     "effect": "Leave a 6s lingering wall-hole teammates can use; you still drop items",
+     "params": {
+      "hole_s": 6.0,
+      "drop_held": true
+     }
+    },
+    {
+     "id": "b",
+     "name": "Deep Sleeper",
+     "effect": "Sink through floors too; you drop everything and wake up facing the wrong way",
+     "params": {
+      "vertical": true,
+      "duration_s": 3.0,
+      "reverse_facing": true
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Poltergeist Mode",
+    "effect": "6s phase, but you drop EVERY item you carry and they scatter loudly",
+    "drawback": "you drop EVERY item you carry and they scatter loudly",
+    "params": {
+     "duration_s": 6.0,
+     "scatter_all": true,
+     "noise": 8
+    }
+   },
+   "synergy_tags": [
+    "phase_shift",
+    "volume_low",
+    "carry"
+   ]
+  },
+  {
+   "id": "shrink",
+   "display_name": "Shrink",
+   "role": "quiet",
+   "base_quirk": "Voice pitches up and you can be stepped on",
+   "cooldown_s": 10,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Pocket Size",
+     "effect": "Shrink to 25% size for 6s",
+     "params": {
+      "scale": 0.25,
+      "duration_s": 6.0,
+      "voice_pitch": 1.8
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Mouse Diplomacy",
+     "effect": "Mice and small pets treat you as one of their own and will carry you",
+     "params": {
+      "scale": 0.25,
+      "duration_s": 7.0,
+      "pet_ride": true
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Squeaky Heckler",
+     "effect": "Tiny voice is surprisingly cutting: guards within 4m turn to look the wrong way",
+     "params": {
+      "scale": 0.2,
+      "duration_s": 8.0,
+      "distract_radius_m": 4.0
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Stomp Proof",
+     "effect": "Stepped-on counts as a bounce, launches you 3m with a wail",
+     "params": {
+      "bounce_m": 3.0,
+      "stomp_immune": true
+     }
+    },
+    {
+     "id": "b",
+     "name": "Loot Goblin",
+     "effect": "Carry a full-size loot item while tiny; you waddle slowly under it",
+     "params": {
+      "carry_big": true,
+      "move_mult": 0.6
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Ant Mode",
+    "effect": "Shrink to 5%, can enter vents; voice becomes inaudible and you can be stepped on by anything including rain",
+    "drawback": "can enter vents; voice becomes inaudible and you can be stepped on by anything including rain",
+    "params": {
+     "scale": 0.05,
+     "vents": true,
+     "stomp_mult": 2.0
+    }
+   },
+   "synergy_tags": [
+    "size",
+    "stealth",
+    "vent"
+   ]
+  },
+  {
+   "id": "grow",
+   "display_name": "Grow",
+   "role": "loud",
+   "base_quirk": "Loud and does not fit through doors",
+   "cooldown_s": 12,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Big Moment",
+     "effect": "Grow to 2x for 6s, smash weak walls",
+     "params": {
+      "scale": 2.0,
+      "duration_s": 6.0,
+      "smash_walls": true,
+      "noise": 6
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Doorframe Surfing",
+     "effect": "You duck-roll through doors by wearing them as a hat; door breaks",
+     "params": {
+      "scale": 2.0,
+      "duration_s": 7.0,
+      "door_hat": true
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Inside Voice",
+     "effect": "Noise halves; footsteps become apologetic little thuds",
+     "params": {
+      "scale": 2.2,
+      "duration_s": 8.0,
+      "noise_mult": 0.5
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Human Elevator",
+     "effect": "Teammates stand on your palm and get lifted 4m",
+     "params": {
+      "lift_m": 4.0,
+      "allies_max": 2
+     }
+    },
+    {
+     "id": "b",
+     "name": "Kaiju Cosplay",
+     "effect": "3x size, alarms trigger when you sneeze; sneeze every 5s",
+     "params": {
+      "scale": 3.0,
+      "sneeze_interval_s": 5.0,
+      "noise": 10
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Grow Pains",
+    "effect": "3.5x for 10s, then you shrink to 70% for 15s with a hurt ego",
+    "drawback": "then you shrink to 70% for 15s with a hurt ego",
+    "params": {
+     "scale": 3.5,
+     "duration_s": 10.0,
+     "aftershrink_scale": 0.7,
+     "aftershrink_s": 15.0
+    }
+   },
+   "synergy_tags": [
+    "size",
+    "loud",
+    "carry"
+   ]
+  },
+  {
+   "id": "stretch",
+   "display_name": "Stretch",
+   "role": "both",
+   "base_quirk": "Limbs tangle",
+   "cooldown_s": 6,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Noodle Arms",
+     "effect": "Extend arms up to 8m to grab or swing",
+     "params": {
+      "reach_m": 8.0,
+      "tangle_chance": 0.25
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Slingshot Buddy",
+     "effect": "Stretch back and launch a teammate up to 25m",
+     "params": {
+      "reach_m": 10.0,
+      "launch_m": 25.0,
+      "tangle_chance": 0.2
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Yoga Instructor",
+     "effect": "Tangles auto-untie into a bow; bow gives 2s of guard confusion",
+     "params": {
+      "reach_m": 12.0,
+      "tangle_chance": 0.1,
+      "bow_confuse_s": 2.0
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Clothesline",
+     "effect": "Arms span a corridor and trip guards; they get up embarrassed",
+     "params": {
+      "trip_s": 3.0,
+      "span_m": 6.0
+     }
+    },
+    {
+     "id": "b",
+     "name": "Tightrope",
+     "effect": "Become a bridge teammates cross, you cannot move meanwhile",
+     "params": {
+      "bridge_m": 14.0,
+      "hold_s": 8.0
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Spaghetti Limit",
+    "effect": "30m reach, tangles 70% of the time, tangled hero becomes a loud pretzel",
+    "drawback": "tangles 70% of the time, tangled hero becomes a loud pretzel",
+    "params": {
+     "reach_m": 30.0,
+     "tangle_chance": 0.7,
+     "noise": 5
+    }
+   },
+   "synergy_tags": [
+    "reach",
+    "launch",
+    "tangle"
+   ]
+  },
+  {
+   "id": "swap",
+   "display_name": "Swap",
+   "role": "both",
+   "base_quirk": "Keeps momentum",
+   "cooldown_s": 9,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Switcheroo",
+     "effect": "Swap places with a target in 15m",
+     "params": {
+      "range_m": 15.0,
+      "keep_momentum": true
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Hot Potato",
+     "effect": "Swap held items too: guards end up holding your loot, confused",
+     "params": {
+      "range_m": 18.0,
+      "swap_items": true
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Wardrobe Malfunction",
+     "effect": "Swap outfits as well; disguises transfer and the target looks very surprised",
+     "params": {
+      "range_m": 20.0,
+      "swap_outfit": true
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Triple Shuffle",
+     "effect": "Swap two OTHER things with each other",
+     "params": {
+      "range_m": 20.0,
+      "swap_pair": true
+     }
+    },
+    {
+     "id": "b",
+     "name": "Momentum Banker",
+     "effect": "Store speed and spend it on next swap, up to 2x",
+     "params": {
+      "momentum_mult": 2.0,
+      "range_m": 15.0
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Random Roulette",
+    "effect": "Swap with a random entity in 40m, guard, coworker or a plant pot",
+    "drawback": "guard, coworker or a plant pot",
+    "params": {
+     "range_m": 40.0,
+     "random_target": true
+    }
+   },
+   "synergy_tags": [
+    "swap",
+    "momentum",
+    "disguise"
+   ]
+  },
+  {
+   "id": "throw_voice",
+   "display_name": "Throw Voice",
+   "role": "quiet",
+   "base_quirk": "Real voice chat comes out of objects",
+   "cooldown_s": 7,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Ventriloquist",
+     "effect": "Your voice plays from any object within 20m",
+     "params": {
+      "range_m": 20.0,
+      "duration_s": 10.0
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Awkward Silence",
+     "effect": "Objects reply to guards in your voice, guards believe it for 4s longer",
+     "params": {
+      "range_m": 25.0,
+      "duration_s": 12.0,
+      "guard_gullible_s": 4.0
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Group Chat",
+     "effect": "Throw up to 3 voices at once, one per teammate",
+     "params": {
+      "voices": 3,
+      "range_m": 25.0
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Karaoke Night",
+     "effect": "Voice lures guards in a conga line towards the source",
+     "params": {
+      "lure_radius_m": 15.0,
+      "conga": true
+     }
+    },
+    {
+     "id": "b",
+     "name": "Prank Call",
+     "effect": "Phones and intercoms across the lair play your voice",
+     "params": {
+      "phones": true,
+      "range_m": 60.0
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Open Mic",
+    "effect": "Everything you say anywhere in the lair goes out of objects near you",
+    "drawback": "Everything you say anywhere in the lair goes out of objects near you",
+    "params": {
+     "always_on": true,
+     "range_m": 15.0,
+     "noise": 3
+    }
+   },
+   "synergy_tags": [
+    "voice",
+    "distraction",
+    "info"
+   ]
+  },
+  {
+   "id": "possess",
+   "display_name": "Possess",
+   "role": "quiet",
+   "base_quirk": "Your body is left behind",
+   "cooldown_s": 15,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Borrowed Body",
+     "effect": "Control a guard for 8s; your body stands frozen",
+     "params": {
+      "duration_s": 8.0,
+      "body_hp": 1
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Pockets and Memories",
+     "effect": "Possessed guard reveals keycode hints and patrol route",
+     "params": {
+      "duration_s": 10.0,
+      "reveal_codes": true
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Return Policy",
+     "effect": "Auto-return to your body if it is touched",
+     "params": {
+      "duration_s": 12.0,
+      "auto_return": true
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Puppet Master",
+     "effect": "Possess two guards at once, they hold hands",
+     "params": {
+      "targets": 2,
+      "duration_s": 8.0
+     }
+    },
+    {
+     "id": "b",
+     "name": "Body Double",
+     "effect": "Your body becomes a mannequin that guards ignore",
+     "params": {
+      "mannequin": true,
+      "duration_s": 12.0
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Rental Agreement",
+    "effect": "Possess 25s, but the guard keeps 10s of your memories and acts on them after",
+    "drawback": "the guard keeps 10s of your memories and acts on them after",
+    "params": {
+     "duration_s": 25.0,
+     "echo_after_s": 10.0
+    }
+   },
+   "synergy_tags": [
+    "control",
+    "stealth",
+    "body"
+   ]
+  },
+  {
+   "id": "rewind",
+   "display_name": "Rewind",
+   "role": "both",
+   "base_quirk": "Echo triggers alarms",
+   "cooldown_s": 14,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Rewind 5",
+     "effect": "Rewind yourself 5 seconds; your echo walks the old path",
+     "params": {
+      "rewind_s": 5.0,
+      "echo_s": 5.0,
+      "echo_alarm": true
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Replay Value",
+     "effect": "Echo can hold a button; echo is nicer to doors, no alarms",
+     "params": {
+      "rewind_s": 5.0,
+      "echo_alarm": false,
+      "echo_press": true
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Director's Cut",
+     "effect": "Rewind a single object, not yourself",
+     "params": {
+      "rewind_s": 8.0,
+      "target_object": true
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Time Loop",
+     "effect": "Whole team rewinds 4s together, echoes argue",
+     "params": {
+      "rewind_s": 4.0,
+      "team": true
+     }
+    },
+    {
+     "id": "b",
+     "name": "Instant Regret",
+     "effect": "Undo one death or capture, once per floor",
+     "params": {
+      "revive": true,
+      "charges_per_floor": 1
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Loop De Loop",
+    "effect": "Rewind 15s, but 3 echoes follow you and all trigger alarms",
+    "drawback": "3 echoes follow you and all trigger alarms",
+    "params": {
+     "rewind_s": 15.0,
+     "echoes": 3,
+     "echo_alarm": true
+    }
+   },
+   "synergy_tags": [
+    "time",
+    "echo",
+    "undo"
+   ]
+  },
+  {
+   "id": "doodle",
+   "display_name": "Doodle",
+   "role": "both",
+   "base_quirk": "Drawn objects are real for 10s, for guards too",
+   "cooldown_s": 11,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Sharpie Time",
+     "effect": "Draw a platform, door or crate; real for 10s",
+     "params": {
+      "duration_s": 10.0,
+      "ink_max": 100,
+      "guards_affected": true
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Bad Artist",
+     "effect": "Sloppy drawings last 15s but have goofy proportions",
+     "params": {
+      "duration_s": 15.0,
+      "ink_max": 120,
+      "wobble": true
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Stick Figure Army",
+     "effect": "Draw up to 3 stick figures that distract guards",
+     "params": {
+      "decoys": 3,
+      "duration_s": 10.0
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Eraser Day",
+     "effect": "Erase any drawn thing, including a guard's lunch",
+     "params": {
+      "erase": true,
+      "ink_cost_mult": 0.5
+     }
+    },
+    {
+     "id": "b",
+     "name": "Perspective Cheat",
+     "effect": "Draw one door that really leads to another floor",
+     "params": {
+      "duration_s": 10.0,
+      "portal": true
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Permanent Marker",
+    "effect": "Drawings last 40s but also real for the villain",
+    "drawback": "Drawings last 40s but also real for the villain",
+    "params": {
+     "duration_s": 40.0,
+     "villain_affected": true
+    }
+   },
+   "synergy_tags": [
+    "draw",
+    "build",
+    "decoy"
+   ]
+  },
+  {
+   "id": "speed",
+   "display_name": "Speed",
+   "role": "loud",
+   "base_quirk": "Cannot stop",
+   "cooldown_s": 5,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Zoom",
+     "effect": "3x sprint for 5s, then decelerate over 2s",
+     "params": {
+      "mult": 3.0,
+      "duration_s": 5.0,
+      "stop_s": 2.0
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Brake Fluid",
+     "effect": "You may drift to a stop but only into a wall; wall absorbs impact",
+     "params": {
+      "mult": 3.0,
+      "duration_s": 6.0,
+      "drift_stop": true
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Vibration Heist",
+     "effect": "Phase through thin walls at full speed",
+     "params": {
+      "mult": 3.5,
+      "duration_s": 6.0,
+      "thin_wall_pass": true
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Afterimage",
+     "effect": "Leave blurry decoys along your path for 3s",
+     "params": {
+      "decoys_per_s": 1,
+      "decoy_s": 3.0
+     }
+    },
+    {
+     "id": "b",
+     "name": "Pizza Courier",
+     "effect": "Carried loot/teammates are faster too, never spills",
+     "params": {
+      "carry_mult": 2.5,
+      "no_drop": true
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Sonic Boom",
+    "effect": "5x speed for 4s, shatters glass and every alarm in 8m hears you",
+    "drawback": "shatters glass and every alarm in 8m hears you",
+    "params": {
+     "mult": 5.0,
+     "duration_s": 4.0,
+     "noise": 10,
+     "glass_break": true
+    }
+   },
+   "synergy_tags": [
+    "speed",
+    "movement",
+    "loud"
+   ]
+  },
+  {
+   "id": "gravity",
+   "display_name": "Gravity",
+   "role": "both",
+   "base_quirk": "Loot falls up",
+   "cooldown_s": 10,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Flip Switch",
+     "effect": "Reverse gravity of one zone for 5s",
+     "params": {
+      "zone_radius_m": 6.0,
+      "duration_s": 5.0,
+      "loot_falls_up": true
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Bat Hang",
+     "effect": "You can walk on ceilings in the zone, guards below ignore you",
+     "params": {
+      "zone_radius_m": 7.0,
+      "ceiling_walk": true,
+      "duration_s": 6.0
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Moon Boots",
+     "effect": "Low gravity bounce, allies jump 3x higher",
+     "params": {
+      "jump_mult": 3.0,
+      "duration_s": 10.0
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Loot Rain",
+     "effect": "Loot lands in a pile you choose, 30% less noise",
+     "params": {
+      "loot_target": true,
+      "noise_mult": 0.7
+     }
+    },
+    {
+     "id": "b",
+     "name": "Heavy Metal",
+     "effect": "Make one guard 5x heavier, slow and grumpy for 8s",
+     "params": {
+      "slow_mult": 0.3,
+      "duration_s": 8.0
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Spinning Room",
+    "effect": "Zone gravity rotates every 2s, everything including you rolls",
+    "drawback": "everything including you rolls",
+    "params": {
+     "zone_radius_m": 10.0,
+     "rotate_interval_s": 2.0,
+     "self_affected": true
+    }
+   },
+   "synergy_tags": [
+    "gravity",
+    "zone",
+    "carry"
+   ]
+  },
+  {
+   "id": "copycat",
+   "display_name": "Copycat",
+   "role": "both",
+   "base_quirk": "Copies quirks too",
+   "cooldown_s": 13,
+   "levels": [
+    {
+     "level": 1,
+     "name": "Sticky Fingers",
+     "effect": "Copy a nearby power for 10s, with its quirk",
+     "params": {
+      "duration_s": 10.0,
+      "copy_quirk": true
+     }
+    },
+    {
+     "level": 2,
+     "juice_cost": 40,
+     "name": "Understudy",
+     "effect": "Copy quirk only half as bad",
+     "params": {
+      "duration_s": 12.0,
+      "quirk_mult": 0.5
+     }
+    },
+    {
+     "level": 3,
+     "juice_cost": 90,
+     "name": "Mimic Vault",
+     "effect": "Remember last 2 copied powers, switch between them",
+     "params": {
+      "memory_slots": 2,
+      "duration_s": 12.0
+     }
+    }
+   ],
+   "branches": [
+    {
+     "id": "a",
+     "name": "Quirk Cleaner",
+     "effect": "Copy powers but drop the quirk, take a 10s cooldown penalty",
+     "params": {
+      "copy_quirk": false,
+      "cooldown_penalty_s": 10.0
+     }
+    },
+    {
+     "id": "b",
+     "name": "Fusion Fake",
+     "effect": "Copy a fusion if both parents are nearby",
+     "params": {
+      "copy_fusion": true,
+      "duration_s": 8.0
+     }
+    }
+   ],
+   "cursed_variant": {
+    "name": "Identity Crisis",
+    "effect": "Copy 2 powers at once but both quirks double and chat tags you with their name",
+    "drawback": "Copy 2 powers at once but both quirks double and chat tags you with their name",
+    "params": {
+     "copies": 2,
+     "quirk_mult": 2.0,
+     "duration_s": 15.0
+    }
+   },
+   "synergy_tags": [
+    "copy",
+    "fusion",
+    "wild"
+   ]
+  }
+ ]
+}
