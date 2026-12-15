@@ -1,0 +1,1 @@
+{"steps": [{"t": 0.5, "look_yaw": 0, "move": [0, -1]}, {"t": 1.7, "move": [0, 0]}, {"t": 2.2, "press": ["interact"]}, {"t": 2.7, "press": ["interact"]}]}

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Runs every game/tests/test_*.gd headless, then the multiplayer scenarios (real host + client processes on localhost).
+# Prints PASS/FAIL per test; exits nonzero if anything failed. Child processes are killed on exit.
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+GAME="$ROOT/game"
+OUT="$(mktemp -d /tmp/capers_tests.XXXXXX)"
+GODOT="${GODOT:-godot}"
+BASE_PORT="${BASE_PORT:-$((20000 + RANDOM % 20000))}"
+FAILED=0
+PIDS=()
+
+cleanup() {
+	for pid in "${PIDS[@]:-}"; do [ -n "$pid" ] && kill "$pid" 2>/dev/null; done
+	wait 2>/dev/null
+	[ "${KEEP_LOGS:-0}" = 1 ] || rm -rf "$OUT"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+fail() { FAILED=1; }
+
+# Godot prints script errors on stderr/stdout without changing the exit code, so scan for them too.
+scan_errors() { # file label
+	if grep -qE "SCRIPT ERROR|Parse Error|^ERROR:|USER ERROR" "$1"; then
+		echo "FAIL $2: engine errors in output ($1)"; grep -E "SCRIPT ERROR|Parse Error|^ERROR:|USER ERROR" "$1" | head -5
+		fail; return 1
+	fi
+	return 0
+}
+
+[ -d "$GAME/.godot" ] || "$GODOT" --headless --path "$GAME" --import >/dev/null 2>&1
+
+# --- unit-style tests --------------------------------------------------------
+for t in "$GAME"/tests/test_*.gd; do
+	name="$(basename "$t" .gd)"
+	timeout 60 "$GODOT" --headless --path "$GAME" -s "res://tests/$(basename "$t")" >"$OUT/$name.out" 2>&1
+	rc=$?
+	if [ $rc -eq 0 ] && grep -q "^PASS $name" "$OUT/$name.out" && scan_errors "$OUT/$name.out" "$name"; then
+		echo "PASS $name"
+	else
+		[ $rc -ne 0 ] && { echo "FAIL $name (exit $rc)"; cat "$OUT/$name.out"; }
+		fail
+	fi
+done
+
+# --- multiplayer scenarios ---------------------------------------------------
+# run_scenario NAME PORT_OFFSET HOST_QUIT CLIENT_QUIT HOST_BOT CLIENT_BOT...   (clients are launched 0.5 s apart)
+run_scenario() {
+	local name="$1" port=$((BASE_PORT + $2)) hq="$3" cq="$4" host_bot="$5"; shift 5
+	local dir="$OUT/$name"; mkdir -p "$dir"
+	local pids=() logs=("$dir/host.log") i=0
+	"$GODOT" --headless --path "$GAME" -- --host --port=$port --name=Host --bot="tests/bots/$host_bot" \
+		--quit-after=$hq --test-log="$dir/host.log" >"$dir/host.out" 2>&1 &
+	pids+=($!); PIDS+=($!)
+	sleep 1.5
+	for bot in "$@"; do
+		i=$((i + 1))
+		"$GODOT" --headless --path "$GAME" -- --join=127.0.0.1 --port=$port --name="Client$i" --bot="tests/bots/$bot" \
+			--quit-after=$cq --test-log="$dir/c$i.log" >"$dir/c$i.out" 2>&1 &
+		pids+=($!); PIDS+=($!)
+		logs+=("$dir/c$i.log")
+		sleep 0.3
+	done
+	local ok=1
+	for pid in "${pids[@]}"; do
+		if ! timeout 40 tail --pid="$pid" -f /dev/null; then ok=0; fi
+		wait "$pid" 2>/dev/null || { echo "FAIL $name: process $pid exited nonzero"; ok=0; }
+	done
+	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
+	[ $ok -eq 1 ] || fail
+	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/check_logs.gd -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
+	grep -q "^FAIL" "$dir/check.out" && fail
+	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
+}
+
+run_scenario four_players 0 20 14 walk_south.json walk_south.json sprint_jump_south.json walk_south.json
+run_scenario interact 1 10 8 idle.json lever_puller.json
+run_scenario revive 2 15 12 reviver.json pad_walker.json
+
+echo
+if [ $FAILED -eq 0 ]; then echo "ALL TESTS PASSED"; else echo "SOME TESTS FAILED (logs: set KEEP_LOGS=1 to keep $OUT)"; fi
+exit $FAILED

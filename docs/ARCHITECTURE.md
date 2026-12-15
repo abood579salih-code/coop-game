@@ -29,7 +29,10 @@ tools/run_tests.sh  runs every test headless, exit 0 = all passed
 - `InputSource` (base, `core/input_source.gd`): `get_move() -> Vector2`, `get_look_delta() -> Vector2`, `is_pressed(action: StringName) -> bool`, `just_pressed(action) -> bool`.
 - `PlayerInput` reads real devices. `BotInput` plays a script: an Array of steps `{t: float, move: Vector2, press: [actions], look_yaw: float}` or loads one from `tests/bots/*.json`.
 - Player only ever reads its `input_source`. Never call `Input.*` inside gameplay code.
-- Actions (InputMap): `move_*`, `jump`, `interact`, `power_1`, `power_2`, `drop_power`, `high_five`, `ping`, `quick_chat`.
+- Actions (InputMap): `move_forward/back/left/right`, `look_left/right/up/down` (gamepad stick), `jump`, `sprint`, `interact`, `power_1`, `power_2`, `drop_power`, `high_five`, `ping`, `quick_chat`.
+- The Player calls `input_source.poll(delta)` once per physics tick before reading. BotInput step: `{t, move: [x,y] (y=-1 forward), press: [..] (one tick), hold: [..], look_yaw: degrees (absolute, 0 = facing -Z), face_peer: id (-1 = nearest other player)}`; `move`/`hold` persist until a later step changes them.
+- Interaction: owner RPCs `Player._request_interact(path)` to the host; host runs `Interactable.try_interact(player)` (can_interact + 2.5 m range, +0.75 m slack) then `interact(player)`. Revive is a `ReviveInteractable` child of every Player.
+- Level scenes are loaded locally by every peer from `--level` BEFORE connecting (so spawner paths exist); the host spawns players via `World` (world/world.gd) when `Net.player_joined` fires.
 
 ## Command line (used by tests and by players)
 `godot --path game -- --host --port=7777` · `--join=127.0.0.1 --port=7777` · `--name=Kiko` · `--bot=tests/bots/x.json` · `--quit-after=20` · `--test-log=/tmp/x.log` · `--level=slice`.
