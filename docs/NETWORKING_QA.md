@@ -53,7 +53,7 @@ appear under lag; they are explained under "Engine noise".
 | `nq_rejoin_stale` | Same, but the client comes back before the host has noticed the drop | The host swaps out the dead connection at once, so there is no ghost player |
 | `nq_lag_four` | 4 players at 60 ms ± 30 ms with 1% loss | Everyone sees everyone; clients measure about 170 ms ping; host upload peak 155 kbps |
 
-The whole suite also passes without lag: 248 checks, plus the new network tests.
+Without lag the whole suite passes: 258 checks including the new network tests, on the latest main branch.
 
 ### The existing test suite behind the simulator
 
