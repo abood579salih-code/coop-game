@@ -186,6 +186,15 @@ run_scenario gd_four 70 28 25 "gd_host.json:$GD --vault-code=472 --pad-entry=999
 	"gd_card.json:$GD --warps=0.5:-10,0.3,10.5;2.5:-10,0.3,6.2;4.0:-10,0.3,10.5;9.0:20,0.3,3" \
 	"gd_smasher.json:$GD --warps=0.5:6,0.3,7.5;9.0:21,0.3,3"
 
+# Levels 00 (tutorial) and 03: their own bot scenarios (ports are random per script; see each README).
+if [ -z "${ONLY:-}" ] || [[ "levels_extra" =~ $ONLY ]]; then
+	for s in "$GAME/levels/level_00/tests/run_level_00_tests.sh" "$GAME/levels/level_03/tools/run_level_03_scenarios.sh"; do
+		lv_out="$("$s" 2>&1)"; lv_rc=$?
+		echo "$lv_out" | grep -E "^(PASS|FAIL|SKIP)" || true
+		[ $lv_rc -eq 0 ] || { echo "FAIL $(basename "$s") (exit $lv_rc)"; echo "$lv_out" | tail -15; fail; }
+	done
+fi
+
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL TESTS PASSED"; else echo "SOME TESTS FAILED (logs: set KEEP_LOGS=1 to keep $OUT)"; fi
 exit $FAILED

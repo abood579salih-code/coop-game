@@ -10,6 +10,9 @@ const LEVELS: Dictionary = {
 	"level_01": "res://levels/level_01/level_01.tscn",
 	"gadget_lab": "res://gadgets/gadget_lab.tscn",
 	"move_lab": "res://world/move_lab.tscn",
+	"level_00": "res://levels/level_00/level_00.tscn",
+	"level_02": "res://levels/level_02/level_02.tscn",
+	"level_03": "res://levels/level_03/level_03.tscn",
 }
 const HUD_SCENE: PackedScene = preload("res://ui/hud.tscn")
 
