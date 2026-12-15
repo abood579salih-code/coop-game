@@ -1,6 +1,7 @@
 class_name Hud
 extends CanvasLayer
-## Minimal HUD: player list (top left), phase (top center), FPS (top right), your two power slots (bottom).
+## Minimal HUD (CAPERS theme): player list (top left), phase + collapse timer + alarm (top center), FPS (top right),
+## your two power slots (bottom).
 
 const REFRESH: float = 0.2
 
@@ -11,9 +12,21 @@ const REFRESH: float = 0.2
 
 var _accum: float = 0.0
 var _local: Player
+var _timer: Label
 
 
 func _ready() -> void:
+	_phase.theme_type_variation = &"HudLabel"
+	_fps.theme_type_variation = &"HudSmallLabel"
+	_powers.theme_type_variation = &"HudLabel"
+	_timer = Label.new()
+	_timer.theme_type_variation = &"BigNumberLabel"
+	_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_timer)
+	_timer.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_timer.position.y = 34.0
+	_timer.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_players.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_players.size = Vector2(300, 140)
 	_players.position = Vector2(12, 10)
@@ -22,6 +35,7 @@ func _ready() -> void:
 	_players.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_phase.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_phase.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_phase.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_fps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_powers.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -43,6 +57,7 @@ func _process(delta: float) -> void:
 	if _local == null or not is_instance_valid(_local):
 		_local = _find_local_player()
 	_powers.text = _power_text()
+	_refresh_phase()
 
 
 func _find_local_player() -> Player:
@@ -74,4 +89,10 @@ func _refresh_players() -> void:
 
 
 func _refresh_phase() -> void:
-	_phase.text = Game.phase_name()
+	var text: String = Game.phase_name()
+	if Game.alarm_level > 0:
+		text += "  ALARM %d" % Game.alarm_level
+	if Game.planted_escape != "":
+		text += "  (escape: %s)" % Game.planted_escape
+	_phase.text = text
+	_timer.text = "%d" % int(ceilf(Game.collapse_time_left)) if Game.phase == Game.Phase.GETAWAY else ""

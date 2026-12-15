@@ -18,6 +18,11 @@ Game="*res://autoload/Game.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
+[gui]
+
+theme/custom="res://ui_theme/capers_theme.tres"
+theme/custom_font="res://ui_theme/fonts/Nunito-Variable.ttf"
+
 [input]
 
 move_forward={

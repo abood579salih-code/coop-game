@@ -1,6 +1,6 @@
 class_name Menu
 extends Control
-## Minimal start menu: name, port, Host, or IP + Join.
+## Start menu (CAPERS theme, see ui_theme/): name, port, Host, or IP + Join, plus Credits.
 
 signal host_requested(player_name: String, port: int)
 signal join_requested(player_name: String, ip: String, port: int)
@@ -12,33 +12,57 @@ var _port: LineEdit
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var backdrop: ColorRect = ColorRect.new()
+	backdrop.color = Color("0f1a3a")
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(backdrop)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var panel: PanelContainer = PanelContainer.new()
+	center.add_child(panel)
 	var box: VBoxContainer = VBoxContainer.new()
-	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	box.custom_minimum_size = Vector2(320, 0)
-	box.position -= Vector2(160, 120)
-	add_child(box)
+	box.custom_minimum_size = Vector2(340, 0)
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
 	var title: Label = Label.new()
 	title.text = "CAPERS"
+	title.theme_type_variation = &"TitleLabel"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 40)
 	box.add_child(title)
 	_name = _field(box, "Name", Net.local_name)
 	_port = _field(box, "Port", str(Net.DEFAULT_PORT))
-	var host: Button = Button.new()
-	host.text = "Host"
+	var host: Button = _button(box, "Host")
 	host.pressed.connect(func() -> void: host_requested.emit(_name.text.strip_edges(), _port_value()))
-	box.add_child(host)
 	_ip = _field(box, "Host IP", "127.0.0.1")
-	var join: Button = Button.new()
-	join.text = "Join"
+	var join: Button = _button(box, "Join")
 	join.pressed.connect(func() -> void: join_requested.emit(_name.text.strip_edges(), _ip.text.strip_edges(), _port_value()))
-	box.add_child(join)
+	var credits: Button = _button(box, "Credits")
+	credits.theme_type_variation = &"GhostButton"
+	credits.pressed.connect(_show_credits)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _show_credits() -> void:
+	var c: Credits = Credits.new()
+	c.name = "Credits"
+	add_child(c)
+
+
+func _button(parent: Control, text: String) -> Button:
+	var b: Button = Button.new()
+	b.text = text
+	b.mouse_entered.connect(func() -> void: Sfx.play(&"ui_hover", -10.0))
+	b.pressed.connect(func() -> void: Sfx.play(&"ui_click"))
+	parent.add_child(b)
+	return b
 
 
 func _field(parent: Control, label: String, value: String) -> LineEdit:
 	var l: Label = Label.new()
 	l.text = label
+	l.theme_type_variation = &"SubtleLabel"
 	parent.add_child(l)
 	var e: LineEdit = LineEdit.new()
 	e.text = value
