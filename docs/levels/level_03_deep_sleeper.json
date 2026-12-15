@@ -1,0 +1,2277 @@
+{
+  "id": "level_03",
+  "name": "Deep Sleeper",
+  "villain": "Leviathan",
+  "version": 1,
+  "units": {
+    "cell_m": 2.0,
+    "grid": [
+      44,
+      28
+    ],
+    "axes": "cell [col, row]. World x = col*2+1, z = row*2+1 (cell centre). +x east (Gerald's head), +z south (toward the harbour). y = floor height.",
+    "floors": {
+      "quay": 0.0,
+      "deck": 6.0,
+      "hull": -3.0,
+      "gut": -12.0
+    },
+    "wall_height": 6.0,
+    "player_jump_m": 1.5
+  },
+  "run_rules": {
+    "target_length_min": [
+      20,
+      25
+    ],
+    "collapse_seconds": 75,
+    "vault_puzzle": "feeding_order",
+    "villain_trait_per_run": 1,
+    "trait_pool": [
+      "paranoid",
+      "night_owl",
+      "show_off",
+      "pet_lover",
+      "vain",
+      "insomniac"
+    ],
+    "package_present": true,
+    "last_stand_enabled": true
+  },
+  "rooms": [
+    {
+      "id": "quay",
+      "name": "Harbour Quay",
+      "floor": "quay",
+      "rect": [
+        0,
+        19,
+        43,
+        23
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "harbour",
+      "name": "The Harbour",
+      "floor": "quay",
+      "rect": [
+        0,
+        24,
+        43,
+        27
+      ],
+      "outdoor": true,
+      "water": true
+    },
+    {
+      "id": "funnel",
+      "name": "Funnel Deck",
+      "floor": "deck",
+      "rect": [
+        1,
+        1,
+        12,
+        8
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "mess",
+      "name": "Night Mess",
+      "floor": "deck",
+      "rect": [
+        14,
+        1,
+        24,
+        8
+      ]
+    },
+    {
+      "id": "bridge",
+      "name": "Control Bridge",
+      "floor": "deck",
+      "rect": [
+        26,
+        1,
+        34,
+        8
+      ]
+    },
+    {
+      "id": "court",
+      "name": "Blowhole Court",
+      "floor": "deck",
+      "rect": [
+        36,
+        1,
+        42,
+        17
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "yard",
+      "name": "Dorsal Yard",
+      "floor": "deck",
+      "rect": [
+        1,
+        10,
+        34,
+        17
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "boiler",
+      "name": "Boiler Gallery",
+      "floor": "hull",
+      "rect": [
+        1,
+        1,
+        12,
+        8
+      ]
+    },
+    {
+      "id": "ribhall",
+      "name": "Rib Hall",
+      "floor": "hull",
+      "rect": [
+        14,
+        1,
+        26,
+        8
+      ],
+      "surface": "slick"
+    },
+    {
+      "id": "dental",
+      "name": "Dental Suite",
+      "floor": "hull",
+      "rect": [
+        28,
+        1,
+        34,
+        5
+      ]
+    },
+    {
+      "id": "kennel",
+      "name": "Kennel",
+      "floor": "hull",
+      "rect": [
+        36,
+        1,
+        42,
+        5
+      ]
+    },
+    {
+      "id": "corridor",
+      "name": "Feed Gallery",
+      "floor": "hull",
+      "rect": [
+        28,
+        7,
+        42,
+        8
+      ]
+    },
+    {
+      "id": "hold",
+      "name": "Cargo Hold",
+      "floor": "hull",
+      "rect": [
+        1,
+        10,
+        24,
+        17
+      ],
+      "surface": "slick"
+    },
+    {
+      "id": "throat",
+      "name": "Throat Shaft",
+      "floor": "hull",
+      "rect": [
+        26,
+        10,
+        34,
+        17
+      ]
+    },
+    {
+      "id": "ballast",
+      "name": "Ballast Tank",
+      "floor": "hull",
+      "rect": [
+        36,
+        10,
+        42,
+        17
+      ]
+    },
+    {
+      "id": "stomach",
+      "name": "The Stomach",
+      "floor": "gut",
+      "rect": [
+        2,
+        2,
+        24,
+        17
+      ],
+      "void": [
+        6,
+        5,
+        20,
+        13
+      ]
+    },
+    {
+      "id": "vault",
+      "name": "The Second Stomach",
+      "floor": "gut",
+      "rect": [
+        26,
+        1,
+        34,
+        8
+      ]
+    },
+    {
+      "id": "gullet",
+      "name": "Gullet Landing",
+      "floor": "gut",
+      "rect": [
+        26,
+        10,
+        34,
+        17
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "gangway",
+      "floor": "quay",
+      "type": "stairs",
+      "a": "quay",
+      "b": "yard",
+      "rect": [
+        8,
+        19,
+        9,
+        21
+      ],
+      "upper_rect": [
+        8,
+        16,
+        9,
+        17
+      ],
+      "floor_b": "deck",
+      "notes": "Switchback gangway from the pier up onto Gerald's back. Sentry g1 watches the foot of it."
+    },
+    {
+      "id": "gill",
+      "floor": "quay",
+      "cell": [
+        20,
+        18
+      ],
+      "type": "gill",
+      "a": "quay",
+      "b": "hold",
+      "cell_a": [
+        20,
+        19
+      ],
+      "cell_b": [
+        20,
+        17
+      ],
+      "floor_b": "hull",
+      "notes": "Gerald's gill slit. Opens for 6 s on every inhale (40 s snore cycle). Anyone not Grown can slip in. No power needed, quiet. Miss the window and you get sneezed back onto the pier (noise +4)."
+    },
+    {
+      "id": "d_fun_yard",
+      "floor": "deck",
+      "cell": [
+        6,
+        9
+      ],
+      "type": "door",
+      "a": "funnel",
+      "b": "yard"
+    },
+    {
+      "id": "d_mess_yard",
+      "floor": "deck",
+      "cell": [
+        19,
+        9
+      ],
+      "type": "door",
+      "a": "mess",
+      "b": "yard",
+      "notes": "Shutter drops here at lockdown."
+    },
+    {
+      "id": "d_bridge_yard",
+      "floor": "deck",
+      "cell": [
+        30,
+        9
+      ],
+      "type": "door",
+      "a": "bridge",
+      "b": "yard"
+    },
+    {
+      "id": "d_fun_mess",
+      "floor": "deck",
+      "cell": [
+        13,
+        4
+      ],
+      "type": "door",
+      "a": "funnel",
+      "b": "mess"
+    },
+    {
+      "id": "d_mess_bridge",
+      "floor": "deck",
+      "cell": [
+        25,
+        4
+      ],
+      "type": "door",
+      "a": "mess",
+      "b": "bridge"
+    },
+    {
+      "id": "d_bridge_court",
+      "floor": "deck",
+      "cell": [
+        35,
+        4
+      ],
+      "type": "door",
+      "a": "bridge",
+      "b": "court"
+    },
+    {
+      "id": "d_yard_court",
+      "floor": "deck",
+      "cell": [
+        35,
+        13
+      ],
+      "type": "door",
+      "a": "yard",
+      "b": "court",
+      "notes": "Last Stand door LS2. Shutter drops here at lockdown."
+    },
+    {
+      "id": "stairs_mess",
+      "floor": "hull",
+      "type": "stairs",
+      "a": "ribhall",
+      "b": "mess",
+      "rect": [
+        15,
+        6,
+        16,
+        8
+      ],
+      "upper_rect": [
+        15,
+        6,
+        16,
+        8
+      ],
+      "floor_b": "deck",
+      "notes": "Spiral service stair from the mess down into the Rib Hall. The long way up in the getaway."
+    },
+    {
+      "id": "lift_cargo",
+      "floor": "hull",
+      "cell": [
+        10,
+        14
+      ],
+      "type": "lift",
+      "a": "hold",
+      "b": "yard",
+      "floor_b": "deck",
+      "notes": "Cargo lift, 6 s each way. Needs power lever P1 (hull boiler gallery). Dies at collapse t=30. Loud: noise +10 per ride."
+    },
+    {
+      "id": "funnel_ladder",
+      "floor": "hull",
+      "cell": [
+        3,
+        3
+      ],
+      "type": "ladder",
+      "a": "boiler",
+      "b": "funnel",
+      "floor_b": "deck",
+      "notes": "Smokestack ladder. Sooty. Everyone who climbs it leaves with a black face for the newspaper photo."
+    },
+    {
+      "id": "blowhole",
+      "floor": "hull",
+      "type": "shaft",
+      "a": "ballast",
+      "b": "court",
+      "rect": [
+        38,
+        10,
+        39,
+        11
+      ],
+      "floor_b": "deck",
+      "notes": "9 m vertical shaft. Gerald exhales a gust up it every 40 s (lifts Shrunk heroes). Planted crane lowers a hook down it (hoists everyone, 6 s). A Gravity bubble also rides it."
+    },
+    {
+      "id": "blowhole_ladder",
+      "floor": "hull",
+      "cell": [
+        41,
+        16
+      ],
+      "type": "ladder",
+      "a": "ballast",
+      "b": "court",
+      "floor_b": "deck",
+      "notes": "Rusted service ladder, bottom 3 m missing. Doodle, Stretch, or a boost."
+    },
+    {
+      "id": "d_boil_rib",
+      "floor": "hull",
+      "cell": [
+        13,
+        4
+      ],
+      "type": "door",
+      "a": "boiler",
+      "b": "ribhall"
+    },
+    {
+      "id": "d_boil_hold",
+      "floor": "hull",
+      "cell": [
+        6,
+        9
+      ],
+      "type": "door",
+      "a": "boiler",
+      "b": "hold"
+    },
+    {
+      "id": "d_rib_hold",
+      "floor": "hull",
+      "cell": [
+        20,
+        9
+      ],
+      "type": "door",
+      "a": "ribhall",
+      "b": "hold",
+      "notes": "Shutter drops here at lockdown."
+    },
+    {
+      "id": "d_rib_dental",
+      "floor": "hull",
+      "cell": [
+        27,
+        3
+      ],
+      "type": "tilt_gate",
+      "a": "ribhall",
+      "b": "dental",
+      "notes": "Heavy rail door. Slides open only while the level leans EAST (door runs downhill). Wedge it with a crate or a Doodle block so it stays open. Phase, Doodle door and Grow also work."
+    },
+    {
+      "id": "d_rib_corr",
+      "floor": "hull",
+      "cell": [
+        27,
+        7
+      ],
+      "type": "door",
+      "a": "ribhall",
+      "b": "corridor"
+    },
+    {
+      "id": "d_dental_corr",
+      "floor": "hull",
+      "cell": [
+        31,
+        6
+      ],
+      "type": "door",
+      "a": "dental",
+      "b": "corridor"
+    },
+    {
+      "id": "d_kennel_corr",
+      "floor": "hull",
+      "cell": [
+        39,
+        6
+      ],
+      "type": "door",
+      "a": "kennel",
+      "b": "corridor"
+    },
+    {
+      "id": "d_corr_throat",
+      "floor": "hull",
+      "cell": [
+        30,
+        9
+      ],
+      "type": "door",
+      "a": "corridor",
+      "b": "throat"
+    },
+    {
+      "id": "d_corr_ballast",
+      "floor": "hull",
+      "cell": [
+        39,
+        9
+      ],
+      "type": "door",
+      "a": "corridor",
+      "b": "ballast"
+    },
+    {
+      "id": "b2_bulkhead",
+      "floor": "hull",
+      "cell": [
+        25,
+        13
+      ],
+      "type": "bulkhead",
+      "a": "hold",
+      "b": "throat",
+      "notes": "Flood bulkhead B2. Wheel is on the THROAT side (cell [26,13]). Last Stand door LS1."
+    },
+    {
+      "id": "d_throat_ballast",
+      "floor": "hull",
+      "cell": [
+        35,
+        13
+      ],
+      "type": "door",
+      "a": "throat",
+      "b": "ballast"
+    },
+    {
+      "id": "ladder_throat",
+      "floor": "hull",
+      "cell": [
+        32,
+        16
+      ],
+      "type": "ladder",
+      "a": "throat",
+      "b": "gullet",
+      "floor_b": "gut",
+      "notes": "9 m ladder up the gullet. 10 s to climb. Heroes carrying the Pearl cannot climb. A Grown hero is too wide for the tube."
+    },
+    {
+      "id": "chute_throat",
+      "floor": "hull",
+      "cell": [
+        28,
+        16
+      ],
+      "type": "chute",
+      "a": "throat",
+      "b": "gullet",
+      "floor_b": "gut",
+      "notes": "One way, down. Fast and loud (noise +6)."
+    },
+    {
+      "id": "feeder_chute",
+      "floor": "hull",
+      "cell": [
+        33,
+        11
+      ],
+      "type": "feeder_chute",
+      "a": "throat",
+      "b": "stomach",
+      "cell_b": [
+        22,
+        9
+      ],
+      "floor_b": "gut",
+      "notes": "Drop food in here. It lands on the stomach ledge [22,9] and Gerald swallows it. Order matters (see vault_puzzle)."
+    },
+    {
+      "id": "winch",
+      "floor": "hull",
+      "cell": [
+        30,
+        13
+      ],
+      "type": "winch",
+      "a": "throat",
+      "b": "gullet",
+      "cell_b": [
+        30,
+        13
+      ],
+      "floor_b": "gut",
+      "capacity_cargo": 1,
+      "notes": "Hand winch. Basket at the gullet floor, crank at the top. Basket carries ONE cargo (the Pearl OR Clive), 10 s with one cranker, 6 s with two. Power not needed."
+    },
+    {
+      "id": "vault_door",
+      "floor": "gut",
+      "cell": [
+        25,
+        3
+      ],
+      "type": "vault_door",
+      "a": "stomach",
+      "b": "vault",
+      "notes": "The pyloric door. Opens when Gerald is fed the menu in order (see vault_puzzle)."
+    },
+    {
+      "id": "d_stomach_gullet",
+      "floor": "gut",
+      "cell": [
+        25,
+        15
+      ],
+      "type": "door",
+      "a": "stomach",
+      "b": "gullet"
+    }
+  ],
+  "markers": [
+    {
+      "id": "spawn",
+      "type": "spawn",
+      "floor": "quay",
+      "cells": [
+        [
+          2,
+          22
+        ],
+        [
+          3,
+          22
+        ],
+        [
+          4,
+          22
+        ],
+        [
+          5,
+          22
+        ]
+      ]
+    },
+    {
+      "id": "cart",
+      "type": "big_guy_suit",
+      "floor": "quay",
+      "cell": [
+        18,
+        21
+      ],
+      "notes": "Chowder cart. Holds a deckhand overall for the Big Guy. 2+ players climb in. Sentry g1 waves a deckhand through."
+    },
+    {
+      "id": "plant_tug",
+      "type": "escape_plant",
+      "floor": "quay",
+      "escape": "tug",
+      "cell": [
+        12,
+        23
+      ],
+      "notes": "Fuel Mildred the tug: roll 3 drums aboard (3 s each) and hit the starter. Her horn plays a sea shanty at full volume (noise +10). She idles at the pier afterwards."
+    },
+    {
+      "id": "plant_crane",
+      "type": "escape_plant",
+      "floor": "deck",
+      "escape": "crane",
+      "cell": [
+        40,
+        5
+      ],
+      "notes": "Rig the crane: hook the cargo net, drop the hook down the blowhole, swing the barge into place. Quiet, 12 s. Crane Carl (g3) is 3 cells away and naps."
+    },
+    {
+      "id": "goal_barge",
+      "type": "escape_goal",
+      "floor": "quay",
+      "escape": "crane",
+      "cell": [
+        38,
+        25
+      ],
+      "notes": "Barge in the harbour. The net swings everyone onto it."
+    },
+    {
+      "id": "goal_tug",
+      "type": "escape_goal",
+      "floor": "quay",
+      "escape": "tug",
+      "cell": [
+        13,
+        23
+      ],
+      "notes": "Board Mildred at the pier."
+    },
+    {
+      "id": "goal_ferry",
+      "type": "escape_goal",
+      "floor": "quay",
+      "escape": "long_way",
+      "cell": [
+        42,
+        21
+      ],
+      "notes": "Ferry steps at the east end of the pier. Public ferry. Tickets not required, just run."
+    },
+    {
+      "id": "informant",
+      "type": "informant",
+      "floor": "quay",
+      "cell": [
+        22,
+        20
+      ],
+      "notes": "Salty Sal, chip stall. Tells you ONE villain trait for free and the snore timing."
+    },
+    {
+      "id": "stall_yacht",
+      "type": "stall",
+      "floor": "quay",
+      "cell": [
+        34,
+        21
+      ],
+      "eta_s": 120,
+      "notes": "Tie his yacht's mooring ropes into a bow (quiet, 8 s). ETA +2:00."
+    },
+    {
+      "id": "stall_radio",
+      "type": "stall",
+      "floor": "deck",
+      "cell": [
+        33,
+        7
+      ],
+      "eta_s": 120,
+      "notes": "Bridge radio: send Leviathan's yacht to the wrong harbour (needs 10 s unseen by Betty). ETA +2:00."
+    },
+    {
+      "id": "menu",
+      "type": "code_display",
+      "floor": "deck",
+      "rect": [
+        28,
+        1,
+        31,
+        1
+      ],
+      "notes": "Feeding menu board. Shows the 3-food order for this run. Readable within 3 m. Betty's desk is under it."
+    },
+    {
+      "id": "valve_s1",
+      "type": "lullaby_valve",
+      "floor": "hull",
+      "cell": [
+        12,
+        6
+      ],
+      "noise_delta": -25,
+      "jam_s": 90,
+      "notes": "Sedative drip. Hold 4 s."
+    },
+    {
+      "id": "valve_s2",
+      "type": "lullaby_valve",
+      "floor": "deck",
+      "cell": [
+        27,
+        6
+      ],
+      "noise_delta": -25,
+      "jam_s": 90
+    },
+    {
+      "id": "valve_s3",
+      "type": "lullaby_valve",
+      "floor": "hull",
+      "cell": [
+        27,
+        16
+      ],
+      "noise_delta": -25,
+      "jam_s": 90
+    },
+    {
+      "id": "bell_w",
+      "type": "noise_prop",
+      "floor": "deck",
+      "cell": [
+        2,
+        6
+      ],
+      "noise": 12,
+      "notes": "Funnel Deck ship's bell. Leans the lair WEST."
+    },
+    {
+      "id": "gong_n",
+      "type": "noise_prop",
+      "floor": "deck",
+      "cell": [
+        20,
+        1
+      ],
+      "noise": 12,
+      "notes": "Mess dinner gong. Leans the lair NORTH."
+    },
+    {
+      "id": "bell_e",
+      "type": "noise_prop",
+      "floor": "deck",
+      "cell": [
+        41,
+        14
+      ],
+      "noise": 12,
+      "notes": "Court bell. Leans the lair EAST."
+    },
+    {
+      "id": "horn_s",
+      "type": "noise_prop",
+      "floor": "deck",
+      "cell": [
+        20,
+        16
+      ],
+      "noise": 12,
+      "notes": "Yard fog horn. Leans the lair SOUTH."
+    },
+    {
+      "id": "pipe_w",
+      "type": "noise_prop",
+      "floor": "hull",
+      "cell": [
+        1,
+        5
+      ],
+      "noise": 8,
+      "notes": "Boiler pipe. Bang it: lean WEST (smaller bang)."
+    },
+    {
+      "id": "pipe_e",
+      "type": "noise_prop",
+      "floor": "hull",
+      "cell": [
+        42,
+        8
+      ],
+      "noise": 8,
+      "notes": "Feed gallery pipe. Bang it: lean EAST."
+    },
+    {
+      "id": "tv_mess",
+      "type": "eta_tv",
+      "floor": "deck",
+      "cell": [
+        22,
+        2
+      ]
+    },
+    {
+      "id": "tv_bridge",
+      "type": "eta_tv",
+      "floor": "deck",
+      "cell": [
+        33,
+        2
+      ]
+    },
+    {
+      "id": "tv_rib",
+      "type": "eta_tv",
+      "floor": "hull",
+      "cell": [
+        25,
+        2
+      ]
+    },
+    {
+      "id": "stash_mess",
+      "type": "stash",
+      "floor": "deck",
+      "cell": [
+        23,
+        7
+      ],
+      "notes": "Supply locker. Clive will wait in here (he complains)."
+    },
+    {
+      "id": "stash_boiler",
+      "type": "stash",
+      "floor": "hull",
+      "cell": [
+        12,
+        8
+      ]
+    },
+    {
+      "id": "stash_hold",
+      "type": "stash",
+      "floor": "hull",
+      "cell": [
+        2,
+        17
+      ]
+    },
+    {
+      "id": "stash_corr",
+      "type": "stash",
+      "floor": "hull",
+      "cell": [
+        28,
+        8
+      ]
+    },
+    {
+      "id": "power_p1",
+      "type": "lever",
+      "floor": "hull",
+      "cell": [
+        2,
+        2
+      ],
+      "target": "lift_cargo",
+      "notes": "Generator lever P1. Powers the cargo lift. Clunks loudly (noise +4). Do it on the way in."
+    },
+    {
+      "id": "clive",
+      "type": "package",
+      "floor": "hull",
+      "cell": [
+        30,
+        3
+      ],
+      "target": "package"
+    },
+    {
+      "id": "trolley",
+      "type": "prop",
+      "floor": "hull",
+      "cell": [
+        20,
+        4
+      ],
+      "notes": "Ceiling trolley on a rail, 5 m up, rail runs cols 15 to 25. Rests mid-rail. Lean WEST slides it to col 15, over the west girder where a Stretch grab or a Doodle ladder reaches it. Lean EAST slides it out of reach. Holds the Swap canister."
+    },
+    {
+      "id": "pet_spawn",
+      "type": "pet_spawn",
+      "floor": "hull",
+      "cell": [
+        39,
+        3
+      ],
+      "if_trait": "pet_lover",
+      "notes": "Biscuit the hermit crab starts here, naps on the ballast door."
+    },
+    {
+      "id": "ls1",
+      "type": "last_stand",
+      "floor": "hull",
+      "cell": [
+        26,
+        13
+      ],
+      "door": "b2_bulkhead"
+    },
+    {
+      "id": "ls2",
+      "type": "last_stand",
+      "floor": "deck",
+      "cell": [
+        34,
+        13
+      ],
+      "door": "d_yard_court"
+    },
+    {
+      "id": "belly_lights",
+      "type": "code_display",
+      "floor": "gut",
+      "cell": [
+        23,
+        4
+      ],
+      "notes": "Gerald's belly glows once per correct food in order (1, 2, 3 blinks). Wrong food: hiccup."
+    },
+    {
+      "id": "rocket_pad",
+      "type": "fusion_spot",
+      "floor": "hull",
+      "fusion": "pocket_rocket",
+      "cell": [
+        21,
+        7
+      ],
+      "notes": "Rib Hall floor. Fire a Shrunk hero up at the trolley rail (alternative to leaning the level)."
+    },
+    {
+      "id": "echo_post",
+      "type": "fusion_spot",
+      "floor": "hull",
+      "fusion": "echo_army",
+      "cell": [
+        29,
+        14
+      ],
+      "notes": "Beside the winch. Echoes crank for you."
+    },
+    {
+      "id": "dumbwaiter",
+      "type": "fusion_spot",
+      "floor": "gut",
+      "fusion": "upside_down_heist",
+      "cell": [
+        30,
+        15
+      ],
+      "notes": "Gullet floor. Flip the shaft: everyone and everything inside rises to the hull in 3 s."
+    },
+    {
+      "id": "tell_paranoid",
+      "type": "trait_tell",
+      "floor": "quay",
+      "cell": [
+        11,
+        21
+      ],
+      "trait": "paranoid",
+      "notes": "A camera dome watching another camera dome. Taped sign: 'WHO WATCHES THE WATCHERS? ME.'"
+    },
+    {
+      "id": "tell_night_owl",
+      "type": "trait_tell",
+      "floor": "deck",
+      "cell": [
+        12,
+        11
+      ],
+      "trait": "night_owl",
+      "notes": "A mountain of energy drink cans and a wall clock stuck at 3:00 with the sun out."
+    },
+    {
+      "id": "tell_show_off",
+      "type": "trait_tell",
+      "floor": "quay",
+      "cell": [
+        26,
+        21
+      ],
+      "trait": "show_off",
+      "notes": "A 4 m banner of Leviathan's face, a red carpet up the gangway, a confetti cannon aimed at nothing."
+    },
+    {
+      "id": "tell_pet_lover",
+      "type": "trait_tell",
+      "floor": "quay",
+      "cell": [
+        30,
+        22
+      ],
+      "trait": "pet_lover",
+      "notes": "Giant claw scratches on the pier posts and a washing-up-bowl-sized dish labelled BISCUIT."
+    },
+    {
+      "id": "tell_vain",
+      "type": "trait_tell",
+      "floor": "deck",
+      "cell": [
+        12,
+        16
+      ],
+      "trait": "vain",
+      "notes": "A full-length mirror bolted to the deck rail, a gold comb on a chain, and three framed portraits of the same man."
+    },
+    {
+      "id": "tell_insomniac",
+      "type": "trait_tell",
+      "floor": "deck",
+      "cell": [
+        4,
+        13
+      ],
+      "trait": "insomniac",
+      "notes": "A tally wall of sheep counted to 11,402 and a kettle that is permanently warm."
+    },
+    {
+      "id": "n01",
+      "type": "notice",
+      "floor": "quay",
+      "cell": [
+        3,
+        20
+      ],
+      "text": "NOTICE #1: Welcome to my home. Gerald is asleep. Please be quiet or be digested. Warmest regards, Leviathan."
+    },
+    {
+      "id": "n02",
+      "type": "notice",
+      "floor": "deck",
+      "cell": [
+        14,
+        16
+      ],
+      "text": "NOTICE #7: Gerald has had a long week. Please do not clap."
+    },
+    {
+      "id": "n03",
+      "type": "notice",
+      "floor": "deck",
+      "cell": [
+        16,
+        2
+      ],
+      "text": "NOTICE #12: The dinner gong is not a toy. If the gong rings, the building leans. I am not joking. Ask the last guy."
+    },
+    {
+      "id": "n04",
+      "type": "notice",
+      "floor": "deck",
+      "cell": [
+        27,
+        2
+      ],
+      "text": "NOTICE #19: Gerald's menu is on the wall behind Betty. Feed him in order. He is particular. So am I."
+    },
+    {
+      "id": "n05",
+      "type": "notice",
+      "floor": "hull",
+      "cell": [
+        5,
+        5
+      ],
+      "text": "NOTICE #23: The pipes bang. That is Gerald's tummy. Do not bang the pipes back."
+    },
+    {
+      "id": "n06",
+      "type": "notice",
+      "floor": "hull",
+      "cell": [
+        12,
+        15
+      ],
+      "text": "NOTICE #27: Crates may slide. This is a lair, not a warehouse. Not my problem."
+    },
+    {
+      "id": "n07",
+      "type": "notice",
+      "floor": "hull",
+      "cell": [
+        29,
+        2
+      ],
+      "text": "NOTICE #31: Clive is NOT being held. Clive is resting his teeth. Do not let Clive tell you otherwise."
+    },
+    {
+      "id": "n08",
+      "type": "notice",
+      "floor": "hull",
+      "cell": [
+        27,
+        12
+      ],
+      "text": "NOTICE #38: Do not go down Gerald's throat. Also do not go out the other end. There is no other end. I checked."
+    },
+    {
+      "id": "n09",
+      "type": "notice",
+      "floor": "gut",
+      "cell": [
+        27,
+        6
+      ],
+      "text": "NOTICE #44: I put the treasure in Gerald's stomach so it would be safe. Gerald does not know. Please do not tell Gerald."
+    },
+    {
+      "id": "n10",
+      "type": "notice",
+      "floor": "gut",
+      "cell": [
+        30,
+        7
+      ],
+      "text": "NOTICE #45: Do not lift the Pearl. If you lift the Pearl, Gerald wakes up. If Gerald wakes up, I will be disappointed in you both."
+    },
+    {
+      "id": "n11",
+      "type": "notice",
+      "floor": "gut",
+      "cell": [
+        28,
+        12
+      ],
+      "text": "NOTICE #51: Rising acid is normal. It is called digestion. It happens to all of us."
+    }
+  ],
+  "canisters": [
+    {
+      "power": "doodle",
+      "floor": "quay",
+      "cell": [
+        16,
+        22
+      ],
+      "where": "pier bait box",
+      "gate": "none (informant tip: 'Bait Box Benny keeps his fishing pen in there')"
+    },
+    {
+      "power": "shrink",
+      "floor": "deck",
+      "cell": [
+        21,
+        3
+      ],
+      "where": "sleeping guard Boris's lunchbox, Night Mess",
+      "gate": "Boris asleep (wakes at noise 35). Quiet steal, 3 s. Loud: grab it as he wakes"
+    },
+    {
+      "power": "speed",
+      "floor": "deck",
+      "cell": [
+        7,
+        3
+      ],
+      "where": "lifeboat on the Funnel Deck",
+      "gate": "Strapped tarp: cut it (quiet, 4 s) while Deckhand Dot's loop is at the far end"
+    },
+    {
+      "power": "rewind",
+      "floor": "deck",
+      "cell": [
+        32,
+        2
+      ],
+      "where": "Tide Clock case, Control Bridge",
+      "gate": "Case opens with Betty's desk key (she keeps it at her desk) or by smashing (alarm +1, noise +8)"
+    },
+    {
+      "power": "stretch",
+      "floor": "hull",
+      "cell": [
+        33,
+        2
+      ],
+      "where": "dentist's floss reel, Dental Suite",
+      "gate": "Tilt gate on the suite door (lean east, wedge it), or Doodle/Phase/Grow"
+    },
+    {
+      "power": "swap",
+      "floor": "hull",
+      "cell": [
+        20,
+        4
+      ],
+      "where": "ceiling trolley, Rib Hall",
+      "gate": "Lean the level west (bell or pipe), then Stretch grab or Doodle ladder; or Pocket Rocket"
+    },
+    {
+      "power": "gravity",
+      "floor": "hull",
+      "cell": [
+        41,
+        14
+      ],
+      "where": "stuck to the CEILING of the Ballast Tank",
+      "gate": "Loot falls up, remember? Reach with Stretch, Doodle ladder, or Pocket Rocket"
+    },
+    {
+      "power": "grow",
+      "floor": "gut",
+      "cell": [
+        28,
+        3
+      ],
+      "where": "vault pedestal",
+      "gate": "vault (feed Gerald)"
+    },
+    {
+      "power": "phase",
+      "floor": "gut",
+      "cell": [
+        32,
+        3
+      ],
+      "where": "vault pedestal",
+      "gate": "vault (feed Gerald)"
+    }
+  ],
+  "prize": {
+    "id": "pearl",
+    "name": "The Great Pearl",
+    "floor": "gut",
+    "cell": [
+      30,
+      5
+    ],
+    "notes": "A gold-dipped pearl the size of a beach ball, on a pedestal in Gerald's second stomach. Heavy: 2 normal heroes carry it at 60% speed, or 1 Grown hero at full speed. Cannot climb ladders when carried by non-Grown (two hands). Gravity quirk: when set down it falls UP. Phasing while holding it drops it through the floor, which in this lair is the wrong direction. Lifting it wakes Gerald and starts the collapse.",
+    "carry_speed_mult": 0.6
+  },
+  "guards": [
+    {
+      "id": "g1",
+      "name": "Gangway Gus",
+      "type": "watcher",
+      "floor": "quay",
+      "start": [
+        10,
+        20
+      ],
+      "route": [],
+      "behavior": "static",
+      "look_sweep_deg": 90,
+      "look_period_s": 8,
+      "notes": "Watches the foot of the gangway. Waves deckhands through. Eats a sandwich every 40 s (3 s head down)."
+    },
+    {
+      "id": "g2",
+      "name": "Deckhand Dot",
+      "type": "watcher",
+      "floor": "deck",
+      "start": [
+        3,
+        12
+      ],
+      "route": [
+        [
+          3,
+          12
+        ],
+        [
+          30,
+          12
+        ],
+        [
+          30,
+          15
+        ],
+        [
+          3,
+          15
+        ]
+      ],
+      "wait_s": {
+        "30,12": 2
+      },
+      "speed_mps": 2.2,
+      "notes": "Loops the Dorsal Yard. Slides when the level tilts (stunned 3 s on hitting a wall)."
+    },
+    {
+      "id": "g3",
+      "name": "Crane Carl",
+      "type": "watcher",
+      "floor": "deck",
+      "start": [
+        40,
+        2
+      ],
+      "route": [],
+      "behavior": "static",
+      "look_sweep_deg": 60,
+      "look_period_s": 6,
+      "notes": "Sits in the crane cab, 3 cells from the crane plant spot. Dozes for 8 s every 30 s."
+    },
+    {
+      "id": "g4",
+      "name": "Bunk Boris",
+      "type": "watcher",
+      "floor": "deck",
+      "start": [
+        20,
+        5
+      ],
+      "route": [],
+      "behavior": "asleep",
+      "wake_noise": 35,
+      "notes": "Asleep on a bunk. Wakes at noise 35 or if shaken. Night owl: all the day shift stay down until noise 65."
+    },
+    {
+      "id": "g5",
+      "name": "Bridge Betty",
+      "type": "watcher",
+      "floor": "deck",
+      "start": [
+        29,
+        3
+      ],
+      "route": [
+        [
+          29,
+          3
+        ],
+        [
+          29,
+          6
+        ],
+        [
+          33,
+          6
+        ],
+        [
+          33,
+          3
+        ]
+      ],
+      "wait_s": {
+        "29,3": 15
+      },
+      "speed_mps": 1.8,
+      "notes": "Sits under the menu board for 15 s, then does a lap past the radio. Guards the Tide Clock key."
+    },
+    {
+      "id": "g6",
+      "name": "Hush Harriet",
+      "type": "listener",
+      "floor": "hull",
+      "start": [
+        18,
+        2
+      ],
+      "route": [
+        [
+          18,
+          2
+        ],
+        [
+          24,
+          2
+        ],
+        [
+          24,
+          6
+        ],
+        [
+          18,
+          6
+        ]
+      ],
+      "wait_s": {
+        "24,6": 3
+      },
+      "speed_mps": 1.6,
+      "hear_m": {
+        "sneak": 1.5,
+        "walk": 4,
+        "sprint": 9,
+        "grown_step": 20,
+        "power_use": 6
+      },
+      "notes": "NEW TYPE, Listener. Hears instead of sees: her cone is a sound circle. Walks softly, shushes everything. Walls do not stop sound, only distance."
+    },
+    {
+      "id": "g7",
+      "name": "Boiler Bob",
+      "type": "watcher",
+      "floor": "hull",
+      "start": [
+        3,
+        4
+      ],
+      "route": [
+        [
+          3,
+          4
+        ],
+        [
+          11,
+          4
+        ],
+        [
+          11,
+          7
+        ],
+        [
+          3,
+          7
+        ]
+      ],
+      "wait_s": {
+        "11,7": 5
+      },
+      "speed_mps": 2.0,
+      "notes": "Checks the valve at [12,6] every lap."
+    },
+    {
+      "id": "g8",
+      "name": "Hold Hank",
+      "type": "watcher",
+      "floor": "hull",
+      "start": [
+        4,
+        11
+      ],
+      "route": [
+        [
+          4,
+          11
+        ],
+        [
+          21,
+          11
+        ],
+        [
+          21,
+          16
+        ],
+        [
+          4,
+          16
+        ]
+      ],
+      "speed_mps": 2.0,
+      "notes": "Rides loose crates down the slope like a surfer. Not on purpose."
+    },
+    {
+      "id": "g9",
+      "name": "Kennel Keith",
+      "type": "watcher",
+      "floor": "hull",
+      "start": [
+        29,
+        7
+      ],
+      "route": [
+        [
+          29,
+          7
+        ],
+        [
+          41,
+          7
+        ]
+      ],
+      "wait_s": {
+        "41,7": 4,
+        "29,7": 2
+      },
+      "speed_mps": 1.8,
+      "notes": "Walks the Feed Gallery back and forth. Pet lover: he whistles for Biscuit at the east end."
+    },
+    {
+      "id": "g10",
+      "name": "Diver Dee",
+      "type": "listener",
+      "floor": "gut",
+      "start": [
+        3,
+        3
+      ],
+      "route": [
+        [
+          3,
+          3
+        ],
+        [
+          22,
+          3
+        ],
+        [
+          22,
+          15
+        ],
+        [
+          3,
+          15
+        ]
+      ],
+      "wait_s": {
+        "22,3": 4
+      },
+      "speed_mps": 1.4,
+      "hear_m": {
+        "sneak": 1,
+        "walk": 2.5,
+        "sprint": 6,
+        "grown_step": 14,
+        "power_use": 4
+      },
+      "notes": "Listener in an acid-proof diving suit. Helmet muffles her ears (shorter hearing than Harriet). Walks the stomach ledge ring. Immune to acid. Slides on tilt like everyone."
+    }
+  ],
+  "alarm": {
+    "levels": [
+      {
+        "level": 0,
+        "name": "calm"
+      },
+      {
+        "level": 1,
+        "name": "suspicious",
+        "effects": [
+          "guards +25% speed",
+          "vision cone +30%",
+          "Listener hearing +30%",
+          "doorman checks everyone, Big Guy suspicion fills 2x faster"
+        ]
+      },
+      {
+        "level": 2,
+        "name": "lockdown",
+        "effects": [
+          "guards chase on sight",
+          "shutters drop on d_mess_yard, d_rib_hold, d_yard_court (Phase, Grow, or Doodle a door to pass)",
+          "the feeding menu shows on every ETA TV in the lair, so anyone can read it"
+        ]
+      }
+    ],
+    "notes": "Alarm (guards seeing you) and noise (Gerald hearing you) are separate meters. Wake adds +1 alarm. A loud team still has a path."
+  },
+  "noise": {
+    "max": 100,
+    "decay_per_s": 1.0,
+    "decay_delay_s": 3,
+    "thresholds": {
+      "stir": 35,
+      "shift": 65,
+      "wake": 100
+    },
+    "sources": {
+      "walk": 0,
+      "sprint_per_s": 1,
+      "grown_step": 3,
+      "door_slam": 2,
+      "crate_landing": 4,
+      "glass_smash": 8,
+      "gong_or_bell": 12,
+      "pipe_bang": 8,
+      "guard_shout": 5,
+      "alarm_1": 10,
+      "alarm_2": 20,
+      "speed_crash": 10,
+      "clive_chatter_per_10s": 1,
+      "clive_trip": 6,
+      "lever_p1": 4,
+      "cargo_lift_ride": 10,
+      "chute_ride": 6,
+      "tug_start": 10,
+      "gravity_launch": 8,
+      "stretch_snap": 3,
+      "wrong_food": 25,
+      "sphincter_open_show_off": 15,
+      "doodle": 0,
+      "shrink": 0,
+      "phase": 0
+    },
+    "calming": {
+      "lullaby_valve": -25,
+      "insomniac_valve": -50
+    }
+  },
+  "tilt": {
+    "rule": "Gerald rolls toward the loudest noise made in the last 10 s: that side of the level goes DOWN. Direction = dominant axis from the lair centre cell [21,9].",
+    "implementation_note": "Do not rotate geometry. Rotate the gravity vector and roll the camera. Floors stay axis-aligned.",
+    "tiers": [
+      {
+        "id": "calm",
+        "noise": [
+          0,
+          34
+        ],
+        "max_deg": 2,
+        "effects": [
+          "snore cycle only"
+        ]
+      },
+      {
+        "id": "stir",
+        "noise": [
+          35,
+          64
+        ],
+        "max_deg": 3,
+        "effects": [
+          "creaks",
+          "barrels and carts drift 1 m/s",
+          "sleeping guards wake (Boris)"
+        ]
+      },
+      {
+        "id": "shift",
+        "noise": [
+          65,
+          99
+        ],
+        "max_deg": 8,
+        "effects": [
+          "crates slide",
+          "running uphill -25%",
+          "standing on slick floors drifts you 1 m/s",
+          "tilt gates move"
+        ]
+      },
+      {
+        "id": "wake",
+        "noise": [
+          100,
+          100
+        ],
+        "max_deg": 18,
+        "effects": [
+          "everything slides",
+          "guards slide and stun on walls",
+          "alarm +1",
+          "roar: all guards run to the loudest spot",
+          "then noise resets to 60"
+        ]
+      }
+    ],
+    "states": [
+      {
+        "id": "flat",
+        "deg": 0,
+        "slide": [
+          0,
+          0
+        ]
+      },
+      {
+        "id": "lean_e",
+        "slide": [
+          1,
+          0
+        ],
+        "note": "east edge down"
+      },
+      {
+        "id": "lean_w",
+        "slide": [
+          -1,
+          0
+        ],
+        "note": "west edge down"
+      },
+      {
+        "id": "lean_n",
+        "slide": [
+          0,
+          -1
+        ],
+        "note": "north edge (row 0) down"
+      },
+      {
+        "id": "lean_s",
+        "slide": [
+          0,
+          1
+        ],
+        "note": "south edge down, toward the harbour"
+      }
+    ],
+    "timing_s": {
+      "ramp_in": 2,
+      "hold": 8,
+      "ramp_out": 3,
+      "cooldown": 6
+    },
+    "snore_cycle": {
+      "period_s": 40,
+      "inhale_s": 6,
+      "inhale_state": "lean_w",
+      "inhale_deg": 2,
+      "exhale_s": 6,
+      "exhale_state": "lean_e",
+      "exhale_deg": 2,
+      "gill_open": "inhale",
+      "blowhole_gust": "exhale"
+    },
+    "surfaces": {
+      "slick": [
+        "hold",
+        "ribhall"
+      ],
+      "grip": [
+        "all others"
+      ]
+    },
+    "gravity_bubble_ignores_tilt": true,
+    "loose_objects": [
+      {
+        "id": "food_fish",
+        "floor": "hull",
+        "cell": [
+          3,
+          13
+        ]
+      },
+      {
+        "id": "food_tyre",
+        "floor": "hull",
+        "cell": [
+          8,
+          14
+        ]
+      },
+      {
+        "id": "food_cake",
+        "floor": "hull",
+        "cell": [
+          14,
+          13
+        ]
+      },
+      {
+        "id": "food_anchor",
+        "floor": "hull",
+        "cell": [
+          18,
+          14
+        ]
+      },
+      {
+        "id": "food_barrel",
+        "floor": "hull",
+        "cell": [
+          23,
+          13
+        ]
+      },
+      {
+        "id": "lifeboat",
+        "floor": "deck",
+        "cell": [
+          7,
+          3
+        ]
+      },
+      {
+        "id": "sandwich_cart",
+        "floor": "deck",
+        "cell": [
+          16,
+          12
+        ]
+      },
+      {
+        "id": "trolley",
+        "floor": "hull",
+        "cell": [
+          20,
+          4
+        ],
+        "rail": [
+          [
+            15,
+            4
+          ],
+          [
+            25,
+            4
+          ]
+        ]
+      }
+    ],
+    "tilt_gates": [
+      {
+        "door": "d_rib_dental",
+        "opens_on": "lean_e",
+        "min_deg": 8
+      }
+    ]
+  },
+  "acid": {
+    "idle_y": -16.0,
+    "level_y": [
+      [
+        0,
+        -16.0
+      ],
+      [
+        10,
+        -12.0
+      ],
+      [
+        25,
+        -6.0
+      ],
+      [
+        40,
+        -3.0
+      ],
+      [
+        60,
+        3.0
+      ],
+      [
+        75,
+        6.0
+      ]
+    ],
+    "depth_rules": {
+      "ankle": "under 0.5 m: speed -30%",
+      "wading": "0.5 to 1.5 m: speed -60%, 3 s and you dissolve (captured)",
+      "submerged": "over 1.5 m: captured at once. Grown wades at half the depth. Shrunk dissolves at double"
+    },
+    "notes": "Floors flood bottom to top: gut ledge wet at t=10, hull floor wet at t=40, hull full at t=60, deck wet at t=75. Idle acid in the pool is already lethal to touch."
+  },
+  "traits": [
+    {
+      "id": "paranoid",
+      "name": "Paranoid",
+      "tell": "A camera dome watching another camera dome. Taped sign: 'WHO WATCHES THE WATCHERS? ME.'",
+      "informant": "He thinks the walls have eyes. He might be right.",
+      "effects": [
+        "8 camera domes switch on across deck, mess corridor and Feed Gallery: a camera sees you in a 90 degree cone, alarm +1, Doodle a hat on it or Shrink under it",
+        "Doors re-lock 15 s after you open them (keycard or lever again)",
+        "BUT the cameras are slow to turn: they pause 2 s at each end"
+      ]
+    },
+    {
+      "id": "night_owl",
+      "name": "Night owl",
+      "tell": "A mountain of energy drink cans and a wall clock stuck at 3:00 with the sun out.",
+      "informant": "He never goes to bed before sunrise.",
+      "effects": [
+        "Villain ETA starts 3:00 shorter",
+        "Day shift is asleep in bunks: Boris, Hank and Keith stay asleep until noise 65 instead of 35",
+        "Guards that are awake have -20% vision cones (nobody's had coffee yet)"
+      ]
+    },
+    {
+      "id": "show_off",
+      "name": "Show-off",
+      "tell": "A 4 m banner of Leviathan's face, a red carpet up the gangway, a confetti cannon aimed at nothing.",
+      "informant": "Everything he owns is gold and facing the street.",
+      "effects": [
+        "Spotlights sweep the Dorsal Yard and Blowhole Court (3 s per sweep, caught in one = alarm +1)",
+        "Canisters glow: power hum range doubled",
+        "Opening the sphincter plays a fanfare: noise +15; lifting the Pearl triggers fireworks, so the collapse starts with +20 noise (Gerald wakes at once)"
+      ]
+    },
+    {
+      "id": "pet_lover",
+      "name": "Pet lover",
+      "tell": "Giant claw scratches on the pier posts and a washing-up-bowl-sized dish labelled BISCUIT.",
+      "informant": "Never trust a man who talks to his crab.",
+      "effects": [
+        "Biscuit the hermit crab roams the hull and gut ledge: touching you = alarm +1 and you are carried to the cells",
+        "Biscuit is not fooled by cones: he smells the Package (Clive must be stashed)",
+        "Lure him: a Doodled fish or a dropped sandwich keeps him busy for 12 s",
+        "Guards are gentler: they carry treats, and ignore a hero for 2 s if a crab is next to them"
+      ]
+    },
+    {
+      "id": "vain",
+      "name": "Vain",
+      "tell": "A full-length mirror bolted to the deck rail, a gold comb on a chain, and three framed portraits of the same man.",
+      "informant": "He has fourteen mirrors. In a lair.",
+      "effects": [
+        "Guards stop 3 s at every mirror to fix their hair (about 9 mirrors around the lair)",
+        "Mirrors let guards see round corners (a mirror cone covers one extra corner)",
+        "Monologue flattery lasts twice as long. Flatter him about his chin."
+      ]
+    },
+    {
+      "id": "insomniac",
+      "name": "Insomniac",
+      "tell": "A tally wall of sheep counted to 11,402 and a kettle that is permanently warm.",
+      "informant": "He has not slept since the harbour was finished. Do not wait for him to nod off.",
+      "effects": [
+        "Immune to the Monologue: flattery does nothing, caught = captured fast",
+        "He keeps Gerald heavily sedated: noise tiers are +15 higher and lullaby valves do -50 (twice as strong)",
+        "His night pacing is heard on the TVs as a squeaky floorboard, 5 s before the ETA hits zero"
+      ]
+    }
+  ],
+  "vault_puzzle": {
+    "type": "feeding_order",
+    "foods": [
+      "fish",
+      "tyre",
+      "cake",
+      "anchor",
+      "barrel"
+    ],
+    "menu_length": 3,
+    "random_per_run": true,
+    "menu_board": "menu",
+    "feeder": "feeder_chute",
+    "feedback": "belly_lights",
+    "wrong_food": "Gerald hiccups: noise +25, menu order resets, food is spat back onto the ledge (alarm 0).",
+    "lockdown": "At alarm 2 the menu also shows on every ETA TV.",
+    "notes": "Food crates are loose objects on a slick hold. Tilt can slide them toward the throat door for you. A Rewind undoes a wrong feed (no hiccup if it happens within 4 s)."
+  },
+  "package": {
+    "id": "clive",
+    "name": "Clive Mudge",
+    "title": "Assistant Tooth Brusher to Gerald (4,000 teeth)",
+    "held_in": "dental",
+    "cell": [
+      30,
+      3
+    ],
+    "personality": "Anxious, chatty, loyal to Gerald, deeply into procedure. Defected because Leviathan made him brush Gerald's back teeth without a safety line. Wears a high-vis vest. Calls everyone 'colleague'.",
+    "free_by": "Open the Dental Suite door (tilt gate, Doodle, Phase, Grow) and cut his strap (2 s).",
+    "follows": true,
+    "follow_speed_mps": 2.0,
+    "hero_walk_mps": 4.0,
+    "carry": {
+      "carrier_speed_mult": 0.8,
+      "carrier_can_sprint": false,
+      "hands": 1,
+      "extra_noise_per_10s": 1
+    },
+    "clumsy": {
+      "trip_on_lean_deg": 8,
+      "trip_noise": 6,
+      "ladder_time_s": 20,
+      "ladder_needs_hero_below": true,
+      "refuses": [
+        "jump from 3 m or higher",
+        "acid",
+        "go first"
+      ]
+    },
+    "stash_ok": true,
+    "helps": [
+      {
+        "when": "freed",
+        "what": "Reveals the villain trait if the team has not learned it yet (once per run)"
+      },
+      {
+        "when": "freed",
+        "what": "Mutters the FIRST food on the menu in his sleep. 'Always starts with fish. Always.'"
+      },
+      {
+        "when": "asked at a lullaby valve",
+        "what": "Turns it himself, no jam: he loves Gerald (noise -25 once)"
+      },
+      {
+        "when": "in the getaway, on the ladder",
+        "what": "Shouts which rung is loose. Saves 2 s on the climb."
+      },
+      {
+        "when": "in the winch basket",
+        "what": "Counts the cranks aloud, so the two crankers stay in rhythm (winch 6 s becomes 5 s)"
+      }
+    ],
+    "opinions": [
+      "This is not the proper procedure.",
+      "Five safety breaches in that one corridor.",
+      "I'm not saying you're wrong, I'm saying a form exists.",
+      "Can we take the stairs? I like stairs.",
+      "Gerald hates it when you do that.",
+      "I want it noted that I said 'left'."
+    ],
+    "greed_choice": "Winch basket holds one cargo: the Pearl or Clive. Carrying Clive also leaves you a hand short. The Pearl needs two carriers or a Grown hero. 'Drop the gold or leave the henchman?'",
+    "reward": "Clive joins the HQ roster as a support character (HQ: shows trap rooms; carries a bucket). Counts as 'Package rescued' on the newspaper."
+  },
+  "last_stand": {
+    "points": [
+      {
+        "id": "ls1",
+        "door": "b2_bulkhead",
+        "wheel_cell": [
+          26,
+          13
+        ],
+        "floor": "hull",
+        "hold_s": 20,
+        "effect": "Keeps acid out of the Cargo Hold and the lift for 20 s extra. Holder is on the throat side and is swept into the gut when the wheel gives.",
+        "earliest_t": 15
+      },
+      {
+        "id": "ls2",
+        "door": "d_yard_court",
+        "wheel_cell": [
+          34,
+          13
+        ],
+        "floor": "deck",
+        "hold_s": 25,
+        "effect": "Holds the court door against the Relief Squad (3 guards from the bridge, spawned at alarm 2 or t=10) so the crane route stays clear.",
+        "earliest_t": 10
+      }
+    ],
+    "captured_after": true,
+    "unlocks": "next_run_rescue: the held hero is the Package in the next run's mission, in a cell somewhere in Leviathan's new lair.",
+    "echo_substitute": "With Echo Army your echo can hold the wheel for 10 s. No capture, no unlock, half the time.",
+    "wins": "The hero still counts as captured, but the run is a win if another hero gets the Pearl out."
+  },
+  "villain_eta": {
+    "start_s": 1320,
+    "night_owl_delta_s": -180,
+    "stalls": [
+      "stall_yacht",
+      "stall_radio"
+    ],
+    "tv_markers": [
+      "tv_mess",
+      "tv_bridge",
+      "tv_rib"
+    ],
+    "at_zero": "Leviathan's yacht docks at the pier. He walks up the gangway as a roaming boss. The tug berth is blocked (tug plant fails); crane and long way still work. His monologue picks fights with Gerald.",
+    "notes": "ETA and Monologue behave as in level 02. See traits for Vain and Insomniac."
+  },
+  "escapes": [
+    {
+      "id": "tug",
+      "planted_at": "plant_tug",
+      "route": [
+        "vault",
+        "stomach",
+        "gullet",
+        "throat",
+        "hold",
+        "yard",
+        "gangway",
+        "quay"
+      ],
+      "brisk_time_s": 55,
+      "shortcut": "Upside-Down Heist from [30,15] in the gullet lifts team, Pearl and Clive into the throat room in 3 s (saves about 14 s, about 41 s total). The cargo lift is the other fast way (needs P1, dies at t=30)."
+    },
+    {
+      "id": "crane",
+      "planted_at": "plant_crane",
+      "route": [
+        "vault",
+        "stomach",
+        "gullet",
+        "throat",
+        "ballast",
+        "blowhole",
+        "court",
+        "quay"
+      ],
+      "brisk_time_s": 50,
+      "shortcut": "A hero with Gravity floats up the blowhole holding the Pearl: about 36 s. The crane hook hoists the rest."
+    },
+    {
+      "id": "long_way",
+      "planted_at": null,
+      "route": [
+        "vault",
+        "stomach",
+        "gullet",
+        "throat",
+        "hold",
+        "ribhall",
+        "mess",
+        "yard",
+        "gangway",
+        "quay"
+      ],
+      "brisk_time_s": 72,
+      "notes": "Pearl goes up in the winch basket (two crankers), everyone else climbs. Then the lift (until t=30), mess stairs, yard, gangway, run the pier to the ferry steps. Hard but possible: it is 3 s inside the collapse."
+    }
+  ],
+  "collapse": [
+    {
+      "t": 0,
+      "event": "Pearl lifted. Gerald wakes: roar, sirens, noise locked at 100 for 6 s. Acid starts to rise. Vault door will not reopen. Relief Squad (3 guards) leaves the bridge if alarm is 2."
+    },
+    {
+      "t": 2,
+      "event": "First roll: lean EAST 12 deg for 8 s. Helps you slide toward the gullet door, helps the Pearl slide too.",
+      "rooms": [
+        "stomach",
+        "vault"
+      ]
+    },
+    {
+      "t": 10,
+      "event": "Acid reaches the stomach ledge (ankle deep). Ledge ring slows you by 30%.",
+      "rooms": [
+        "stomach"
+      ]
+    },
+    {
+      "t": 14,
+      "event": "Lean NORTH 14 deg for 8 s: uphill to the gullet. Sliding loot goes the wrong way.",
+      "rooms": [
+        "stomach",
+        "vault"
+      ]
+    },
+    {
+      "t": 20,
+      "event": "Lights flicker. Lullaby valves are dead.",
+      "rooms": [
+        "hull"
+      ]
+    },
+    {
+      "t": 25,
+      "event": "Acid is 6 m up the gullet. Ladder base and chute are underwater. Anyone below the waterline is captured. Winch basket sinks.",
+      "rooms": [
+        "gullet"
+      ]
+    },
+    {
+      "t": 30,
+      "event": "Power fails. Cargo lift and generator die. Lean WEST 16 deg for 6 s.",
+      "rooms": [
+        "hull"
+      ]
+    },
+    {
+      "t": 40,
+      "event": "Acid wets the hull floor (Throat Shaft, then Feed Gallery, then Ballast). Ankle deep.",
+      "rooms": [
+        "throat",
+        "corridor",
+        "ballast"
+      ]
+    },
+    {
+      "t": 50,
+      "event": "Rib Hall and Cargo Hold waist deep (Last Stand LS1 delays the hold by 20 s). Lean SOUTH 18 deg: the whole deck points at the harbour.",
+      "rooms": [
+        "ribhall",
+        "hold",
+        "yard"
+      ]
+    },
+    {
+      "t": 60,
+      "event": "Hull full to the ceiling. Dorsal Yard cargo slides into the sea. Crane swings. Last chance for the mess stairs.",
+      "rooms": [
+        "hull",
+        "yard"
+      ]
+    },
+    {
+      "t": 68,
+      "event": "Gangway sways and bends toward the water. Tug horn jams on.",
+      "rooms": [
+        "quay"
+      ]
+    },
+    {
+      "t": 75,
+      "event": "Acid reaches the deck. Lair folds in. Anyone inside is captured. If at least one hero escaped with the Pearl, the run is a win."
+    }
+  ]
+}

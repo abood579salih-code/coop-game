@@ -1,0 +1,417 @@
+{
+ "version": 1,
+ "_doc": "Run modifiers. perks: per-player pick-1-of-3 at each Phone Booth (rarity common/rare/legendary). curses: optional, heat +0..10 and fame_bonus_pct. villain_traits: rolled per run, discovered via finding tools, informant reveals one free.",
+ "perks": [
+  {
+   "id": "snack_stash",
+   "name": "Emergency Sandwich",
+   "rarity": "common",
+   "effect": "Revive timer in the jar is 25% slower",
+   "params": {
+    "jar_timer_mult": 1.25
+   }
+  },
+  {
+   "id": "comfy_shoes",
+   "name": "Suspiciously Comfy Shoes",
+   "rarity": "common",
+   "effect": "Footstep noise -20%",
+   "params": {
+    "noise_mult": 0.8
+   }
+  },
+  {
+   "id": "juice_box",
+   "name": "Juice Box",
+   "rarity": "common",
+   "effect": "Start each floor with +15 Juice",
+   "params": {
+    "juice_start": 15
+   }
+  },
+  {
+   "id": "big_pockets",
+   "name": "Cargo Shorts",
+   "rarity": "common",
+   "effect": "Carry 1 extra small loot item without slowdown",
+   "params": {
+    "extra_small_slots": 1
+   }
+  },
+  {
+   "id": "lucky_sock",
+   "name": "Lucky Sock",
+   "rarity": "common",
+   "effect": "Interact speed +20%",
+   "params": {
+    "interact_mult": 1.2
+   }
+  },
+  {
+   "id": "tiny_umbrella",
+   "name": "Tiny Umbrella",
+   "rarity": "common",
+   "effect": "Fall damage and glide drop reduced; glide lasts 30% longer",
+   "params": {
+    "glide_mult": 1.3,
+    "fall_dmg_mult": 0.5
+   }
+  },
+  {
+   "id": "fan_mail",
+   "name": "Fan Mail",
+   "rarity": "common",
+   "effect": "Cash from street heroics +25%",
+   "params": {
+    "street_cash_mult": 1.25
+   }
+  },
+  {
+   "id": "coffee_thermos",
+   "name": "Bottomless Thermos",
+   "rarity": "common",
+   "effect": "Sprint stamina regen +30%",
+   "params": {
+    "stamina_regen_mult": 1.3
+   }
+  },
+  {
+   "id": "sticky_notes",
+   "name": "Sticky Notes Addict",
+   "rarity": "common",
+   "effect": "Code clues show up as map pings",
+   "params": {
+    "clue_ping": true
+   }
+  },
+  {
+   "id": "rubber_duck",
+   "name": "Rubber Duck",
+   "rarity": "common",
+   "effect": "Squeaky duck distracts guards in 6m once per floor",
+   "params": {
+    "distract_radius_m": 6.0,
+    "charges_per_floor": 1
+   }
+  },
+  {
+   "id": "hand_sanitizer",
+   "name": "Hand Sanitizer",
+   "rarity": "common",
+   "effect": "Fingerprint-based alarms ignore you",
+   "params": {
+    "ignore_fingerprint_alarms": true
+   }
+  },
+  {
+   "id": "second_wind",
+   "name": "Second Wind Chime",
+   "rarity": "common",
+   "effect": "Power cooldowns -10%",
+   "params": {
+    "cooldown_mult": 0.9
+   }
+  },
+  {
+   "id": "cape_clip",
+   "name": "Break-Away Cape",
+   "rarity": "rare",
+   "effect": "Grabbed by a guard? Cape tears, you escape once per floor",
+   "params": {
+    "escape_grab_per_floor": 1
+   }
+  },
+  {
+   "id": "mix_tape",
+   "name": "Questionable Mix Tape",
+   "rarity": "rare",
+   "effect": "Allies within 8m get +10% move speed while you hum",
+   "params": {
+    "aura_radius_m": 8.0,
+    "ally_speed_mult": 1.1
+   }
+  },
+  {
+   "id": "power_nap",
+   "name": "Power Nap",
+   "rarity": "rare",
+   "effect": "Standing still 3s gives +25% Juice from pickups for 20s",
+   "params": {
+    "stand_s": 3.0,
+    "juice_mult": 1.25,
+    "duration_s": 20.0
+   }
+  },
+  {
+   "id": "rear_view",
+   "name": "Rear-View Monocle",
+   "rarity": "rare",
+   "effect": "Ping guards behind you within 10m",
+   "params": {
+    "detect_back_radius_m": 10.0
+   }
+  },
+  {
+   "id": "greedy_gloves",
+   "name": "Greedy Gloves",
+   "rarity": "rare",
+   "effect": "Loot value +15%, loot weighs 20% more",
+   "params": {
+    "loot_value_mult": 1.15,
+    "loot_weight_mult": 1.2
+   }
+  },
+  {
+   "id": "emergency_wig",
+   "name": "Emergency Wig",
+   "rarity": "rare",
+   "effect": "Disguise suspicion rises 30% slower",
+   "params": {
+    "suspicion_rate_mult": 0.7
+   }
+  },
+  {
+   "id": "fusion_flair",
+   "name": "High-Five Fanatic",
+   "rarity": "rare",
+   "effect": "Fusion charge time -30%",
+   "params": {
+    "fusion_charge_mult": 0.7
+   }
+  },
+  {
+   "id": "lair_map_tattoo",
+   "name": "Lair Map Tattoo",
+   "rarity": "rare",
+   "effect": "Reveals one secret room per floor on your map",
+   "params": {
+    "secret_rooms_per_floor": 1
+   }
+  },
+  {
+   "id": "quirk_polish",
+   "name": "Quirk Polish",
+   "rarity": "legendary",
+   "effect": "Once per floor, a power's quirk skips its next trigger",
+   "params": {
+    "quirk_skips_per_floor": 1
+   }
+  },
+  {
+   "id": "evil_twin_hat",
+   "name": "Evil Twin Hat",
+   "rarity": "legendary",
+   "effect": "Henchmen sometimes mistake you for their boss and salute",
+   "params": {
+    "salute_chance": 0.2
+   }
+  },
+  {
+   "id": "plot_armor",
+   "name": "Plot Armor",
+   "rarity": "legendary",
+   "effect": "First downing each floor is replaced by a dramatic stumble, no jar",
+   "params": {
+    "downs_ignored_per_floor": 1
+   }
+  },
+  {
+   "id": "fame_whisperer",
+   "name": "Fame Whisperer",
+   "rarity": "legendary",
+   "effect": "Fame earned +25% from this hero's actions",
+   "params": {
+    "fame_mult": 1.25
+   }
+  }
+ ],
+ "curses": [
+  {
+   "id": "squeaky_floors",
+   "name": "Squeaky Floors",
+   "rarity": "curse",
+   "effect": "All floors squeak; noise +30%",
+   "params": {
+    "noise_mult": 1.3
+   },
+   "heat": 1,
+   "fame_bonus_pct": 10
+  },
+  {
+   "id": "tiny_hats",
+   "name": "Everyone Wears Tiny Hats",
+   "rarity": "curse",
+   "effect": "Guards detect you 15% faster, hats are cute though",
+   "params": {
+    "detect_speed_mult": 1.15
+   },
+   "heat": 1,
+   "fame_bonus_pct": 10
+  },
+  {
+   "id": "butter_gloves",
+   "name": "Butter Gloves",
+   "rarity": "curse",
+   "effect": "Drop held item on any sprint start",
+   "params": {
+    "drop_on_sprint": true
+   },
+   "heat": 1,
+   "fame_bonus_pct": 12
+  },
+  {
+   "id": "fog_of_war_machine",
+   "name": "Fog Machine Fiasco",
+   "rarity": "curse",
+   "effect": "Halves visibility radius on map",
+   "params": {
+    "vision_mult": 0.5
+   },
+   "heat": 2,
+   "fame_bonus_pct": 18
+  },
+  {
+   "id": "clingy_pet",
+   "name": "Clingy Pet",
+   "rarity": "curse",
+   "effect": "Villain's pet trails you and meows loudly every 20s",
+   "params": {
+    "pet_follow": true,
+    "meow_interval_s": 20
+   },
+   "heat": 2,
+   "fame_bonus_pct": 15
+  },
+  {
+   "id": "echo_chamber",
+   "name": "Echo Chamber",
+   "rarity": "curse",
+   "effect": "Your voice chat echoes to guards within 12m",
+   "params": {
+    "voice_range_m": 12.0
+   },
+   "heat": 2,
+   "fame_bonus_pct": 18
+  },
+  {
+   "id": "overtime",
+   "name": "Mandatory Overtime",
+   "rarity": "curse",
+   "effect": "Villain ETA clock runs 25% faster",
+   "params": {
+    "eta_speed_mult": 1.25
+   },
+   "heat": 3,
+   "fame_bonus_pct": 25
+  },
+  {
+   "id": "shiny_loot",
+   "name": "Suspiciously Shiny Loot",
+   "rarity": "curse",
+   "effect": "Loot glows; guards path to it first",
+   "params": {
+    "loot_glow": true,
+    "guard_attract": true
+   },
+   "heat": 3,
+   "fame_bonus_pct": 25
+  },
+  {
+   "id": "slippery_slope",
+   "name": "Slippery Slope",
+   "rarity": "curse",
+   "effect": "All floors have slipperiness; momentum persists 2x",
+   "params": {
+    "friction_mult": 0.5
+   },
+   "heat": 2,
+   "fame_bonus_pct": 15
+  },
+  {
+   "id": "diva_villain",
+   "name": "Diva Villain",
+   "rarity": "curse",
+   "effect": "Villain returns once at 50% of lair; 3 min earlier in Getaway",
+   "params": {
+    "early_return": true,
+    "getaway_timer_mult": 0.8
+   },
+   "heat": 4,
+   "fame_bonus_pct": 35
+  }
+ ],
+ "villain_traits": [
+  {
+   "id": "paranoid",
+   "name": "Paranoid",
+   "rarity": "trait",
+   "effect": "Extra cameras, guards recheck doors every 30s, loud noise triggers a full lockdown",
+   "discovery": "Heard muttering in Throw Voice eavesdrop; diary full of 'THEY ARE WATCHING' and door locks everywhere",
+   "params": {
+    "extra_cameras": 6,
+    "door_recheck_s": 30,
+    "lockdown_noise_threshold": 6
+   }
+  },
+  {
+   "id": "night_owl",
+   "name": "Night Owl",
+   "rarity": "trait",
+   "effect": "Lair is dark and guards wear night-vision; flashlight beam pings; sleeps through the day gala",
+   "discovery": "Blackout curtains, coffee stains; a lair TV shows him ordering midnight pizza; lights are off by default",
+   "params": {
+    "darkness": 0.7,
+    "guard_night_vision": true,
+    "eta_bonus_s": -60
+   }
+  },
+  {
+   "id": "show_off",
+   "name": "Show-off",
+   "rarity": "trait",
+   "effect": "Best loot stays in glass display cases in plain view; alarms are fanfares that attract more guards",
+   "discovery": "Trophy hall with spotlights; blueprint leaks 'Unveiling Soon'; informant hears gala bragging",
+   "params": {
+    "loot_in_open": true,
+    "alarm_fanfare": true,
+    "vault_extra_guard_per_alarm": 1
+   }
+  },
+  {
+   "id": "pet_lover",
+   "name": "Pet Lover",
+   "rarity": "trait",
+   "effect": "Guards carry treats; pets roam and sniff you out; bribe with treats to ignore you",
+   "discovery": "Fur on furniture, pet doors in hallways, treat jars; the Telepath hears 'who's a good boy?'",
+   "params": {
+    "pet_count": 3,
+    "pet_sniff_radius_m": 8.0,
+    "treat_bribe_s": 20
+   }
+  },
+  {
+   "id": "vain",
+   "name": "Vain",
+   "rarity": "trait",
+   "effect": "Mirrors everywhere; guards stop to fix hair; villain stalls if you flatter his portrait",
+   "discovery": "Portraits on every wall, mirror frames, hairspray scent; Power hum is louder near mirrors",
+   "params": {
+    "mirror_count": 12,
+    "guard_hair_stall_s": 3.0,
+    "monologue_bonus_s": 15
+   }
+  },
+  {
+   "id": "insomniac",
+   "name": "Insomniac",
+   "rarity": "trait",
+   "effect": "Never sleeps; Monologue flattery fails; guards patrol without gaps, but are tired and slow to react",
+   "discovery": "Dozens of coffee mugs, 'REST' sign crossed out, bags under eyes in photos; a Telepath can't read dreams",
+   "params": {
+    "monologue_immune": true,
+    "patrol_gap_mult": 0.0,
+    "guard_react_mult": 1.3
+   }
+  }
+ ]
+}

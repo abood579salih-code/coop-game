@@ -1,0 +1,610 @@
+{
+ "version": 1,
+ "_doc": "Economy tuning. cash banked on escape; juice in-run (50 percent kept on wipe); fame is meta; heat per difficulty.json. weight_kg slows Getaway: see weight_rules.",
+ "loot_items": [
+  {
+   "id": "gold_rubber_duck",
+   "name": "Solid Gold Rubber Duck",
+   "cash": 400,
+   "weight_kg": 2,
+   "rarity": "common",
+   "spawn_weight": 10,
+   "note": "Squeaks when grabbed"
+  },
+  {
+   "id": "jumbo_pearl",
+   "name": "Suspiciously Big Pearl",
+   "cash": 650,
+   "weight_kg": 3,
+   "rarity": "common",
+   "spawn_weight": 9,
+   "note": ""
+  },
+  {
+   "id": "diamond_toupee",
+   "name": "Diamond-Studded Toupee",
+   "cash": 900,
+   "weight_kg": 1,
+   "rarity": "common",
+   "spawn_weight": 8,
+   "note": "Hair-raising"
+  },
+  {
+   "id": "silver_spoon_set",
+   "name": "Ceremonial Soup Spoons",
+   "cash": 500,
+   "weight_kg": 4,
+   "rarity": "common",
+   "spawn_weight": 9,
+   "note": ""
+  },
+  {
+   "id": "monocle_of_regret",
+   "name": "Monocle of Regret",
+   "cash": 700,
+   "weight_kg": 1,
+   "rarity": "common",
+   "spawn_weight": 8,
+   "note": ""
+  },
+  {
+   "id": "emerald_frisbee",
+   "name": "Emerald Frisbee",
+   "cash": 1100,
+   "weight_kg": 2,
+   "rarity": "uncommon",
+   "spawn_weight": 6,
+   "note": ""
+  },
+  {
+   "id": "ming_vase_replica",
+   "name": "Probably Real Vase",
+   "cash": 1300,
+   "weight_kg": 6,
+   "rarity": "uncommon",
+   "spawn_weight": 6,
+   "note": "Breaks if bumped; penalty applies"
+  },
+  {
+   "id": "golden_toaster",
+   "name": "Golden Toaster",
+   "cash": 1500,
+   "weight_kg": 5,
+   "rarity": "uncommon",
+   "spawn_weight": 5,
+   "note": "Pops with surprise"
+  },
+  {
+   "id": "villain_diary",
+   "name": "Villain's Embarrassing Diary",
+   "cash": 1200,
+   "weight_kg": 1,
+   "rarity": "uncommon",
+   "spawn_weight": 5,
+   "note": "Gives code clues and bonus fame"
+  },
+  {
+   "id": "crown_jewels_knockoff",
+   "name": "Crown Jewels (Slightly Off)",
+   "cash": 2000,
+   "weight_kg": 7,
+   "rarity": "uncommon",
+   "spawn_weight": 4,
+   "note": ""
+  },
+  {
+   "id": "ruby_bowling_ball",
+   "name": "Ruby Bowling Ball",
+   "cash": 2600,
+   "weight_kg": 9,
+   "rarity": "rare",
+   "spawn_weight": 3,
+   "note": ""
+  },
+  {
+   "id": "platinum_piano_key",
+   "name": "Platinum Piano Key",
+   "cash": 1800,
+   "weight_kg": 1,
+   "rarity": "rare",
+   "spawn_weight": 3,
+   "note": "Plays a note when picked"
+  },
+  {
+   "id": "fossil_wishbone",
+   "name": "Giant Fossil Wishbone",
+   "cash": 3000,
+   "weight_kg": 14,
+   "rarity": "rare",
+   "spawn_weight": 2,
+   "note": ""
+  },
+  {
+   "id": "solid_gold_cat",
+   "name": "Solid Gold Cat Statue",
+   "cash": 3500,
+   "weight_kg": 12,
+   "rarity": "rare",
+   "spawn_weight": 2,
+   "note": "Villain's cat hates it"
+  },
+  {
+   "id": "moon_in_a_jar",
+   "name": "Moon in a Jar",
+   "cash": 4200,
+   "weight_kg": 10,
+   "rarity": "epic",
+   "spawn_weight": 1.5,
+   "note": "Glows; guards see you from further"
+  },
+  {
+   "id": "sapphire_sofa",
+   "name": "Sapphire Sofa",
+   "cash": 5000,
+   "weight_kg": 25,
+   "rarity": "epic",
+   "spawn_weight": 1,
+   "note": "Needs two players to carry"
+  },
+  {
+   "id": "clock_of_everything",
+   "name": "Clock of Everything",
+   "cash": 5500,
+   "weight_kg": 8,
+   "rarity": "epic",
+   "spawn_weight": 1,
+   "note": "Ticks louder as ETA drops"
+  },
+  {
+   "id": "mayor_trophy_head",
+   "name": "Mayor's Mounted Trophy Head",
+   "cash": 1600,
+   "weight_kg": 6,
+   "rarity": "uncommon",
+   "spawn_weight": 4,
+   "note": ""
+  },
+  {
+   "id": "bag_of_unmarked_bills",
+   "name": "Bag of Mildly Marked Bills",
+   "cash": 1000,
+   "weight_kg": 3,
+   "rarity": "common",
+   "spawn_weight": 8,
+   "note": ""
+  },
+  {
+   "id": "vault_prize_generic",
+   "name": "Vault Prize (varies by villain)",
+   "cash": 6000,
+   "weight_kg": 15,
+   "rarity": "legendary",
+   "spawn_weight": 0,
+   "note": "Always one in final vault; counted for objective heist_vault"
+  },
+  {
+   "id": "tiny_gold_sock",
+   "name": "Tiny Gold Sock",
+   "cash": 300,
+   "weight_kg": 0.3,
+   "rarity": "common",
+   "spawn_weight": 10,
+   "note": "Packs light"
+  },
+  {
+   "id": "haunted_crown_cushion",
+   "name": "Haunted Crown Cushion",
+   "cash": 2200,
+   "weight_kg": 4,
+   "rarity": "rare",
+   "spawn_weight": 2.5,
+   "note": "Whispers; ghost-voice SFX"
+  }
+ ],
+ "weight_rules": {
+  "unslowed_carry_kg": 8,
+  "slow_per_kg_pct": 2.5,
+  "max_slow_pct": 55,
+  "two_player_carry_bonus": "items over 15 kg need 2 carriers, each counts half weight",
+  "drop_penalty": "dropped loot is lost unless picked up; 10 percent of its value is scored as style penalty if left behind (Greed Regret)"
+ },
+ "rarity_tiers": {
+  "common": {
+   "color": "white",
+   "value_mult": 1.0
+  },
+  "uncommon": {
+   "color": "green",
+   "value_mult": 1.2
+  },
+  "rare": {
+   "color": "blue",
+   "value_mult": 1.5
+  },
+  "epic": {
+   "color": "purple",
+   "value_mult": 2.0
+  },
+  "legendary": {
+   "color": "gold",
+   "value_mult": 3.0
+  }
+ },
+ "loot_spawn": {
+  "items_per_floor": [
+   6,
+   9
+  ],
+  "loot_value_total_expected_per_run": 7500,
+  "hidden_stash_chance": 0.15,
+  "ego_room_bonus": "villain's best loot sits in show-off room (+25 percent value)"
+ },
+ "score_formula": {
+  "desc": "score = floor((cash_extracted + style_bonus_total) * heat_mult * team_mult) - penalty_total",
+  "cash_extracted": "sum of cash of items carried out",
+  "style_bonuses": [
+   {
+    "id": "ghost",
+    "name": "Ghost Run",
+    "points": 1500,
+    "cond": "no alarm raised during Caper"
+   },
+   {
+    "id": "no_alarm_floor",
+    "name": "Quiet Floor",
+    "points": 400,
+    "cond": "per floor with no alarm",
+    "max_times": 3
+   },
+   {
+    "id": "stealth_takedowns",
+    "name": "Nap Time",
+    "points": 100,
+    "cond": "each non-lethal guard stun",
+    "cap": 600
+   },
+   {
+    "id": "teamwork",
+    "name": "Four Hands",
+    "points": 200,
+    "cond": "each assisted action (revive, shared carry, high-five)",
+    "cap": 1200
+   },
+   {
+    "id": "fusions",
+    "name": "Fusion Fiesta",
+    "points": 500,
+    "cond": "per distinct fusion performed",
+    "extra_first_discovery": 800
+   },
+   {
+    "id": "big_guy",
+    "name": "Suit Yourself",
+    "points": 900,
+    "cond": "complete a floor in Big Guy without suspicion hitting max"
+   },
+   {
+    "id": "street_heroics",
+    "name": "Good Deed Doer",
+    "points": 200,
+    "cond": "each Street Heroic completed",
+    "cap": 1000
+   },
+   {
+    "id": "fast_getaway",
+    "name": "Early Bird",
+    "points": 50,
+    "cond": "per 5 s remaining on collapse timer at extraction",
+    "cap": 1500
+   },
+   {
+    "id": "package_saved",
+    "name": "Package Delivered",
+    "points": 1500,
+    "cond": "rescue_package extracted alive"
+   },
+   {
+    "id": "quirk_embrace",
+    "name": "Embrace the Weird",
+    "points": 150,
+    "cond": "each quirk triggered that helps the team once",
+    "cap": 900
+   },
+   {
+    "id": "low_juice_use",
+    "name": "Penny Pincher",
+    "points": 600,
+    "cond": "finish with 50 percent or more Juice unspent"
+   },
+   {
+    "id": "monologue",
+    "name": "Fan Club",
+    "points": 700,
+    "cond": "keep villain talking 20 s in Monologue"
+   }
+  ],
+  "penalties": [
+   {
+    "id": "alarm",
+    "points": -300,
+    "cond": "each alarm raised, max -1200"
+   },
+   {
+    "id": "caught",
+    "points": -250,
+    "cond": "each hero caught/jarred",
+    "cap": -1000
+   },
+   {
+    "id": "civilian_harm",
+    "points": -400,
+    "cond": "each civilian knocked out"
+   },
+   {
+    "id": "greed_regret",
+    "points": -0.1,
+    "cond": "fraction of loot value left behind in collapse"
+   },
+   {
+    "id": "wipe",
+    "points": "score x0",
+    "cond": "run wiped"
+   },
+   {
+    "id": "cover_blown",
+    "points": -500,
+    "cond": "Secret Identity blown by paparazzi"
+   }
+  ],
+  "multipliers": {
+   "heat_mult": "1 + 0.08 * heat",
+   "team_mult": {
+    "p1": 1.15,
+    "p2": 1.05,
+    "p3": 1.0,
+    "p4": 1.0
+   },
+   "_note": "solo gets a small multiplier since loot value multiplier is lower"
+  }
+ },
+ "juice": {
+  "sources": [
+   {
+    "id": "street_heroic",
+    "amount": [
+     8,
+     15
+    ],
+    "per": "each Street Heroic"
+   },
+   {
+    "id": "fusion_first",
+    "amount": 12,
+    "per": "first time a fusion is performed in a run"
+   },
+   {
+    "id": "quirk_help",
+    "amount": 4,
+    "per": "quirk benefits team, cap 5 times"
+   },
+   {
+    "id": "takedown",
+    "amount": 3,
+    "per": "each non-lethal stun, cap 8"
+   },
+   {
+    "id": "floor_clear",
+    "amount": 20,
+    "per": "each floor cleared"
+   },
+   {
+    "id": "city_opinion_tip",
+    "amount": "see city_opinion.tips",
+    "per": "tips"
+   },
+   {
+    "id": "cursed_power",
+    "amount": 30,
+    "per": "taking cursed power"
+   },
+   {
+    "id": "package",
+    "amount": 25,
+    "per": "Package rescued"
+   }
+  ],
+  "sinks": [
+   {
+    "id": "level_l2",
+    "cost": 40
+   },
+   {
+    "id": "level_l3",
+    "cost": 90
+   },
+   {
+    "id": "remove_quirk",
+    "cost": 60
+   },
+   {
+    "id": "extra_swap",
+    "cost": 15
+   },
+   {
+    "id": "practice_fusions",
+    "cost": 10
+   },
+   {
+    "id": "cursed_cleanse",
+    "cost": 50
+   }
+  ],
+  "expected_juice_per_run": {
+   "p1": 95,
+   "p2": 115,
+   "p3": 130,
+   "p4": 140
+  },
+  "on_wipe_keep_pct": 50,
+  "unspent_conversion": "end of run: 1 Juice -> 3 cash"
+ },
+ "fame": {
+  "desc": "fame = rank_base + floor(score/100) + heat_bonus + objective_fame; rank_base per rank below",
+  "rank_thresholds": {
+   "S": 15000,
+   "A": 10000,
+   "B": 6000,
+   "C": 3000,
+   "D": 0
+  },
+  "rank_base": {
+   "S": 800,
+   "A": 520,
+   "B": 320,
+   "C": 180,
+   "D": 80
+  },
+  "heat_bonus_pct_per_level": 8,
+  "objective_fame": {
+   "rescue_package": 40,
+   "sabotage": 30,
+   "secret_run_win": 300,
+   "campaign_win": 500
+  },
+  "wipe_fame_min": 30,
+  "repeat_villain_decay": {
+   "same_villain_repeated_in_campaign": 0.85,
+   "_doc": "first fame per villain beaten x1.5 bonus"
+  },
+  "first_time_villain_bonus_mult": 1.5
+ },
+ "city_opinion": {
+  "range": [
+   -100,
+   100
+  ],
+  "start": 0,
+  "affects": "civilians helping vs police resisting",
+  "gain": {
+   "street_heroic": 5,
+   "returning_stolen_item": 2,
+   "clean_getaway": 10,
+   "civilian_saved": 8
+  },
+  "loss": {
+   "civilian_harm": -15,
+   "alarm_on_street": -5,
+   "property_damage_per_1000": -1,
+   "cover_blown": -10
+  },
+  "thresholds": [
+   {
+    "min": 60,
+    "label": "Beloved",
+    "effect": "civilians block police roads in Getaway city chase; +15% tips"
+   },
+   {
+    "min": 20,
+    "label": "Liked",
+    "effect": "civilians point out safe path; +8% tips"
+   },
+   {
+    "min": -19,
+    "label": "Neutral",
+    "effect": "normal"
+   },
+   {
+    "min": -59,
+    "label": "Wary",
+    "effect": "police arrive 15 s sooner; paparazzi spot you 25% faster"
+   },
+   {
+    "min": -100,
+    "label": "Menace",
+    "effect": "police and bounty hunters on street; -20% tips"
+   }
+  ],
+  "carry_over": "opinion resets each run to 0 + 0.15 * previous run final opinion (rounded), so brand is mildly persistent"
+ },
+ "tips_street_heroics": {
+  "tip_cash": [
+   40,
+   150
+  ],
+  "tip_juice": [
+   2,
+   6
+  ],
+  "tip_chance_base": 0.35,
+  "opinion_mult_beloved": 1.15,
+  "examples": [
+   {
+    "id": "cat_down_tree",
+    "tip_cash": 60,
+    "juice": 8,
+    "opinion": 5
+   },
+   {
+    "id": "help_old_lady_cross",
+    "tip_cash": 50,
+    "juice": 10,
+    "opinion": 6
+   },
+   {
+    "id": "stop_pickpocket",
+    "tip_cash": 100,
+    "juice": 12,
+    "opinion": 7
+   },
+   {
+    "id": "carry_pizza_back",
+    "tip_cash": 80,
+    "juice": 9,
+    "opinion": 5
+   },
+   {
+    "id": "fix_leaky_hydrant",
+    "tip_cash": 120,
+    "juice": 15,
+    "opinion": 8
+   }
+  ],
+  "informant_tip_chance": "each deed 10 percent chance an NPC reveals a villain trait (counted once per run)"
+ },
+ "balance_targets": {
+  "per_run_expected_by_player_count": {
+   "p1": {
+    "cash_extracted": 4800,
+    "juice": 95,
+    "fame": 300,
+    "score": 5500
+   },
+   "p2": {
+    "cash_extracted": 6200,
+    "juice": 115,
+    "fame": 420,
+    "score": 7200
+   },
+   "p3": {
+    "cash_extracted": 7200,
+    "juice": 130,
+    "fame": 520,
+    "score": 8600
+   },
+   "p4": {
+    "cash_extracted": 7800,
+    "juice": 140,
+    "fame": 600,
+    "score": 9500
+   }
+  },
+  "first_run_target_fame": 150,
+  "fame_per_run_curve": {
+   "runs_1_10": 260,
+   "runs_11_30": 430,
+   "runs_31_60": 620
+  },
+  "total_meta_fame_needed_approx": "~30000 for tree (see meta_hq.json total_cost_fame), reached in ~40-60 runs at above curve",
+  "cash_use": "cash is score only; in-run shop spends: costume shop 150, blueprint 120, bribe operator 300"
+ }
+}

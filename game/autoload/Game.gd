@@ -6,6 +6,8 @@ enum Phase { RIDE_IN, CAPER, GETAWAY, WON, LOST }
 signal phase_changed(new_phase: Phase)
 signal planted_escape_changed(id: String)
 signal alarm_level_changed(level: int)
+## Loud things (Grow steps, doodled doors, ...) report here; the host re-emits so guard code can listen on the host.
+signal noise_emitted(pos: Vector3, radius: float)
 
 var phase: Phase = Phase.RIDE_IN
 var planted_escape: String = ""
@@ -86,3 +88,12 @@ func _apply_all(p: Phase, escape: String, collapse: float, alarm: int) -> void:
 	collapse_time_left = collapse
 	alarm_level = alarm
 	phase_changed.emit(p)
+
+
+## Anyone may report a noise at `pos`; only the host acts on it (guards live on the host). Call with rpc_id(1, pos, radius).
+@rpc("any_peer", "call_local", "reliable")
+func report_noise(pos: Vector3, radius: float) -> void:
+	if not multiplayer.is_server():
+		return
+	Log.event("noise", {"x": snappedf(pos.x, 0.1), "y": snappedf(pos.y, 0.1), "z": snappedf(pos.z, 0.1), "radius": radius})
+	noise_emitted.emit(pos, radius)

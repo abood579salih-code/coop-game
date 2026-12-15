@@ -1,0 +1,274 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://ui_theme/capers_theme.tres" id="1_w7pii"]
+[ext_resource type="Shader" path="res://ui_theme/shaders/halftone_bg.gdshader" id="2_kjwtc"]
+[ext_resource type="FontFile" path="res://ui_theme/fonts/Nunito-Variable.ttf" id="3_amo36"]
+[ext_resource type="Texture2D" path="res://ui_theme/icons/player.svg" id="4_5eokx"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_cyktr"]
+shader = ExtResource("2_kjwtc")
+shader_parameter/base_color = null
+shader_parameter/dot_color = null
+shader_parameter/cell = null
+shader_parameter/drift_speed = null
+
+[sub_resource type="StyleBoxLine" id="StyleBoxLine_kluax"]
+color = Color(0.05882353, 0.101960786, 0.22745098, 1)
+thickness = 4
+
+[sub_resource type="FontVariation" id="FontVariation_torqn"]
+base_font = ExtResource("3_amo36")
+variation_opentype = {
+2003265652: 900
+}
+
+[node name="Results" type="Control" unique_id=2092435834]
+layout_mode = 3
+anchors_preset = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("1_w7pii")
+
+[node name="Background" type="ColorRect" parent="." unique_id=921614468]
+material = SubResource("ShaderMaterial_cyktr")
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Center" type="CenterContainer" parent="." unique_id=1597964681]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="@VBoxContainer@82" type="VBoxContainer" parent="Center" unique_id=1962009112]
+custom_minimum_size = Vector2(1000, 0)
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="FrontPage" type="PanelContainer" parent="Center/@VBoxContainer@82" unique_id=863005036]
+layout_mode = 2
+theme_type_variation = &"PaperPanel"
+
+[node name="@VBoxContainer@83" type="VBoxContainer" parent="Center/@VBoxContainer@82/FrontPage" unique_id=1635164720]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Masthead" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=317641524]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Paper" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Masthead" unique_id=1927756252]
+layout_mode = 2
+theme_type_variation = &"PaperMasthead"
+text = "THE DAILY CAPE"
+
+[node name="@Control@84" type="Control" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Masthead" unique_id=1885745503]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="@Label@85" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Masthead" unique_id=1784121077]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "LATE EDITION  ·  25¢"
+horizontal_alignment = 2
+
+[node name="@HSeparator@86" type="HSeparator" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=887985651]
+layout_mode = 2
+theme_override_styles/separator = SubResource("StyleBoxLine_kluax")
+
+[node name="Headline" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=1348864829]
+layout_mode = 2
+theme_type_variation = &"PaperHeadline"
+text = "HEROES ROB VILLAIN, MUSEUM LEFT IN RUINS"
+autowrap_mode = 2
+
+[node name="Subhead" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=2119990171]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "\"I only went in for the Stretch canister,\" says hero seen tangled in a chandelier."
+autowrap_mode = 2
+
+[node name="Columns" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=1771873046]
+layout_mode = 2
+theme_override_constants/separation = 30
+
+[node name="Stats" type="GridContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns" unique_id=1513249402]
+layout_mode = 2
+theme_override_constants/h_separation = 24
+theme_override_constants/v_separation = 4
+columns = 2
+
+[node name="@Label@87" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=774885071]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "Escape time"
+
+[node name="@Label@88" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=508207147]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+theme_override_fonts/font = SubResource("FontVariation_torqn")
+text = "03:41"
+
+[node name="@Label@89" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=434740899]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "Loot"
+
+[node name="@Label@90" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=2068715907]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+theme_override_fonts/font = SubResource("FontVariation_torqn")
+text = "$12,400"
+
+[node name="@Label@91" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1252897294]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "Alarms tripped"
+
+[node name="@Label@92" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=961070321]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+theme_override_fonts/font = SubResource("FontVariation_torqn")
+text = "3"
+
+[node name="@Label@93" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=240789496]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "Fusions found"
+
+[node name="@Label@94" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1351918558]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+theme_override_fonts/font = SubResource("FontVariation_torqn")
+text = "2 / 40"
+
+[node name="@Label@95" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=718078286]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "Escape used"
+
+[node name="@Label@96" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1077609500]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+theme_override_fonts/font = SubResource("FontVariation_torqn")
+text = "Zipline"
+
+[node name="Awards" type="VBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns" unique_id=399150492]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="@Label@97" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=2049680035]
+layout_mode = 2
+theme_type_variation = &"PaperMasthead"
+theme_override_font_sizes/font_size = 26
+text = "CREW AWARDS"
+
+[node name="@HBoxContainer@98" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=118668689]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="@TextureRect@99" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@98" unique_id=1380297909]
+modulate = Color(0.9019608, 0.22352941, 0.27450982, 1)
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+texture = ExtResource("4_5eokx")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="@Label@100" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@98" unique_id=2110551253]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+theme_override_fonts/font = SubResource("FontVariation_torqn")
+text = "Kiko"
+
+[node name="@Label@101" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@98" unique_id=1256604714]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "· Most dramatic fall"
+
+[node name="@HBoxContainer@102" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=900904096]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="@TextureRect@103" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@102" unique_id=2120653676]
+modulate = Color(0.9607843, 0.72156864, 0, 1)
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+texture = ExtResource("4_5eokx")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="@Label@104" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@102" unique_id=157236253]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+theme_override_fonts/font = SubResource("FontVariation_torqn")
+text = "Moth"
+
+[node name="@Label@105" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@102" unique_id=430051946]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "· Fused with everyone"
+
+[node name="@HBoxContainer@106" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=230571660]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="@TextureRect@107" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@106" unique_id=914834207]
+modulate = Color(0.29803923, 0.7882353, 0.9411765, 1)
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+texture = ExtResource("4_5eokx")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="@Label@108" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@106" unique_id=1744829485]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+theme_override_fonts/font = SubResource("FontVariation_torqn")
+text = "Dr. Dee"
+
+[node name="@Label@109" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@106" unique_id=1733786479]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "· Napped in a display case"
+
+[node name="@HBoxContainer@110" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=348839415]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="@TextureRect@111" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@110" unique_id=1781821871]
+modulate = Color(0.41960785, 0.8509804, 0.40784314, 1)
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+texture = ExtResource("4_5eokx")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="@Label@112" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@110" unique_id=495175131]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+theme_override_fonts/font = SubResource("FontVariation_torqn")
+text = "Pip"
+
+[node name="@Label@113" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@110" unique_id=2018358414]
+layout_mode = 2
+theme_type_variation = &"PaperLabel"
+text = "· Carried the scientist"
+
+[node name="Buttons" type="HBoxContainer" parent="Center/@VBoxContainer@82" unique_id=224220632]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="LobbyButton" type="Button" parent="Center/@VBoxContainer@82/Buttons" unique_id=1877233716]
+custom_minimum_size = Vector2(280, 64)
+layout_mode = 2
+theme_type_variation = &"GhostButton"
+text = "BACK TO LOBBY"
+
+[node name="AgainButton" type="Button" parent="Center/@VBoxContainer@82/Buttons" unique_id=1205527557]
+custom_minimum_size = Vector2(280, 64)
+layout_mode = 2
+text = "PLAY AGAIN"

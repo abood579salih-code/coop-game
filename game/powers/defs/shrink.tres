@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="PowerDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://powers/power_def.gd" id="1"]
+[ext_resource type="Script" path="res://powers/behaviors/shrink.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"shrink"
+display_name = "Shrink"
+description = "Mouse-sized (0.2): fits vents, moves slower."
+quirk = "Can be stepped on: a full-size player landing on you knocks you out for 3 s."
+cooldown = 6.0
+duration = 12.0
+behavior = ExtResource("2")
+color = Color(0.23, 0.53, 1, 1)

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="FusionDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://fusions/fusion_def.gd" id="1"]
+[ext_resource type="Script" path="res://fusions/behaviors/big_door.gd" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"big_door"
+display_name = "The Big Door"
+description = "The Doodle player draws a 3 m by 4 m doorway for 15 s, big enough for a Grown player."
+power_a = &"doodle"
+power_b = &"grow"
+duration = 20.0
+cooldown = 2.0
+rider_radius = 0.0
+behavior = ExtResource("2")

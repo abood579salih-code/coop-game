@@ -1,0 +1,358 @@
+{
+ "version": 1,
+ "_doc": "Run/campaign structure. Durations in minutes unless suffixed _s. Currencies per _contract.md: cash, juice, fame, heat.",
+ "campaign": {
+  "runs_per_campaign": 5,
+  "secret_run": 6,
+  "secret_unlock": "beat all 5 villains in one campaign without a full wipe on the last run",
+  "carryover_between_runs": [
+   "fame",
+   "unlocked_meta",
+   "rescued_heroes",
+   "villain_counter_upgrades",
+   "discovered_fusions"
+  ],
+  "reset_each_run": [
+   "cash",
+   "juice",
+   "stolen_powers",
+   "loot"
+  ],
+  "villains": [
+   {
+    "order": 1,
+    "id": "collector",
+    "name": "The Collector",
+    "lair_twist": "display cases, heroes kept as exhibits",
+    "first_rescue_hint": "Telepath",
+    "counter_upgrade_when_beaten": {
+     "name": "Insurance Fraud",
+     "effect": "display cases get laser tripwires; loot cases alarm when lifted without Phase",
+     "applies_from": "every later run",
+     "flavor": "He now insures everything and sues you in the newspaper."
+    }
+   },
+   {
+    "order": 2,
+    "id": "gardener",
+    "name": "The Gardener",
+    "lair_twist": "living plant regrows layouts",
+    "counter_upgrade_when_beaten": {
+     "name": "Weed Killer",
+     "effect": "Grow and Shrink effects shortened 25 percent in vines; flytraps learn your patrol time",
+     "applies_from": "run 3 onward",
+     "flavor": "He read a gardening book at last."
+    }
+   },
+   {
+    "order": 3,
+    "id": "count_mirror",
+    "name": "Count Mirror",
+    "lair_twist": "mirror world, guards in reflections",
+    "counter_upgrade_when_beaten": {
+     "name": "Two-Way Glass",
+     "effect": "one guard per floor can see through mirrors into the real side; mirrored vault puzzles add a decoy step",
+     "applies_from": "run 4 onward",
+     "flavor": "He bought glass that stares back."
+    }
+   },
+   {
+    "order": 4,
+    "id": "madame_minute",
+    "name": "Madame Minute",
+    "lair_twist": "rooms at different time speeds",
+    "counter_upgrade_when_beaten": {
+     "name": "Snooze Button",
+     "effect": "villain ETA clock occasionally jumps back 20 s when you touch a slow room",
+     "applies_from": "run 5 onward",
+     "flavor": "She hit snooze on your plan."
+    }
+   },
+   {
+    "order": 5,
+    "id": "leviathan",
+    "name": "Leviathan",
+    "lair_twist": "built on a sleeping kaiju, tilting level",
+    "counter_upgrade_when_beaten": {
+     "name": "Antacid",
+     "effect": "acid rises 15 percent slower but kaiju wakes twice per Getaway",
+     "applies_from": "secret run",
+     "flavor": "The kaiju is awake and cranky."
+    }
+   },
+   {
+    "order": 6,
+    "id": "the_mime",
+    "name": "The Mime",
+    "secret": true,
+    "lair_twist": "total silence, pings and emotes only",
+    "counter_upgrade_when_beaten": {
+     "name": "Encore",
+     "effect": "unlocks New Game Plus: villains reshuffle, Heat floor +2",
+     "applies_from": "next campaign",
+     "flavor": "The crowd demands an encore. Silently."
+    }
+   }
+  ],
+  "repeat_villain_rule": "Beaten villains return in later campaigns with every counter-upgrade stacked. Campaign order can be shuffled after the first full campaign (Heat 3+).",
+  "villain_traits_rolled_per_run": [
+   "paranoid",
+   "night_owl",
+   "show_off",
+   "pet_lover",
+   "vain",
+   "insomniac"
+  ],
+  "run_loss_rule": "a failed run does not end the campaign; the same villain is retried with a new random trait set"
+ },
+ "phases": [
+  {
+   "id": "ride_in",
+   "name": "The Ride In",
+   "target_min": [
+    6,
+    8
+   ],
+   "stages": [
+    "heromobile_drive",
+    "street_heroics_optional",
+    "prep_stops_optional",
+    "plant_escape",
+    "entry_choice"
+   ],
+   "notes": "Express Route skips to entry choice for 40 percent less Juice from Street Heroics. Plant exactly one major escape (2 with Heromobile trunk upgrade)."
+  },
+  {
+   "id": "caper",
+   "name": "The Caper",
+   "target_min": [
+    20,
+    25
+   ],
+   "floors": {
+    "min": 2,
+    "max": 3,
+    "default_by_run": {
+     "1": 2,
+     "2": 2,
+     "3": 3,
+     "4": 3,
+     "5": 3,
+     "6": 3
+    },
+    "per_floor_min": [
+     7,
+     9
+    ]
+   },
+   "between_floors": "phone_booth",
+   "notes": "Final floor holds the vault prize. Villain ETA clock starts when you cross the lair threshold."
+  },
+  {
+   "id": "phone_booth",
+   "name": "Phone Booth",
+   "target_min": [
+    1,
+    1.5
+   ],
+   "counted_in": "caper",
+   "notes": "Bigger on the inside. Safe room: no guards. Villain ETA clock paused."
+  },
+  {
+   "id": "getaway",
+   "name": "The Getaway",
+   "target_min": [
+    5,
+    7
+   ],
+   "stages": [
+    "lair_collapse",
+    "city_chase",
+    "extraction"
+   ],
+   "collapse_default_s": 90,
+   "notes": "Starts when vault prize is grabbed or the villain arrives home, whichever first."
+  }
+ ],
+ "full_run_target_min": [
+  35,
+  45
+ ],
+ "objective_types": [
+  {
+   "id": "heist_vault",
+   "name": "Vault Heist",
+   "required": true,
+   "desc": "Steal the vault prize (a signature villain item).",
+   "bonus_cash": 2500
+  },
+  {
+   "id": "rescue_package",
+   "name": "Rescue the Package",
+   "required": false,
+   "desc": "Free a captive with a personality. Slows you in Getaway by 12 kg equivalent.",
+   "bonus_cash": 1500,
+   "bonus_fame": 40,
+   "examples": [
+    "scientist",
+    "sleepwalking_mayor",
+    "livestreaming_influencer",
+    "defecting_henchman",
+    "heavy_baby_kaiju"
+   ]
+  },
+  {
+   "id": "sabotage_device",
+   "name": "Sabotage the Doomsday Device",
+   "required": false,
+   "desc": "Optional device; wrecking it earns cash and delays villain ETA... or the device blows up the lair early.",
+   "bonus_cash": 1800,
+   "bonus_fame": 30,
+   "risk": "on fail Getaway collapse timer -15 s"
+  },
+  {
+   "id": "steal_powers",
+   "name": "Steal Powers",
+   "required": true,
+   "desc": "Fill stolen slots from canisters in the vault.",
+   "min_powers": 1
+  },
+  {
+   "id": "plant_escape",
+   "name": "Plant the Escape",
+   "required": true,
+   "desc": "One escape tool planted in Ride In; pays off in Getaway.",
+   "options": [
+    "zipline",
+    "getaway_car",
+    "bribed_bridge",
+    "doodled_door",
+    "sewer_raft"
+   ]
+  },
+  {
+   "id": "stall_villain",
+   "name": "Stall the Villain",
+   "required": false,
+   "desc": "Side jobs that add to ETA clock.",
+   "eta_gain_s": [
+    20,
+    45
+   ]
+  },
+  {
+   "id": "street_heroics",
+   "name": "Street Heroics",
+   "required": false,
+   "desc": "Good deeds in Ride In: City Opinion, Juice, tips."
+  }
+ ],
+ "phone_booth_options": {
+  "slots_per_visit": "unlimited, limited only by Juice, with 1 free action per visit",
+  "actions": [
+   {
+    "id": "swap_powers",
+    "name": "Swap Powers",
+    "cost_juice": 0,
+    "free_uses": 1,
+    "extra_use_juice": 15,
+    "desc": "Swap a held power with one stashed from this run (not yet owned powers cannot be summoned)."
+   },
+   {
+    "id": "level_up",
+    "name": "Level Up with Juice",
+    "cost_juice": {
+     "l2": 40,
+     "l3": 90
+    },
+    "desc": "Upgrade changes quirk flavor, not just numbers (contract: L2=40, L3=90)."
+   },
+   {
+    "id": "remove_quirk",
+    "name": "Remove Quirk",
+    "cost_juice": 60,
+    "fame_cost": 0,
+    "drawback": "power loses 15 percent Style Points rate; pillar 6 means the quirk is replaced by a different joke on L3",
+    "desc": "Delete a quirk for this run."
+   },
+   {
+    "id": "cursed_power",
+    "name": "Take a Cursed Power",
+    "cost_juice": -30,
+    "desc": "Gain a third temporary power slot with a curse and receive 30 Juice back. Curse removed in next Phone Booth for 50 Juice.",
+    "examples": [
+     "Gravity that also pulls your pants",
+     "Speed with no brakes plus loud screams"
+    ],
+    "max_per_run": 1
+   },
+   {
+    "id": "practice_fusions",
+    "name": "Practice Fusions",
+    "cost_juice": 10,
+    "desc": "Dummy room to high-five known recipes risk-free; discovered fusions only; unknown combos still allowed (fail is funny and teaches).",
+    "discover_chance_unknown": 0.25
+   },
+   {
+    "id": "stash_loot",
+    "name": "Stash Loot",
+    "cost_juice": 0,
+    "desc": "Leave a bag of loot in the booth for the getaway; 30 percent chance a rival henchman steals it"
+   }
+  ]
+ },
+ "last_stand": {
+  "rule": "At any time before Getaway ends, one hero can volunteer to Hold the Door. They are captured and must be rescued next run; the rest escape.",
+  "trigger": "all heroes downed OR volunteer when ≥2 remain at extraction",
+  "reward": "captured hero becomes next run's Package (rescue bonus +50 percent), and the villain keeps them in his jar",
+  "benefit_now": "survivors get +20 s on collapse timer and score x1.1",
+  "cost": "volunteer is out of the next run's roster slot but returns as roster hero when rescued",
+  "solo_rule": "in solo, Last Stand is replaced by Phone Booth emergency exit (lose 40 percent cash)"
+ },
+ "failure_rules": {
+  "downed": "jar for 10 s or teammate revive (pet control while jarred; see difficulty.json revive_time_s)",
+  "wipe_definition": "all heroes downed or captured, or Getaway collapse timer expires with anyone inside",
+  "on_wipe": {
+   "keep_fame": "25 percent of normal fame as 'Participation Trophy' (min 30)",
+   "keep_juice_pct": 50,
+   "keep_cash_pct": 0,
+   "keep_unlocks": true,
+   "keep_discovered_fusions": true,
+   "keep_villain_traits_discovered": true,
+   "keep_hq": true,
+   "lose": "loot, held powers, Heat progression is paused (no heat increase)",
+   "consequence": "campaign continues with the same villain; no run is consumed on first 2 wipes per campaign (see difficulty assist)"
+  },
+  "partial_escape": "If at least one hero extracts, run counts as success: fame computed from score, cash from extracted loot only; lost heroes are Package next run",
+  "campaign_loss": "3 consecutive wipes on one villain: option to retreat to HQ and replay with Assist level +1"
+ },
+ "newspaper_headline_templates": [
+  "HEROES ROB {villain} BLIND, LEAVE BILL AT DOOR",
+  "{villain} BEATEN BY {hero}, 'I ONLY WANTED MY PET BACK'",
+  "CITY GRATEFUL AS {villain} LOSES LAIR TO COLLAPSE",
+  "MYSTERIOUS CAPERS GANG MAKES OFF WITH {loot}",
+  "{hero} FUSES, FALLS OVER, STILL WINS",
+  "BIG GUY IN SUIT FOOLS ENTIRE LAIR, SHOCKS ACCOUNTANT",
+  "{villain} STOPPED BY FOUR KIDS IN A COAT",
+  "SCIENTIST RESCUED, COMPLAINS ABOUT NOISE",
+  "GETAWAY CAR PARKED ILLEGALLY, ALL IS FORGIVEN",
+  "LAUNDROMAT OWNER DENIES HAVING A SECRET BASE",
+  "{hero} LEAVES BEHIND ONE SHOE, CITY DEMANDS ANSWERS",
+  "ALARM RINGS FOR 11 MINUTES, NOBODY LISTENS",
+  "{villain} FILES TRESPASSING CLAIM WITH WRONG POLICE",
+  "CAPERS PAY {tips} IN TIPS TO PIZZA MAN FOR HELP",
+  "HEROES SPLIT LOOT 4 WAYS, ONE SAYS 5",
+  "WAS IT FUSION? WAS IT FAMILY? EXPERTS DEBATE",
+  "{villain} THREATENS SEQUEL; CRITICS UNMOVED",
+  "LAST STAND AT THE DOOR: {hero} STILL HOLDING IT",
+  "WIPEOUT: HEROES FALL, INSURANCE RISES",
+  "CITY OPINION AT {opinion}: 'THEY BROKE IN BUT NICELY'"
+ ],
+ "headline_variables": [
+  "villain",
+  "hero",
+  "loot",
+  "tips",
+  "opinion"
+ ]
+}

@@ -15,7 +15,7 @@ These win over `docs/design/CAPERS_CONTEXT.md` where they differ. Each line is a
 | 4 | Voice chat | Several powers (Throw Voice, Shrink pitch, The Mime) need in-game voice. Slice: pings + quick-chat lines only; players use Discord. In-game proximity voice comes in milestone 2, so those powers come then too. |
 | 5 | Slice powers (6) | Shrink, Grow, Stretch, Phase, Swap, Doodle. Throw Voice and Possess wait for voice + guard AI. |
 | 6 | Slice fusions (3) | Pocket Rocket (Shrink+Stretch), The Big Door (Doodle+Grow), Elevator (Grow+Phase). |
-| 7 | How you get powers in the slice | Power canisters on pedestals in the vault room. Walk up, press interact, it fills a free slot (2 slots). Drop with a key. |
+| 7 | How you get powers in the slice | **Changed by the person 2026-12-15:** in level 01, canisters are spread along the route per `docs/levels/level_01_opening_night.json`; only Grow and Phase stay in the vault. (Original default: power canisters on pedestals in the vault room. Walk up, press interact, it fills a free slot (2 slots). Drop with a key.) |
 | 8 | How fusion works | "High-five": two players within 2 m both press the high-five key within 0.5 s. If their powers match a recipe, both get the fusion for 20 s. Unknown combos show "???" and a funny fail (both fall over). |
 | 9 | The Big Guy controls | Legs: move only, screen is the inside of a suit (dark, with the Hat's ping arrows). Arms: interact/keycards. Head: picks quick-chat lines to guards. Hat: free camera above the crowd, places pings. Suspicion rises when the suit moves while Arms or Head are mid-action, or moves against the Hat's latest ping. Suspicion full = suit falls apart and guards chase. Works with 2 to 4 players (roles merge when fewer). |
 | 10 | Guards (slice) | Patrol paths and a vision cone. Seeing a hero raises alarm. Caught heroes go to a cell; a teammate opens it. Display jar + pets come later. |
@@ -29,3 +29,8 @@ These win over `docs/design/CAPERS_CONTEXT.md` where they differ. Each line is a
 - No Steam release planned. Play with friends by direct join; if port forwarding is a pain, use a free LAN-over-internet tool (e.g. Tailscale) instead of Steam.
 - In-game voice is not a must for now (Discord is fine).
 - Keyboard + mouse is the main input. Gamepad bindings stay but get no polish time.
+
+## Canonical numbers (2026-12-15, these win over any other doc)
+- **Stretch reach: 12 m** (as built and tested). Level and progression docs that say 8 m or 8.3 m should use 12 m as the max grab range.
+- **Collapse timer: 90 s for every player count** in the slice. Per-player-count scaling waits for the first playtest; until then docs/levels and progression use 90 s.
+- **Player colours by join order: red, gold, blue, green** (host is red). Character models must use these four.
