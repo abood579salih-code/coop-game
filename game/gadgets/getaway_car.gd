@@ -33,6 +33,7 @@ var _jingle: AudioStreamPlayer3D
 var _exhaust: float = 0.0
 var _bob: float = 0.0
 var _label: Label3D
+var _seat_check: float = 0.0
 
 
 func _ready() -> void:
@@ -214,10 +215,10 @@ func _depart() -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func _go(s: Array) -> void:
+func _go(s: Array, start_t: float = 0.0) -> void:
 	seats.assign(s)
 	state = State.DRIVING
-	_drive_t = 0.0
+	_drive_t = start_t
 	GadgetFx.play_at(self, &"truck_horn", _body.global_position)
 	GadgetFx.play_at(self, &"engine_rev", _body.global_position, 2.0)
 	GadgetFx.burst(self, _body.global_transform * Vector3(0, 0.4, 2.5), Color(0.5, 0.5, 0.5, 0.7), 20, 3.0, 0.35, 0.8, 50.0, 1.0)
@@ -226,6 +227,11 @@ func _go(s: Array) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_host() and (state == State.PARKED or state == State.COUNTDOWN):
+		_seat_check += delta
+		if _seat_check >= 0.2:
+			_seat_check = 0.0
+			_release_lost_seats()
 	match state:
 		State.COUNTDOWN:
 			_countdown -= delta
@@ -243,7 +249,7 @@ func _physics_process(delta: float) -> void:
 
 ## The local player's own peer keeps it in its seat (owner authority over movement).
 func _pin_local() -> void:
-	if state == State.GONE:
+	if state == State.GONE or seats == [0, 0, 0, 0]:
 		return
 	var me: Player = local_player()
 	if me == null:
@@ -253,6 +259,31 @@ func _pin_local() -> void:
 		return
 	me.global_position = seat_position(seat)
 	me.velocity = Vector3.ZERO
+
+
+## Host: a hero who disconnected or got knocked out before the truck left loses the seat.
+func _release_lost_seats() -> void:
+	var changed: bool = false
+	for i: int in seats.size():
+		if seats[i] == 0:
+			continue
+		var p: Player = find_player(seats[i])
+		if p == null or p.knocked_out:
+			Log.event("car_unseat", {"by": seats[i]})
+			seats[i] = 0
+			changed = true
+	if not changed:
+		return
+	var counting: bool = state == State.COUNTDOWN
+	if counting: # keep counting only while the prize is still aboard
+		counting = false
+		for peer: int in seats:
+			var p: Player = find_player(peer)
+			if p != null and p.carried_id == VaultPrize.CARRY_ID:
+				counting = true
+	if not counting:
+		state = State.PARKED
+	_set_seats.rpc(seats, counting, _countdown, false)
 
 
 func _juice(delta: float) -> void:
@@ -299,5 +330,7 @@ func _finish() -> void:
 func _sync_to(peer: int) -> void:
 	if state == State.GONE:
 		_finish.rpc_id(peer)
+	elif state == State.DRIVING:
+		_go.rpc_id(peer, seats, _drive_t)
 	else:
 		_set_seats.rpc_id(peer, seats, state == State.COUNTDOWN, _countdown, false)

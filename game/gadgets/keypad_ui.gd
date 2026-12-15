@@ -27,6 +27,7 @@ func _ready() -> void:
 	layer = 20
 	_saved_input = player.input_source
 	player.input_source = MutedInput.new(_saved_input)
+	_saved_input.set_process_input(false) # PlayerInput re-captures the mouse on any click otherwise
 	_saved_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build()
@@ -160,16 +161,21 @@ func show_result(ok: bool) -> void:
 
 
 func _process(_delta: float) -> void:
-	if player == null or not is_instance_valid(player) or player.knocked_out or keypad == null or (keypad.solved and not _closing):
+	if not is_instance_valid(player) or player.knocked_out or not is_instance_valid(keypad) or (keypad.solved and not _closing):
 		close()
 
 
 func close() -> void:
-	if is_queued_for_deletion():
-		return
-	if player != null and is_instance_valid(player) and player.input_source is MutedInput:
+	if not is_queued_for_deletion():
+		queue_free()
+
+
+## Restores the player's input and the mouse however the panel goes away (closed, player or level freed).
+func _exit_tree() -> void:
+	if is_instance_valid(player) and player.input_source is MutedInput:
 		var muted: MutedInput = player.input_source as MutedInput
 		player.input_source = muted.inner
 		muted.free()
+	if is_instance_valid(_saved_input):
+		_saved_input.set_process_input(true)
 	Input.mouse_mode = _saved_mouse
-	queue_free()

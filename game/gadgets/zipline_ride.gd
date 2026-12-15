@@ -25,6 +25,7 @@ var _local_t: float = -1.0 ## this peer's own ride clock, -1 = not riding
 var _local_rider: Player
 var _trolleys: Dictionary = {} ## peer -> {node: Node3D, spark: float, loop: AudioStreamPlayer3D}
 var _cable_root: Node3D
+var _cleanup: float = 0.0
 
 
 func _ready() -> void:
@@ -130,6 +131,21 @@ func _physics_process(delta: float) -> void:
 				Log.event("zip_landed_local", {"id": id})
 				_report_arrival.rpc_id(1)
 	_tick_trolleys(delta)
+	if is_host() and not _riding.is_empty():
+		_cleanup += delta
+		if _cleanup >= 1.0:
+			_cleanup = 0.0
+			_expire_riders()
+
+
+## Host: forget riders who left the game or never reported back, so their trolley goes and they can ride again.
+func _expire_riders() -> void:
+	var now: int = Time.get_ticks_msec()
+	for peer: int in _riding.keys():
+		if find_player(peer) == null or float(now - int(_riding[peer])) / 1000.0 > ride_time * 3.0:
+			_riding.erase(peer)
+			Log.event("zip_expired", {"id": peer})
+			_landed.rpc(peer)
 
 
 func _tick_trolleys(delta: float) -> void:

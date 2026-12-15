@@ -61,7 +61,7 @@ func _ready() -> void:
 
 func can_interact(player: Node3D) -> bool:
 	var p: Player = player as Player
-	return not is_open and p != null and not p.knocked_out
+	return not is_open and p != null and not p.knocked_out and not GateLink.is_open(self, listen_gate)
 
 
 func interact(player: Node3D) -> void:
@@ -69,7 +69,7 @@ func interact(player: Node3D) -> void:
 	Log.event("case_smashed", {"case": case_gate, "by": p.peer_id})
 	_smash.rpc(p.peer_id)
 	smashed.emit(p.peer_id)
-	Game.set_alarm_level(mini(Game.alarm_level + 1, max_alarm))
+	Game.set_alarm_level(maxi(Game.alarm_level, mini(Game.alarm_level + 1, max_alarm)))
 	Game.report_noise(global_position, noise_radius)
 
 

@@ -13,3 +13,4 @@ func _init(p_inner: InputSource = null) -> void:
 func poll(delta: float) -> void:
 	if inner != null and is_instance_valid(inner):
 		inner.poll(delta)
+		inner.get_look_delta() # drain, so the view does not jump when the panel closes

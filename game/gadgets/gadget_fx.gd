@@ -146,8 +146,14 @@ static func flash(parent: Node, pos: Vector3, color: Color, energy: float = 3.0,
 static func pop(node: Node3D, amount: float = 0.25, time: float = 0.25) -> void:
 	if not enabled() or node == null or not node.is_inside_tree():
 		return
-	var base: Vector3 = node.scale
+	if not node.has_meta(&"_pop_base"):
+		node.set_meta(&"_pop_base", node.scale)
+	var base: Vector3 = node.get_meta(&"_pop_base")
+	var old: Variant = node.get_meta(&"_pop_tween", null)
+	if old is Tween and (old as Tween).is_valid():
+		(old as Tween).kill()
 	var tw: Tween = node.create_tween()
+	node.set_meta(&"_pop_tween", tw)
 	tw.tween_property(node, "scale", base * Vector3(1.0 + amount, 1.0 - amount, 1.0 + amount), time * 0.3)
 	tw.tween_property(node, "scale", base, time * 0.7).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 

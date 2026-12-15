@@ -37,12 +37,20 @@ func _ready() -> void:
 	prompt = "Type the vault code"
 	interact_range = 2.2
 	_build_visual()
-	if is_host():
-		var forced: String = Cli.get_value("vault-code", "") if Log.enabled else ""
-		_logic = VaultCodeLogic.new(digits, -1, forced)
-		_logic.strikes_for_alarm = strikes_for_alarm
-		_apply_code(_logic.code, false)
-		Game.alarm_level_changed.connect(_on_alarm)
+	# Levels load before the peer hosts or joins, so the code is rolled once this peer is known to be the host.
+	Net.player_joined.connect(func(_id: int, _info: Dictionary) -> void: _ensure_code())
+	Game.alarm_level_changed.connect(_on_alarm)
+	_ensure_code()
+
+
+## Host only, once: roll this run's code and tell everyone (clients get "" until then, so monitors stay blank).
+func _ensure_code() -> void:
+	if _logic != null or not Net.is_online or not multiplayer.is_server() or not is_inside_tree():
+		return
+	var forced: String = Cli.get_value("vault-code", "") if Log.enabled else ""
+	_logic = VaultCodeLogic.new(digits, -1, forced)
+	_logic.strikes_for_alarm = strikes_for_alarm
+	_set_code.rpc(_logic.code, false)
 
 
 func _build_visual() -> void:
@@ -102,7 +110,7 @@ func local_press() -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _request_submit(entry: String) -> void:
-	if not multiplayer.is_server() or solved:
+	if not multiplayer.is_server() or solved or _logic == null:
 		return
 	var by: int = rpc_sender()
 	var p: Player = find_player(by)
@@ -117,23 +125,23 @@ func _request_submit(entry: String) -> void:
 			_unlock.rpc(by)
 			unlocked.emit(by)
 		VaultCodeLogic.Result.WRONG, VaultCodeLogic.Result.INVALID:
-			_feedback.rpc(false, false)
+			_feedback.rpc(false, false, by)
 			wrong_code.emit(by, false)
 		VaultCodeLogic.Result.WRONG_ALARM:
-			_feedback.rpc(false, true)
+			_feedback.rpc(false, true, by)
 			wrong_code.emit(by, true)
-			Game.set_alarm_level(mini(Game.alarm_level + 1, max_alarm))
+			Game.set_alarm_level(maxi(Game.alarm_level, mini(Game.alarm_level + 1, max_alarm)))
 			Game.report_noise(global_position, 14.0)
 
 
 @rpc("authority", "call_local", "reliable")
-func _feedback(ok: bool, alarm: bool) -> void:
+func _feedback(ok: bool, alarm: bool, by: int = 0) -> void:
 	(_led as MeshInstance3D).material_override = GadgetFx.mat(Color("52b788") if ok else Color("e63946"), 2.5)
 	_screen.text = "OPEN" if ok else ("ALARM!" if alarm else "WRONG")
 	GadgetFx.play_at(self, &"keypad_ok" if ok else &"keypad_bad", global_position)
 	GadgetFx.flash(self, global_position + global_basis.z * 0.4, Color("52b788") if ok else Color("e63946"), 2.0, 0.4, 3.0)
 	GadgetFx.pop(_panel, 0.12, 0.3)
-	if _ui != null and is_instance_valid(_ui):
+	if _ui != null and is_instance_valid(_ui) and (ok or by == multiplayer.get_unique_id()):
 		_ui.show_result(ok)
 	if not ok:
 		var tw: Tween = create_tween()
@@ -147,7 +155,7 @@ func _feedback(ok: bool, alarm: bool) -> void:
 func _unlock(by: int) -> void:
 	solved = true
 	GateLink.open(self, gate_id)
-	_feedback(true, false)
+	_feedback(true, false, by)
 	GadgetFx.play_at(self, &"vault_open", global_position, 2.0)
 	GadgetFx.burst(self, global_position + global_basis.z * 0.3, Color("f5b800"), 24, 4.0, 0.06, 0.8, 70.0, -9.0, 1.0)
 	shake_near(global_position, 0.35, 10.0)
@@ -155,7 +163,7 @@ func _unlock(by: int) -> void:
 
 
 func _on_alarm(level: int) -> void:
-	if lockdown_alarm <= 0 or level < lockdown_alarm or public or solved or not is_host():
+	if _logic == null or lockdown_alarm <= 0 or level < lockdown_alarm or public or solved or not is_host():
 		return
 	_logic.rotate()
 	Log.event("vault_code_rotated", {"lock": lock_id})
