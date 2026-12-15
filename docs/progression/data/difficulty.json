@@ -1,0 +1,210 @@
+{
+ "version": 1,
+ "_doc": "Scaling by player count p1..p4, Heat 0-10 modifiers, adaptive assist and heat gating. Multipliers relative to p4 baseline unless stated.",
+ "player_scaling": {
+  "p1": {
+   "guard_count_mult": 0.55,
+   "vision_range_mult": 0.85,
+   "alarm_decay_s": 14,
+   "villain_eta_s": 780,
+   "collapse_timer_s": 120,
+   "loot_value_mult": 0.75,
+   "revive_time_s": 0,
+   "revive_note": "no revive; solo uses Phone Booth emergency exit",
+   "juice_mult": 0.8,
+   "loot_carry_mult": 1.0,
+   "helper": "sidekick_drone"
+  },
+  "p2": {
+   "guard_count_mult": 0.75,
+   "vision_range_mult": 0.92,
+   "alarm_decay_s": 12,
+   "villain_eta_s": 720,
+   "collapse_timer_s": 105,
+   "loot_value_mult": 0.88,
+   "revive_time_s": 3.5,
+   "juice_mult": 0.92,
+   "helper": "sidekick_drone_optional"
+  },
+  "p3": {
+   "guard_count_mult": 0.9,
+   "vision_range_mult": 0.97,
+   "alarm_decay_s": 10,
+   "villain_eta_s": 690,
+   "collapse_timer_s": 95,
+   "loot_value_mult": 0.96,
+   "revive_time_s": 3.0,
+   "juice_mult": 1.0,
+   "helper": "none"
+  },
+  "p4": {
+   "guard_count_mult": 1.0,
+   "vision_range_mult": 1.0,
+   "alarm_decay_s": 9,
+   "villain_eta_s": 660,
+   "collapse_timer_s": 90,
+   "loot_value_mult": 1.0,
+   "revive_time_s": 2.5,
+   "juice_mult": 1.1,
+   "helper": "none"
+  }
+ },
+ "base_values": {
+  "guard_count_per_floor_p4": [
+   9,
+   12
+  ],
+  "vision_range_m": 14,
+  "vision_cone_deg": 70,
+  "alarm_decay_s_base": 9,
+  "villain_eta_s_base": 660,
+  "collapse_timer_s_base": 90,
+  "downed_timer_s": 10
+ },
+ "solo_helpers": {
+  "sidekick_drone": {
+   "name": "Gadget Gus (dumb drone)",
+   "rules": [
+    "follows player at 4 m",
+    "carries up to 10 kg loot",
+    "can hold one pressure plate or button",
+    "cannot use powers or fusions",
+    "makes cute bleep that raises noise radius by 2 m when idle (dumbness)",
+    "revives player (Phone Booth emergency exit once)",
+    "cannot be Big Guy part"
+   ],
+   "hp": 3,
+   "respawn_in_booth": true
+  },
+  "big_guy_roles_when_fewer": "roles merge: p3 Arms+Head; p2 Legs+Arms / Head+Hat; p1 uses Gus as Legs when stationary (Big Guy disabled solo, replaced by disguise pickup)",
+  "high_five_solo": "high-five with Gus works for one fusion per run (Gus provides a random basic power, 12 s)",
+  "puzzle_split_knowledge_solo": "clues collapsed into one view; Hat info shown on wrist screen"
+ },
+ "heat": {
+  "max": 10,
+  "desc": "Each Heat level adds one stacking effect and fame_bonus_pct. Fame bonus is additive with fame.heat_bonus_pct_per_level (the 8 per level is shown here by level).",
+  "levels": [
+   {
+    "level": 0,
+    "name": "Rookie",
+    "effect": "baseline",
+    "fame_bonus_pct": 0
+   },
+   {
+    "level": 1,
+    "name": "Alert Intern",
+    "effect": "guard_count +10 percent",
+    "fame_bonus_pct": 8
+   },
+   {
+    "level": 2,
+    "name": "Quick Learner",
+    "effect": "villain_eta -45 s",
+    "fame_bonus_pct": 16
+   },
+   {
+    "level": 3,
+    "name": "Caffeinated",
+    "effect": "guards check lockers; alarm_decay +2 s slower",
+    "fame_bonus_pct": 24
+   },
+   {
+    "level": 4,
+    "name": "Brass Knuckles",
+    "effect": "collapse_timer -8 s; floors fall in random order",
+    "fame_bonus_pct": 32
+   },
+   {
+    "level": 5,
+    "name": "Hall Monitor",
+    "effect": "vision_range +10 percent; guards radio each other",
+    "fame_bonus_pct": 40
+   },
+   {
+    "level": 6,
+    "name": "Insurance Adjuster",
+    "effect": "loot weight +20 percent; in-run shop prices +10 percent",
+    "fame_bonus_pct": 48
+   },
+   {
+    "level": 7,
+    "name": "Hired Muscle",
+    "effect": "elite henchmen (immune to one stun type) on each floor",
+    "fame_bonus_pct": 56
+   },
+   {
+    "level": 8,
+    "name": "Villain's Birthday",
+    "effect": "villain ETA -90 s total; roaming boss walks 15 percent faster",
+    "fame_bonus_pct": 64
+   },
+   {
+    "level": 9,
+    "name": "No Phone Booth Refunds",
+    "effect": "Phone Booth costs +25 percent Juice; one cursed power forced",
+    "fame_bonus_pct": 72
+   },
+   {
+    "level": 10,
+    "name": "Villain Plot Armor",
+    "effect": "all villain counter-upgrades active, Last Stand unavailable",
+    "fame_bonus_pct": 100
+   }
+  ],
+  "unlock_gating": {
+   "start_unlocked": 0,
+   "unlock_next_level_by": "win one run at current max Heat unlocked with rank B or better",
+   "cap_before_first_campaign_win": 4,
+   "campaign_win_unlocks": "+2 levels (up to 10)",
+   "heat_selectable": "host chooses; clients see warning",
+   "heat_applies_p1_to_p4": true,
+   "fame_note": "fame shown to players: rank base x (1 + heat_bonus_pct/100)"
+  }
+ },
+ "adaptive_assist": {
+  "trigger": {
+   "consecutive_failed_runs": 2,
+   "counts_wipes_and_run_abandons": true
+  },
+  "levels": [
+   {
+    "assist_level": 1,
+    "changes": {
+     "guard_count_mult": -0.1,
+     "alarm_decay_s": -2,
+     "villain_eta_s": 45,
+     "collapse_timer_s": 10,
+     "revive_time_s": -0.5,
+     "loot_value_mult": 0.05
+    }
+   },
+   {
+    "assist_level": 2,
+    "changes": {
+     "guard_count_mult": -0.2,
+     "vision_range_mult": -0.05,
+     "villain_eta_s": 90,
+     "collapse_timer_s": 20,
+     "loot_value_mult": 0.1,
+     "juice_mult": 0.1
+    }
+   }
+  ],
+  "rules": [
+   "Assist is silent; shown only as a small 'Friendly Neighborhood Tip' icon in HQ",
+   "never reduces fame by more than 15 percent for assist level 1 and 25 for level 2",
+   "resets after one successful run",
+   "does not apply at Heat 7+ (assist level capped at 1)",
+   "host can turn off Assist in settings",
+   "ignored by high-five and puzzle difficulty (puzzle hints can be unlocked via Informant branch)"
+  ],
+  "fame_penalty_pct": {
+   "1": 10,
+   "2": 20
+  }
+ },
+ "dumb_helper_rules": {
+  "solo_only_by_default": true,
+  "p2_option": "may be enabled in settings for friends who join late"
+ }
+}
