@@ -287,8 +287,8 @@ static func _ceilings(m: Node3D) -> void:
 	var warm: Array = [ArtMats.get_mat("plaster"), ArtMats.get_mat("brass"), ArtMats.get_mat("light_strip"), ArtMats.get_mat("plaster_dark")]
 	var steel: Array = [ArtMats.get_mat("steel_dark"), ArtMats.get_mat("brass"), ArtMats.get_mat("light_strip_cool"), ArtMats.get_mat("concrete_dark")]
 	var hole: Rect2 = Rect2(32, 16, 16, 18)
-	CeilingDresser.coffers(m, "CeilGallery", [{"rect": Rect2(2, 2, 24, 22), "y": 5.5}], 3.0, warm, 60.0)
-	CeilingDresser.coffers(m, "CeilLobby", [{"rect": Rect2(54, 12, 24, 26), "y": 5.5}], 3.2, warm, 60.0)
+	CeilingDresser.coffers(m, "CeilGallery", [{"rect": Rect2(2, 2, 24, 22), "y": 5.5, "cornice": false}], 3.0, warm, 60.0)
+	CeilingDresser.coffers(m, "CeilLobby", [{"rect": Rect2(54, 12, 24, 26), "y": 5.5, "cornice": false}], 3.2, warm, 60.0)
 	CeilingDresser.coffers(m, "CeilAtrium", [
 		{"rect": Rect2(28, 2, 24, 14), "y": 5.5, "cornice": false},
 		{"rect": Rect2(28, 16, 4, 18), "y": 5.5, "cornice": false},

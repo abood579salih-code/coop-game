@@ -13,6 +13,7 @@ static func apply(world: Node3D, level_name: String) -> void:
 	var profile: RefCounted = DressProfiles.make(level_name, world)
 	var merged: int = 0
 	if visuals:
+		DecalKit.begin()
 		var sd: SurfaceDresser = SurfaceDresser.new(profile)
 		sd.run(DressProfiles.collect_bodies(world, ["Geometry", "Props", "Gates"]), world)
 		merged = sd.merged_bodies
@@ -28,5 +29,7 @@ static func apply(world: Node3D, level_name: String) -> void:
 				SliceDresser.apply(world)
 		DecorCollision.build(world)
 		DecorCollision.visuals = true
+		if visuals:
+			DecalKit.build(world)
 	if visuals:
 		print("[art] dressed %s: %d bodies merged in %d ms" % [level_name, merged, Time.get_ticks_msec() - t0])

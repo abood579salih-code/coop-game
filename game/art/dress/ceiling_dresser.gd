@@ -32,10 +32,15 @@ static func coffers(parent: Node3D, node_name: String, items: Array, cell: float
 					continue
 				var lw: float = cx - bw - 0.5
 				var ld: float = cz - bw - 0.5
-				k.box(3, c + Vector3(0, -0.02, 0), Vector3(cx - bw - 0.1, 0.04, cz - bw - 0.1), 0.0)
-				k.box(1, c + Vector3(0, -0.05, 0), Vector3(lw + 0.1, 0.03, ld + 0.1), 0.0)
-				var f: float = 0.62 if (i + j) % 2 == 0 else 0.3
-				k.box(2, c + Vector3(0, -0.075, 0), Vector3(lw * f, 0.02, ld * f), 0.0)
+				# recess floor, then two stepped mouldings (ovolo + egg-and-dart band) so every coffer shows inner shadow
+				k.box(3, c + Vector3(0, 0.06, 0), Vector3(cx - bw - 0.1, 0.04, cz - bw - 0.1), 0.0)
+				k.box(0, c + Vector3(0, -0.04, 0), Vector3(cx - bw - 0.06, 0.1, cz - bw - 0.06), 0.015)
+				k.box(3, c + Vector3(0, -0.04, 0), Vector3(cx - bw - 0.22, 0.12, cz - bw - 0.22), 0.0)
+				k.box(1, c + Vector3(0, -0.09, 0), Vector3(cx - bw - 0.14, 0.025, cz - bw - 0.14), 0.0)
+				k.box(0, c + Vector3(0, -0.14, 0), Vector3(cx - bw - 0.3, 0.06, cz - bw - 0.3), 0.01)
+				# light panels in only one coffer in four (bright pools with dark between)
+				if i % 2 == 0 and j % 2 == 0:
+					k.box(2, c + Vector3(0, 0.0, 0), Vector3(lw * 0.5, 0.02, ld * 0.5), 0.0)
 		if it.get("cornice", true):
 			_cornice(k, rect, y)
 	return _finish(parent, node_name, k, mats, vis_end)

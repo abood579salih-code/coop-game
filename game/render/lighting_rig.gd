@@ -15,6 +15,10 @@ const GOLD: Color = Color(1.0, 0.80, 0.42)
 const STEEL: Color = Color(0.66, 0.78, 1.0)
 const RED: Color = Color(1.0, 0.14, 0.10)
 const CASE_GLOW: Color = Color(0.70, 0.92, 1.0)
+## Fixed manual exposure per zone (no auto-exposure): the rig blends between these by where the camera stands.
+const EXPOSURE_STREET: float = 1.25
+const EXPOSURE_INTERIOR: float = 1.12
+const EXPOSURE_VAULT: float = 1.0
 const ALARM_AMBIENT: Color = Color(0.55, 0.08, 0.10)
 
 var env: Environment
@@ -36,6 +40,8 @@ var _base_moon_energy: float
 var _base_sat: float = 1.08
 var _alarm: float = 0.0
 var _alarm_target: float = 0.0
+var _zones: Array[Dictionary] = [] ## [{box: AABB, exposure: float}], first match wins; no match = EXPOSURE_STREET
+var _exposure: float = EXPOSURE_STREET
 
 
 func _ready() -> void:
@@ -68,7 +74,7 @@ func setup_environment(moon_dir: Vector3, ambient: Color, ambient_energy: float)
 	env.ambient_light_energy = ambient_energy
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.3
+	env.tonemap_exposure = EXPOSURE_STREET
 	env.tonemap_white = 1.6
 	env.glow_intensity = 0.7
 	env.glow_strength = 1.0
@@ -81,10 +87,10 @@ func setup_environment(moon_dir: Vector3, ambient: Color, ambient_energy: float)
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = _base_sat
-	env.fog_light_color = Color(0.07, 0.10, 0.19)
+	env.fog_light_color = Color(0.10, 0.115, 0.15)
 	env.fog_light_energy = 1.0
 	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = 0.25
+	env.fog_aerial_perspective = 0.12
 	env.volumetric_fog_albedo = Color(0.80, 0.88, 1.0)
 	env.volumetric_fog_emission = Color(0, 0, 0)
 	env.volumetric_fog_length = 55.0
@@ -135,8 +141,8 @@ func omni(nm: String, pos: Vector3, color: Color, energy: float, light_range: fl
 	l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 	l.light_specular = 0.5
 	l.light_volumetric_fog_energy = fog
-	l.shadow_bias = 0.05
-	l.shadow_normal_bias = 1.0
+	l.shadow_bias = 0.04
+	l.shadow_normal_bias = 0.55
 	add_child(l)
 	_register(l, shadow_priority)
 	return l
@@ -157,8 +163,8 @@ func spot(nm: String, pos: Vector3, target: Vector3, color: Color, energy: float
 	l.spot_angle_attenuation = 1.4
 	l.light_specular = 0.5
 	l.light_volumetric_fog_energy = fog
-	l.shadow_bias = 0.04
-	l.shadow_normal_bias = 1.0
+	l.shadow_bias = 0.03
+	l.shadow_normal_bias = 0.5
 	add_child(l)
 	_register(l, shadow_priority)
 	return l
@@ -254,14 +260,37 @@ func _refresh_alarm_target() -> void:
 	set_process(true)
 
 
+## Fixed exposure per zone: the first box containing the camera wins, otherwise the street value. Eased, never reactive
+## to scene brightness, so there is no auto-exposure pumping.
+func set_exposure_zones(zones: Array[Dictionary]) -> void:
+	_zones = zones
+	set_process(true)
+
+
+func _update_exposure(delta: float) -> void:
+	if env == null or _zones.is_empty():
+		return
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var target: float = EXPOSURE_STREET
+	for z: Dictionary in _zones:
+		if (z["box"] as AABB).has_point(cam.global_position):
+			target = float(z["exposure"])
+			break
+	_exposure = lerpf(_exposure, target, 1.0 - exp(-3.0 * delta))
+	env.tonemap_exposure = _exposure
+
+
 func _process(delta: float) -> void:
+	_update_exposure(delta)
 	_alarm = move_toward(_alarm, _alarm_target, delta * 1.6)
 	if _alarm > 0.0:
 		var spin: float = delta * (3.2 + 2.2 * _alarm)
 		for b: Node3D in _beacons:
 			b.rotate_y(spin)
 	_apply_alarm_look()
-	if _alarm <= 0.0 and _alarm_target <= 0.0:
+	if _alarm <= 0.0 and _alarm_target <= 0.0 and _zones.is_empty():
 		set_process(false)
 
 

@@ -38,7 +38,8 @@ def blur(a, px):
     return np.real(np.fft.ifft2(np.fft.fft2(a) * k))
 
 
-def grid_xy(size=S):
+def grid_xy(size=None):
+    size = size or S
     y, x = np.mgrid[0:size, 0:size].astype(np.float32)
     return x / size, y / size
 
@@ -84,11 +85,11 @@ def tile_edges(x, y, n, bevel):
     return d, np.minimum(d / bevel, 1.0)
 
 
-def marble(seed, c_light, c_vein, veins=1.0, warp=0.25):
+def marble(seed, c_light, c_vein, veins=1.0, warp=0.25, fx=2, fy=1):
     x, y = grid_xy()
     w = noise(S, 4.6, seed) - 0.5
     w2 = noise(S, 4.0, seed + 1) - 0.5
-    v = np.abs(np.sin((x * 2 + y * 1) * np.pi * 2 + w * warp * 30 + w2 * 5))
+    v = np.abs(np.sin((x * fx + y * fy) * np.pi * 2 + w * warp * 30 + w2 * 5))
     v = 1.0 - smooth(v, 0.0, 0.2)
     v = v * (0.35 + 0.65 * noise(S, 2.5, seed + 3)) * veins
     cloud = noise(S, 2.6, seed + 2)
@@ -101,10 +102,12 @@ def mix_arr(base, c, t):
 
 
 def gen_marble_tile():
+    global S
+    S = 1024
     x, y = grid_xy()
-    a1, v1 = marble(11, "e9e3d6", "7d8a8c")
-    a2, v2 = marble(23, "3d4b4d", "cfc7ae", veins=0.9)
-    n = 2  # 2x2 tiles per texture (texture = 2 m, tile = 1 m)
+    a1, v1 = marble(11, "e9e3d6", "7d8a8c", fx=5, fy=3, warp=0.18)
+    a2, v2 = marble(23, "3d4b4d", "cfc7ae", veins=0.9, fx=4, fy=5, warp=0.18)
+    n = 2  # 2x2 tiles per texture (texture = 1.2 m, tile = 0.6 m: real museum module)
     cx = (np.floor(x * n) + np.floor(y * n)) % 2
     albedo = a1 * (1 - cx[..., None]) + a2 * cx[..., None]
     d, bev = tile_edges(x, y, n, 0.012)
@@ -116,6 +119,7 @@ def gen_marble_tile():
     ti = (np.floor(x * n) * 7 + np.floor(y * n) * 13) % 5 / 5.0
     albedo *= (0.94 + 0.1 * ti)[..., None]
     save("marble_tile", albedo, normal_from_height(height, 3.0), rough)
+    S = 512
 
 
 def gen_marble_slab():
@@ -226,31 +230,40 @@ def gen_plaster():
 
 
 def gen_brick():
+    """Real brick: texture = 2.0 m square at 1K (512 px/m). Brick 0.215 x 0.065 m with 1 cm mortar:
+    26 courses (7.7 cm pitch) x 9 bricks (22.2 cm pitch) per repeat."""
+    global S
+    S = 1024
     x, y = grid_xy()
-    # texture = 2 m x 2 m; brick 0.25 x 0.0625... stylized chunky: 8 courses x 4 bricks per metre
-    rows = 12
-    cols = 6
+    rows, cols = 26, 9
     ry = y * rows
     row = np.floor(ry)
-    off = (row % 2) * 0.5
-    cx = x * cols + off
+    cx = x * cols + (row % 2) * 0.5
     bx = cx % 1.0
     by = ry % 1.0
-    d = np.minimum(np.minimum(bx, 1 - bx) / 1.0 * 0.5, np.minimum(by, 1 - by) * 1.0)
-    mortar_w = 0.1
-    dist = np.minimum(np.minimum(bx, 1 - bx) * 0.5, np.minimum(by, 1 - by))
-    mortar = 1 - smooth(dist, mortar_w * 0.55, mortar_w)
-    id_ = (np.floor(cx) * 13.37 + row * 7.11) % 1.0
-    id_ = (np.sin(np.floor(cx) * 12.9898 + row * 78.233) * 43758.5453) % 1.0
+    pitch_x, pitch_y = 2.0 / cols, 2.0 / rows
+    dx = np.minimum(bx, 1 - bx) * pitch_x
+    dy = np.minimum(by, 1 - by) * pitch_y
+    dist = np.minimum(dx, dy)
+    mortar = 1 - smooth(dist, 0.0042, 0.0062)
+    bid = (np.sin(np.floor(cx) * 12.9898 + row * 78.233) * 43758.5453) % 1.0
     n1 = noise(S, 1.6, 81)
     n2 = noise(S, 0.6, 82)
-    brick = mix(col("5e2a22"), col("a05a3e"), 0.5 * id_ + 0.35 * n1 + 0.15 * n2)
-    brick *= (0.82 + 0.3 * n2)[..., None]
-    albedo = mix_arr(brick, col("7a756c") * (0.8 + 0.4 * n2.mean()), mortar)
-    h = (1 - mortar) * (0.6 + 0.2 * n2) + 0.05 * n1
-    h = blur(h, 0.7)
-    rough = 0.9 - 0.1 * (1 - mortar) * n2 + 0.05 * mortar
+    n3 = noise(S, 3.2, 83)  # large patches: batches of bricks fired darker
+    brick = mix(col("5a2820"), col("a65e40"), 0.45 * bid + 0.25 * n1 + 0.1 * n2 + 0.2 * n3)
+    brick *= (0.8 + 0.3 * n2)[..., None]
+    # a few dark, glazed header bricks
+    dark = (bid > 0.93).astype(np.float32)
+    brick = brick * (1 - 0.35 * dark[..., None])
+    mort_c = col("8a857b")[None, None, :] * (0.75 + 0.4 * n1)[..., None]
+    albedo = brick * (1 - mortar[..., None]) + mort_c * mortar[..., None]
+    # soft dirt towards mortar joints
+    albedo *= (1 - 0.18 * smooth(dist, 0.012, 0.0)[..., None])
+    h = (1 - mortar) * (0.7 + 0.25 * n2 + 0.05 * bid) + 0.04 * n1
+    h = blur(h, 0.9)
+    rough = 0.88 - 0.1 * (1 - mortar) * n2 + 0.06 * mortar
     save("brick", albedo, normal_from_height(h, 6.0), rough)
+    S = 512
 
 
 def gen_asphalt_wet():
@@ -276,21 +289,34 @@ def save_large(name, albedo, normal, rough):
 
 
 def gen_sidewalk():
+    """Texture = 1.8 m square at 1K: 3 x 2 slabs of 0.60 x 0.90 m."""
+    global S
+    S = 1024
     x, y = grid_xy()
-    n = 2  # 2x2 slabs per texture (4 m texture, 2 m slabs... 1 m slabs when texture = 2 m)
-    d, bev = tile_edges(x, y, n, 0.01)
-    gap = 1 - smooth(d, 0.002, 0.0055)
-    tid = (np.sin(np.floor(x * n) * 12.9 + np.floor(y * n) * 78.2) * 43758.5) % 1.0
+    cx, cy = 3, 2
+    fx = (x * cx) % 1.0
+    fy = (y * cy) % 1.0
+    dxm = np.minimum(fx, 1 - fx) * (1.8 / cx)
+    dym = np.minimum(fy, 1 - fy) * (1.8 / cy)
+    d = np.minimum(dxm, dym)
+    gap = 1 - smooth(d, 0.004, 0.009)
+    bev = np.clip(d / 0.02, 0, 1)
+    tid = (np.sin(np.floor(x * cx) * 12.9 + np.floor(y * cy) * 78.2) * 43758.5) % 1.0
     n1 = noise(S, 2.2, 101)
     n2 = noise(S, 0.7, 102)
-    base = 0.44 + 0.07 * (tid - 0.5) + 0.12 * (n1 - 0.5) + 0.05 * (n2 - 0.5)
+    base = 0.44 + 0.08 * (tid - 0.5) + 0.12 * (n1 - 0.5) + 0.05 * (n2 - 0.5)
     albedo = np.stack([base * 1.0, base * 0.99, base * 0.96], -1)
     albedo = mix_arr(albedo, col("1f1e1c"), gap)
     puddle = smooth(noise(S, 3.0, 103), 0.58, 0.66)
     albedo *= (1 - 0.2 * puddle)[..., None]
+    # dirt creeping in from the joints, chewing-gum dots
+    albedo *= (1 - 0.15 * smooth(d, 0.04, 0.0)[..., None])
+    gum = smooth(noise(S, 0.0, 109), 0.985, 0.995)
+    albedo = albedo * (1 - 0.35 * gum[..., None])
     h = bev * 0.3 - gap * 0.4 + n2 * 0.03 - puddle * 0.1
     rough = 0.72 + 0.15 * n2 - 0.35 * puddle + 0.1 * gap
     save("sidewalk", albedo, normal_from_height(h, 3.0), rough)
+    S = 512
 
 
 def gen_kerb():
@@ -301,27 +327,41 @@ def gen_kerb():
     base = 0.5 + 0.1 * (n1 - 0.5) + 0.09 * speck - 0.05 * n2
     albedo = np.stack([base, base * 0.98, base * 0.95], -1)
     # joints every 0.5 of the texture
-    jx = np.abs(((x * 2) % 1.0) - 0.0)
+    jx = np.abs(((x * 4) % 1.0) - 0.0)
     joint = 1 - smooth(np.minimum(jx, 1 - jx), 0.004, 0.012)
     albedo = albedo * (1 - 0.4 * joint)[..., None]
     save("kerb", albedo, normal_from_height(n1 * 0.05 + speck * 0.05 - joint * 0.2, 4.0), 0.65 + 0.15 * n2)
 
 
 def gen_steel():
+    """Texture = 2.4 m square at 1K: panels 1.2 m wide x 2.4 m tall, bolted seams every 0.2 m, flat ribs on the seams."""
+    global S
+    S = 1024
     x, y = grid_xy()
     st = noise(S, 0.9, 121)
-    st = sum(np.roll(st, k, 1) for k in range(-14, 15)) / 29.0
+    st = sum(np.roll(st, k, 1) for k in range(-28, 29)) / 57.0
     st = (st - st.min()) / (st.max() - st.min())
-    wide = blur(noise(S, 3.0, 122), 2.0)
+    wide = blur(noise(S, 3.0, 122), 4.0)
     wide = (wide - wide.min()) / (wide.max() - wide.min())
     b = 0.62 + 0.18 * (st - 0.5) + 0.1 * (wide - 0.5)
     albedo = np.stack([b * 0.9, b * 0.94, b * 1.0], -1)
-    # rivet plates: 2x2 panels
-    d, bev = tile_edges(x, y, 2, 0.008)
-    seam = 1 - smooth(d, 0.002, 0.005)
-    albedo *= (1 - 0.5 * seam)[..., None]
-    rough = 0.3 + 0.22 * st
-    save("steel", albedo, normal_from_height(st * 0.08 + bev * 0.15 - seam * 0.3, 2.0), rough)
+    dseam = np.minimum((x * 2) % 1.0, 1 - (x * 2) % 1.0) * 1.2  # metres from the nearest vertical seam
+    seam = 1 - smooth(dseam, 0.004, 0.012)
+    rib = 1 - smooth(dseam, 0.03, 0.05)
+    # bolts: a row 4.5 cm either side of the seam, every 0.2 m
+    dyb = np.abs((y * 2.4) % 0.2 - 0.1)
+    dxb = np.abs(dseam - 0.045)
+    bolt = smooth(0.015 - np.sqrt(dxb ** 2 + dyb ** 2), 0.0, 0.006)
+    albedo *= (1 - 0.5 * seam + 0.1 * rib)[..., None]
+    albedo = albedo * (1 + 0.25 * bolt[..., None])
+    # horizontal weld line at mid height of the panel
+    dh = np.abs(((y * 1) % 1.0) - 0.5) * 2.4
+    weld = 1 - smooth(dh, 0.004, 0.02)
+    albedo *= (1 - 0.18 * weld)[..., None]
+    rough = 0.3 + 0.22 * st + 0.2 * seam
+    h = st * 0.08 + rib * 0.2 - seam * 0.3 + bolt * 0.3 + weld * 0.05
+    save("steel", albedo, normal_from_height(h, 2.0), rough)
+    S = 512
 
 
 def gen_painted_metal():
@@ -332,6 +372,37 @@ def gen_painted_metal():
     chips = smooth(noise(S, 0.2, 133), 0.92, 0.97)
     albedo *= (1 - 0.35 * chips)[..., None]
     save("painted_metal", albedo, normal_from_height(n2 * 0.04 + n1 * 0.03 - chips * 0.1, 2.5), 0.45 + 0.2 * n1 + 0.2 * chips)
+
+
+def gen_limestone():
+    """Ashlar limestone, texture = 1.2 m square at 1K: courses 0.30 m high, blocks 0.60 m long, fine joints."""
+    global S
+    S = 1024
+    x, y = grid_xy()
+    rows, cols = 4, 2
+    row = np.floor(y * rows)
+    cx = x * cols + (row % 2) * 0.5
+    bx = cx % 1.0
+    by = (y * rows) % 1.0
+    dx = np.minimum(bx, 1 - bx) * (1.2 / cols)
+    dy = np.minimum(by, 1 - by) * (1.2 / rows)
+    d = np.minimum(dx, dy)
+    joint = 1 - smooth(d, 0.0025, 0.005)
+    bid = (np.sin(np.floor(cx) * 12.9898 + row * 78.233) * 43758.5453) % 1.0
+    n1 = noise(S, 2.4, 701)
+    n2 = noise(S, 0.6, 702)
+    n3 = noise(S, 3.4, 703)
+    base = 0.62 + 0.06 * (bid - 0.5) + 0.10 * (n1 - 0.5) + 0.05 * (n2 - 0.5) + 0.04 * (n3 - 0.5)
+    albedo = np.stack([base * 1.0, base * 0.95, base * 0.84], -1)
+    # pits and fossil flecks
+    pits = smooth(noise(S, 0.2, 704), 0.9, 0.97)
+    albedo *= (1 - 0.3 * pits)[..., None]
+    albedo = albedo * (1 - 0.45 * joint[..., None])
+    bevel = smooth(d, 0.0, 0.012)
+    h = bevel * 0.4 - joint * 0.3 + n1 * 0.05 + n2 * 0.02 - pits * 0.1
+    rough = 0.78 + 0.12 * n2 - 0.1 * pits + 0.05 * joint
+    save("limestone", albedo, normal_from_height(h, 3.5), rough)
+    S = 512
 
 
 def gen_gravel():
@@ -385,6 +456,7 @@ if __name__ == "__main__":
     gen_kerb()
     gen_steel()
     gen_painted_metal()
+    gen_limestone()
     gen_gravel()
     gen_terrazzo()
     gen_carpet()

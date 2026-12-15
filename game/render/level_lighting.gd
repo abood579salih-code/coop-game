@@ -83,8 +83,12 @@ static func _level_01(rig: LightingRig, world: Node3D) -> void:
 	var moon_dir: Vector3 = Vector3(0.42, 0.76, -0.50)
 	rig.setup_environment(moon_dir, Color(0.17, 0.23, 0.40), 1.0)
 	rig.add_moon(moon_dir, 0.95)
-	rig.fog_density = 0.0018
-	rig.vfog_density = 0.007
+	rig.fog_density = 0.0010
+	rig.vfog_density = 0.004
+	rig.set_exposure_zones([
+		{"box": AABB(Vector3(54, 5.5, 1), Vector3(25, 8, 26)), "exposure": LightingRig.EXPOSURE_VAULT},
+		{"box": AABB(Vector3(28, 5.5, 1), Vector3(25, 8, 10)), "exposure": LightingRig.EXPOSURE_VAULT},
+		{"box": AABB(Vector3(0.2, -1, 0.2), Vector3(79.6, 14, 39.6)), "exposure": LightingRig.EXPOSURE_INTERIOR}])
 
 	# Street lamps, chandeliers and neon signs get their lights from the art stream's LightHint_* markers (one light per prop).
 	_hint_lights(rig, world, [1, 5, 7, 8], func(p: Vector3) -> int: return 6 if p.x < 26.0 and p.z < 24.0 and p.y < 6.0 else 0)
@@ -164,8 +168,8 @@ static func _slice(rig: LightingRig, world: Node3D) -> void:
 	var moon_dir: Vector3 = Vector3(0.40, 0.72, -0.56)
 	rig.setup_environment(moon_dir, Color(0.17, 0.23, 0.40), 1.0)
 	rig.add_moon(moon_dir, 0.95)
-	rig.fog_density = 0.0018
-	rig.vfog_density = 0.007
+	rig.fog_density = 0.0010
+	rig.vfog_density = 0.004
 	_hint_lights(rig, world, [4, 2, 5, 7], func(p: Vector3) -> int: return 6 if p.z < 0.0 and p.y < 6.0 else 0)
 	rig.spot("DoorWash", Vector3(0, 7.0, 8.0), Vector3(0, 2.5, -0.5), LightingRig.GOLD, 7.0, 14.0, 34.0, 3)
 	rig.omni("Corridor", Vector3(0, 3.9, -15), LightingRig.WARM, 2.6, 13.0)

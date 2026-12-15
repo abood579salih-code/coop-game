@@ -9,7 +9,7 @@ const TEX_DIR: String = "res://art/textures/"
 
 ## name -> {tex, meters, tint, metallic, rough (multiplier), normal (scale), rim, emission...}
 const DEFS: Dictionary = {
-	"marble": {"tex": "marble_tile", "meters": 2.0, "rough": 1.0, "normal": 0.8},
+	"marble": {"tex": "marble_tile", "meters": 1.2, "rough": 1.0, "normal": 0.8},
 	"marble_white": {"tex": "marble_white", "meters": 3.0, "rough": 1.0, "normal": 0.4},
 	"marble_black": {"tex": "marble_black", "meters": 3.0, "rough": 1.0, "normal": 0.4},
 	"terrazzo": {"tex": "terrazzo", "meters": 1.2, "rough": 1.0, "normal": 0.5},
@@ -22,13 +22,15 @@ const DEFS: Dictionary = {
 	"concrete_dark": {"tex": "concrete", "meters": 2.0, "rough": 1.0, "normal": 1.0, "tint": Color(0.55, 0.57, 0.62)},
 	"brick": {"tex": "brick", "meters": 2.0, "rough": 1.0, "normal": 1.2},
 	"brick_navy": {"tex": "brick", "meters": 2.0, "rough": 1.0, "normal": 1.2, "tint": Color(0.55, 0.62, 0.95)},
+	"limestone": {"tex": "limestone", "meters": 1.2, "rough": 1.0, "normal": 1.0},
+	"limestone_dark": {"tex": "limestone", "meters": 1.2, "rough": 1.0, "normal": 1.0, "tint": Color(0.62, 0.6, 0.58)},
 	"asphalt": {"tex": "asphalt_wet", "meters": 8.0, "rough": 1.0, "normal": 1.0},
-	"sidewalk": {"tex": "sidewalk", "meters": 2.0, "rough": 1.0, "normal": 1.0},
+	"sidewalk": {"tex": "sidewalk", "meters": 1.8, "rough": 1.0, "normal": 1.0},
 	"kerb": {"tex": "kerb", "meters": 2.0, "rough": 1.0, "normal": 1.0},
-	"steel": {"tex": "steel", "meters": 2.0, "rough": 1.0, "normal": 1.0, "metallic": 0.9},
-	"steel_dark": {"tex": "steel", "meters": 2.0, "rough": 1.0, "normal": 1.0, "metallic": 0.9, "tint": Color(0.55, 0.6, 0.7)},
-	"steel_hall": {"tex": "steel", "meters": 2.0, "rough": 1.0, "normal": 1.0, "metallic": 0.5, "tint": Color(0.82, 0.88, 1.0)},
-	"steel_floor": {"tex": "steel", "meters": 2.0, "rough": 1.0, "normal": 1.0, "metallic": 0.65, "tint": Color(0.6, 0.66, 0.78)},
+	"steel": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.9},
+	"steel_dark": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.9, "tint": Color(0.55, 0.6, 0.7)},
+	"steel_hall": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.5, "tint": Color(0.82, 0.88, 1.0)},
+	"steel_floor": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.65, "tint": Color(0.6, 0.66, 0.78)},
 	"brass": {"tex": "brass", "meters": 0.5, "rough": 1.0, "normal": 0.6, "metallic": 1.0},
 	"velvet": {"tex": "velvet", "meters": 0.5, "rough": 1.0, "normal": 0.5, "rim": 0.8},
 	"carpet": {"tex": "carpet", "meters": 2.0, "rough": 1.0, "normal": 0.6},
@@ -121,15 +123,15 @@ static func _special(mat_name: String) -> StandardMaterial3D:
 			m.emission = Color(1.0, 0.72, 0.4)
 			m.emission_energy_multiplier = 1.6
 		"light_strip": # recessed ceiling light strip: bright but under the glow threshold
-			m.albedo_color = Color(1.0, 0.86, 0.62)
+			m.albedo_color = Color(0.25, 0.2, 0.14)
 			m.emission_enabled = true
-			m.emission = Color(1.0, 0.78, 0.5)
-			m.emission_energy_multiplier = 0.8
+			m.emission = Color(1.0, 0.76, 0.48)
+			m.emission_energy_multiplier = 0.55
 		"light_strip_cool":
-			m.albedo_color = Color(0.8, 0.9, 1.0)
+			m.albedo_color = Color(0.2, 0.24, 0.28)
 			m.emission_enabled = true
 			m.emission = Color(0.7, 0.85, 1.0)
-			m.emission_energy_multiplier = 1.0
+			m.emission_energy_multiplier = 0.7
 		"light_strip_red":
 			m.albedo_color = Color(1.0, 0.3, 0.25)
 			m.emission_enabled = true
