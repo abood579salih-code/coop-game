@@ -61,12 +61,16 @@ func _initialize() -> void:
 	# Release the director (and its music streams) so the engine exits without "resources still in use" errors.
 	var d: AudioDirector = AudioDirector._instance
 	if d != null and is_instance_valid(d):
+		for c: Node in d.find_children("*", "AudioStreamPlayer", true, false):
+			(c as AudioStreamPlayer).stop()
+		for c: Node in d.find_children("*", "AudioStreamPlayer3D", true, false):
+			(c as AudioStreamPlayer3D).stop()
 		d.music = null
 		d._streams.clear()
 		d.get_parent().remove_child(d)
 		d.free()
 	AudioDirector._instance = null
-	await process_frame
+	await create_timer(0.3).timeout # let the audio thread drop the stopped playbacks
 	print("%s test_audio%s" % ["PASS" if failures == 0 else "FAIL", "" if failures == 0 else " (%d)" % failures])
 	quit(1 if failures > 0 else 0)
 

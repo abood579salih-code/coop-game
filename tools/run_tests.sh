@@ -101,7 +101,7 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd
 	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
@@ -141,7 +141,7 @@ run_scenario sl_car 33 24 21 "idle.json:$SL" "sl_car_walker.json:$SL --warps=9.4
 # Level 01 (l1_*, ports +40..+49): 2 peers. l1_full warps through the whole loop (vault door via keypad, Grow, prize, planted car exit);
 # l1_guard keeps the guards on and parks the client in front of Doorman Dale.
 L1="--level=level_01"
-run_scenario l1_full 40 17 14.5 "l1_host.json:$L1 --no-guards --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,43" \
+run_scenario l1_full 40 22 19.5 "l1_host.json:$L1 --no-guards --vault-code=472 --pad-entry=472 --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,44" \
 	"l1_client.json:$L1 --no-guards --warps=0.5:24,0.5,52;1.6:9,0.3,44.5"
 run_scenario l1_guard 41 12 9.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
 
@@ -165,6 +165,14 @@ if [ -z "${ONLY:-}" ] || [[ "controls_mp" =~ $ONLY ]]; then
 	echo "$ctl_out" | grep -E "^(PASS|FAIL|SKIP|ALL CONTROLS)"
 	[ $ctl_rc -eq 0 ] || { echo "$ctl_out" | tail -15; fail; }
 fi
+
+# Heist gadgets (gd_*, ports +70..+79; +60..+69 are nq_*), level gadget_lab: vault code (read + type + lockdown), keycard and reader, display
+# cases (smash + quiet), zipline and getaway truck. See game/gadgets/README.md.
+GD="--level=gadget_lab"
+run_scenario gd_four 70 28 25 "gd_host.json:$GD --vault-code=472 --pad-entry=999 --lab-getaway-at=13 --give=doodle --carry=vault_prize --warps=1.0:10,0.3,-9.5;13.5:19,0.3,3" \
+	"gd_reader.json:$GD --pad-entry=known --warps=0.5:-10,0.3,-9.3;4.0:10.5,0.3,-9.6;9.0:-20,0.3,1.5" \
+	"gd_card.json:$GD --warps=0.5:-10,0.3,10.5;2.5:-10,0.3,6.2;4.0:-10,0.3,10.5;9.0:20,0.3,3" \
+	"gd_smasher.json:$GD --warps=0.5:6,0.3,7.5;9.0:21,0.3,3"
 
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL TESTS PASSED"; else echo "SOME TESTS FAILED (logs: set KEEP_LOGS=1 to keep $OUT)"; fi

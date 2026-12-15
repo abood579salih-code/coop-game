@@ -1,0 +1,12 @@
+diff --git a/game/levels/level_01/level_01.gd b/game/levels/level_01/level_01.gd
+index feb1657..d16628f 100644
+--- a/game/levels/level_01/level_01.gd
++++ b/game/levels/level_01/level_01.gd
+@@ -78,6 +78,7 @@ func _build() -> void:
+ 	Game.phase_changed.connect(_on_phase)
+ 	Net.player_joined.connect(_on_joined)
+ 	TestWarps.install(self)
++	Level01Gadgets.install(self) # heist gadgets: vault code, keycards, display cases, zipline + truck (gadgets/README.md)
+ 
+ 
+ func _markers(group: StringName) -> Array[Marker3D]:
