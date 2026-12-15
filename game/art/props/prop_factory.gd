@@ -23,6 +23,7 @@ static func mesh(kind: String, variant: int = 0) -> ArrayMesh:
 		"cone": m = _build_cone(variant)
 		"tree": m = _build_tree(variant)
 		"car": m = _build_car(variant)
+		"laundry_van": m = _build_laundry_van(variant)
 		"neon_frame": m = _build_neon_frame(variant)
 		"shopfront": m = _build_shopfront(variant)
 		"museum_front": m = _build_museum_front(variant)
@@ -212,6 +213,31 @@ static func _build_car(v: int) -> ArrayMesh:
 			k.cyl(3, 0.22, 0.285, 12, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), wp + Vector3(0, 0, -0.142)))
 	return k.build([ArtMats.paint(color, 0.55, 0.28), ArtMats.get_mat("window_dark"), ArtMats.get_mat("rubber"),
 		ArtMats.get_mat("chrome"), ArtMats.get_mat("headlight"), ArtMats.get_mat("taillight")])
+
+
+static func _build_laundry_van(v: int) -> ArrayMesh:
+	# The gameplay LaundryVan box (5 x 2.6 x 2.4, origin at its feet-centre): a box van, cab towards +X. The box keeps the collision.
+	var k: MeshKit = MeshKit.new(8) # 0 white paint, 1 glass, 2 rubber, 3 chrome, 4 headlight, 5 taillight, 6 stripe blue, 7 chassis
+	k.box(0, Vector3(-0.6, 1.55, 0), Vector3(3.8, 2.1, 2.4), 0.14)
+	k.box(0, Vector3(1.85, 1.2, 0), Vector3(1.3, 1.4, 2.3), 0.16)
+	k.box(0, Vector3(1.55, 1.95, 0), Vector3(0.9, 0.12, 2.25), 0.04)
+	k.box(7, Vector3(0, 0.55, 0), Vector3(5.0, 0.4, 2.2), 0.08)
+	k.box(1, Vector3(2.5, 1.55, 0), Vector3(0.05, 0.75, 1.95), 0.01, Color.WHITE, Transform3D(Basis(Vector3.BACK, deg_to_rad(-14.0)), Vector3.ZERO))
+	for sz: float in [-1.0, 1.0]:
+		k.box(1, Vector3(1.95, 1.55, sz * 1.16), Vector3(0.9, 0.62, 0.04), 0.01)
+		k.box(6, Vector3(-0.6, 1.15, sz * 1.21), Vector3(3.7, 0.34, 0.03), 0.01)
+		k.box(6, Vector3(-0.6, 2.2, sz * 1.21), Vector3(3.7, 0.08, 0.03), 0.01)
+		k.box(4, Vector3(2.47, 0.95, sz * 0.8), Vector3(0.06, 0.16, 0.3), 0.02)
+		k.box(5, Vector3(-2.47, 0.95, sz * 0.9), Vector3(0.06, 0.4, 0.2), 0.02)
+		for wx: float in [-1.55, 1.5]:
+			k.cyl(2, 0.42, 0.3, 16, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(wx, 0.42, sz * 1.0 - 0.15)), 0.05)
+			k.cyl(3, 0.22, 0.31, 12, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(wx, 0.42, sz * 1.0 - 0.152)))
+	k.box(3, Vector3(2.52, 0.45, 0), Vector3(0.1, 0.16, 2.2), 0.04)
+	k.box(3, Vector3(-2.52, 0.45, 0), Vector3(0.1, 0.16, 2.2), 0.04)
+	var body: Color = Color("d8dde6") if v == 0 else Color("2a3f86") # 1 = the getaway van: navy with gold stripes
+	var stripe: Color = Color("2a62c8") if v == 0 else Color("f5b800")
+	return k.build([ArtMats.paint(body, 0.35, 0.35), ArtMats.get_mat("window_dark"), ArtMats.get_mat("rubber"), ArtMats.get_mat("chrome"),
+		ArtMats.get_mat("headlight"), ArtMats.get_mat("taillight"), ArtMats.paint(stripe, 0.2, 0.4), ArtMats.paint(Color("1a1d26"), 0.3, 0.6)])
 
 
 static func _build_neon_frame(v: int) -> ArrayMesh:

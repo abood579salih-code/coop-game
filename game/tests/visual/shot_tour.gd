@@ -59,13 +59,13 @@ func _run() -> void:
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))])
 	_set_hud_visible(true)
-	get_tree().quit(0)
+	# The software Vulkan driver can deadlock while tearing down on a normal quit: all shots are on disk and printed, so end hard.
+	OS.kill(OS.get_process_id())
 
 
 func _set_hud_visible(on: bool) -> void:
-	for n: Node in get_tree().root.find_children("*", "CanvasLayer", true, false):
-		if n is Hud:
-			(n as Hud).visible = on
+	for n: Node in get_tree().root.find_children("*", "CanvasLayer", true, false): # the Hud and a level's own overlay (slice)
+		(n as CanvasLayer).visible = on
 
 
 ## --shot-dummies: three extra visual-only crew models beside the host (colour_index 1..3, the last two with powers)
