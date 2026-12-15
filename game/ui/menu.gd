@@ -5,7 +5,13 @@ extends Control
 signal host_requested(player_name: String, port: int)
 signal join_requested(player_name: String, ip: String, port: int)
 
+const LEVEL_CHOICES: Array[Array] = [
+	["Level 01: Opening Night", "level_01"], ["Slice (short heist)", "slice"],
+	["Power lab", "power_lab"], ["Big Guy lab", "big_guy_lab"],
+]
+
 var _name: LineEdit
+var _level: OptionButton
 var _ip: LineEdit
 var _port: LineEdit
 
@@ -33,15 +39,34 @@ func _ready() -> void:
 	box.add_child(title)
 	_name = _field(box, "Name", Net.local_name)
 	_port = _field(box, "Port", str(Net.DEFAULT_PORT))
+	var lvl_label: Label = Label.new()
+	lvl_label.text = "Level (everyone must pick the same)"
+	lvl_label.theme_type_variation = &"SubtleLabel"
+	box.add_child(lvl_label)
+	_level = OptionButton.new()
+	for choice: Array in LEVEL_CHOICES:
+		_level.add_item(String(choice[0]))
+		if choice[1] == Game.level_name:
+			_level.select(_level.item_count - 1)
+	box.add_child(_level)
 	var host: Button = _button(box, "Host")
-	host.pressed.connect(func() -> void: host_requested.emit(_name.text.strip_edges(), _port_value()))
+	host.pressed.connect(func() -> void:
+		_apply_level()
+		host_requested.emit(_name.text.strip_edges(), _port_value()))
 	_ip = _field(box, "Host IP", "127.0.0.1")
 	var join: Button = _button(box, "Join")
-	join.pressed.connect(func() -> void: join_requested.emit(_name.text.strip_edges(), _ip.text.strip_edges(), _port_value()))
+	join.pressed.connect(func() -> void:
+		_apply_level()
+		join_requested.emit(_name.text.strip_edges(), _ip.text.strip_edges(), _port_value()))
 	var credits: Button = _button(box, "Credits")
 	credits.theme_type_variation = &"GhostButton"
 	credits.pressed.connect(_show_credits)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## The chosen level becomes Game.level_name, which main.gd loads before connecting.
+func _apply_level() -> void:
+	Game.level_name = String(LEVEL_CHOICES[_level.selected][1])
 
 
 func _show_credits() -> void:

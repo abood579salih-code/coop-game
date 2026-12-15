@@ -26,16 +26,18 @@ Tailscale is a free app that puts you and your friends on a private network, so 
 
 1. Open CAPERS. Type your name.
 2. Leave **Port** as `7777`.
-3. Click **Host**.
-4. Send your friends your Tailscale address (the `100.x.y.z` one).
-5. Windows will ask about the firewall. Tick **Private networks** and click **Allow access**.
+3. Pick the **Level** (the first one, "Level 01: Opening Night", is the real heist) and tell your friends which one.
+4. Click **Host**.
+5. Send your friends your Tailscale address (the `100.x.y.z` one).
+6. Windows will ask about the firewall. Tick **Private networks** and click **Allow access**.
 
 ## 4. Join a game
 
 1. Open CAPERS. Type your name.
-2. In **IP**, type the address the host gave you (for example `100.64.12.34`).
+2. In **Host IP**, type the address the host gave you (for example `100.64.12.34`).
 3. Leave **Port** as `7777` unless the host says otherwise.
-4. Click **Join**.
+4. Pick the **same Level** as the host. A different level does not line up with the host and the game breaks.
+5. Click **Join**.
 
 ## Without Tailscale (port forwarding)
 
@@ -48,8 +50,12 @@ On the same Wi-Fi or home network, friends can just use the host's local address
 - **Join does nothing or times out.** Check the IP for typos. Make sure the host already clicked Host. Make sure Tailscale shows as connected for both of you.
 - **Firewall box never appeared or you clicked Cancel.** Open Windows Security, **Firewall & network protection**, **Allow an app through firewall**, find CAPERS, tick **Private** and **Public**. Or just run the game again after deleting its old firewall rule.
 - **"Port already in use."** Close any other CAPERS window, or have the host pick another port (like 7778) and tell everyone.
-- **Different versions.** Everyone needs the exact same zip.
+- **Different versions or levels.** Everyone needs the exact same zip and the same Level.
 - **Game is laggy for others.** Lag depends mostly on the host's internet upload. The best-connected player should host.
 - **Still stuck.** Ping the host. They can run `CAPERS.exe` from a terminal to see the log.
+
+From a terminal you can skip the menu: `CAPERS.exe -- --host --port=7777 --level=level_01 --name=Kiko`, and friends use `CAPERS.exe -- --join=<address> --port=7777 --level=level_01 --name=Rin`.
+
+The credits (sound, fonts) are on the **Credits** button of the main menu.
 
 Voice chat is not in the game yet. Use Discord or similar on the side.
