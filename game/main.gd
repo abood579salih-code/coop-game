@@ -22,6 +22,10 @@ func _ready() -> void:
 	Game.level_name = Cli.get_value("level", "test_level")
 	Net.disconnected_from_host.connect(_show_menu)
 	Net.connection_failed.connect(_show_menu)
+	NetGuard.level_required.connect(func(_l: String) -> void:
+		_enter_level()
+		NetGuard.level_ready())
+	NetGuard.rejoin_requested.connect(_start_join)
 	if Cli.has("quit-after"):
 		get_tree().create_timer(float(Cli.get_value("quit-after", "10"))).timeout.connect(_quit)
 	var port: int = Cli.get_int("port", Net.DEFAULT_PORT)
@@ -82,6 +86,7 @@ func _show_menu() -> void:
 func _clear() -> void:
 	for n: Node in [_level, _hud, _menu]:
 		if n != null and is_instance_valid(n):
+			remove_child(n) # out of the tree now, so a new level with the same root name keeps its exact node path
 			n.queue_free()
 	_level = null
 	_hud = null
