@@ -19,6 +19,15 @@ The level design is strong: one readable loop (plant, enter, collect powers, spl
 | Guards in getaway | All non-chasing guards walk to the vault. | They arrive after the heroes left. The getaway has no opposition. |
 | Telemetry | `Log.event` lines only with `--test-log`. No run summary, no results screen stats. | Can't measure any target below. |
 
+**Measured by the playtest bots (2026-12-15, commit efd178c, guards off, bots sprint the navmesh):**
+| Run | Result | Target |
+|---|---|---|
+| Long way, no plant, 1 carrier | prize grab to extracted **16.0 s** | about 70 s |
+| Car planted, 4 bots | lair entry to extracted 53.7 s, carry 11.6 s, **78.7 s of 90 left** | 20 to 40 s left |
+| Same run | max alarm 0, 3 laser KOs (none raised the alarm), 0 spotted | lasers walked through should raise alarm +1 (design) |
+
+Two holes the bots found: the carrier **jumps over the closed lobby turnstile**, and the **front door shutter never drops** at collapse start, so the "long way" goes straight out the front door. Even the planted route is far too easy: the heavy prize (5b item 1) and the collapse hazards must bite on every route, not only the long way.
+
 ## 3. Targets
 
 These are what "fun and challenging" means for this level in numbers. Measure them with the run summary in section 6.
@@ -103,7 +112,8 @@ These are what "fun and challenging" means for this level in numbers. Measure th
 8. **Revive is a 2 s hold,** not instant.
 9. **Run summary telemetry.** On WON or LOST, emit `Log.event("run_summary", {...})` and keep it for the results screen: duration, result (won / busted / collapsed), planted escape, exit used, collapse seconds left, max alarm, spotted, caught, rescued, powers collected, fusions used, carriers at exit. This is how we check section 3.
 10. **Lockdown as designed** (shutters on the two atrium doors, public vault code). Lower priority: it is the "loud path" and matters once going loud has a cost.
-11. **HUD objective line and medals** on the results screen (UI thread can take these).
+11. **Front door shutter drops at collapse start, and the lobby turnstile cannot be jumped** (raise its collider to 2.2 m or make it a full-height gate). Both found by the bots. Lasers walked through should raise alarm +1 as designed, not only knock out.
+12. **HUD objective line and medals** on the results screen (UI thread can take these).
 
 ### 5c. Later, after the first real playtest
 
