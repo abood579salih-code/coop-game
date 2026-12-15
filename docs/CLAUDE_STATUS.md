@@ -10,7 +10,7 @@ Standing rule from the person (2026-12-15): every Claude task keeps one line her
 | 2026-12-15 | Playtest level 1 with 4 bots | Automated 4-player playtest of Level 01, re-run about hourly on the main branch; never edits game code | `game/tests/playtest/`, `tools/playtest/`, `docs/qa/LEVEL_01_PLAYTEST.md` | PR #28, next re-run ~22:20 UTC |
 | 2026-12-15 | Harden CAPERS online co-op | Rejoin, clear errors, version check, lag simulator | `game/net_extra/`, `game/tests/check_nq_logs.gd`, `docs/NETWORKING_QA.md` | PR #30, done |
 
-| 2026-12-15 | Finish CAPERS home base and keepsakes | HQ hub, trophy room, scrapbook, photo mode, records, cosmetics, save file | `game/meta/`, `game/hq/` | in progress, branch `claude/project-thread-pm7c2x` |
+| 2026-12-15 | Finish CAPERS home base and keepsakes | HQ hub, trophy room, scrapbook, photo mode, records, cosmetics, save file | `game/meta/`, `game/hq/` | PR open from `claude/project-thread-pm7c2x` (see PR list) |
 | 2026-12-15 | Set up GPT overnight task queue | Wrote gpt-tasks 006-016 and standing loop instructions | `gpt-tasks/README.md`, `gpt-tasks/tasks/006-016*` | PR pending |
 
 ## Done (waiting to be merged into the main branch)
