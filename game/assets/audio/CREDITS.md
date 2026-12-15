@@ -86,13 +86,12 @@ Also nice (optional): "Sound effects by Kenney (www.kenney.nl), CC0."
 | `ui/loot.ogg` | Oculus Audio Pack 01 | `OBJCoin_CoinDrop_OS_01.ogg` | CC BY 4.0 |
 | `ui/open.ogg` | Oculus Audio Pack 01 | `UIClick_CasualOpen_OS_01.ogg` | CC BY 4.0 |
 | `ui/toggle.ogg` | Kenney "UI Audio" | `switch2.wav` | CC0 |
-| `music/stealth_loop.ogg` | CAPERS original | generated | CC0 |
-| `music/chase_loop.ogg` | CAPERS original | generated | CC0 |
+| `music/*.ogg` | CAPERS original soundtrack | see `music/CREDITS.md` | CC0 |
 | `alarms/alarm_loop.ogg` | CAPERS original | generated | CC0 |
 
 ## Notes
 
-- Music and the siren are placeholder loops (seamless; stealth 100 bpm ~19 s, chase 164 bpm ~12 s). Regenerate or tweak with `python3 tools/audio/compose_music.py game/assets/audio/music`.
+- Music is the original soundtrack described in `music/CREDITS.md` (rebuilt by `tools/audio/capers_score.py`). The siren is a placeholder loop from `tools/audio/compose_music.py`; don't rerun that script into `music/`, it would overwrite the soundtrack.
 - Footsteps come in surfaces (concrete, wood, metal) with walk/run/land variants plus soft sneaking steps; pick randomly per step and vary pitch ±5% in Godot.
 - Shrink/Grow can be pitch-shifted at runtime (AudioStreamPlayer.pitch_scale) to match the size change.
 - Full license texts are in `licenses/`.
