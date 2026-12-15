@@ -1,0 +1,84 @@
+extends Node
+## Entry point. Command line (after `--`): --host, --join[=ip], --port=N, --name=X, --bot=path, --quit-after=sec,
+## --test-log=file, --level=name. With no --host/--join the menu is shown.
+
+const LEVELS: Dictionary = {
+	"test_level": "res://world/test_level.tscn",
+	"slice": "res://world/slice_level.tscn",
+}
+const HUD_SCENE: PackedScene = preload("res://ui/hud.tscn")
+
+var _level: Node
+var _hud: Node
+var _menu: Menu
+
+
+func _ready() -> void:
+	Net.local_name = Cli.get_value("name", "Player")
+	Game.level_name = Cli.get_value("level", "test_level")
+	Net.disconnected_from_host.connect(_show_menu)
+	Net.connection_failed.connect(_show_menu)
+	if Cli.has("quit-after"):
+		get_tree().create_timer(float(Cli.get_value("quit-after", "10"))).timeout.connect(_quit)
+	var port: int = Cli.get_int("port", Net.DEFAULT_PORT)
+	if Cli.has("host"):
+		_start_host(port)
+	elif Cli.has("join"):
+		_start_join(Cli.get_value("join", "") if not Cli.get_value("join").is_empty() else "127.0.0.1", port)
+	else:
+		_show_menu()
+
+
+func _start_host(port: int) -> void:
+	_enter_level()
+	if Net.host(port) != OK:
+		_show_menu()
+
+
+func _start_join(ip: String, port: int) -> void:
+	_enter_level()
+	if Net.join(ip, port) != OK:
+		_show_menu()
+
+
+## The level (with its player spawner) must exist before connecting so replicated spawns have a place to land.
+func _enter_level() -> void:
+	_clear()
+	var path: String = LEVELS.get(Game.level_name, LEVELS["test_level"])
+	if not ResourceLoader.exists(path):
+		push_warning("Level %s missing, using test_level" % Game.level_name)
+		path = LEVELS["test_level"]
+	_level = (load(path) as PackedScene).instantiate()
+	add_child(_level)
+	_hud = HUD_SCENE.instantiate()
+	add_child(_hud)
+
+
+func _show_menu() -> void:
+	_clear()
+	Net.shutdown()
+	_menu = Menu.new()
+	_menu.host_requested.connect(func(n: String, port: int) -> void:
+		Net.local_name = n
+		_menu.queue_free()
+		_start_host(port))
+	_menu.join_requested.connect(func(n: String, ip: String, port: int) -> void:
+		Net.local_name = n
+		_menu.queue_free()
+		_start_join(ip, port))
+	add_child(_menu)
+
+
+func _clear() -> void:
+	for n: Node in [_level, _hud, _menu]:
+		if n != null and is_instance_valid(n):
+			n.queue_free()
+	_level = null
+	_hud = null
+	_menu = null
+
+
+func _quit() -> void:
+	Log.event("quit")
+	Net.shutdown()
+	get_tree().quit(0)
