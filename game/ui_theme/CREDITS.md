@@ -1,0 +1,10 @@
+# UI theme credits
+
+| Asset | Author | License | Source |
+|---|---|---|---|
+| `fonts/Bangers-Regular.ttf` (titles, buttons) | Vernon Adams | SIL Open Font License 1.1 (`fonts/OFL.txt`) | github.com/google/fonts, `ofl/bangers` |
+| `fonts/Nunito-Variable.ttf` (body, HUD) | Vernon Adams, Cyreal, Jacques Le Bailly | SIL Open Font License 1.1 (`fonts/OFL.txt`) | github.com/google/fonts, `ofl/nunito` |
+| `icons/*.svg` | Original for CAPERS (made by Claude) | Same as this repo | — |
+| `shaders/halftone_bg.gdshader`, theme, example scenes | Original for CAPERS | Same as this repo | — |
+
+The OFL lets us ship and embed the fonts in the game for free. Keep `fonts/OFL.txt` next to them and list both fonts on the in-game credits screen.
