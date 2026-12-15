@@ -34,3 +34,4 @@ These win over `docs/design/CAPERS_CONTEXT.md` where they differ. Each line is a
 - **Stretch reach: 12 m** (as built and tested). Level and progression docs that say 8 m or 8.3 m should use 12 m as the max grab range.
 - **Collapse timer: 90 s for every player count** in the slice. Per-player-count scaling waits for the first playtest; until then docs/levels and progression use 90 s.
 - **Player colours by join order: red, gold, blue, green** (host is red). Character models must use these four.
+- **Player models: codex/crew set (2026-12-15), accents tinted to player colour.** One rigged model per `color_index` (0 showoff, 1 heavy, 2 menace, 3 pro); the scarf / beanie / hair / cape is tinted red, gold, blue or green and the name label uses the same colour. Outfits are not repainted. Gray-box capsule stays as the fallback if a model fails to load.

@@ -74,4 +74,5 @@ The benchmark applies these itself with `--preset=recommended`. To make them the
 - Repeated props (crates, pedestals, confetti) should use MultiMesh or share one mesh and one material so they batch.
 - Characters: at most about 15k triangles for heroes, 8k for guards, one material each. Imported meshes get automatic LODs.
 - Power effects: follow the budget in `game/vfx/README.md` (unshaded billboards, no lights, under ~400 live particles in the worst moment).
+- Hero crew models (game/assets/models/crew): showoff 9.9k, heavy 29.7k, menace 26.4k, pro 14.5k triangles, about 80.5k for a full 4-player lobby, one shared mesh resource per model (instances only own a skeleton and animator), shadows on, automatic LODs. Over the 15k per-hero guideline on purpose; animation is switched off for off-screen players and in headless runs.
 - Re-run `tools\run_perf.bat` after adding a level, a character model or an effect. If it drops below 100, the report's draw calls and memory lines say where to look first.
