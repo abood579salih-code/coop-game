@@ -9,6 +9,7 @@ Open Codex on this repo and say:
 That's it. Run several Codex tasks at once if you like: each task file is independent.
 
 ## For GPT / Codex (read this fully)
+0. Read `docs/CLAUDE_STATUS.md` first: it lists what Claude is working on right now and which files each Claude task owns. Don't edit those files; if your task needs them, say so in your done note.
 1. Read `docs/MASTER_PROMPT.md` first. It is your brief and your quality bar.
 2. Pick the lowest-numbered file in `gpt-tasks/tasks/` whose first line is `Status: TODO`. Change it to `Status: IN PROGRESS (codex)` in your first commit.
 3. Do exactly what the task asks. Write only inside the output paths the task names. **Never edit anything under `game/` except the output paths listed**, because Claude is building the code there at the same time.
