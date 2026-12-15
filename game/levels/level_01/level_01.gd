@@ -78,6 +78,7 @@ func _build() -> void:
 	Game.phase_changed.connect(_on_phase)
 	Net.player_joined.connect(_on_joined)
 	TestWarps.install(self)
+	Level01Story.attach(self) # story layer: levels/level_01/story/README.md
 
 
 func _markers(group: StringName) -> Array[Marker3D]:
