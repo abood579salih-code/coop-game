@@ -1,0 +1,3149 @@
+{
+ "version": 1,
+ "items": [
+  {
+   "id": "prize_collector",
+   "kind": "prize",
+   "name": "The Collector's Display Jar",
+   "plaque": "Contents: one tiny hero. Air holes: generous. Complaints: plenty.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.4,
+      0.04,
+      0.4
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#6b4f2a"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.36,
+      0.5,
+      0.36
+     ],
+     "pos": [
+      0,
+      0.29,
+      0
+     ],
+     "color": "#bfe9f5",
+     "rough": 0.05,
+     "glow": 0.1
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.4,
+      0.06,
+      0.4
+     ],
+     "pos": [
+      0,
+      0.57,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.8
+    },
+    {
+     "shape": "capsule",
+     "size": [
+      0.07,
+      0.18,
+      0
+     ],
+     "pos": [
+      0,
+      0.15,
+      0
+     ],
+     "color": "#e63946"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0,
+      0.27,
+      0
+     ],
+     "color": "#f2c9a0"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.1,
+      0.04,
+      0.02
+     ],
+     "pos": [
+      0,
+      0.2,
+      -0.04
+     ],
+     "rot": [
+      0,
+      0,
+      0
+     ],
+     "color": "#0f1a3a"
+    }
+   ],
+   "villain": "collector"
+  },
+  {
+   "id": "prize_gardener",
+   "kind": "prize",
+   "name": "Smug Potted Flytrap",
+   "plaque": "It smiles because it knows. It has always known.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.34,
+      0.26,
+      0.24
+     ],
+     "pos": [
+      0,
+      0.13,
+      0
+     ],
+     "color": "#c8643c"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.04,
+      0.3,
+      0.04
+     ],
+     "pos": [
+      0,
+      0.4,
+      0
+     ],
+     "color": "#3a8f3a"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.26,
+      0.14,
+      0.2
+     ],
+     "pos": [
+      0,
+      0.58,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      -12
+     ],
+     "color": "#4caf50"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.26,
+      0.1,
+      0.2
+     ],
+     "pos": [
+      0.02,
+      0.66,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      12
+     ],
+     "color": "#e63946"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.03,
+      0.06,
+      0
+     ],
+     "pos": [
+      -0.07,
+      0.62,
+      0.08
+     ],
+     "color": "#edf2f4"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.03,
+      0.06,
+      0
+     ],
+     "pos": [
+      0.07,
+      0.62,
+      0.08
+     ],
+     "color": "#edf2f4"
+    }
+   ],
+   "villain": "gardener"
+  },
+  {
+   "id": "prize_count_mirror",
+   "kind": "prize",
+   "name": "Hand Mirror of Someone Else",
+   "plaque": "Shows a stranger. He seems nice. He is also in the way.",
+   "parts": [
+    {
+     "shape": "torus",
+     "size": [
+      0.4,
+      0.05,
+      0
+     ],
+     "pos": [
+      0,
+      0.5,
+      0
+     ],
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.34,
+      0.02,
+      0.34
+     ],
+     "pos": [
+      0,
+      0.5,
+      0
+     ],
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "color": "#cfe8ff",
+     "metal": 1,
+     "rough": 0.02,
+     "glow": 0.3
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.06,
+      0.32,
+      0.05
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.09,
+      0.09,
+      0.09
+     ],
+     "pos": [
+      0,
+      0.03,
+      0
+     ],
+     "color": "#c0183a"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0,
+      0.76,
+      0
+     ],
+     "color": "#c0183a"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0.22,
+      0.5,
+      0
+     ],
+     "color": "#c0183a"
+    }
+   ],
+   "villain": "count_mirror"
+  },
+  {
+   "id": "prize_madame_minute",
+   "kind": "prize",
+   "name": "Upside-Up Hourglass",
+   "plaque": "Sand falls up. Time flies. Time also files a complaint.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.04,
+      0.3
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#6b4f2a"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.04,
+      0.3
+     ],
+     "pos": [
+      0,
+      0.7,
+      0
+     ],
+     "color": "#6b4f2a"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.24,
+      0.3,
+      0
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#bfe9f5",
+     "rough": 0.05
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.24,
+      0.3,
+      0
+     ],
+     "pos": [
+      0,
+      0.52,
+      0
+     ],
+     "rot": [
+      180,
+      0,
+      0
+     ],
+     "color": "#bfe9f5",
+     "rough": 0.05
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.18,
+      0.2,
+      0
+     ],
+     "pos": [
+      0,
+      0.15,
+      0
+     ],
+     "color": "#ffd23f",
+     "glow": 0.4
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.02,
+      0.1,
+      0.02
+     ],
+     "pos": [
+      0,
+      0.36,
+      0
+     ],
+     "color": "#ffd23f",
+     "glow": 0.6
+    }
+   ],
+   "villain": "madame_minute"
+  },
+  {
+   "id": "prize_leviathan",
+   "kind": "prize",
+   "name": "Kaiju Tooth",
+   "plaque": "Roughly cone-sized. Please do not ask where the other 31 are.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.4,
+      0.06,
+      0.4
+     ],
+     "pos": [
+      0,
+      0.03,
+      0
+     ],
+     "color": "#6b4f2a"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.34,
+      0.7,
+      0
+     ],
+     "pos": [
+      0,
+      0.4,
+      0
+     ],
+     "color": "#f0e6c8",
+     "rough": 0.7
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0.05,
+      0.25,
+      0.12
+     ],
+     "color": "#d8c9a0"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      -0.08,
+      0.35,
+      0.08
+     ],
+     "color": "#d8c9a0"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.2,
+      0.2,
+      0
+     ],
+     "pos": [
+      0,
+      0.15,
+      0
+     ],
+     "color": "#5aa469"
+    }
+   ],
+   "villain": "leviathan"
+  },
+  {
+   "id": "prize_the_mime",
+   "kind": "prize",
+   "name": "Invisible Box",
+   "plaque": "Contains nothing. Very convincingly. Glove included.",
+   "parts": [
+    {
+     "shape": "box",
+     "size": [
+      0.4,
+      0.01,
+      0.01
+     ],
+     "pos": [
+      0,
+      0.05,
+      0.2
+     ],
+     "color": "#cfe8ff",
+     "glow": 0.3
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.4,
+      0.01,
+      0.01
+     ],
+     "pos": [
+      0,
+      0.45,
+      0.2
+     ],
+     "color": "#cfe8ff",
+     "glow": 0.3
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.01,
+      0.4,
+      0.01
+     ],
+     "pos": [
+      -0.2,
+      0.25,
+      0.2
+     ],
+     "color": "#cfe8ff",
+     "glow": 0.3
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.01,
+      0.4,
+      0.01
+     ],
+     "pos": [
+      0.2,
+      0.25,
+      0.2
+     ],
+     "color": "#cfe8ff",
+     "glow": 0.3
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.01,
+      0.01,
+      0.4
+     ],
+     "pos": [
+      0.2,
+      0.45,
+      0
+     ],
+     "color": "#cfe8ff",
+     "glow": 0.3
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.14,
+      0.1,
+      0.18
+     ],
+     "pos": [
+      0,
+      0.5,
+      0.0
+     ],
+     "color": "#edf2f4"
+    },
+    {
+     "shape": "capsule",
+     "size": [
+      0.04,
+      0.1,
+      0
+     ],
+     "pos": [
+      0.06,
+      0.55,
+      0.02
+     ],
+     "color": "#edf2f4"
+    }
+   ],
+   "villain": "the_mime"
+  },
+  {
+   "id": "gold_rubber_duck",
+   "kind": "loot",
+   "name": "Solid Gold Rubber Duck",
+   "plaque": "Does not float. Does not care. Worth a house.",
+   "parts": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.34,
+      0.22,
+      0.26
+     ],
+     "pos": [
+      0,
+      0.12,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.9,
+     "rough": 0.25
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.18,
+      0.18,
+      0.18
+     ],
+     "pos": [
+      0.1,
+      0.28,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.9,
+     "rough": 0.25
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.08,
+      0.08,
+      0
+     ],
+     "pos": [
+      0.2,
+      0.27,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      -90
+     ],
+     "color": "#ff7a1a"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.03,
+      0.03,
+      0.03
+     ],
+     "pos": [
+      0.14,
+      0.31,
+      0.07
+     ],
+     "color": "#0f1a3a"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.1,
+      0.12,
+      0
+     ],
+     "pos": [
+      -0.17,
+      0.2,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      90
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    }
+   ]
+  },
+  {
+   "id": "jumbo_pearl",
+   "kind": "loot",
+   "name": "Suspiciously Big Pearl",
+   "plaque": "The oyster has asked to remain anonymous.",
+   "parts": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.4,
+      0.4,
+      0.4
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#f6f1ea",
+     "metal": 0.3,
+     "rough": 0.1,
+     "glow": 0.2
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.08,
+      0.06,
+      0.08
+     ],
+     "pos": [
+      -0.1,
+      0.3,
+      0.14
+     ],
+     "color": "#edf2f4",
+     "glow": 0.8
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.3,
+      0.05,
+      0
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#e9d8c4"
+    }
+   ]
+  },
+  {
+   "id": "diamond_toupee",
+   "kind": "loot",
+   "name": "Diamond-Studded Toupee",
+   "plaque": "Hair today, gone tomorrow, sparkly forever.",
+   "parts": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.4,
+      0.18,
+      0.34
+     ],
+     "pos": [
+      0,
+      0.12,
+      0
+     ],
+     "color": "#3b2a1a",
+     "rough": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0.1,
+      0.2,
+      0.05
+     ],
+     "color": "#b9f2ff",
+     "metal": 0.5,
+     "rough": 0.05,
+     "glow": 0.8
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      -0.1,
+      0.2,
+      0.0
+     ],
+     "color": "#b9f2ff",
+     "metal": 0.5,
+     "rough": 0.05,
+     "glow": 0.8
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0,
+      0.22,
+      -0.08
+     ],
+     "color": "#b9f2ff",
+     "metal": 0.5,
+     "rough": 0.05,
+     "glow": 0.8
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.2,
+      0.06,
+      0.12
+     ],
+     "pos": [
+      0.12,
+      0.1,
+      0.1
+     ],
+     "rot": [
+      0,
+      20,
+      0
+     ],
+     "color": "#3b2a1a",
+     "rough": 1
+    }
+   ]
+  },
+  {
+   "id": "silver_spoon_set",
+   "kind": "loot",
+   "name": "Ceremonial Soup Spoons",
+   "plaque": "For very formal soup. Slurping is a felony.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.4,
+      0.04,
+      0.4
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#6b4f2a"
+    },
+    {
+     "shape": "capsule",
+     "size": [
+      0.02,
+      0.3,
+      0
+     ],
+     "pos": [
+      -0.1,
+      0.2,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      8
+     ],
+     "color": "#d9dde2",
+     "metal": 1,
+     "rough": 0.15
+    },
+    {
+     "shape": "capsule",
+     "size": [
+      0.02,
+      0.3,
+      0
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#d9dde2",
+     "metal": 1,
+     "rough": 0.15
+    },
+    {
+     "shape": "capsule",
+     "size": [
+      0.02,
+      0.3,
+      0
+     ],
+     "pos": [
+      0.1,
+      0.2,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      -8
+     ],
+     "color": "#d9dde2",
+     "metal": 1,
+     "rough": 0.15
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.09,
+      0.04,
+      0.12
+     ],
+     "pos": [
+      -0.13,
+      0.36,
+      0
+     ],
+     "color": "#d9dde2",
+     "metal": 1,
+     "rough": 0.15
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.09,
+      0.04,
+      0.12
+     ],
+     "pos": [
+      0,
+      0.37,
+      0
+     ],
+     "color": "#d9dde2",
+     "metal": 1,
+     "rough": 0.15
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.09,
+      0.04,
+      0.12
+     ],
+     "pos": [
+      0.13,
+      0.36,
+      0
+     ],
+     "color": "#d9dde2",
+     "metal": 1,
+     "rough": 0.15
+    }
+   ]
+  },
+  {
+   "id": "monocle_of_regret",
+   "kind": "loot",
+   "name": "Monocle of Regret",
+   "plaque": "Shows you what you should have done. Politely.",
+   "parts": [
+    {
+     "shape": "torus",
+     "size": [
+      0.3,
+      0.04,
+      0
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.26,
+      0.01,
+      0.26
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "color": "#cfe8ff",
+     "rough": 0.02,
+     "glow": 0.2
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.01,
+      0.2,
+      0.01
+     ],
+     "pos": [
+      0,
+      0.05,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.08,
+      0.015,
+      0
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    }
+   ]
+  },
+  {
+   "id": "emerald_frisbee",
+   "kind": "loot",
+   "name": "Emerald Frisbee",
+   "plaque": "Gets returned by dogs with refined taste.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.44,
+      0.06,
+      0.36
+     ],
+     "pos": [
+      0,
+      0.1,
+      0
+     ],
+     "color": "#1fbf6e",
+     "metal": 0.4,
+     "rough": 0.1,
+     "glow": 0.3
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.04,
+      0.3
+     ],
+     "pos": [
+      0,
+      0.15,
+      0
+     ],
+     "color": "#12a05a",
+     "metal": 0.4,
+     "rough": 0.1
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.44,
+      0.03,
+      0
+     ],
+     "pos": [
+      0,
+      0.08,
+      0
+     ],
+     "color": "#7af0b0"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.03,
+      0.06
+     ],
+     "pos": [
+      0.1,
+      0.18,
+      0.05
+     ],
+     "color": "#edf2f4",
+     "glow": 0.8
+    }
+   ]
+  },
+  {
+   "id": "ming_vase_replica",
+   "kind": "loot",
+   "name": "Probably Real Vase",
+   "plaque": "Authenticity pending. Handle like it is.",
+   "parts": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.36,
+      0.4,
+      0.36
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#edf2f4",
+     "rough": 0.15
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.12,
+      0.12,
+      0.18
+     ],
+     "pos": [
+      0,
+      0.4,
+      0
+     ],
+     "color": "#edf2f4"
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.2,
+      0.03,
+      0
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#2a6fdb"
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.16,
+      0.03,
+      0
+     ],
+     "pos": [
+      0,
+      0.1,
+      0
+     ],
+     "color": "#2a6fdb"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.08,
+      0.08,
+      0.02
+     ],
+     "pos": [
+      0,
+      0.25,
+      0.18
+     ],
+     "rot": [
+      0,
+      0,
+      45
+     ],
+     "color": "#2a6fdb"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.2,
+      0.04,
+      0.2
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#2a6fdb"
+    }
+   ]
+  },
+  {
+   "id": "golden_toaster",
+   "kind": "loot",
+   "name": "Golden Toaster",
+   "plaque": "Makes toast. Also makes enemies.",
+   "parts": [
+    {
+     "shape": "box",
+     "size": [
+      0.4,
+      0.22,
+      0.22
+     ],
+     "pos": [
+      0,
+      0.12,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.1,
+      0.03,
+      0.16
+     ],
+     "pos": [
+      -0.08,
+      0.25,
+      0
+     ],
+     "color": "#222"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.1,
+      0.03,
+      0.16
+     ],
+     "pos": [
+      0.08,
+      0.25,
+      0
+     ],
+     "color": "#222"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.1,
+      0.04,
+      0.12
+     ],
+     "pos": [
+      -0.08,
+      0.28,
+      0
+     ],
+     "color": "#d9a066"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.1,
+      0.04,
+      0.12
+     ],
+     "pos": [
+      0.08,
+      0.28,
+      0
+     ],
+     "color": "#d9a066"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.04,
+      0.04,
+      0.04
+     ],
+     "pos": [
+      0.2,
+      0.1,
+      0.12
+     ],
+     "color": "#e63946"
+    }
+   ]
+  },
+  {
+   "id": "villain_diary",
+   "kind": "loot",
+   "name": "Villain's Embarrassing Diary",
+   "plaque": "Dear Diary: today I was foiled again. Sigh.",
+   "parts": [
+    {
+     "shape": "box",
+     "size": [
+      0.3,
+      0.06,
+      0.4
+     ],
+     "pos": [
+      0,
+      0.03,
+      0
+     ],
+     "color": "#7b2d8e"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.26,
+      0.04,
+      0.36
+     ],
+     "pos": [
+      0.01,
+      0.07,
+      0
+     ],
+     "color": "#edf2f4"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.04,
+      0.07,
+      0.4
+     ],
+     "pos": [
+      -0.14,
+      0.05,
+      0
+     ],
+     "color": "#5a1f6a"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.08,
+      0.02,
+      0.08
+     ],
+     "pos": [
+      0.02,
+      0.1,
+      0.02
+     ],
+     "color": "#ff5ca8"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.05,
+      0.02,
+      0.1
+     ],
+     "pos": [
+      0.12,
+      0.09,
+      0.08
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    }
+   ]
+  },
+  {
+   "id": "crown_jewels_knockoff",
+   "kind": "loot",
+   "name": "Crown Jewels (Slightly Off)",
+   "plaque": "Fine craftsmanship, if you squint. And wear a hat.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.36,
+      0.14,
+      0.38
+     ],
+     "pos": [
+      0,
+      0.1,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      8
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.08,
+      0.14,
+      0
+     ],
+     "pos": [
+      -0.12,
+      0.24,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      8
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.08,
+      0.16,
+      0
+     ],
+     "pos": [
+      0,
+      0.26,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      8
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.08,
+      0.14,
+      0
+     ],
+     "pos": [
+      0.12,
+      0.24,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      8
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.07,
+      0.07,
+      0.07
+     ],
+     "pos": [
+      0,
+      0.12,
+      0.18
+     ],
+     "color": "#e63946",
+     "glow": 0.6
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.36,
+      0.04,
+      0
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#8b1a2b"
+    }
+   ]
+  },
+  {
+   "id": "ruby_bowling_ball",
+   "kind": "loot",
+   "name": "Ruby Bowling Ball",
+   "plaque": "Strikes every time. Mostly the security guard.",
+   "parts": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.42,
+      0.42,
+      0.42
+     ],
+     "pos": [
+      0,
+      0.21,
+      0
+     ],
+     "color": "#d0123a",
+     "metal": 0.4,
+     "rough": 0.05,
+     "glow": 0.4
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      -0.05,
+      0.34,
+      0.14
+     ],
+     "color": "#600018"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      0.05,
+      0.34,
+      0.14
+     ],
+     "color": "#600018"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      0,
+      0.28,
+      0.17
+     ],
+     "color": "#600018"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.08,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0.12,
+      0.3,
+      0.1
+     ],
+     "color": "#edf2f4",
+     "glow": 0.8
+    }
+   ]
+  },
+  {
+   "id": "platinum_piano_key",
+   "kind": "loot",
+   "name": "Platinum Piano Key",
+   "plaque": "Plays a single, extremely expensive note.",
+   "parts": [
+    {
+     "shape": "box",
+     "size": [
+      0.14,
+      0.1,
+      0.44
+     ],
+     "pos": [
+      0,
+      0.08,
+      0
+     ],
+     "color": "#e5e4e2",
+     "metal": 1,
+     "rough": 0.15
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.1,
+      0.1,
+      0.18
+     ],
+     "pos": [
+      0,
+      0.18,
+      -0.12
+     ],
+     "color": "#222"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.15,
+      0.04,
+      0.08
+     ],
+     "pos": [
+      0,
+      0.02,
+      0.18
+     ],
+     "color": "#c0c0c0",
+     "metal": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.04,
+      0.04,
+      0.04
+     ],
+     "pos": [
+      0,
+      0.14,
+      0.18
+     ],
+     "color": "$flair"
+    }
+   ]
+  },
+  {
+   "id": "fossil_wishbone",
+   "kind": "loot",
+   "name": "Giant Fossil Wishbone",
+   "plaque": "Make a wish. Make it enormous. Make it prehistoric.",
+   "parts": [
+    {
+     "shape": "capsule",
+     "size": [
+      0.06,
+      0.34,
+      0
+     ],
+     "pos": [
+      -0.1,
+      0.2,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      -16
+     ],
+     "color": "#e2d3b0",
+     "rough": 1
+    },
+    {
+     "shape": "capsule",
+     "size": [
+      0.06,
+      0.34,
+      0
+     ],
+     "pos": [
+      0.1,
+      0.2,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      16
+     ],
+     "color": "#e2d3b0",
+     "rough": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.1,
+      0.1,
+      0.1
+     ],
+     "pos": [
+      0,
+      0.04,
+      0
+     ],
+     "color": "#d8c8a0",
+     "rough": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.07,
+      0.07,
+      0.07
+     ],
+     "pos": [
+      -0.19,
+      0.37,
+      0
+     ],
+     "color": "#e2d3b0"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.07,
+      0.07,
+      0.07
+     ],
+     "pos": [
+      0.19,
+      0.37,
+      0
+     ],
+     "color": "#e2d3b0"
+    }
+   ]
+  },
+  {
+   "id": "solid_gold_cat",
+   "kind": "loot",
+   "name": "Solid Gold Cat Statue",
+   "plaque": "Knocks nothing off tables. Because it is too heavy.",
+   "parts": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.26,
+      0.3,
+      0.2
+     ],
+     "pos": [
+      0,
+      0.17,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.9,
+     "rough": 0.25
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.2,
+      0.18,
+      0.18
+     ],
+     "pos": [
+      0,
+      0.35,
+      0.03
+     ],
+     "color": "#f5b800",
+     "metal": 0.9,
+     "rough": 0.25
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.06,
+      0.1,
+      0
+     ],
+     "pos": [
+      -0.07,
+      0.46,
+      0.03
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.06,
+      0.1,
+      0
+     ],
+     "pos": [
+      0.07,
+      0.46,
+      0.03
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "capsule",
+     "size": [
+      0.06,
+      0.28,
+      0
+     ],
+     "pos": [
+      0.15,
+      0.12,
+      -0.08
+     ],
+     "rot": [
+      0,
+      0,
+      -20
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.03,
+      0.03,
+      0.03
+     ],
+     "pos": [
+      0.04,
+      0.36,
+      0.12
+     ],
+     "color": "#2a8f3a",
+     "glow": 0.6
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.03,
+      0.03,
+      0.03
+     ],
+     "pos": [
+      -0.04,
+      0.36,
+      0.12
+     ],
+     "color": "#2a8f3a",
+     "glow": 0.6
+    }
+   ]
+  },
+  {
+   "id": "moon_in_a_jar",
+   "kind": "loot",
+   "name": "Moon in a Jar",
+   "plaque": "Handle with care. It controls tides, mostly.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.34,
+      0.36,
+      0.34
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#bfe9f5",
+     "rough": 0.05
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.24,
+      0.24,
+      0.24
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#f4f1e0",
+     "glow": 1.0
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.04
+     ],
+     "pos": [
+      0.05,
+      0.24,
+      0.1
+     ],
+     "color": "#c9c5aa"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.36,
+      0.06,
+      0.36
+     ],
+     "pos": [
+      0,
+      0.41,
+      0
+     ],
+     "color": "#888",
+     "metal": 0.8
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.34,
+      0.03,
+      0.34
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#888",
+     "metal": 0.8
+    }
+   ]
+  },
+  {
+   "id": "sapphire_sofa",
+   "kind": "loot",
+   "name": "Sapphire Sofa",
+   "plaque": "A miniature. The real one is rumoured to be comfier.",
+   "parts": [
+    {
+     "shape": "box",
+     "size": [
+      0.4,
+      0.1,
+      0.22
+     ],
+     "pos": [
+      0,
+      0.08,
+      0
+     ],
+     "color": "#1e4fd8",
+     "metal": 0.4,
+     "rough": 0.1,
+     "glow": 0.3
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.4,
+      0.2,
+      0.07
+     ],
+     "pos": [
+      0,
+      0.2,
+      -0.08
+     ],
+     "color": "#1a43b8",
+     "metal": 0.4,
+     "rough": 0.1
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.07,
+      0.14,
+      0.22
+     ],
+     "pos": [
+      -0.17,
+      0.15,
+      0
+     ],
+     "color": "#1a43b8",
+     "metal": 0.4
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.07,
+      0.14,
+      0.22
+     ],
+     "pos": [
+      0.17,
+      0.15,
+      0
+     ],
+     "color": "#1a43b8",
+     "metal": 0.4
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.06,
+      0.05,
+      0.06
+     ],
+     "pos": [
+      -0.16,
+      0.01,
+      0.08
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.06,
+      0.05,
+      0.06
+     ],
+     "pos": [
+      0.16,
+      0.01,
+      0.08
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    }
+   ]
+  },
+  {
+   "id": "clock_of_everything",
+   "kind": "loot",
+   "name": "Clock of Everything",
+   "plaque": "Tells the time anywhere, on any day, but never now.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.4,
+      0.08,
+      0.4
+     ],
+     "pos": [
+      0,
+      0.22,
+      0
+     ],
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.32,
+      0.09,
+      0.32
+     ],
+     "pos": [
+      0,
+      0.22,
+      0
+     ],
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "color": "#edf2f4"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.02,
+      0.12,
+      0.02
+     ],
+     "pos": [
+      0,
+      0.26,
+      0.05
+     ],
+     "color": "#0f1a3a"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.02,
+      0.09,
+      0.02
+     ],
+     "pos": [
+      0.04,
+      0.22,
+      0.05
+     ],
+     "rot": [
+      0,
+      0,
+      -90
+     ],
+     "color": "#0f1a3a"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      0,
+      0.22,
+      0.06
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.14,
+      0.04,
+      0.2
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    }
+   ]
+  },
+  {
+   "id": "mayor_trophy_head",
+   "kind": "loot",
+   "name": "Mayor's Mounted Trophy Head",
+   "plaque": "A golf trophy shaped like a head. Won for Best Hair.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.26,
+      0.04,
+      0.2
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#5a3a1c"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.08,
+      0.16,
+      0.14
+     ],
+     "pos": [
+      0,
+      0.12,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.26,
+      0.3,
+      0.26
+     ],
+     "pos": [
+      0,
+      0.34,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.07,
+      0.06,
+      0.07
+     ],
+     "pos": [
+      0,
+      0.34,
+      0.13
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.28,
+      0.1,
+      0.28
+     ],
+     "pos": [
+      0,
+      0.45,
+      -0.01
+     ],
+     "color": "#cfcfcf",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.1,
+      0.015,
+      0
+     ],
+     "pos": [
+      0,
+      0.3,
+      0.12
+     ],
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "color": "#0f1a3a"
+    }
+   ]
+  },
+  {
+   "id": "bag_of_unmarked_bills",
+   "kind": "loot",
+   "name": "Bag of Mildly Marked Bills",
+   "plaque": "Money in a sack. The dye pack is a rumour. Mostly.",
+   "parts": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.36,
+      0.34,
+      0.3
+     ],
+     "pos": [
+      0,
+      0.17,
+      0
+     ],
+     "color": "#8d6e3f",
+     "rough": 1
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.2,
+      0.1,
+      0
+     ],
+     "pos": [
+      0,
+      0.36,
+      0
+     ],
+     "color": "#8d6e3f",
+     "rough": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0,
+      0.34,
+      0
+     ],
+     "color": "#e63946"
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.14,
+      0.025,
+      0
+     ],
+     "pos": [
+      0,
+      0.32,
+      0
+     ],
+     "color": "#5e4a28"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.2,
+      0.1,
+      0.01
+     ],
+     "pos": [
+      0,
+      0.24,
+      0.15
+     ],
+     "color": "#4caf50"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.07,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      0.1,
+      0.1,
+      0.14
+     ],
+     "color": "#ff5ca8"
+    }
+   ]
+  },
+  {
+   "id": "vault_prize_generic",
+   "kind": "loot",
+   "name": "Mystery Vault Prize",
+   "plaque": "It has a question mark on it. We can only assume.",
+   "parts": [
+    {
+     "shape": "box",
+     "size": [
+      0.34,
+      0.3,
+      0.34
+     ],
+     "pos": [
+      0,
+      0.15,
+      0
+     ],
+     "color": "#2a2f3a",
+     "metal": 0.6,
+     "rough": 0.4
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.36,
+      0.04,
+      0.36
+     ],
+     "pos": [
+      0,
+      0.32,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.16,
+      0.04,
+      0.12
+     ],
+     "pos": [
+      0,
+      0.22,
+      0.17
+     ],
+     "color": "$flair",
+     "glow": 0.5
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.03,
+      0.1,
+      0.03
+     ],
+     "pos": [
+      0,
+      0.14,
+      0.18
+     ],
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "color": "$flair",
+     "glow": 0.5
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      0,
+      0.06,
+      0.18
+     ],
+     "color": "$flair",
+     "glow": 0.5
+    }
+   ]
+  },
+  {
+   "id": "tiny_gold_sock",
+   "kind": "loot",
+   "name": "Tiny Gold Sock",
+   "plaque": "For a very small, very wealthy foot.",
+   "parts": [
+    {
+     "shape": "capsule",
+     "size": [
+      0.14,
+      0.32,
+      0
+     ],
+     "pos": [
+      0,
+      0.16,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.25
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.2,
+      0.12,
+      0.14
+     ],
+     "pos": [
+      0.06,
+      0.06,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.25
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.15,
+      0.03,
+      0
+     ],
+     "pos": [
+      0,
+      0.3,
+      0
+     ],
+     "color": "#fff2b0",
+     "metal": 0.8
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      0.12,
+      0.07,
+      0
+     ],
+     "color": "#fff2b0",
+     "glow": 0.4
+    }
+   ]
+  },
+  {
+   "id": "haunted_crown_cushion",
+   "kind": "loot",
+   "name": "Haunted Crown Cushion",
+   "plaque": "Sighs when sat on. Sighs when not.",
+   "parts": [
+    {
+     "shape": "box",
+     "size": [
+      0.36,
+      0.14,
+      0.36
+     ],
+     "pos": [
+      0,
+      0.08,
+      0
+     ],
+     "color": "#6a3fc8",
+     "rough": 1
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.26,
+      0.06,
+      0.28
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.06,
+      0.1,
+      0
+     ],
+     "pos": [
+      -0.09,
+      0.28,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.06,
+      0.1,
+      0
+     ],
+     "pos": [
+      0.09,
+      0.28,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.07,
+      0.05
+     ],
+     "pos": [
+      -0.07,
+      0.1,
+      0.18
+     ],
+     "color": "#edf2f4",
+     "glow": 1.0
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.07,
+      0.05
+     ],
+     "pos": [
+      0.07,
+      0.1,
+      0.18
+     ],
+     "color": "#edf2f4",
+     "glow": 1.0
+    }
+   ]
+  },
+  {
+   "id": "special_participation",
+   "kind": "special",
+   "name": "Participation Trophy",
+   "plaque": "Awarded for turning up. Nobody is more surprised than us.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.04,
+      0.3
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#5a3a1c"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.05,
+      0.16,
+      0.05
+     ],
+     "pos": [
+      0,
+      0.12,
+      0
+     ],
+     "color": "#cfcfcf",
+     "metal": 1
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.2,
+      0.14,
+      0
+     ],
+     "pos": [
+      0,
+      0.27,
+      0
+     ],
+     "color": "#d9a066"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.2,
+      0.14,
+      0
+     ],
+     "pos": [
+      0,
+      0.4,
+      0
+     ],
+     "rot": [
+      180,
+      0,
+      0
+     ],
+     "color": "#d9a066"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0,
+      0.2,
+      0.0
+     ],
+     "color": "$flair"
+    }
+   ],
+   "unlock": {
+    "type": "wipes",
+    "value": 1
+   }
+  },
+  {
+   "id": "special_first_heist",
+   "kind": "special",
+   "name": "First Heist Ticket Stub",
+   "plaque": "Admit one to the beginning of a long criminal career.",
+   "parts": [
+    {
+     "shape": "box",
+     "size": [
+      0.36,
+      0.02,
+      0.2
+     ],
+     "pos": [
+      0,
+      0.12,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      10
+     ],
+     "color": "#ffd23f"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.03,
+      0.06
+     ],
+     "pos": [
+      -0.16,
+      0.15,
+      0.0
+     ],
+     "color": "#f4f1e0"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.18,
+      0.025,
+      0.04
+     ],
+     "pos": [
+      0.02,
+      0.14,
+      0.02
+     ],
+     "rot": [
+      0,
+      0,
+      10
+     ],
+     "color": "#e63946"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.02,
+      0.025,
+      0.16
+     ],
+     "pos": [
+      -0.1,
+      0.13,
+      0
+     ],
+     "color": "#f4f1e0"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.2,
+      0.03,
+      0.2
+     ],
+     "pos": [
+      0,
+      0.015,
+      0
+     ],
+     "color": "#5a3a1c"
+    }
+   ],
+   "unlock": {
+    "type": "runs",
+    "value": 1
+   }
+  },
+  {
+   "id": "special_golden_handcuffs",
+   "kind": "special",
+   "name": "Golden Handcuffs",
+   "plaque": "Caught ten times. Bronzed in sparkle. Never again. (Again.)",
+   "parts": [
+    {
+     "shape": "torus",
+     "size": [
+      0.3,
+      0.06,
+      0
+     ],
+     "pos": [
+      -0.1,
+      0.1,
+      0
+     ],
+     "rot": [
+      75,
+      0,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.3,
+      0.06,
+      0
+     ],
+     "pos": [
+      0.1,
+      0.1,
+      0
+     ],
+     "rot": [
+      75,
+      0,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.08,
+      0.04,
+      0.04
+     ],
+     "pos": [
+      0,
+      0.1,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.34,
+      0.03,
+      0.2
+     ],
+     "pos": [
+      0,
+      0.015,
+      0
+     ],
+     "color": "#5a3a1c"
+    }
+   ],
+   "unlock": {
+    "type": "stat",
+    "key": "busted",
+    "value": 10
+   }
+  },
+  {
+   "id": "special_silent_night",
+   "kind": "special",
+   "name": "The Unrung Bell",
+   "plaque": "A heist so quiet even the bell held its breath.",
+   "parts": [
+    {
+     "shape": "cone",
+     "size": [
+      0.3,
+      0.28,
+      0
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.9,
+     "rough": 0.3
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.32,
+      0.04,
+      0
+     ],
+     "pos": [
+      0,
+      0.07,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.07,
+      0.07,
+      0.07
+     ],
+     "pos": [
+      0,
+      0.04,
+      0
+     ],
+     "color": "#8b6f1a",
+     "metal": 0.8
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0,
+      0.36,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.1,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0.09,
+      0.18,
+      0.1
+     ],
+     "color": "#edf2f4",
+     "glow": 0.3
+    }
+   ],
+   "unlock": {
+    "type": "stat",
+    "key": "silent_wins",
+    "value": 1
+   }
+  },
+  {
+   "id": "special_full_house",
+   "kind": "special",
+   "name": "Four Mugs, One Table",
+   "plaque": "The crew sat down together. Briefly. With biscuits.",
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.4,
+      0.04,
+      0.4
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#8b5a2b"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.1,
+      0.12,
+      0.09
+     ],
+     "pos": [
+      -0.1,
+      0.1,
+      -0.1
+     ],
+     "color": "#e63946"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.1,
+      0.12,
+      0.09
+     ],
+     "pos": [
+      0.1,
+      0.1,
+      -0.1
+     ],
+     "color": "#2f80ed"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.1,
+      0.12,
+      0.09
+     ],
+     "pos": [
+      -0.1,
+      0.1,
+      0.1
+     ],
+     "color": "#ffd23f"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.1,
+      0.12,
+      0.09
+     ],
+     "pos": [
+      0.1,
+      0.1,
+      0.1
+     ],
+     "color": "#4fd6a4"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.08,
+      0.03,
+      0.08
+     ],
+     "pos": [
+      0,
+      0.06,
+      0
+     ],
+     "color": "#d9a066"
+    }
+   ],
+   "unlock": {
+    "type": "crew_size",
+    "value": 3
+   }
+  },
+  {
+   "id": "special_lost_sock",
+   "kind": "special",
+   "name": "The Other Sock",
+   "plaque": "Found at last. Reunited. Nobody has ever been more smug.",
+   "parts": [
+    {
+     "shape": "capsule",
+     "size": [
+      0.16,
+      0.36,
+      0
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#a5d6a7",
+     "rough": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.2,
+      0.12,
+      0.16
+     ],
+     "pos": [
+      0.07,
+      0.06,
+      0
+     ],
+     "color": "#a5d6a7",
+     "rough": 1
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.17,
+      0.035,
+      0
+     ],
+     "pos": [
+      0,
+      0.36,
+      0
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      0,
+      0.25,
+      0.08
+     ],
+     "color": "#f5b800",
+     "metal": 0.8,
+     "glow": 0.3
+    }
+   ],
+   "unlock": {
+    "type": "runs",
+    "value": 50,
+    "secret": true
+   }
+  }
+ ]
+}

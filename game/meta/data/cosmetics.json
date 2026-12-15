@@ -1,0 +1,1583 @@
+{
+ "version": 1,
+ "items": [
+  {
+   "id": "hat_laundry_basket",
+   "kind": "hat",
+   "name": "Laundry Basket",
+   "blurb": "Holds one head. Smells faintly of lavender and regret.",
+   "unlock": {
+    "type": "starter"
+   },
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.4,
+      0.26,
+      0.32
+     ],
+     "pos": [
+      0,
+      0.13,
+      0
+     ],
+     "color": "#4fb3d9",
+     "rough": 0.8
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.42,
+      0.03,
+      0
+     ],
+     "pos": [
+      0,
+      0.26,
+      0
+     ],
+     "color": "#2a8cb0"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.06,
+      0.1,
+      0.02
+     ],
+     "pos": [
+      0.14,
+      0.15,
+      0.17
+     ],
+     "color": "#2a8cb0"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.06,
+      0.1,
+      0.02
+     ],
+     "pos": [
+      -0.14,
+      0.15,
+      0.17
+     ],
+     "color": "#2a8cb0"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.12,
+      0.08,
+      0.1
+     ],
+     "pos": [
+      0.08,
+      0.3,
+      0.02
+     ],
+     "color": "#edf2f4"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.1,
+      0.06,
+      0.1
+     ],
+     "pos": [
+      -0.1,
+      0.29,
+      -0.04
+     ],
+     "color": "$flair"
+    }
+   ]
+  },
+  {
+   "id": "hat_traffic_cone",
+   "kind": "hat",
+   "name": "Traffic Cone",
+   "blurb": "Officially a hazard. Unofficially, a fashion statement.",
+   "unlock": {
+    "type": "starter"
+   },
+   "parts": [
+    {
+     "shape": "cone",
+     "size": [
+      0.3,
+      0.4,
+      0
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#ff7a1a",
+     "rough": 0.6
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.23,
+      0.07,
+      0.2
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#edf2f4"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.4,
+      0.03,
+      0.4
+     ],
+     "pos": [
+      0,
+      0.015,
+      0
+     ],
+     "color": "#e66a10"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      0,
+      0.41,
+      0
+     ],
+     "color": "$flair"
+    }
+   ]
+  },
+  {
+   "id": "hat_sock",
+   "kind": "hat",
+   "name": "Stolen Sock",
+   "blurb": "One sock. No partner. Many questions.",
+   "unlock": {
+    "type": "starter"
+   },
+   "parts": [
+    {
+     "shape": "capsule",
+     "size": [
+      0.17,
+      0.42,
+      0
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#a5d6a7",
+     "rough": 1
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.18,
+      0.035,
+      0
+     ],
+     "pos": [
+      0,
+      0.04,
+      0
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.2,
+      0.14,
+      0.2
+     ],
+     "pos": [
+      0.07,
+      0.38,
+      0
+     ],
+     "color": "#a5d6a7",
+     "rough": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.1,
+      0.08,
+      0.1
+     ],
+     "pos": [
+      0.13,
+      0.43,
+      0
+     ],
+     "color": "#81c784"
+    }
+   ]
+  },
+  {
+   "id": "hat_top_hat",
+   "kind": "hat",
+   "name": "Top Hat",
+   "blurb": "Makes every crime look like a tasteful soir\u00e9e.",
+   "unlock": {
+    "type": "runs",
+    "value": 3
+   },
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.44,
+      0.03,
+      0.44
+     ],
+     "pos": [
+      0,
+      0.015,
+      0
+     ],
+     "color": "#0f1a3a"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.26,
+      0.3,
+      0.26
+     ],
+     "pos": [
+      0,
+      0.18,
+      0
+     ],
+     "color": "#0f1a3a",
+     "rough": 0.3
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.27,
+      0.06,
+      0.27
+     ],
+     "pos": [
+      0,
+      0.08,
+      0
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.05,
+      0.06,
+      0.02
+     ],
+     "pos": [
+      0,
+      0.08,
+      0.14
+     ],
+     "color": "#f5b800",
+     "metal": 0.8
+    }
+   ]
+  },
+  {
+   "id": "hat_party",
+   "kind": "hat",
+   "name": "Party Hat",
+   "blurb": "Someone has to be festive during a robbery.",
+   "unlock": {
+    "type": "anniversary",
+    "years": 1
+   },
+   "parts": [
+    {
+     "shape": "cone",
+     "size": [
+      0.24,
+      0.4,
+      0
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#ff5ca8"
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.2,
+      0.03,
+      0
+     ],
+     "pos": [
+      0,
+      0.08,
+      0
+     ],
+     "color": "#f5b800"
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.13,
+      0.03,
+      0
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#4fd1c5"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.12,
+      0.12,
+      0.12
+     ],
+     "pos": [
+      0,
+      0.42,
+      0
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.04,
+      0.04,
+      0.04
+     ],
+     "pos": [
+      0.1,
+      0.14,
+      0.05
+     ],
+     "color": "#edf2f4"
+    }
+   ]
+  },
+  {
+   "id": "hat_crown_slightly_off",
+   "kind": "hat",
+   "name": "Crown (Slightly Off)",
+   "blurb": "Taken from a villain. Returned at a jaunty angle.",
+   "unlock": {
+    "type": "villain",
+    "id": "collector",
+    "value": 1
+   },
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.14,
+      0.34
+     ],
+     "pos": [
+      0,
+      0.07,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      12
+     ],
+     "color": "#f5b800",
+     "metal": 0.9,
+     "rough": 0.25
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.08,
+      0.14,
+      0
+     ],
+     "pos": [
+      -0.1,
+      0.2,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      12
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.08,
+      0.16,
+      0
+     ],
+     "pos": [
+      0,
+      0.22,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      12
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.08,
+      0.14,
+      0
+     ],
+     "pos": [
+      0.1,
+      0.2,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      12
+     ],
+     "color": "#f5b800",
+     "metal": 0.9
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0,
+      0.1,
+      0.15
+     ],
+     "color": "$flair",
+     "glow": 0.4
+    }
+   ]
+  },
+  {
+   "id": "hat_flower_pot",
+   "kind": "hat",
+   "name": "Flower Pot",
+   "blurb": "A gardener's pride. Comes with a very smug daisy.",
+   "unlock": {
+    "type": "villain",
+    "id": "gardener",
+    "value": 1
+   },
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.34,
+      0.22,
+      0.24
+     ],
+     "pos": [
+      0,
+      0.11,
+      0
+     ],
+     "color": "#c8643c",
+     "rough": 0.9
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.35,
+      0.05,
+      0
+     ],
+     "pos": [
+      0,
+      0.22,
+      0
+     ],
+     "color": "#b0562f"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.3,
+      0.03,
+      0.3
+     ],
+     "pos": [
+      0,
+      0.23,
+      0
+     ],
+     "color": "#4b3621"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.02,
+      0.2,
+      0.02
+     ],
+     "pos": [
+      0,
+      0.33,
+      0
+     ],
+     "color": "#3a8f3a"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.14,
+      0.05,
+      0.14
+     ],
+     "pos": [
+      0,
+      0.43,
+      0
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "pos": [
+      0,
+      0.44,
+      0
+     ],
+     "color": "#ffd54f"
+    }
+   ]
+  },
+  {
+   "id": "hat_mirror_ball",
+   "kind": "hat",
+   "name": "Mirror Ball",
+   "blurb": "Spins up the dance floor and the suspicion.",
+   "unlock": {
+    "type": "villain",
+    "id": "count_mirror",
+    "value": 1
+   },
+   "parts": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.4,
+      0.4,
+      0.4
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "color": "#dfe6ec",
+     "metal": 1,
+     "rough": 0.05
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.08,
+      0.08,
+      0.02
+     ],
+     "pos": [
+      0.15,
+      0.25,
+      0.14
+     ],
+     "color": "#edf2f4",
+     "metal": 1,
+     "rough": 0,
+     "glow": 0.6
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.08,
+      0.08,
+      0.02
+     ],
+     "pos": [
+      -0.14,
+      0.3,
+      0.14
+     ],
+     "color": "#edf2f4",
+     "metal": 1,
+     "rough": 0,
+     "glow": 0.6
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.08,
+      0.08,
+      0.02
+     ],
+     "pos": [
+      0,
+      0.38,
+      0.1
+     ],
+     "color": "#edf2f4",
+     "metal": 1,
+     "rough": 0,
+     "glow": 0.6
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.1,
+      0.02,
+      0
+     ],
+     "pos": [
+      0,
+      0.41,
+      0
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.04,
+      0.04,
+      0.04
+     ],
+     "pos": [
+      0,
+      0.42,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.8
+    }
+   ]
+  },
+  {
+   "id": "hat_alarm_clock",
+   "kind": "hat",
+   "name": "Alarm Clock",
+   "blurb": "Rings at the worst moment. Naturally.",
+   "unlock": {
+    "type": "villain",
+    "id": "madame_minute",
+    "value": 1
+   },
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.34,
+      0.12,
+      0.34
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "color": "#e63946",
+     "metal": 0.5
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.27,
+      0.13,
+      0.27
+     ],
+     "pos": [
+      0,
+      0.2,
+      0
+     ],
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "color": "#edf2f4"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.12,
+      0.1,
+      0.12
+     ],
+     "pos": [
+      -0.12,
+      0.37,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.8
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.12,
+      0.1,
+      0.12
+     ],
+     "pos": [
+      0.12,
+      0.37,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 0.8
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.02,
+      0.1,
+      0.02
+     ],
+     "pos": [
+      0,
+      0.23,
+      0.07
+     ],
+     "rot": [
+      0,
+      0,
+      20
+     ],
+     "color": "#0f1a3a"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.02,
+      0.07,
+      0.02
+     ],
+     "pos": [
+      0.03,
+      0.2,
+      0.07
+     ],
+     "rot": [
+      0,
+      0,
+      -70
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.04,
+      0.1,
+      0.04
+     ],
+     "pos": [
+      0.1,
+      0.06,
+      0
+     ],
+     "rot": [
+      0,
+      0,
+      -25
+     ],
+     "color": "#444"
+    }
+   ]
+  },
+  {
+   "id": "hat_tiny_kaiju",
+   "kind": "hat",
+   "name": "Tiny Kaiju",
+   "blurb": "Roars at pigeons. Pigeons are unimpressed.",
+   "unlock": {
+    "type": "villain",
+    "id": "leviathan",
+    "value": 1
+   },
+   "parts": [
+    {
+     "shape": "sphere",
+     "size": [
+      0.32,
+      0.26,
+      0.36
+     ],
+     "pos": [
+      0,
+      0.13,
+      0
+     ],
+     "color": "#5aa469"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.07,
+      0.12,
+      0
+     ],
+     "pos": [
+      0,
+      0.3,
+      -0.08
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.07,
+      0.14,
+      0
+     ],
+     "pos": [
+      0,
+      0.3,
+      0.03
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.07,
+      0.12,
+      0
+     ],
+     "pos": [
+      0,
+      0.28,
+      0.13
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.1,
+      0.12,
+      0.1
+     ],
+     "pos": [
+      0.08,
+      0.24,
+      0.14
+     ],
+     "color": "#edf2f4"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.1,
+      0.12,
+      0.1
+     ],
+     "pos": [
+      -0.08,
+      0.24,
+      0.14
+     ],
+     "color": "#edf2f4"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.04,
+      0.04,
+      0.04
+     ],
+     "pos": [
+      0.08,
+      0.24,
+      0.19
+     ],
+     "color": "#0f1a3a"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.04,
+      0.04,
+      0.04
+     ],
+     "pos": [
+      -0.08,
+      0.24,
+      0.19
+     ],
+     "color": "#0f1a3a"
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.16,
+      0.04,
+      0.1
+     ],
+     "pos": [
+      0,
+      0.08,
+      0.2
+     ],
+     "color": "#3f7f4d"
+    }
+   ]
+  },
+  {
+   "id": "hat_beret_mime",
+   "kind": "hat",
+   "name": "Mime's Beret",
+   "blurb": "Says nothing. Says it very loudly.",
+   "unlock": {
+    "type": "villain",
+    "id": "the_mime",
+    "value": 1,
+    "secret": true
+   },
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.4,
+      0.08,
+      0.4
+     ],
+     "pos": [
+      0.03,
+      0.06,
+      0
+     ],
+     "color": "#0f1a3a",
+     "rough": 1
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.38,
+      0.1,
+      0.38
+     ],
+     "pos": [
+      0.03,
+      0.1,
+      0
+     ],
+     "color": "#0f1a3a",
+     "rough": 1
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.03,
+      0.07,
+      0.03
+     ],
+     "pos": [
+      0.03,
+      0.18,
+      0
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.26,
+      0.025,
+      0
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#edf2f4"
+    }
+   ]
+  },
+  {
+   "id": "hat_handcuffs",
+   "kind": "hat",
+   "name": "Golden Handcuffs",
+   "blurb": "Bling and a lifestyle of being caught. Mostly bling.",
+   "unlock": {
+    "type": "stat",
+    "key": "busted",
+    "value": 25
+   },
+   "parts": [
+    {
+     "shape": "torus",
+     "size": [
+      0.34,
+      0.07,
+      0
+     ],
+     "pos": [
+      -0.12,
+      0.1,
+      0
+     ],
+     "rot": [
+      70,
+      0,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "torus",
+     "size": [
+      0.34,
+      0.07,
+      0
+     ],
+     "pos": [
+      0.12,
+      0.1,
+      0
+     ],
+     "rot": [
+      70,
+      0,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.1,
+      0.04,
+      0.04
+     ],
+     "pos": [
+      0,
+      0.1,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "rough": 0.2
+    },
+    {
+     "shape": "box",
+     "size": [
+      0.04,
+      0.1,
+      0.04
+     ],
+     "pos": [
+      0,
+      0.17,
+      0
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.05,
+      0.05,
+      0.05
+     ],
+     "pos": [
+      0,
+      0.24,
+      0
+     ],
+     "color": "#f5b800",
+     "metal": 1,
+     "glow": 0.3
+    }
+   ]
+  },
+  {
+   "id": "hat_participation",
+   "kind": "hat",
+   "name": "Participation Hat",
+   "blurb": "For trying. A very sincere ribbon.",
+   "unlock": {
+    "type": "wipes",
+    "value": 1
+   },
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.34,
+      0.04,
+      0.34
+     ],
+     "pos": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#b5651d"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.24,
+      0.2,
+      0.24
+     ],
+     "pos": [
+      0,
+      0.1,
+      0
+     ],
+     "color": "#d9a066"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.2,
+      0.2,
+      0.04
+     ],
+     "pos": [
+      0,
+      0.19,
+      0.06
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.08,
+      0.2,
+      0
+     ],
+     "pos": [
+      -0.05,
+      0.1,
+      0.14
+     ],
+     "rot": [
+      0,
+      0,
+      180
+     ],
+     "color": "$flair"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.08,
+      0.2,
+      0
+     ],
+     "pos": [
+      0.05,
+      0.1,
+      0.14
+     ],
+     "rot": [
+      0,
+      0,
+      180
+     ],
+     "color": "$flair"
+    }
+   ]
+  },
+  {
+   "id": "hat_plunger",
+   "kind": "hat",
+   "name": "Hat of Plunging",
+   "blurb": "Doubles as a grappling device. Mostly doesn't.",
+   "unlock": {
+    "type": "stat",
+    "key": "emotes",
+    "value": 50
+   },
+   "parts": [
+    {
+     "shape": "cylinder",
+     "size": [
+      0.04,
+      0.3,
+      0.04
+     ],
+     "pos": [
+      0,
+      0.3,
+      0
+     ],
+     "color": "#a0703c"
+    },
+    {
+     "shape": "cone",
+     "size": [
+      0.3,
+      0.14,
+      0
+     ],
+     "pos": [
+      0,
+      0.07,
+      0
+     ],
+     "color": "#e63946",
+     "rough": 0.9
+    },
+    {
+     "shape": "cylinder",
+     "size": [
+      0.32,
+      0.03,
+      0.32
+     ],
+     "pos": [
+      0,
+      0.015,
+      0
+     ],
+     "color": "#b02a35"
+    },
+    {
+     "shape": "sphere",
+     "size": [
+      0.07,
+      0.07,
+      0.07
+     ],
+     "pos": [
+      0,
+      0.46,
+      0
+     ],
+     "color": "$flair"
+    }
+   ]
+  },
+  {
+   "id": "colour_steel_detergent",
+   "kind": "colour",
+   "name": "Detergent Blue",
+   "blurb": "Cleans like it means it.",
+   "unlock": {
+    "type": "starter"
+   },
+   "color": "#2f80ed"
+  },
+  {
+   "id": "colour_alarm_red",
+   "kind": "colour",
+   "name": "Alarm Red",
+   "blurb": "Please do not panic. Panic anyway.",
+   "unlock": {
+    "type": "starter"
+   },
+   "color": "#e63946"
+  },
+  {
+   "id": "colour_getaway_yellow",
+   "kind": "colour",
+   "name": "Getaway Yellow",
+   "blurb": "Matches the van. Not the plan.",
+   "unlock": {
+    "type": "starter"
+   },
+   "color": "#ffd23f"
+  },
+  {
+   "id": "colour_lint_grey",
+   "kind": "colour",
+   "name": "Lint Grey",
+   "blurb": "Collected from the dryer of destiny.",
+   "unlock": {
+    "type": "starter"
+   },
+   "color": "#9aa0a6"
+  },
+  {
+   "id": "colour_fabric_softener",
+   "kind": "colour",
+   "name": "Fabric Softener Pink",
+   "blurb": "Soft on fabric, hard on crime.",
+   "unlock": {
+    "type": "fame_total",
+    "value": 200
+   },
+   "color": "#ff8fc7"
+  },
+  {
+   "id": "colour_fresh_mint",
+   "kind": "colour",
+   "name": "Fresh Mint",
+   "blurb": "Smells like a clean getaway.",
+   "unlock": {
+    "type": "fame_total",
+    "value": 600
+   },
+   "color": "#4fd6a4"
+  },
+  {
+   "id": "colour_bleach_white",
+   "kind": "colour",
+   "name": "Bleach Spot Orange",
+   "blurb": "An accident that became a brand.",
+   "unlock": {
+    "type": "fame_total",
+    "value": 1500
+   },
+   "color": "#ff7f2a"
+  },
+  {
+   "id": "colour_midnight_cycle",
+   "kind": "colour",
+   "name": "Midnight Cycle Purple",
+   "blurb": "For the late-night rinse and spin.",
+   "unlock": {
+    "type": "fame_total",
+    "value": 4000
+   },
+   "color": "#6a3fc8"
+  },
+  {
+   "id": "colour_heist_gold",
+   "kind": "colour",
+   "name": "Heist Gold",
+   "blurb": "Proof you finished something.",
+   "unlock": {
+    "type": "wins",
+    "value": 10
+   },
+   "color": "#f5b800"
+  },
+  {
+   "id": "colour_lost_sock_beige",
+   "kind": "colour",
+   "name": "Lost Sock Beige",
+   "blurb": "Nobody knows where it came from.",
+   "unlock": {
+    "type": "runs",
+    "value": 99,
+    "secret": true
+   },
+   "color": "#d8c3a5"
+  },
+  {
+   "id": "emote_nice",
+   "kind": "emote",
+   "name": "NICE!",
+   "blurb": "A solid, dependable compliment.",
+   "unlock": {
+    "type": "starter"
+   },
+   "text": "NICE!",
+   "style": "pop",
+   "confetti": false
+  },
+  {
+   "id": "emote_oops",
+   "kind": "emote",
+   "name": "OOPS",
+   "blurb": "The universal heist soundtrack.",
+   "unlock": {
+    "type": "starter"
+   },
+   "text": "OOPS",
+   "style": "shake",
+   "confetti": false
+  },
+  {
+   "id": "emote_shh",
+   "kind": "emote",
+   "name": "SHHH!",
+   "blurb": "Quiet! The guards have ears. Several.",
+   "unlock": {
+    "type": "starter"
+   },
+   "text": "SHHH!",
+   "style": "float",
+   "confetti": false
+  },
+  {
+   "id": "emote_plan",
+   "kind": "emote",
+   "name": "I HAD A PLAN",
+   "blurb": "It was a good plan. It had a diagram.",
+   "unlock": {
+    "type": "starter"
+   },
+   "text": "I HAD A PLAN",
+   "style": "shake",
+   "confetti": false
+  },
+  {
+   "id": "emote_rich",
+   "kind": "emote",
+   "name": "WE'RE RICH!",
+   "blurb": "Please spend it responsibly. Or on a duck.",
+   "unlock": {
+    "type": "record",
+    "id": "richest_haul",
+    "value": 5000
+   },
+   "text": "WE'RE RICH!",
+   "style": "spin",
+   "confetti": true
+  },
+  {
+   "id": "emote_busted",
+   "kind": "emote",
+   "name": "BUSTED.",
+   "blurb": "Said with a very small sigh.",
+   "unlock": {
+    "type": "stat",
+    "key": "busted",
+    "value": 5
+   },
+   "text": "BUSTED.",
+   "style": "shake",
+   "confetti": false
+  },
+  {
+   "id": "emote_not_my_fault",
+   "kind": "emote",
+   "name": "NOT MY FAULT",
+   "blurb": "It is, in fact, your fault.",
+   "unlock": {
+    "type": "stat",
+    "key": "alarms",
+    "value": 10
+   },
+   "text": "NOT MY FAULT",
+   "style": "shake",
+   "confetti": false
+  },
+  {
+   "id": "emote_team_mum",
+   "kind": "emote",
+   "name": "TEAM MUM",
+   "blurb": "Gets everyone up. Packs the snacks.",
+   "unlock": {
+    "type": "stat",
+    "key": "revives",
+    "value": 10
+   },
+   "text": "TEAM MUM",
+   "style": "float",
+   "confetti": false
+  },
+  {
+   "id": "emote_high_five",
+   "kind": "emote",
+   "name": "HIGH FIVE?",
+   "blurb": "Hanging is the worst feeling. Don't hang.",
+   "unlock": {
+    "type": "stat",
+    "key": "high_fives",
+    "value": 20
+   },
+   "text": "HIGH FIVE?",
+   "style": "pop",
+   "confetti": true
+  },
+  {
+   "id": "emote_spin_cycle",
+   "kind": "emote",
+   "name": "SPIN CYCLE!",
+   "blurb": "Laundromat humour. It is on brand.",
+   "unlock": {
+    "type": "runs",
+    "value": 5
+   },
+   "text": "SPIN CYCLE!",
+   "style": "spin",
+   "confetti": false
+  },
+  {
+   "id": "emote_say_cheese",
+   "kind": "emote",
+   "name": "SAY CHEESE",
+   "blurb": "For the album. And the evidence.",
+   "unlock": {
+    "type": "photos",
+    "value": 3
+   },
+   "text": "SAY CHEESE",
+   "style": "pop",
+   "confetti": true
+  },
+  {
+   "id": "emote_encore",
+   "kind": "emote",
+   "name": "ENCORE!",
+   "blurb": "The crowd goes mildly wild.",
+   "unlock": {
+    "type": "wins",
+    "value": 25
+   },
+   "text": "ENCORE!",
+   "style": "spin",
+   "confetti": true
+  }
+ ]
+}
