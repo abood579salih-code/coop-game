@@ -1,0 +1,605 @@
+{
+ "version": 1,
+ "_doc": "HQ under 'Squeaky Clean Laundromat'. Spend fame on nodes; all required nodes must be owned. total_cost_fame is a sum for balance; tree fully unlocked in ~40-60 runs (see economy.json fame curve). Rescued hero nodes need hero rescued in a run before purchase (flag rescued_<hero>).",
+ "hq": {
+  "name": "Squeaky Clean Laundromat HQ",
+  "location": "basement under a coin laundromat; washers hide secret doors",
+  "rooms": [
+   "garage",
+   "roster_lounge",
+   "gadget_wall",
+   "informant_corner",
+   "rogues_gallery",
+   "fusion_lab"
+  ],
+  "first_unlock_after_run_1": "g_grapple_spork or hm_sticky_tires affordable with ~110 fame"
+ },
+ "branches": [
+  {
+   "id": "heromobile",
+   "name": "Heromobile",
+   "count": 8
+  },
+  {
+   "id": "roster",
+   "name": "Roster Heroes",
+   "count": 6
+  },
+  {
+   "id": "gadget_wall",
+   "name": "Gadget Wall",
+   "count": 8
+  },
+  {
+   "id": "informant_prep",
+   "name": "Informant and Prep",
+   "count": 8
+  },
+  {
+   "id": "rogues_gallery",
+   "name": "Rogues Gallery",
+   "count": 6
+  },
+  {
+   "id": "fusion_lab",
+   "name": "Fusion Lab",
+   "count": 4
+  }
+ ],
+ "total_cost_fame": 33170,
+ "expected_runs_to_full": "40-60",
+ "nodes": [
+  {
+   "id": "hm_sticky_tires",
+   "name": "Sticky Tires",
+   "branch": "heromobile",
+   "cost_fame": 60,
+   "requires": [],
+   "effect": "handling_grip_mult",
+   "params": {
+    "value": 1.15,
+    "quirk": "squeal_on_corners_alerts_pigeons"
+   }
+  },
+  {
+   "id": "hm_squeaky_horn",
+   "name": "Squeaky Horn",
+   "branch": "heromobile",
+   "cost_fame": 120,
+   "requires": [
+    "hm_sticky_tires"
+   ],
+   "effect": "civilians_clear_road",
+   "params": {
+    "radius_m": 12,
+    "quirk": "horn_plays_random_song"
+   }
+  },
+  {
+   "id": "hm_nitro_pizza",
+   "name": "Pizza-Oven Boost",
+   "branch": "heromobile",
+   "cost_fame": 150,
+   "requires": [
+    "hm_squeaky_horn"
+   ],
+   "effect": "boost_charges",
+   "params": {
+    "value": 1,
+    "duration_s": 3,
+    "quirk": "boost_leaves_crumbs_that_attract_pigeons"
+   }
+  },
+  {
+   "id": "hm_roof_clamps",
+   "name": "Roof Rider Clamps",
+   "branch": "heromobile",
+   "cost_fame": 300,
+   "requires": [
+    "hm_squeaky_horn"
+   ],
+   "effect": "roof_seat_stability",
+   "params": {
+    "value": 0.5,
+    "quirk": "rider_hair_stays_perfect"
+   }
+  },
+  {
+   "id": "hm_trunk",
+   "name": "Bigger-on-Inside Trunk",
+   "branch": "heromobile",
+   "cost_fame": 450,
+   "requires": [
+    "hm_nitro_pizza"
+   ],
+   "effect": "getaway_carry_kg_bonus",
+   "params": {
+    "value": 10
+   }
+  },
+  {
+   "id": "hm_cloak_paint",
+   "name": "Cloak Paint (Sort Of)",
+   "branch": "heromobile",
+   "cost_fame": 750,
+   "requires": [
+    "hm_trunk"
+   ],
+   "effect": "ride_in_detection_range_mult",
+   "params": {
+    "value": 0.6,
+    "quirk": "car_visible_when_wet"
+   }
+  },
+  {
+   "id": "hm_ejector",
+   "name": "Launch Seat",
+   "branch": "heromobile",
+   "cost_fame": 1150,
+   "requires": [
+    "hm_roof_clamps",
+    "hm_cloak_paint"
+   ],
+   "effect": "eject_player_boost_distance_m",
+   "params": {
+    "value": 40,
+    "quirk": "seat_ejects_loudly"
+   }
+  },
+  {
+   "id": "hm_glider_wings",
+   "name": "Dad Bod Glider Wings",
+   "branch": "heromobile",
+   "cost_fame": 2300,
+   "requires": [
+    "hm_ejector"
+   ],
+   "effect": "heromobile_glide",
+   "params": {
+    "value": 1,
+    "duration_s": 6,
+    "quirk": "steers_toward_snack_stands"
+   }
+  },
+  {
+   "id": "r_telepath",
+   "name": "Telepath: Madge Hush",
+   "branch": "roster",
+   "cost_fame": 200,
+   "requires": [],
+   "effect": "unlock_hero",
+   "params": {
+    "innate_trait": "sees_all_teammate_views",
+    "drawback": "cannot_touch_objects_or_loot",
+    "how_rescued": "Rescue Package in the Collector run (display case 14)",
+    "first_run_hint": "Rescue 'Package' in run 1"
+   }
+  },
+  {
+   "id": "r_brute",
+   "name": "Brute: Big Dolores",
+   "branch": "roster",
+   "cost_fame": 350,
+   "requires": [
+    "r_telepath"
+   ],
+   "effect": "unlock_hero",
+   "params": {
+    "innate_trait": "no_stolen_powers_but_carries_anything_no_slowdown",
+    "drawback": "cannot_enter_vents_or_small_doors",
+    "how_rescued": "Rescue from the Gardener's compost chamber; bring a sacrifice plant"
+   }
+  },
+  {
+   "id": "r_twins",
+   "name": "Twins: Mo and Jo",
+   "branch": "roster",
+   "cost_fame": 600,
+   "requires": [
+    "r_brute"
+   ],
+   "effect": "unlock_hero",
+   "params": {
+    "innate_trait": "one_player_controls_two_bodies",
+    "drawback": "bodies_share_one_health_bar",
+    "how_rescued": "Free from Count Mirror's mirror, both reflections must exit at once"
+   }
+  },
+  {
+   "id": "r_hiccup",
+   "name": "Dr. Hiccup",
+   "branch": "roster",
+   "cost_fame": 900,
+   "requires": [
+    "r_twins"
+   ],
+   "effect": "unlock_hero",
+   "params": {
+    "innate_trait": "hiccup_teleport_3m_random_every_20s_free_move",
+    "drawback": "hiccup_noise_alerts_guards",
+    "how_rescued": "Madame Minute's slow room; help him hold his breath for 10 s"
+   }
+  },
+  {
+   "id": "r_moth_mom",
+   "name": "Moth Mom",
+   "branch": "roster",
+   "cost_fame": 1800,
+   "requires": [
+    "r_hiccup"
+   ],
+   "effect": "unlock_hero",
+   "params": {
+    "innate_trait": "short_glide_and_light_sense",
+    "drawback": "drawn_to_lights_pulls_toward_lamps_when_idle",
+    "how_rescued": "Leviathan's lantern gallery"
+   }
+  },
+  {
+   "id": "r_sir_crumb",
+   "name": "Sir Crumb the Crustless",
+   "branch": "roster",
+   "cost_fame": 2400,
+   "requires": [
+    "r_moth_mom"
+   ],
+   "effect": "unlock_hero",
+   "params": {
+    "innate_trait": "drops_crumb_trail_guards_follow",
+    "drawback": "trail_also_drawn_to_villain_pets",
+    "how_rescued": "Last Stand volunteer from a failed run"
+   }
+  },
+  {
+   "id": "g_grapple_spork",
+   "name": "Spork Grapple",
+   "branch": "gadget_wall",
+   "cost_fame": 80,
+   "requires": [],
+   "effect": "starting_kit_item",
+   "params": {
+    "item": "grapple",
+    "charges": 3,
+    "quirk": "sometimes_pulls_spork_instead"
+   }
+  },
+  {
+   "id": "g_smoke_pretzel",
+   "name": "Smoke Pretzel",
+   "branch": "gadget_wall",
+   "cost_fame": 150,
+   "requires": [
+    "g_grapple_spork"
+   ],
+   "effect": "starting_kit_item",
+   "params": {
+    "item": "smoke_bomb",
+    "charges": 2
+   }
+  },
+  {
+   "id": "g_lockpick_noodle",
+   "name": "Lockpick Noodle",
+   "branch": "gadget_wall",
+   "cost_fame": 250,
+   "requires": [
+    "g_smoke_pretzel"
+   ],
+   "effect": "quiet_door_open_time_mult",
+   "params": {
+    "value": 0.75
+   }
+  },
+  {
+   "id": "g_decoy_cardboard",
+   "name": "Cardboard Decoy",
+   "branch": "gadget_wall",
+   "cost_fame": 200,
+   "requires": [
+    "g_lockpick_noodle"
+   ],
+   "effect": "starting_kit_item",
+   "params": {
+    "item": "decoy",
+    "charges": 1,
+    "distract_s": 8
+   }
+  },
+  {
+   "id": "g_bargain_vouchers",
+   "name": "Phone Booth Coupons",
+   "branch": "gadget_wall",
+   "cost_fame": 450,
+   "requires": [
+    "g_decoy_cardboard"
+   ],
+   "effect": "phone_booth_discount_pct",
+   "params": {
+    "value": 10
+   }
+  },
+  {
+   "id": "g_jar_hammer",
+   "name": "Jar Hammer",
+   "branch": "gadget_wall",
+   "cost_fame": 750,
+   "requires": [
+    "g_bargain_vouchers"
+   ],
+   "effect": "revive_time_mult",
+   "params": {
+    "value": 0.8
+   }
+  },
+  {
+   "id": "g_starter_flask",
+   "name": "Juice Flask",
+   "branch": "gadget_wall",
+   "cost_fame": 1100,
+   "requires": [
+    "g_jar_hammer"
+   ],
+   "effect": "starting_juice",
+   "params": {
+    "value": 20
+   }
+  },
+  {
+   "id": "g_gold_liner",
+   "name": "Gold Sack Liner",
+   "branch": "gadget_wall",
+   "cost_fame": 2000,
+   "requires": [
+    "g_starter_flask"
+   ],
+   "effect": "loot_weight_mult",
+   "params": {
+    "value": 0.85,
+    "quirk": "clinks_when_you_sneak"
+   }
+  },
+  {
+   "id": "i_bench_chat",
+   "name": "Bench Gossip",
+   "branch": "informant_prep",
+   "cost_fame": 100,
+   "requires": [],
+   "effect": "villain_trait_reveal_free",
+   "params": {
+    "count": 1
+   }
+  },
+  {
+   "id": "i_blueprint_scrap",
+   "name": "Blueprint Scrap",
+   "branch": "informant_prep",
+   "cost_fame": 160,
+   "requires": [
+    "i_bench_chat"
+   ],
+   "effect": "reveal_floor_layout_pct",
+   "params": {
+    "value": 30
+   }
+  },
+  {
+   "id": "i_eta_ticker",
+   "name": "Gala TV Ticker",
+   "branch": "informant_prep",
+   "cost_fame": 150,
+   "requires": [
+    "i_bench_chat"
+   ],
+   "effect": "eta_visible_in_ride_in",
+   "params": {
+    "value": 1
+   }
+  },
+  {
+   "id": "i_package_locator",
+   "name": "Package Whisperer",
+   "branch": "informant_prep",
+   "cost_fame": 400,
+   "requires": [
+    "i_blueprint_scrap"
+   ],
+   "effect": "rescue_package_location_hint",
+   "params": {
+    "value": 1
+   }
+  },
+  {
+   "id": "i_second_trait",
+   "name": "Double Tip",
+   "branch": "informant_prep",
+   "cost_fame": 600,
+   "requires": [
+    "i_package_locator"
+   ],
+   "effect": "villain_trait_reveal_free",
+   "params": {
+    "count": 2
+   }
+  },
+  {
+   "id": "i_costume_discount",
+   "name": "Costume Shop Deal",
+   "branch": "informant_prep",
+   "cost_fame": 900,
+   "requires": [
+    "i_eta_ticker"
+   ],
+   "effect": "costume_shop_cost_mult",
+   "params": {
+    "value": 0.6
+   }
+  },
+  {
+   "id": "i_vault_hint",
+   "name": "Vault Insider",
+   "branch": "informant_prep",
+   "cost_fame": 1800,
+   "requires": [
+    "i_second_trait",
+    "i_costume_discount"
+   ],
+   "effect": "vault_puzzle_hint_stages",
+   "params": {
+    "value": 1
+   }
+  },
+  {
+   "id": "i_double_agent",
+   "name": "Double Agent Henchman",
+   "branch": "informant_prep",
+   "cost_fame": 2600,
+   "requires": [
+    "i_vault_hint"
+   ],
+   "effect": "free_stall_villain_once",
+   "params": {
+    "eta_gain_s": 45
+   }
+  },
+  {
+   "id": "t_collector_jar",
+   "name": "Display Jar Trophy",
+   "branch": "rogues_gallery",
+   "cost_fame": 250,
+   "requires": [],
+   "effect": "cosmetic_and_perk",
+   "params": {
+    "requires_flag": "beaten_collector",
+    "perk": "HQ jar decor; +5 Juice if you carry an unspent item",
+    "cosmetic": "HQ trophy shelf"
+   }
+  },
+  {
+   "id": "t_gardener_pot",
+   "name": "Gardener's Pot Hat",
+   "branch": "rogues_gallery",
+   "cost_fame": 250,
+   "requires": [
+    "t_collector_jar"
+   ],
+   "effect": "cosmetic_and_perk",
+   "params": {
+    "requires_flag": "beaten_gardener",
+    "perk": "plants ignore you for 3 s in one lair",
+    "cosmetic": "hat"
+   }
+  },
+  {
+   "id": "t_mirror_comb",
+   "name": "Count Mirror's Comb",
+   "branch": "rogues_gallery",
+   "cost_fame": 500,
+   "requires": [
+    "t_gardener_pot"
+   ],
+   "effect": "cosmetic_and_perk",
+   "params": {
+    "requires_flag": "beaten_count_mirror",
+    "perk": "see one hidden mirror guard",
+    "cosmetic": "mirror shine skin"
+   }
+  },
+  {
+   "id": "t_minute_sand",
+   "name": "Minute Sandglass",
+   "branch": "rogues_gallery",
+   "cost_fame": 900,
+   "requires": [
+    "t_mirror_comb"
+   ],
+   "effect": "cosmetic_and_perk",
+   "params": {
+    "requires_flag": "beaten_madame_minute",
+    "perk": "+10 s on ETA clock once per run",
+    "cosmetic": "sandglass pin"
+   }
+  },
+  {
+   "id": "t_leviathan_tooth",
+   "name": "Leviathan Tooth Charm",
+   "branch": "rogues_gallery",
+   "cost_fame": 1900,
+   "requires": [
+    "t_minute_sand"
+   ],
+   "effect": "cosmetic_and_perk",
+   "params": {
+    "requires_flag": "beaten_leviathan",
+    "perk": "acid rises 5 percent slower",
+    "cosmetic": "tooth necklace"
+   }
+  },
+  {
+   "id": "t_mime_white_glove",
+   "name": "White Glove of Silence",
+   "branch": "rogues_gallery",
+   "cost_fame": 2800,
+   "requires": [
+    "t_leviathan_tooth"
+   ],
+   "effect": "cosmetic_and_perk",
+   "params": {
+    "requires_flag": "beaten_the_mime",
+    "perk": "one silent action free per run (no noise)",
+    "cosmetic": "white gloves skin"
+   }
+  },
+  {
+   "id": "f_blueprint_shop",
+   "name": "Recipe Stall",
+   "branch": "fusion_lab",
+   "cost_fame": 200,
+   "requires": [],
+   "effect": "fusion_shop",
+   "params": {
+    "value": 1,
+    "desc": "Buy one known recipe for 3 Juice at run start"
+   }
+  },
+  {
+   "id": "f_fail_hints",
+   "name": "Fail Combo Hints",
+   "branch": "fusion_lab",
+   "cost_fame": 350,
+   "requires": [
+    "f_blueprint_shop"
+   ],
+   "effect": "fail_hint_percent",
+   "params": {
+    "value": 40
+   }
+  },
+  {
+   "id": "f_fuse_extend",
+   "name": "Long-Lasting High-Five",
+   "branch": "fusion_lab",
+   "cost_fame": 800,
+   "requires": [
+    "f_fail_hints"
+   ],
+   "effect": "fusion_duration_s_bonus",
+   "params": {
+    "value": 6
+   }
+  },
+  {
+   "id": "f_wildcard_fuse",
+   "name": "Wild Card Fusion",
+   "branch": "fusion_lab",
+   "cost_fame": 2000,
+   "requires": [
+    "f_fuse_extend"
+   ],
+   "effect": "unlock_random_fusion_per_run",
+   "params": {
+    "value": 1,
+    "desc": "One unknown pair succeeds once per run"
+   }
+  }
+ ]
+}

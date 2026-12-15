@@ -11,6 +11,9 @@ class_name RunReport
 ##   "rank": "S".."D", "score": int, "cash": int, "fame": int (0 = let Meta work it out), "heat": int,
 ##   "prize": String,             display name of the vault prize, "" if not taken
 ##   "loot": [loot ids from economy.json],
+##   "abandoned": bool,           the crew quit to menu (newspaper says ABANDONED, nothing is lost)
+##   "rescued": [hero ids],       heroes freed this run, e.g. "telepath" (sets flag rescued_telepath)
+##   "awards": [{"title": String, "who": String}],  caper awards, best first (newspaper uses the first)
 ##   "escape": "zipline",
 ##   "stats": {team numbers: duration_s, alarms, fusions, collapse_left_s, ...},
 ##   "players": [{"name": String, "extracted": bool, "stats": {busted, knockouts, revives, high_fives,
@@ -47,6 +50,9 @@ static func sanitize(raw: Variant) -> Dictionary:
 		"prize": _s(d, "prize", 48),
 		"escape": _s(d, "escape", 32),
 		"loot": [],
+		"abandoned": bool(d["abandoned"]) if d.get("abandoned") is bool else false,
+		"rescued": [],
+		"awards": [],
 		"stats": _numbers(d.get("stats", {})),
 		"players": [],
 	}
@@ -58,6 +64,14 @@ static func sanitize(raw: Variant) -> Dictionary:
 		for x: Variant in d["loot"]:
 			if x is String and (out["loot"] as Array).size() < 64:
 				out["loot"].append((x as String).left(40))
+	if d.get("rescued") is Array:
+		for x: Variant in d["rescued"]:
+			if x is String and (out["rescued"] as Array).size() < 8:
+				out["rescued"].append((x as String).left(32))
+	if d.get("awards") is Array:
+		for a: Variant in d["awards"]:
+			if a is Dictionary and (out["awards"] as Array).size() < 8 and _s(a, "title", 40) != "":
+				out["awards"].append({"title": _s(a, "title", 40), "who": _s(a, "who", 16)})
 	if d.get("players") is Array:
 		for p: Variant in d["players"]:
 			if p is Dictionary and (out["players"] as Array).size() < 4:

@@ -100,7 +100,8 @@
      "color": "#0f1a3a"
     }
    ],
-   "villain": "collector"
+   "villain": "collector",
+   "rarity": "legendary"
   },
   {
    "id": "prize_gardener",
@@ -203,7 +204,8 @@
      "color": "#edf2f4"
     }
    ],
-   "villain": "gardener"
+   "villain": "gardener",
+   "rarity": "legendary"
   },
   {
    "id": "prize_count_mirror",
@@ -312,7 +314,8 @@
      "color": "#c0183a"
     }
    ],
-   "villain": "count_mirror"
+   "villain": "count_mirror",
+   "rarity": "legendary"
   },
   {
    "id": "prize_madame_minute",
@@ -414,7 +417,8 @@
      "glow": 0.6
     }
    ],
-   "villain": "madame_minute"
+   "villain": "madame_minute",
+   "rarity": "legendary"
   },
   {
    "id": "prize_leviathan",
@@ -494,7 +498,8 @@
      "color": "#5aa469"
     }
    ],
-   "villain": "leviathan"
+   "villain": "leviathan",
+   "rarity": "legendary"
   },
   {
    "id": "prize_the_mime",
@@ -606,7 +611,8 @@
      "color": "#edf2f4"
     }
    ],
-   "villain": "the_mime"
+   "villain": "the_mime",
+   "rarity": "legendary"
   },
   {
    "id": "gold_rubber_duck",
@@ -699,7 +705,8 @@
      "color": "#f5b800",
      "metal": 0.9
     }
-   ]
+   ],
+   "rarity": "common"
   },
   {
    "id": "jumbo_pearl",
@@ -753,7 +760,8 @@
      ],
      "color": "#e9d8c4"
     }
-   ]
+   ],
+   "rarity": "common"
   },
   {
    "id": "diamond_toupee",
@@ -847,7 +855,8 @@
      "color": "#3b2a1a",
      "rough": 1
     }
-   ]
+   ],
+   "rarity": "common"
   },
   {
    "id": "silver_spoon_set",
@@ -975,7 +984,8 @@
      "metal": 1,
      "rough": 0.15
     }
-   ]
+   ],
+   "rarity": "common"
   },
   {
    "id": "monocle_of_regret",
@@ -1055,7 +1065,8 @@
      "color": "#f5b800",
      "metal": 1
     }
-   ]
+   ],
+   "rarity": "common"
   },
   {
    "id": "emerald_frisbee",
@@ -1125,7 +1136,8 @@
      "color": "#edf2f4",
      "glow": 0.8
     }
-   ]
+   ],
+   "rarity": "uncommon"
   },
   {
    "id": "ming_vase_replica",
@@ -1223,7 +1235,8 @@
      ],
      "color": "#2a6fdb"
     }
-   ]
+   ],
+   "rarity": "uncommon"
   },
   {
    "id": "golden_toaster",
@@ -1317,7 +1330,8 @@
      ],
      "color": "#e63946"
     }
-   ]
+   ],
+   "rarity": "uncommon"
   },
   {
    "id": "villain_diary",
@@ -1396,7 +1410,8 @@
      "color": "#f5b800",
      "metal": 0.9
     }
-   ]
+   ],
+   "rarity": "uncommon"
   },
   {
    "id": "crown_jewels_knockoff",
@@ -1514,7 +1529,8 @@
      ],
      "color": "#8b1a2b"
     }
-   ]
+   ],
+   "rarity": "uncommon"
   },
   {
    "id": "ruby_bowling_ball",
@@ -1596,7 +1612,8 @@
      "color": "#edf2f4",
      "glow": 0.8
     }
-   ]
+   ],
+   "rarity": "rare"
   },
   {
    "id": "platinum_piano_key",
@@ -1663,7 +1680,8 @@
      ],
      "color": "$flair"
     }
-   ]
+   ],
+   "rarity": "rare"
   },
   {
    "id": "fossil_wishbone",
@@ -1754,7 +1772,8 @@
      ],
      "color": "#e2d3b0"
     }
-   ]
+   ],
+   "rarity": "rare"
   },
   {
    "id": "solid_gold_cat",
@@ -1874,7 +1893,8 @@
      "color": "#2a8f3a",
      "glow": 0.6
     }
-   ]
+   ],
+   "rarity": "rare"
   },
   {
    "id": "moon_in_a_jar",
@@ -1956,7 +1976,8 @@
      "color": "#888",
      "metal": 0.8
     }
-   ]
+   ],
+   "rarity": "epic"
   },
   {
    "id": "sapphire_sofa",
@@ -2057,7 +2078,8 @@
      "color": "#f5b800",
      "metal": 1
     }
-   ]
+   ],
+   "rarity": "epic"
   },
   {
    "id": "clock_of_everything",
@@ -2167,7 +2189,8 @@
      "color": "#f5b800",
      "metal": 1
     }
-   ]
+   ],
+   "rarity": "epic"
   },
   {
    "id": "mayor_trophy_head",
@@ -2270,7 +2293,8 @@
      ],
      "color": "#0f1a3a"
     }
-   ]
+   ],
+   "rarity": "uncommon"
   },
   {
    "id": "bag_of_unmarked_bills",
@@ -2364,7 +2388,8 @@
      ],
      "color": "#ff5ca8"
     }
-   ]
+   ],
+   "rarity": "common"
   },
   {
    "id": "vault_prize_generic",
@@ -2453,7 +2478,8 @@
      "color": "$flair",
      "glow": 0.5
     }
-   ]
+   ],
+   "rarity": "legendary"
   },
   {
    "id": "tiny_gold_sock",
@@ -2523,7 +2549,8 @@
      "color": "#fff2b0",
      "glow": 0.4
     }
-   ]
+   ],
+   "rarity": "common"
   },
   {
    "id": "haunted_crown_cushion",
@@ -2621,7 +2648,8 @@
      "color": "#edf2f4",
      "glow": 1.0
     }
-   ]
+   ],
+   "rarity": "rare"
   },
   {
    "id": "special_participation",
@@ -2709,7 +2737,8 @@
    "unlock": {
     "type": "wipes",
     "value": 1
-   }
+   },
+   "rarity": "rare"
   },
   {
    "id": "special_first_heist",
@@ -2801,7 +2830,8 @@
    "unlock": {
     "type": "runs",
     "value": 1
-   }
+   },
+   "rarity": "rare"
   },
   {
    "id": "special_golden_handcuffs",
@@ -2885,7 +2915,8 @@
     "type": "stat",
     "key": "busted",
     "value": 10
-   }
+   },
+   "rarity": "rare"
   },
   {
    "id": "special_silent_night",
@@ -2974,7 +3005,8 @@
     "type": "stat",
     "key": "silent_wins",
     "value": 1
-   }
+   },
+   "rarity": "rare"
   },
   {
    "id": "special_full_house",
@@ -3070,7 +3102,8 @@
    "unlock": {
     "type": "crew_size",
     "value": 3
-   }
+   },
+   "rarity": "rare"
   },
   {
    "id": "special_lost_sock",
@@ -3143,7 +3176,8 @@
     "type": "runs",
     "value": 50,
     "secret": true
-   }
+   },
+   "rarity": "legendary"
   }
  ]
 }

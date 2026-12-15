@@ -4,7 +4,7 @@ class_name MetaProfile
 ## One profile per player per computer: your own unlocks, your own HQ, your crew's shared memories as you saw them.
 
 const VERSION: int = 1
-const MAX_PAGES: int = 200
+const MAX_PAGES: int = 50
 const MAX_PHOTOS: int = 500
 const MAX_HISTORY: int = 400
 const EMOTE_SLOTS: int = 4
@@ -57,6 +57,10 @@ static func sanitize(raw: Variant, now_unix: int) -> Dictionary:
 	out["hq_nodes"] = _strings(out["hq_nodes"])
 	out["seen_runs"] = _strings(out["seen_runs"])
 	out["pages"] = _dicts(out["pages"], MAX_PAGES)
+	for page: Dictionary in out["pages"]: # JSON reads every number back as a float
+		for k: String in ["seed", "unix"]:
+			if page.get(k) is float:
+				page[k] = int(page[k])
 	out["photos"] = _dicts(out["photos"], MAX_PHOTOS)
 	out["history"] = _dicts(out["history"], MAX_HISTORY)
 	out["capsules"] = _dicts(out["capsules"], 100)

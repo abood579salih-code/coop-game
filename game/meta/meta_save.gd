@@ -10,9 +10,9 @@ static func read(path: String = DEFAULT_PATH) -> Dictionary:
 	for p: String in [path, path + ".bak"]:
 		if not FileAccess.file_exists(p):
 			continue
-		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(p))
-		if parsed is Dictionary and not (parsed as Dictionary).is_empty():
-			return parsed
+		var json: JSON = JSON.new() # parse() reports errors as a return code; parse_string would also log an engine ERROR
+		if json.parse(FileAccess.get_file_as_string(p)) == OK and json.data is Dictionary and not (json.data as Dictionary).is_empty():
+			return json.data
 		# Keep the unreadable file for a human to look at instead of silently overwriting it.
 		DirAccess.rename_absolute(p, "%s.corrupt-%d" % [p, int(Time.get_unix_time_from_system())])
 	return {}
