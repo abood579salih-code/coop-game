@@ -1,0 +1,1008 @@
+{
+  "id": "level_01",
+  "name": "Opening Night",
+  "villain": "The Collector",
+  "version": 1,
+  "units": {
+    "cell_m": 2.0,
+    "grid": [
+      40,
+      28
+    ],
+    "axes": "cell [col, row]. World x = col*2+1, z = row*2+1 (cell centre). +x east, +z south (toward the street). y = floor height.",
+    "floors": {
+      "ground": 0.0,
+      "upper": 6.0,
+      "roof": 12.0
+    },
+    "wall_height": 6.0,
+    "player_jump_m": 1.5
+  },
+  "run_rules": {
+    "target_length_min": [
+      12,
+      18
+    ],
+    "collapse_seconds": 90,
+    "vault_code_digits": 3,
+    "vault_code_random_per_run": true
+  },
+  "rooms": [
+    {
+      "id": "street",
+      "name": "Gala Street",
+      "floor": "ground",
+      "rect": [
+        0,
+        20,
+        39,
+        27
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "gallery",
+      "name": "Hall of Borrowed Glory",
+      "floor": "ground",
+      "rect": [
+        1,
+        1,
+        12,
+        11
+      ]
+    },
+    {
+      "id": "dock",
+      "name": "Loading Dock",
+      "floor": "ground",
+      "rect": [
+        1,
+        13,
+        12,
+        18
+      ]
+    },
+    {
+      "id": "atrium",
+      "name": "Atrium of Me",
+      "floor": "ground",
+      "rect": [
+        14,
+        1,
+        25,
+        18
+      ],
+      "open_above": [
+        16,
+        8,
+        23,
+        16
+      ]
+    },
+    {
+      "id": "giftshop",
+      "name": "Gift Shop",
+      "floor": "ground",
+      "rect": [
+        27,
+        1,
+        32,
+        4
+      ]
+    },
+    {
+      "id": "cells",
+      "name": "Holding Cells",
+      "floor": "ground",
+      "rect": [
+        34,
+        1,
+        38,
+        4
+      ]
+    },
+    {
+      "id": "lobby",
+      "name": "Lobby",
+      "floor": "ground",
+      "rect": [
+        27,
+        6,
+        38,
+        18
+      ]
+    },
+    {
+      "id": "security",
+      "name": "Security Office",
+      "floor": "upper",
+      "rect": [
+        1,
+        1,
+        12,
+        8
+      ]
+    },
+    {
+      "id": "anteroom",
+      "name": "Laser Hall",
+      "floor": "upper",
+      "rect": [
+        14,
+        1,
+        25,
+        4
+      ]
+    },
+    {
+      "id": "mezzanine",
+      "name": "Mezzanine",
+      "floor": "upper",
+      "rect": [
+        14,
+        6,
+        25,
+        18
+      ],
+      "void": [
+        16,
+        8,
+        23,
+        16
+      ]
+    },
+    {
+      "id": "vault",
+      "name": "The Vault",
+      "floor": "upper",
+      "rect": [
+        27,
+        1,
+        38,
+        12
+      ]
+    },
+    {
+      "id": "terrace",
+      "name": "Statue Terrace",
+      "floor": "upper",
+      "rect": [
+        27,
+        14,
+        38,
+        18
+      ],
+      "outdoor": true
+    },
+    {
+      "id": "roof",
+      "name": "Roof",
+      "floor": "roof",
+      "rect": [
+        0,
+        0,
+        39,
+        19
+      ],
+      "outdoor": true
+    }
+  ],
+  "connections": [
+    {
+      "id": "d_gal_atr",
+      "floor": "ground",
+      "cell": [
+        13,
+        6
+      ],
+      "type": "door",
+      "a": "gallery",
+      "b": "atrium"
+    },
+    {
+      "id": "d_gal_dock",
+      "floor": "ground",
+      "cell": [
+        6,
+        12
+      ],
+      "type": "door",
+      "a": "gallery",
+      "b": "dock"
+    },
+    {
+      "id": "d_atr_lob",
+      "floor": "ground",
+      "cell": [
+        26,
+        10
+      ],
+      "type": "door",
+      "a": "atrium",
+      "b": "lobby"
+    },
+    {
+      "id": "d_lob_gift",
+      "floor": "ground",
+      "cell": [
+        30,
+        5
+      ],
+      "type": "door",
+      "a": "lobby",
+      "b": "giftshop"
+    },
+    {
+      "id": "d_lob_cells",
+      "floor": "ground",
+      "cell": [
+        36,
+        5
+      ],
+      "type": "cell_door",
+      "a": "lobby",
+      "b": "cells",
+      "notes": "Locked cell bars. Opened from the lobby side by any teammate (interact 2 s)."
+    },
+    {
+      "id": "front_door",
+      "floor": "ground",
+      "cell": [
+        33,
+        19
+      ],
+      "type": "front_door",
+      "a": "street",
+      "b": "lobby",
+      "notes": "Doorman g1 only lets staff in. The Big Guy passes. Shutter drops at collapse start."
+    },
+    {
+      "id": "dock_shutter",
+      "floor": "ground",
+      "cell": [
+        6,
+        19
+      ],
+      "type": "shutter",
+      "a": "street",
+      "b": "dock",
+      "notes": "Closed. Opened by the dock lever L2 inside, or by Grow lifting it (loud)."
+    },
+    {
+      "id": "dock_vent",
+      "floor": "ground",
+      "cell": [
+        10,
+        19
+      ],
+      "type": "vent",
+      "a": "street",
+      "b": "dock",
+      "size_m": 0.5,
+      "notes": "Shrink-only. Inside it is a straight crawl."
+    },
+    {
+      "id": "turnstile",
+      "floor": "ground",
+      "cell": [
+        32,
+        13
+      ],
+      "type": "turnstile",
+      "a": "lobby",
+      "b": "lobby",
+      "notes": "Staff keycard swipe. Arms of the Big Guy carry the card."
+    },
+    {
+      "id": "stairs_atr",
+      "floor": "ground",
+      "rect": [
+        24,
+        15,
+        25,
+        18
+      ],
+      "type": "stairs",
+      "a": "atrium",
+      "b": "mezzanine",
+      "upper_rect": [
+        24,
+        15,
+        25,
+        18
+      ]
+    },
+    {
+      "id": "stairs_sec",
+      "floor": "ground",
+      "rect": [
+        1,
+        9,
+        2,
+        11
+      ],
+      "type": "stairs",
+      "a": "gallery",
+      "b": "security",
+      "notes": "Back stair. Door at the top is a staff door (keycard or Phase).",
+      "upper_rect": [
+        1,
+        7,
+        2,
+        8
+      ]
+    },
+    {
+      "id": "d_sec_ante",
+      "floor": "upper",
+      "cell": [
+        13,
+        3
+      ],
+      "type": "door",
+      "a": "security",
+      "b": "anteroom"
+    },
+    {
+      "id": "d_ante_mez",
+      "floor": "upper",
+      "cell": [
+        20,
+        5
+      ],
+      "type": "door",
+      "a": "anteroom",
+      "b": "mezzanine"
+    },
+    {
+      "id": "vault_door",
+      "floor": "upper",
+      "cell": [
+        26,
+        3
+      ],
+      "type": "vault_door",
+      "a": "anteroom",
+      "b": "vault",
+      "notes": "Opens with the 3-digit code on keypad k1. Two wrong codes = alarm +1."
+    },
+    {
+      "id": "d_mez_ter",
+      "floor": "upper",
+      "cell": [
+        26,
+        16
+      ],
+      "type": "door",
+      "a": "mezzanine",
+      "b": "terrace"
+    },
+    {
+      "id": "roof_hatch",
+      "floor": "upper",
+      "cell": [
+        14,
+        18
+      ],
+      "type": "ladder",
+      "a": "mezzanine",
+      "b": "roof"
+    },
+    {
+      "id": "skylight",
+      "floor": "roof",
+      "rect": [
+        18,
+        10,
+        21,
+        13
+      ],
+      "type": "skylight",
+      "a": "roof",
+      "b": "atrium",
+      "notes": "Opens quietly. 12 m drop onto the statue's head: Stretch rope, Doodle ladder, or land on the statue (1.5 m below the glass) and climb down."
+    },
+    {
+      "id": "fire_escape",
+      "floor": "ground",
+      "cell": [
+        28,
+        20
+      ],
+      "type": "fire_escape",
+      "a": "street",
+      "b": "terrace",
+      "notes": "Bottom rung is 3 m up (too high to jump). Doodle a ladder, Stretch up, or stand on a teammate.",
+      "reaches": [
+        "terrace",
+        "roof"
+      ]
+    }
+  ],
+  "markers": [
+    {
+      "id": "spawn",
+      "type": "spawn",
+      "floor": "ground",
+      "cells": [
+        [
+          2,
+          26
+        ],
+        [
+          3,
+          26
+        ],
+        [
+          4,
+          26
+        ],
+        [
+          5,
+          26
+        ]
+      ]
+    },
+    {
+      "id": "van",
+      "type": "big_guy_suit",
+      "floor": "ground",
+      "cell": [
+        20,
+        23
+      ],
+      "notes": "Laundry van. Henchman suit on a hanger. 2+ players climb in."
+    },
+    {
+      "id": "plant_car",
+      "type": "escape_plant",
+      "escape": "getaway_car",
+      "floor": "ground",
+      "cell": [
+        4,
+        21
+      ],
+      "notes": "Push the parked ice-cream truck into the dock alley (2 players push, 6 s)."
+    },
+    {
+      "id": "plant_zip",
+      "type": "escape_plant",
+      "escape": "zipline",
+      "floor": "upper",
+      "cell": [
+        37,
+        18
+      ],
+      "notes": "Hook a zipline from the terrace rail to the hotel across the street. Reached by the fire escape."
+    },
+    {
+      "id": "k1",
+      "type": "keypad",
+      "floor": "upper",
+      "cell": [
+        25,
+        2
+      ],
+      "target": "vault_door"
+    },
+    {
+      "id": "monitors",
+      "type": "code_display",
+      "floor": "upper",
+      "rect": [
+        3,
+        1,
+        6,
+        1
+      ],
+      "notes": "Shows the vault code. Only readable within 3 m. Guard g6 sits in front of it."
+    },
+    {
+      "id": "L1",
+      "type": "lever",
+      "floor": "upper",
+      "cell": [
+        10,
+        1
+      ],
+      "target": "gallery_cases",
+      "notes": "Case release. Opens the two gallery cases quietly."
+    },
+    {
+      "id": "L2",
+      "type": "lever",
+      "floor": "ground",
+      "cell": [
+        2,
+        17
+      ],
+      "target": "dock_shutter"
+    },
+    {
+      "id": "card_desk",
+      "type": "keycard",
+      "floor": "ground",
+      "cell": [
+        31,
+        10
+      ],
+      "notes": "Staff keycard on the front desk, behind guard g2. Head chats, Arms grabs."
+    },
+    {
+      "id": "K1",
+      "type": "card_reader",
+      "floor": "ground",
+      "cell": [
+        7,
+        1
+      ],
+      "target": "gallery_cases"
+    },
+    {
+      "id": "statue",
+      "type": "prop",
+      "floor": "ground",
+      "rect": [
+        18,
+        10,
+        21,
+        13
+      ],
+      "height_m": 10.5,
+      "notes": "Statue of The Collector, arms raised. Swap canister sits in its crown."
+    },
+    {
+      "id": "lasers",
+      "type": "laser_grid",
+      "floor": "upper",
+      "rect": [
+        18,
+        1,
+        18,
+        4
+      ],
+      "beam_heights_m": [
+        0.6,
+        1.1,
+        1.6
+      ],
+      "notes": "Gap under 0.6 m: Shrunk heroes crawl under. Phased heroes pass. Anyone else = alarm +1."
+    },
+    {
+      "id": "news_box",
+      "type": "prop",
+      "floor": "ground",
+      "cell": [
+        12,
+        26
+      ],
+      "notes": "Newspaper box. Holds the Doodle canister (informant tip on the run screen)."
+    },
+    {
+      "id": "bigdoor_spot",
+      "type": "fusion_spot",
+      "fusion": "big_door",
+      "floor": "upper",
+      "cell": [
+        32,
+        13
+      ],
+      "notes": "Vault south wall. A Big Door drawn here opens onto the terrace. Any wall works; this is the one the level is tuned around."
+    },
+    {
+      "id": "elevator_down",
+      "type": "fusion_spot",
+      "fusion": "elevator",
+      "floor": "upper",
+      "cell": [
+        6,
+        4
+      ],
+      "notes": "Security office floor. Elevator sinks into the gallery: the car-route shortcut in the getaway."
+    },
+    {
+      "id": "rocket_pad",
+      "type": "fusion_spot",
+      "fusion": "pocket_rocket",
+      "floor": "ground",
+      "cell": [
+        19,
+        15
+      ],
+      "notes": "Atrium floor in front of the statue. Aim up: lands in the crown."
+    }
+  ],
+  "canisters": [
+    {
+      "power": "doodle",
+      "floor": "ground",
+      "cell": [
+        12,
+        26
+      ],
+      "where": "street news box",
+      "gate": "none"
+    },
+    {
+      "power": "shrink",
+      "floor": "ground",
+      "cell": [
+        4,
+        3
+      ],
+      "where": "gallery case A",
+      "gate": "case: lever L1, card reader K1, or smash (alarm +1)"
+    },
+    {
+      "power": "stretch",
+      "floor": "ground",
+      "cell": [
+        9,
+        3
+      ],
+      "where": "gallery case B",
+      "gate": "case: lever L1, card reader K1, or smash (alarm +1)"
+    },
+    {
+      "power": "swap",
+      "floor": "ground",
+      "cell": [
+        19,
+        11
+      ],
+      "where": "statue crown, 10.5 m up",
+      "gate": "Stretch grab from the mezzanine rail, Pocket Rocket from the floor, or drop from the skylight"
+    },
+    {
+      "power": "grow",
+      "floor": "upper",
+      "cell": [
+        29,
+        3
+      ],
+      "where": "vault pedestal",
+      "gate": "vault"
+    },
+    {
+      "power": "phase",
+      "floor": "upper",
+      "cell": [
+        36,
+        3
+      ],
+      "where": "vault pedestal",
+      "gate": "vault"
+    }
+  ],
+  "prize": {
+    "id": "centerpiece",
+    "name": "The Centerpiece",
+    "floor": "upper",
+    "cell": [
+      32,
+      8
+    ],
+    "notes": "A snow globe the size of a fridge with a tiny model of the city inside. Heavy: 2 normal heroes carry it at walk speed, or 1 Grown hero at full speed. Phasing while holding it drops it through the floor. Lifting it starts the collapse.",
+    "carry_speed_mult": 0.6
+  },
+  "guards": [
+    {
+      "id": "g1",
+      "name": "Doorman Dale",
+      "floor": "ground",
+      "start": [
+        33,
+        20
+      ],
+      "route": [],
+      "behavior": "static",
+      "look_sweep_deg": 70,
+      "look_period_s": 6,
+      "notes": "Turns away to sneeze every 30 s (2 s window)."
+    },
+    {
+      "id": "g2",
+      "name": "Desk Darlene",
+      "floor": "ground",
+      "start": [
+        31,
+        9
+      ],
+      "route": [],
+      "behavior": "static",
+      "notes": "Talks to anyone at the desk. Answers the Big Guy's Head."
+    },
+    {
+      "id": "g3",
+      "name": "Gary",
+      "floor": "ground",
+      "start": [
+        30,
+        16
+      ],
+      "route": [
+        [
+          30,
+          16
+        ],
+        [
+          27,
+          10
+        ],
+        [
+          20,
+          6
+        ],
+        [
+          13,
+          6
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          6,
+          10
+        ],
+        [
+          6,
+          6
+        ],
+        [
+          13,
+          6
+        ],
+        [
+          20,
+          6
+        ],
+        [
+          27,
+          10
+        ]
+      ],
+      "wait_s": {
+        "6,10": 4
+      },
+      "speed_mps": 2.2
+    },
+    {
+      "id": "g4",
+      "name": "Shelly",
+      "floor": "ground",
+      "start": [
+        15,
+        2
+      ],
+      "route": [
+        [
+          15,
+          2
+        ],
+        [
+          24,
+          2
+        ],
+        [
+          24,
+          14
+        ],
+        [
+          15,
+          17
+        ],
+        [
+          15,
+          2
+        ]
+      ],
+      "wait_s": {
+        "24,14": 3
+      },
+      "speed_mps": 2.0,
+      "notes": "Stops to admire the statue at [15,17] for 3 s, facing it."
+    },
+    {
+      "id": "g5",
+      "name": "Mezz Morris",
+      "floor": "upper",
+      "start": [
+        15,
+        7
+      ],
+      "route": [
+        [
+          15,
+          7
+        ],
+        [
+          24,
+          7
+        ],
+        [
+          24,
+          17
+        ],
+        [
+          15,
+          17
+        ]
+      ],
+      "loop": true,
+      "speed_mps": 2.0
+    },
+    {
+      "id": "g6",
+      "name": "Monitor Mo",
+      "floor": "upper",
+      "start": [
+        5,
+        2
+      ],
+      "route": [
+        [
+          5,
+          2
+        ],
+        [
+          12,
+          3
+        ],
+        [
+          17,
+          3
+        ],
+        [
+          24,
+          3
+        ],
+        [
+          17,
+          3
+        ],
+        [
+          12,
+          3
+        ]
+      ],
+      "wait_s": {
+        "5,2": 20,
+        "24,3": 4
+      },
+      "speed_mps": 1.8,
+      "notes": "Blocks the monitors while seated. Goes for any snack in view (Doodle a donut)."
+    }
+  ],
+  "alarm": {
+    "levels": [
+      {
+        "level": 0,
+        "name": "calm"
+      },
+      {
+        "level": 1,
+        "name": "suspicious",
+        "effects": [
+          "guards +25% speed",
+          "vision cone +30%",
+          "doorman checks everyone, Big Guy suspicion fills 2x faster"
+        ]
+      },
+      {
+        "level": 2,
+        "name": "lockdown",
+        "effects": [
+          "guards chase on sight",
+          "shutters drop on d_gal_atr and d_atr_lob (Phase, Grow, or Doodle a door to pass)",
+          "vault door code changes and the new code shows on every monitor in the lair, so anyone can read it"
+        ]
+      }
+    ],
+    "notes": "Going loud is not failing: lockdown makes the code public, so a loud team trades stealth for a faster vault."
+  },
+  "escapes": [
+    {
+      "id": "zipline",
+      "planted_at": "plant_zip",
+      "route": [
+        "vault",
+        "anteroom",
+        "mezzanine",
+        "terrace"
+      ],
+      "brisk_time_s": 35,
+      "shortcut": "The Big Door from the vault south wall [32,13] straight onto the terrace (about 12 s)."
+    },
+    {
+      "id": "getaway_car",
+      "planted_at": "plant_car",
+      "route": [
+        "vault",
+        "anteroom",
+        "security",
+        "stairs_sec",
+        "gallery",
+        "dock"
+      ],
+      "brisk_time_s": 40,
+      "shortcut": "Elevator: sink from the security office straight into the gallery (saves about 8 s)."
+    },
+    {
+      "id": "long_way",
+      "planted_at": null,
+      "route": [
+        "vault",
+        "anteroom",
+        "mezzanine",
+        "stairs_atr",
+        "atrium",
+        "lobby",
+        "giftshop",
+        "street"
+      ],
+      "brisk_time_s": 70,
+      "notes": "Front door shutter is down. Exit through the gift shop's spinning turnstile and its window, then sprint to the end of the street. Hard but possible."
+    }
+  ],
+  "collapse": [
+    {
+      "t": 0,
+      "event": "Centerpiece lifted. Siren. Front door shutter drops. Lasers switch off (they short out)."
+    },
+    {
+      "t": 10,
+      "event": "Vault floor tiles around the pedestals fall to the lobby below.",
+      "rooms": [
+        "vault"
+      ]
+    },
+    {
+      "t": 25,
+      "event": "Laser Hall floor splits: 4 m gap at cols 21-22. Jumpable when sprinting, Doodle plank, Stretch, Swap, or Pocket Rocket.",
+      "rooms": [
+        "anteroom"
+      ]
+    },
+    {
+      "t": 40,
+      "event": "Security office ceiling falls on the monitors. Back stair still open.",
+      "rooms": [
+        "security"
+      ]
+    },
+    {
+      "t": 50,
+      "event": "Mezzanine west side drops into the atrium. Only the east walkway is left.",
+      "rooms": [
+        "mezzanine"
+      ]
+    },
+    {
+      "t": 60,
+      "event": "The statue topples east, making a ramp from atrium floor to the terrace door.",
+      "rooms": [
+        "atrium"
+      ]
+    },
+    {
+      "t": 70,
+      "event": "Gallery floor falls in strips from north to south.",
+      "rooms": [
+        "gallery"
+      ]
+    },
+    {
+      "t": 80,
+      "event": "Lobby chandelier drops. Gift shop shelves fall (plush toys everywhere).",
+      "rooms": [
+        "lobby",
+        "giftshop"
+      ]
+    },
+    {
+      "t": 90,
+      "event": "Lair folds in. Anyone still inside is captured. If at least one hero escaped with the Centerpiece, the run is a win."
+    }
+  ]
+}
