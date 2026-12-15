@@ -16,7 +16,11 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_mouse_delta += (event as InputEventMouseMotion).relative * MOUSE_SENS
+		FeelSettings.ensure_loaded()
+		var rel: Vector2 = (event as InputEventMouseMotion).relative * MOUSE_SENS * FeelSettings.mouse_sensitivity
+		if FeelSettings.invert_y:
+			rel.y = -rel.y
+		_mouse_delta += rel
 	elif event.is_action_pressed(&"ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
