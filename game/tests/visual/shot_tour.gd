@@ -28,6 +28,8 @@ func _run() -> void:
 	var cam: Camera3D = Camera3D.new()
 	cam.far = 600.0
 	add_child(cam)
+	if Cli.has("shot-dummies"):
+		shots.append(_spawn_dummies())
 	for s: Dictionary in shots:
 		if s.get("player_view", false):
 			var vp_cam: Camera3D = get_viewport().get_camera_3d()
@@ -54,3 +56,32 @@ func _run() -> void:
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))])
 	get_tree().quit(0)
+
+
+## --shot-dummies: three extra visual-only crew models beside the host (colour_index 1..3, the last two with powers)
+## and an extra "crew_lineup" viewpoint in front of the line. Screenshot aid only.
+func _spawn_dummies() -> Dictionary:
+	var host: Player = null
+	for p: Node in get_tree().get_nodes_in_group(&"players"):
+		host = p as Player
+		break
+	if host == null:
+		return {"name": "crew_lineup", "player_view": true}
+	var fwd: Vector3 = -host.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var right: Vector3 = fwd.cross(Vector3.UP)
+	var powers: Array = [[&"grow", &"phase"], [], [&"stretch", &"swap"]]
+	for i: int in 3:
+		var d: Player = load("res://player/player.tscn").instantiate() as Player
+		d.name = str(9001 + i)
+		d.color_index = i + 1
+		d.display_name = "Crew%d" % (i + 1)
+		d.position = host.global_position + right * 1.35 * (i + 1) * -1.0
+		host.get_parent().add_child(d)
+		d.rotation.y = host.rotation.y
+		for slot: int in powers[i].size():
+			d.give_power(slot, powers[i][slot])
+	var center: Vector3 = host.global_position - right * 1.35 * 1.5 + Vector3(0.0, 1.0, 0.0)
+	var from: Vector3 = center + fwd * 4.6 + Vector3(0.0, 0.5, 0.0)
+	return {"name": "crew_lineup", "from": [from.x, from.y, from.z], "at": [center.x, center.y + 0.1, center.z], "fov": 50}
