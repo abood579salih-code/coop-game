@@ -1,0 +1,58 @@
+{
+  "_doc": "Data for the display jar and the villain's pets. Pet is picked per level: level_villains[level_name] -> villain_pets[villain] -> pets[pet_id]. model_path is an optional PackedScene (.tscn/.glb) that replaces the primitive body; it must face -Z with its origin at the feet.",
+  "default_pet": "cat",
+  "level_villains": {
+    "test_level": "collector",
+    "slice": "collector",
+    "power_lab": "collector",
+    "level_01": "collector",
+    "level_02": "madame_minute",
+    "level_03": "gardener"
+  },
+  "villain_pets": {
+    "collector": "cat",
+    "gardener": "goldfish",
+    "count_mirror": "goldfish",
+    "madame_minute": "robot_vacuum",
+    "leviathan": "goldfish",
+    "the_mime": "robot_vacuum"
+  },
+  "pets": {
+    "cat": {
+      "name": "Mr. Biscuit",
+      "blurb": "Fast. Jumps on counters. Swats things off shelves to lure guards.",
+      "model_path": "",
+      "shape": "capsule", "radius": 0.22, "height": 0.62,
+      "speed": 7.5, "accel": 40.0, "decel": 30.0,
+      "jump_velocity": 6.4, "gravity": 18.0,
+      "ability": "swat", "ability_label": "Swat", "ability_radius": 1.5, "ability_cooldown": 1.0,
+      "noise_radius_hit": 16.0, "noise_radius_miss": 5.0, "knock_impulse": 3.2,
+      "push_force": 1.6, "camera_distance": 3.2, "camera_height": 0.9,
+      "carries": false
+    },
+    "goldfish": {
+      "name": "Admiral Bubbles",
+      "blurb": "Slow, rolls in a bowl on wheels. Guards ignore it. Splash shorts out lasers and cameras.",
+      "model_path": "",
+      "shape": "sphere", "radius": 0.42, "height": 0.84,
+      "speed": 3.0, "accel": 5.0, "decel": 4.0,
+      "jump_velocity": 0.0, "gravity": 20.0,
+      "ability": "splash", "ability_label": "Splash", "ability_radius": 2.4, "ability_cooldown": 2.0,
+      "noise_radius_hit": 0.0, "noise_radius_miss": 0.0, "knock_impulse": 0.0,
+      "push_force": 0.8, "camera_distance": 3.6, "camera_height": 1.1,
+      "carries": false
+    },
+    "robot_vacuum": {
+      "name": "Roomba Rex",
+      "blurb": "Medium speed, bumps into everything. Carries one small loot item. Guards step over it.",
+      "model_path": "",
+      "shape": "cylinder", "radius": 0.36, "height": 0.2,
+      "speed": 4.8, "accel": 16.0, "decel": 10.0,
+      "jump_velocity": 0.0, "gravity": 20.0,
+      "ability": "carry", "ability_label": "Grab / drop", "ability_radius": 1.4, "ability_cooldown": 0.5,
+      "noise_radius_hit": 0.0, "noise_radius_miss": 0.0, "knock_impulse": 0.0,
+      "push_force": 3.0, "camera_distance": 3.0, "camera_height": 1.0,
+      "carries": true, "carry_height": 0.28, "bump_speed": 2.0
+    }
+  }
+}
