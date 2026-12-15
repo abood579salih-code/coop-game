@@ -1,0 +1,134 @@
+extends SceneTree
+## Asserts on the slice-level (sl_*) multiplayer scenario logs. Usage: godot --headless --path game -s tests/check_sl_logs.gd -- <scenario> <host.log> [client.log ...]
+
+var failures: int = 0
+var scenario: String = ""
+
+
+func _initialize() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	scenario = args[0]
+	var logs: Array[Array] = []
+	for i: int in range(1, args.size()):
+		logs.append(_load(args[i]))
+	match scenario:
+		"sl_zip":
+			_sl_zip(logs)
+		"sl_timeout":
+			_sl_timeout(logs)
+		"sl_guard":
+			_sl_guard(logs)
+		"sl_car":
+			_sl_car(logs)
+		_:
+			check(false, "unknown scenario %s" % scenario)
+	quit(1 if failures > 0 else 0)
+
+
+func check(ok: bool, msg: String) -> void:
+	if not ok:
+		failures += 1
+	print("%s %s: %s" % ["PASS" if ok else "FAIL", scenario, msg])
+
+
+func _load(path: String) -> Array:
+	var out: Array = []
+	if not FileAccess.file_exists(path):
+		return out
+	for line: String in FileAccess.get_file_as_string(path).split("\n", false):
+		var parsed: Variant = JSON.parse_string(line)
+		if parsed is Dictionary:
+			out.append(parsed)
+	return out
+
+
+func _ev(events: Array, event_name: String, match_data: Dictionary = {}) -> Array:
+	return events.filter(func(e: Dictionary) -> bool:
+		if e["name"] != event_name:
+			return false
+		for k: String in match_data:
+			var have: Variant = e["data"].get(k)
+			var want: Variant = match_data[k]
+			var same: bool = (float(have) == float(want)) if (have is float or have is int) and (want is float or want is int) else str(have) == str(want)
+			if not same:
+				return false
+		return true)
+
+
+func _phase(events: Array, phase_name: String) -> Array:
+	return _ev(events, "phase", {"phase": phase_name})
+
+
+func _t(events: Array) -> float:
+	return float(events[0]["t"]) if not events.is_empty() else INF
+
+
+func _peer_of(events: Array) -> int:
+	var c: Array = _ev(events, "connected")
+	return int(c[0]["data"]["id"]) if not c.is_empty() else -1
+
+
+func _both(logs: Array[Array], what: String, fn: Callable) -> void:
+	for i: int in logs.size():
+		check(fn.call(logs[i]), "%s sees %s" % ["host" if i == 0 else "client%d" % i, what])
+
+
+func _sl_zip(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var cid: int = _peer_of(logs[1])
+	check(not _ev(host, "escape_planted", {"kind": "zipline", "by": cid}).is_empty(), "host planted the zipline for client %d" % cid)
+	_both(logs, "zipline planted (replicated)", func(l: Array) -> bool: return not _ev(l, "escape_state", {"planted": "zipline"}).is_empty())
+	_both(logs, "phase CAPER", func(l: Array) -> bool: return not _phase(l, "CAPER").is_empty())
+	_both(logs, "phase GETAWAY", func(l: Array) -> bool: return not _phase(l, "GETAWAY").is_empty())
+	_both(logs, "prize carried by host", func(l: Array) -> bool: return not _ev(l, "prize_state", {"carrier": 1}).is_empty())
+	_both(logs, "phase WON after GETAWAY", func(l: Array) -> bool: return _t(_phase(l, "WON")) > _t(_phase(l, "GETAWAY")) and not _phase(l, "WON").is_empty())
+	_both(logs, "no LOST", func(l: Array) -> bool: return _phase(l, "LOST").is_empty())
+	check(not _ev(host, "ride_arrived", {"kind": "zipline", "id": 1}).is_empty(), "host finished the zipline ride")
+	check(not _ev(host, "extracted").is_empty(), "host logged extraction")
+
+
+func _sl_timeout(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	check(not _phase(host, "CAPER").is_empty(), "host saw CAPER")
+	_both(logs, "phase GETAWAY", func(l: Array) -> bool: return not _phase(l, "GETAWAY").is_empty())
+	_both(logs, "phase LOST after GETAWAY", func(l: Array) -> bool: return not _phase(l, "LOST").is_empty() and _t(_phase(l, "LOST")) > _t(_phase(l, "GETAWAY")))
+	_both(logs, "no WON", func(l: Array) -> bool: return _phase(l, "WON").is_empty())
+	_both(logs, "a collapsing floor section", func(l: Array) -> bool: return not _ev(l, "collapse_section").is_empty())
+	check(not _ev(host, "collapse_expired").is_empty(), "host logged the timer expiring")
+	check(_ev(host, "escape_state").is_empty(), "nothing was planted")
+	var lost: float = _t(_phase(host, "LOST"))
+	var started: float = _t(_ev(host, "collapse_started"))
+	check(lost - started > 5.5 and lost - started < 7.5, "LOST came ~6 s (--collapse-seconds) after the collapse started (%.1f s)" % (lost - started))
+
+
+func _sl_guard(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var cid: int = _peer_of(logs[1])
+	check(not _ev(host, "guard_spotted").is_empty(), "host: a guard spotted a hero")
+	check(not _ev(host, "guard_caught", {"id": cid}).is_empty(), "host: guard caught client %d" % cid)
+	_both(logs, "client %d knocked out" % cid, func(l: Array) -> bool: return not _ev(l, "ko_state", {"id": cid, "down": true}).is_empty())
+	_both(logs, "alarm level >= 1", func(l: Array) -> bool: return _ev(l, "alarm").any(func(e: Dictionary) -> bool: return int(e["data"]["level"]) >= 1))
+	var pos: Array = _ev(logs[1], "guard_pos", {"name": "Guard_corridor"})
+	var lo: float = INF
+	var hi: float = -INF
+	for e: Dictionary in pos:
+		lo = minf(lo, float(e["data"]["x"]))
+		hi = maxf(hi, float(e["data"]["x"]))
+	var moved: float = hi - lo if not pos.is_empty() else 0.0
+	check(moved > 3.0, "client sees the guard's replicated transform move (%.1f m)" % moved)
+
+
+func _sl_car(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var cl: Array = logs[1]
+	var cid: int = _peer_of(cl)
+	check(not _ev(host, "interact", {"by": cid, "target": "SpotCar", "ok": true}).is_empty(), "host accepted the client's walk-up interact on the car spot")
+	var plant_t: float = _t(_ev(cl, "escape_state", {"planted": "car"}))
+	var first_warp: float = _t(_ev(cl, "test_warp"))
+	check(plant_t < first_warp, "the car was planted by really walking (planted at %.1f s, first test warp at %.1f s)" % [plant_t, first_warp])
+	_both(logs, "car planted (replicated)", func(l: Array) -> bool: return not _ev(l, "escape_state", {"planted": "car"}).is_empty())
+	_both(logs, "phase CAPER", func(l: Array) -> bool: return not _phase(l, "CAPER").is_empty())
+	_both(logs, "phase GETAWAY", func(l: Array) -> bool: return not _phase(l, "GETAWAY").is_empty())
+	_both(logs, "phase WON", func(l: Array) -> bool: return not _phase(l, "WON").is_empty())
+	_both(logs, "no LOST", func(l: Array) -> bool: return _phase(l, "LOST").is_empty())
+	check(not _ev(cl, "ride_arrived", {"kind": "car", "id": cid}).is_empty(), "client was driven to extraction")
