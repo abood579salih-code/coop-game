@@ -22,6 +22,7 @@ func host_activate(aim: Dictionary) -> void:
 	var h: Dictionary = find_wall(player, aim)
 	if h.is_empty():
 		Log.event("doodle_miss", {"by": player.peer_id})
+		player.powers.host_miss(&"doodle", "No wall to doodle on")
 		return
 	var wall: DoodleWall = h["wall"] as DoodleWall
 	player.powers.rpc_fx.rpc(&"doodle_vfx", h["pos"], h["normal"])

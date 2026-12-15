@@ -120,7 +120,7 @@ func _step(running: bool) -> void:
 	if player.crouching:
 		vol -= 6.0
 	var pitch: float = clampf(pow(sc, -0.4), 0.6, 1.5) * randf_range(0.95, 1.05)
-	Sfx.step(_surface, running, vol, pitch)
+	Sfx.step(_surface, running, vol + (0.0 if _local else dist * 0.55), pitch, null if _local else player) # teammates: 3D at their feet (audio hook; the director does the falloff)
 	if sc >= STOMP_SCALE and dist < 25.0:
 		CameraShake.add(0.16 * (1.0 - dist / 25.0) * clampf(sc / 2.5, 0.0, 1.0))
 		DustFx.puff(get_tree(), player.global_position, 0.4, sc)
@@ -134,7 +134,7 @@ func _on_landed(fall_speed: float) -> void:
 	_surface = _surface_under()
 	var dist: float = _listener_distance()
 	if dist < MAX_AUDIBLE:
-		Sfx.land(_surface, -4.0 + 8.0 * k + 6.0 * log(maxf(sc, 0.2)) / log(2.0) - dist * 0.55, clampf(pow(sc, -0.4), 0.6, 1.5))
+		Sfx.land(_surface, -4.0 + 8.0 * k + 6.0 * log(maxf(sc, 0.2)) / log(2.0) - (dist * 0.55 if _local else 0.0), clampf(pow(sc, -0.4), 0.6, 1.5), null if _local else player)
 	if fall_speed > 5.0:
 		DustFx.puff(get_tree(), player.global_position, k, sc)
 	if _local:

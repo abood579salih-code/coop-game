@@ -72,6 +72,8 @@ func _ready() -> void:
 	box.add_child(_info)
 	_refresh_info()
 
+	box.add_child(AudioSliders.new())
+
 	var back: Button = Button.new()
 	back.text = "Back"
 	back.theme_type_variation = &"GhostButton"

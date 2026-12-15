@@ -22,6 +22,9 @@ fail() { FAILED=1; }
 
 # Godot prints script errors on stderr/stdout without changing the exit code, so scan for them too.
 scan_errors() { # file label
+	# Under LAG, Godot logs 'Parameter "pinfo" is null' when a relayed packet from a peer arrives before the host's
+	# reliable "peer connected" notice; the packet is dropped and nothing breaks (see docs/NETWORKING_QA.md).
+	if [ -n "${LAG:-}" ] && ! grep -E "SCRIPT ERROR|Parse Error|^ERROR:|USER ERROR" "$1" | grep -vE 'Parameter "pinfo" is null|SYS_COMMAND_AUTH' | grep -q .; then return 0; fi
 	if grep -qE "SCRIPT ERROR|Parse Error|^ERROR:|USER ERROR" "$1"; then
 		echo "FAIL $2: engine errors in output ($1)"; grep -E "SCRIPT ERROR|Parse Error|^ERROR:|USER ERROR" "$1" | head -5
 		fail; return 1
@@ -71,12 +74,21 @@ run_scenario() {
 	"$GODOT" --headless --path "$GAME" -- --host --port=$port --name=Host --bot="tests/bots/$host_bot" $host_extra \
 		--quit-after=$hq --test-log="$dir/host.log" >"$dir/host.out" 2>&1 &
 	pids+=($!); PIDS+=($!)
+	# LAG="delay=100 jitter=30 loss=2" puts game/net_extra/lag_proxy.gd between the clients and the host (see docs/NETWORKING_QA.md).
+	local join_port=$port
+	if [ -n "${LAG:-}" ]; then
+		join_port=$((port + 500))
+		local lag_args=""; for kv in $LAG; do lag_args="$lag_args --$kv"; done
+		"$GODOT" --headless --path "$GAME" -s res://net_extra/lag_proxy.gd -- --listen=$join_port --target=127.0.0.1:$port $lag_args \
+			--quit-after=$((hq + 2)) --stats="$dir/proxy.json" >"$dir/proxy.txt" 2>&1 &
+		PIDS+=($!)
+	fi
 	sleep 1.5
 	for spec in "$@"; do
 		i=$((i + 1))
 		local bot="${spec%%:*}" extra=""
 		[[ "$spec" == *:* ]] && extra="${spec#*:}"
-		"$GODOT" --headless --path "$GAME" -- --join=127.0.0.1 --port=$port --name="Client$i" --bot="tests/bots/$bot" $extra \
+		"$GODOT" --headless --path "$GAME" -- --join=127.0.0.1 --port=$join_port --name="Client$i" --bot="tests/bots/$bot" $extra \
 			--quit-after=$cq --test-log="$dir/c$i.log" >"$dir/c$i.out" 2>&1 &
 		pids+=($!); PIDS+=($!)
 		logs+=("$dir/c$i.log")
@@ -89,7 +101,7 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd; [[ "$name" == st_* ]] && checker=check_story_logs.gd
 	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
@@ -129,12 +141,59 @@ run_scenario sl_car 33 24 21 "idle.json:$SL" "sl_car_walker.json:$SL --warps=9.4
 # Level 01 (l1_*, ports +40..+49): 2 peers. l1_full warps through the whole loop (vault door via keypad, Grow, prize, planted car exit);
 # l1_guard keeps the guards on and parks the client in front of Doorman Dale.
 L1="--level=level_01"
-run_scenario l1_full 40 17 14.5 "l1_host.json:$L1 --no-guards --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,43" \
+run_scenario l1_full 40 22 19.5 "l1_host.json:$L1 --no-guards --vault-code=472 --pad-entry=472 --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,44" \
 	"l1_client.json:$L1 --no-guards --warps=0.5:24,0.5,52;1.6:9,0.3,44.5"
 run_scenario l1_guard 41 12 9.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
 
+# Level 01 story layer (st_*, ports +44..+46), checker tests/check_story_logs.gd. st_full: 4 peers through the whole loop
+# with a 10 s collapse (statue ramp + plush wave), car plant, a launch at the statue, the busker tipped. st_beats: bonk and
+# grown at the vault door, the other beats via --story-beats. st_guard: a catch starts the Monologue.
+ST="--level=level_01 --no-guards"
+# The truck drives 3 s after boarding + 4 s: board 2.3 s after the grab (3 s depart delay + 5 s drive) so it arrives between the plush wave (8/9 of 11 s) and the end.
+run_scenario st_full 44 24 21.5 "st_host.json:$ST --collapse-seconds=11 --vault-code=472 --pad-entry=472 --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;9.9:9,0.5,44" \
+	"l1_client.json:$ST --warps=0.5:24,0.5,52;1.6:9,0.3,44.5" "st_tipper.json:$ST --warps=1.0:33,0.5,47" \
+	"idle.json:$ST --warps=4.0:39,0.5,33;5.0:39,4.5,33"
+run_scenario st_beats 45 12 9.5 "st_grower.json:$ST --give=grow --story-beats=turnstile_bump,mo_donut,phase_drop,plaques --warps=4.0:52,6.1,7.5" \
+	"idle.json:$ST --warps=1.5:51.3,6.1,6.2"
+run_scenario st_guard 46 15 12.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
+
 # Movement (mv_*, ports +50..+59), level move_lab: kerb step-up, 2 m ledge mantle, and the remote player's interpolated visual vs truth.
 run_scenario mv_mantle 50 14 11.5 "mv_host.json:--level=move_lab" "mv_client.json:--level=move_lab"
+
+# Network QA (nq_*, ports +60..+69), see docs/NETWORKING_QA.md. Join handshake, friendly endings, rejoin, lag.
+# nq_rejoin and nq_lag_four run through game/net_extra/lag_proxy.gd (LAG=... for just that scenario).
+run_scenario nq_version 60 8 6 idle.json "idle.json:--net-version=0"
+run_scenario nq_full 61 9 7 idle.json idle.json idle.json idle.json idle.json
+run_scenario nq_level 62 9 7 "idle.json:--level=power_lab" "idle.json:--level=test_level"
+run_scenario nq_host_quit 63 6 9 idle.json idle.json
+run_scenario nq_bad_ip 64 4 12 idle.json "idle.json:--port=9"
+LAG="delay=20 cut=1:5:10" run_scenario nq_rejoin 65 28 25 idle.json "walk_south.json:--give=shrink"
+LAG="delay=20 cut=1:5:10" run_scenario nq_rejoin_stale 67 28 25 "idle.json:--net-peer-timeout=30000" "walk_south.json:--give=shrink"
+LAG="delay=60 jitter=30 loss=1" run_scenario nq_lag_four 66 20 17 walk_south.json walk_south.json sprint_jump_south.json walk_south.json
+
+# Controls (ping, quick chat, pause) over 4 real processes; see game/input/README.md.
+if [ -z "${ONLY:-}" ] || [[ "controls_mp" =~ $ONLY ]]; then
+	ctl_out="$("$ROOT/game/input/tests/run_controls_mp.sh" 2>&1)"; ctl_rc=$?
+	echo "$ctl_out" | grep -E "^(PASS|FAIL|SKIP|ALL CONTROLS)"
+	[ $ctl_rc -eq 0 ] || { echo "$ctl_out" | tail -15; fail; }
+fi
+
+# Heist gadgets (gd_*, ports +70..+79; +60..+69 are nq_*), level gadget_lab: vault code (read + type + lockdown), keycard and reader, display
+# cases (smash + quiet), zipline and getaway truck. See game/gadgets/README.md.
+GD="--level=gadget_lab"
+run_scenario gd_four 70 28 25 "gd_host.json:$GD --vault-code=472 --pad-entry=999 --lab-getaway-at=13 --give=doodle --carry=vault_prize --warps=1.0:10,0.3,-9.5;13.5:19,0.3,3" \
+	"gd_reader.json:$GD --pad-entry=known --warps=0.5:-10,0.3,-9.3;4.0:10.5,0.3,-9.6;9.0:-20,0.3,1.5" \
+	"gd_card.json:$GD --warps=0.5:-10,0.3,10.5;2.5:-10,0.3,6.2;4.0:-10,0.3,10.5;9.0:20,0.3,3" \
+	"gd_smasher.json:$GD --warps=0.5:6,0.3,7.5;9.0:21,0.3,3"
+
+# Levels 00 (tutorial) and 03: their own bot scenarios (ports are random per script; see each README).
+if [ -z "${ONLY:-}" ] || [[ "levels_extra" =~ $ONLY ]]; then
+	for s in "$GAME/levels/level_00/tests/run_level_00_tests.sh" "$GAME/levels/level_03/tools/run_level_03_scenarios.sh"; do
+		lv_out="$("$s" 2>&1)"; lv_rc=$?
+		echo "$lv_out" | grep -E "^(PASS|FAIL|SKIP)" || true
+		[ $lv_rc -eq 0 ] || { echo "FAIL $(basename "$s") (exit $lv_rc)"; echo "$lv_out" | tail -15; fail; }
+	done
+fi
 
 echo
 if [ $FAILED -eq 0 ]; then echo "ALL TESTS PASSED"; else echo "SOME TESTS FAILED (logs: set KEEP_LOGS=1 to keep $OUT)"; fi

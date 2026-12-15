@@ -14,6 +14,10 @@ static func begin_batch() -> void:
 
 
 static func end_batch(root: Node3D) -> void:
+	if not DecorCollision.visuals:
+		batch = null
+		batch_ns = null
+		return
 	batch.build(root, "DecorShadowed", true)
 	batch_ns.build(root, "DecorSmall", false, 150.0)
 	batch = null
@@ -26,11 +30,13 @@ static func apply(world: Node3D) -> void:
 	root.name = "ArtDressing"
 	world.add_child(root)
 	_street(world, root)
-	_facade(world, root)
+	if DecorCollision.visuals:
+		_facade(world, root)
 	_museum(world, root)
-	_roof(root)
-	Backdrop.build_skyline(root, Rect2(-46, -50, 176, 136), 190.0, 21)
-	Backdrop.build_shop_row(root, Vector3(-10, 0, 58), Vector3.RIGHT, Vector3.BACK, 104.0, 5)
+	if DecorCollision.visuals:
+		_roof(root)
+		Backdrop.build_skyline(root, Rect2(-46, -50, 176, 136), 190.0, 21)
+		Backdrop.build_shop_row(root, Vector3(-10, 0, 58), Vector3.RIGHT, Vector3.BACK, 104.0, 5)
 	end_batch(root)
 
 
@@ -75,10 +81,27 @@ static func _street(world: Node3D, root: Node3D) -> void:
 	st.batch = batch
 	st.batch_ns = batch_ns
 	st.build(root)
+	# The laundry van is a gameplay box (collision stays); its mesh is hidden and a real van stands in its place.
+	var van: Node = world.find_child("LaundryVan", true, false)
+	if DecorCollision.visuals and van is Node3D:
+		for vm: Node in van.get_children():
+			if vm is MeshInstance3D:
+				(vm as MeshInstance3D).visible = false
+		var vp: Vector3 = (van as Node3D).global_position
+		batch.add("laundry_van", 0, Transform3D(Basis.IDENTITY, Vector3(vp.x, 0.0, vp.z)))
+	# the getaway van's placeholder box (a marker's Proxy mesh, left in place) gets a real navy van with gold stripes
+	if DecorCollision.visuals:
+		for em: Node in world.get_tree().get_nodes_in_group("escape_plant"):
+			if em is Marker3D and world.is_ancestor_of(em) and String(em.get_meta("escape", "")) == "getaway_car":
+				var proxy: Node = em.get_node_or_null("Proxy")
+				if proxy is MeshInstance3D:
+					(proxy as MeshInstance3D).visible = false
+				var ep: Vector3 = (em as Marker3D).global_position
+				batch.add("laundry_van", 1, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.9), Vector3(ep.x, ep.y, ep.z)))
 
 
 static func _facade(world: Node3D, root: Node3D) -> void:
-	var k: MeshKit = MeshKit.new(4) # 0 frame, 1 lit glass, 2 dark glass, 3 stone sill
+	var k: MeshKit = MeshKit.new(4) # 0 frame, 1 interior-mapped glass (window_pane shader), 2 unused, 3 stone sill
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 41
 	var z: float = 40.0
@@ -95,8 +118,7 @@ static func _facade(world: Node3D, root: Node3D) -> void:
 			if not skipped:
 				var y0: float = row[0]
 				var y1: float = row[1]
-				var gm: int = 1 if rng.randf() < 0.4 else 2
-				k.box(gm, Vector3(x, (y0 + y1) * 0.5, z + 0.02), Vector3(1.8, y1 - y0, 0.05), 0.0)
+				k.pane(1, Vector3(x, (y0 + y1) * 0.5, z + 0.05), Vector3.RIGHT, Vector3.BACK, 1.8, y1 - y0, float(int(x * 10.0 + y0 * 3.0) % 997) * 0.01 + 0.003)
 				k.box(0, Vector3(x, y1 + 0.08, z + 0.05), Vector3(2.2, 0.16, 0.14), 0.02)
 				k.box(0, Vector3(x - 0.92, (y0 + y1) * 0.5, z + 0.05), Vector3(0.12, y1 - y0, 0.12), 0.02)
 				k.box(0, Vector3(x + 0.92, (y0 + y1) * 0.5, z + 0.05), Vector3(0.12, y1 - y0, 0.12), 0.02)
@@ -106,7 +128,7 @@ static func _facade(world: Node3D, root: Node3D) -> void:
 			x += 6.0 if row[0] < 5.0 else 5.0
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = "FacadeWindows"
-	mi.mesh = k.build([ArtMats.get_mat("painted_dark"), ArtMats.get_mat("window_lit"), ArtMats.get_mat("window_dark"), ArtMats.get_mat("marble_white")])
+	mi.mesh = k.build([ArtMats.get_mat("painted_dark"), ArtMats.get_mat("window_pane"), ArtMats.get_mat("window_dark"), ArtMats.get_mat("marble_white")])
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.visibility_range_end = 140.0
 	root.add_child(mi)
@@ -153,6 +175,8 @@ static func _room_box(world: Node, id: String) -> AABB:
 
 ## Bakes a prop into the static batch. Statues cast shadows, everything small does not.
 static func _place(_parent: Node3D, kind: String, variant: int, pos: Vector3, yaw: float, _vis_end: float = 60.0, scale: float = 1.0, _shadows: bool = true) -> void:
+	if kind == "statue" and variant == 0:
+		scale *= 0.26 # the decorative statues are the 10.5 m colossus shrunk to about 2.8 m with its plinth
 	var xf: Transform3D = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale), pos)
 	(batch if kind in ["statue", "car", "display_case"] else batch_ns).add(kind, variant, xf)
 
@@ -169,6 +193,8 @@ static func _light_hint(parent: Node3D, kind: String, pos: Vector3, color: Color
 
 
 static func _chandelier(parent: Node3D, pos: Vector3, scale: float, hint_energy: float) -> void:
+	if not DecorCollision.visuals:
+		return
 	var holder: Node3D = Node3D.new()
 	holder.name = "Chandelier"
 	holder.position = pos
@@ -195,13 +221,21 @@ static func _museum(world: Node3D, root: Node3D) -> void:
 		pv += 1
 	_place(m, "statue", 0, Vector3(3.6, 0, 22.4), PI * 0.25, 60.0)
 	_place(m, "statue", 0, Vector3(24.4, 0, 22.4), -PI * 0.25, 60.0)
-	_place(m, "museum_bench", 0, Vector3(24.7, 0, 14.0), -up, 45.0)
-	_place(m, "museum_bench", 0, Vector3(3.3, 0, 14.0), up, 45.0)
+	_place(m, "museum_bench", 0, Vector3(24.7, 0, 16.5), -up, 45.0)
+	_place(m, "museum_bench", 0, Vector3(3.3, 0, 16.5), up, 45.0)
 	_place(m, "potted_plant", 0, Vector3(3.2, 0, 3.2), 0.0, 50.0)
 	_place(m, "potted_plant", 1, Vector3(24.8, 0, 3.2), 0.0, 50.0)
 	_chandelier(m, Vector3(14.0, 5.5, 13.0), 1.2, 4.0)
 	# --- Atrium (x 28..52, z 2..38): rope ring round the statue, plants, paintings, chandeliers high up
 	var sc: Vector3 = Vector3(40.0, 0, 24.0)
+	# The Collector's colossus (variant 1 = full size) replaces the gameplay statue's boxes visually: the six bodies keep
+	# their collision and group, only their meshes are hidden. Nothing in the game shows or hides them.
+	_place(m, "statue", 1, sc, 0.0)
+	for sb: Node in world.get_tree().get_nodes_in_group("statue") if DecorCollision.visuals else []:
+		if sb is StaticBody3D and world.is_ancestor_of(sb):
+			for sm: Node in sb.get_children():
+				if sm is MeshInstance3D:
+					(sm as MeshInstance3D).visible = false
 	var half: float = 4.0
 	var ring: Array[Vector3] = []
 	for i: int in 8:
@@ -214,7 +248,7 @@ static func _museum(world: Node3D, root: Node3D) -> void:
 		var b1: Vector3 = ring[(i + 1) % ring.size()]
 		var dv: Vector3 = b1 - a1
 		batch_ns.add("rope", int(dv.length() * 10.0), Transform3D(Basis(Vector3.UP, atan2(-dv.z, dv.x)), a1 + Vector3(0, 0.95, 0)))
-	for pos: Vector3 in [Vector3(30.2, 0, 4.2), Vector3(49.8, 0, 4.2), Vector3(30.2, 0, 35.8), Vector3(49.8, 0, 35.8)]:
+	for pos: Vector3 in [Vector3(28.8, 0, 2.8), Vector3(51.2, 0, 2.8), Vector3(28.8, 0, 37.2), Vector3(51.2, 0, 37.2)]:
 		_place(m, "potted_plant", int(pos.x) % 2, pos, 0.0, 60.0, 1.3)
 	for z: float in [7.0, 17.0, 31.0]:
 		_place(m, "frame", int(z) % 5, Vector3(28.07, 2.9, z), up, 50.0, 1.5)
@@ -239,10 +273,32 @@ static func _museum(world: Node3D, root: Node3D) -> void:
 	for g: Node in world.get_tree().get_nodes_in_group("gate"):
 		if g is Node3D and world.is_ancestor_of(g) and String(g.get_meta("gate_id", "")) == "vault_door":
 			var gp: Vector3 = (g as Node3D).global_position
-			batch_ns.add("vault_ring", 0, Transform3D(Basis(Vector3.UP, -up).scaled(Vector3.ONE * 0.62), Vector3(gp.x - 0.32, gp.y, gp.z)))
+			if DecorCollision.visuals:
+				batch_ns.add("vault_ring", 0, Transform3D(Basis(Vector3.UP, -up).scaled(Vector3.ONE * 0.62), Vector3(gp.x - 0.32, gp.y, gp.z)))
+	if DecorCollision.visuals:
+		_ceilings(m)
 	# --- Upper floor plants (mezzanine corners)
-	for pos: Vector3 in [Vector3(30.0, 6.0, 36.2), Vector3(50.0, 6.0, 36.2)]:
+	for pos: Vector3 in [Vector3(30.0, 6.0, 36.2), Vector3(47.2, 6.0, 36.8)]:
 		_place(m, "potted_plant", 1, pos, 0.0, 50.0, 1.2)
+
+
+## Coffered ceilings, cove light strips and the skylight frame. Heights: ground ceilings at 5.5, upper floor at 11.7.
+static func _ceilings(m: Node3D) -> void:
+	var warm: Array = [ArtMats.get_mat("plaster"), ArtMats.get_mat("brass"), ArtMats.get_mat("light_strip"), ArtMats.get_mat("plaster_dark")]
+	var steel: Array = [ArtMats.get_mat("steel_dark"), ArtMats.get_mat("brass"), ArtMats.get_mat("light_strip_cool"), ArtMats.get_mat("concrete_dark")]
+	var hole: Rect2 = Rect2(32, 16, 16, 18)
+	CeilingDresser.coffers(m, "CeilGallery", [{"rect": Rect2(2, 2, 24, 22), "y": 5.5}], 3.0, warm, 60.0)
+	CeilingDresser.coffers(m, "CeilLobby", [{"rect": Rect2(54, 12, 24, 26), "y": 5.5}], 3.2, warm, 60.0)
+	CeilingDresser.coffers(m, "CeilAtrium", [
+		{"rect": Rect2(28, 2, 24, 14), "y": 5.5, "cornice": false},
+		{"rect": Rect2(28, 16, 4, 18), "y": 5.5, "cornice": false},
+		{"rect": Rect2(48, 16, 4, 18), "y": 5.5, "cornice": false},
+		{"rect": Rect2(28, 34, 24, 4), "y": 5.5, "cornice": false},
+		{"rect": Rect2(28, 12, 24, 26), "y": 11.7, "hole": hole}], 3.0, warm, 80.0)
+	CeilingDresser.strips(m, "CeilLaserHall", Rect2(28, 2, 24, 8), 11.7, true, 2, steel, 60.0)
+	CeilingDresser.strips(m, "CeilVault", Rect2(54, 2, 24, 24), 11.7, false, 4, steel, 60.0)
+	CeilingDresser.strips(m, "CeilSecurity", Rect2(2, 2, 24, 16), 11.7, true, 3, steel, 50.0)
+	CeilingDresser.skylight_frame(m, "SkylightFrame", hole, 11.95, [ArtMats.get_mat("painted_dark"), ArtMats.get_mat("brass"), ArtMats.get_mat("light_strip"), ArtMats.get_mat("plaster_dark")])
 
 
 static func _roof(root: Node3D) -> void:

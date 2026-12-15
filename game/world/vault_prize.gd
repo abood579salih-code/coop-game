@@ -94,6 +94,8 @@ func holder_node() -> Player:
 
 @rpc("authority", "call_local", "reliable")
 func _set_carrier(peer: int, pos: Vector3) -> void:
+	if peer != 0 and carrier == 0:
+		Sfx.play(&"prize_grab")
 	carrier = peer
 	position = pos
 	_gem.visible = peer == 0

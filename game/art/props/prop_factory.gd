@@ -23,6 +23,7 @@ static func mesh(kind: String, variant: int = 0) -> ArrayMesh:
 		"cone": m = _build_cone(variant)
 		"tree": m = _build_tree(variant)
 		"car": m = _build_car(variant)
+		"laundry_van": m = _build_laundry_van(variant)
 		"neon_frame": m = _build_neon_frame(variant)
 		"shopfront": m = _build_shopfront(variant)
 		"museum_front": m = _build_museum_front(variant)
@@ -133,23 +134,51 @@ static func _build_cone(_v: int) -> ArrayMesh:
 
 
 static func _build_tree(v: int) -> ArrayMesh:
+	# Street tree: dark tapered trunk with limbs, crown of foliage cards in clumps (smoothed spherical normals, wind in the
+	# shader). v 0 = deep green, v 1 = rust-coloured plane tree.
 	var k: MeshKit = MeshKit.new(2)
-	k.lathe(0, [Vector2(0, 0), Vector2(0.28, 0), Vector2(0.2, 0.3), Vector2(0.14, 1.6), Vector2(0.1, 2.6), Vector2(0, 2.7)], 8)
-	# branches
-	k.cyl(0, 0.06, 1.3, 6, Color.WHITE, Transform3D(Basis(Vector3.BACK, deg_to_rad(-40.0)), Vector3(0, 2.2, 0)))
-	k.cyl(0, 0.06, 1.2, 6, Color.WHITE, Transform3D(Basis(Vector3.BACK, deg_to_rad(38.0)), Vector3(0, 2.4, 0)))
-	var lo: Color = Color("143a1c")
-	var hi: Color = Color("4f8a2c")
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 311 + v * 17
+	k.lathe(0, [Vector2(0, 0), Vector2(0.36, 0), Vector2(0.3, 0.12), Vector2(0.2, 0.5), Vector2(0.15, 1.4), Vector2(0.125, 2.6), Vector2(0.1, 3.3), Vector2(0, 3.4)], 9)
+	var lo: Color = Color(0.02, 0.07, 0.03)
+	var hi: Color = Color(0.17, 0.38, 0.08)
 	if v == 1:
-		lo = Color("4a2410")
-		hi = Color("b8661a") # autumn plane tree
-	k.blob(1, Vector3(0, 4.2, 0), Vector3(1.9, 1.5, 1.9), 1.0, 0.18, lo, hi)
-	k.blob(1, Vector3(-1.0, 3.5, 0.5), Vector3(1.3, 1.0, 1.2), 2.2, 0.2, lo, hi.darkened(0.1))
-	k.blob(1, Vector3(1.1, 3.7, -0.3), Vector3(1.3, 1.1, 1.3), 3.7, 0.2, lo, hi)
-	k.blob(1, Vector3(0.1, 5.1, 0.2), Vector3(1.2, 1.0, 1.2), 4.1, 0.2, lo.lightened(0.05), hi.lightened(0.08))
-	k.blob(1, Vector3(-0.6, 4.6, -0.9), Vector3(0.9, 0.8, 0.9), 5.3, 0.25, lo, hi.darkened(0.15))
-	k.blob(1, Vector3(0.7, 4.5, 1.0), Vector3(0.9, 0.8, 0.9), 6.9, 0.25, lo, hi)
-	return k.build([ArtMats.get_mat("bark"), ArtMats.get_mat("leaf")])
+		lo = Color(0.06, 0.018, 0.012)
+		hi = Color(0.40, 0.15, 0.03)
+	var crown: Vector3 = Vector3(0, 4.5, 0)
+	var clumps: Array = [
+		[Vector3(0.0, 4.7, 0.0), 1.5], [Vector3(-1.25, 3.9, 0.5), 1.1], [Vector3(1.25, 4.0, -0.4), 1.15],
+		[Vector3(0.2, 5.8, 0.2), 1.0], [Vector3(-0.7, 5.0, -1.05), 0.95], [Vector3(0.8, 5.0, 1.05), 0.95], [Vector3(0.0, 3.5, 0.0), 0.8]]
+	for cl: Array in clumps:
+		var cc: Vector3 = cl[0]
+		var r: float = cl[1]
+		k.limb(0, Vector3(0, 2.4 + rng.randf() * 0.5, 0), cc - Vector3(0, r * 0.4, 0), 0.075, 0.03, 6)
+		_leaf_clump(k, 1, cc, r, int(15.0 * r * r) + 12, crown, 2.2, lo, hi, rng, 1.2, 2.5, 3.5)
+	return k.build([ArtMats.get_mat("bark"), ArtMats.get_mat("foliage")])
+
+
+## A clump of foliage cards round `cc` (radius r): spherical smoothed normals relative to `crown`, darker towards the
+## inside, wind weight rising with height (`y0`, `span`).
+static func _leaf_clump(k: MeshKit, slot: int, cc: Vector3, r: float, n: int, crown: Vector3, crown_r: float, lo: Color, hi: Color,
+		rng: RandomNumberGenerator, card_size: float, y0: float, span: float) -> void:
+	for i: int in n:
+		var dir: Vector3 = Vector3(rng.randfn(), rng.randfn() * 0.8, rng.randfn()).normalized()
+		var pos: Vector3 = cc + dir * r * (0.45 + 0.55 * rng.randf())
+		var smooth_n: Vector3 = ((pos - crown).normalized() * 0.65 + dir * 0.35 + Vector3(0, 0.25, 0)).normalized()
+		var cn: Vector3 = (dir + Vector3(0, 0.35, 0)).normalized()
+		var rt: Vector3 = cn.cross(Vector3.UP)
+		if rt.length() < 0.1:
+			rt = Vector3.RIGHT
+		rt = rt.normalized()
+		var up: Vector3 = rt.cross(cn).normalized()
+		var roll: float = rng.randf() * TAU
+		var rr: Vector3 = rt * cos(roll) + up * sin(roll)
+		var uu: Vector3 = -rt * sin(roll) + up * cos(roll)
+		var t: float = clampf(0.45 + 0.5 * smooth_n.y + rng.randf_range(-0.2, 0.2), 0.0, 1.0)
+		var inner: float = clampf((pos - crown).length() / crown_r, 0.0, 1.0)
+		var col: Color = lo.lerp(hi, t * (0.3 + 0.7 * inner)) * rng.randf_range(0.8, 1.25)
+		var sz: float = card_size * rng.randf_range(0.8, 1.12)
+		k.card(slot, pos, rr, uu, sz, sz, smooth_n, col, clampf((pos.y - y0) / span, 0.1, 1.0))
 
 
 static func _build_car(v: int) -> ArrayMesh:
@@ -186,6 +215,31 @@ static func _build_car(v: int) -> ArrayMesh:
 		ArtMats.get_mat("chrome"), ArtMats.get_mat("headlight"), ArtMats.get_mat("taillight")])
 
 
+static func _build_laundry_van(v: int) -> ArrayMesh:
+	# The gameplay LaundryVan box (5 x 2.6 x 2.4, origin at its feet-centre): a box van, cab towards +X. The box keeps the collision.
+	var k: MeshKit = MeshKit.new(8) # 0 white paint, 1 glass, 2 rubber, 3 chrome, 4 headlight, 5 taillight, 6 stripe blue, 7 chassis
+	k.box(0, Vector3(-0.6, 1.55, 0), Vector3(3.8, 2.1, 2.4), 0.14)
+	k.box(0, Vector3(1.85, 1.2, 0), Vector3(1.3, 1.4, 2.3), 0.16)
+	k.box(0, Vector3(1.55, 1.95, 0), Vector3(0.9, 0.12, 2.25), 0.04)
+	k.box(7, Vector3(0, 0.55, 0), Vector3(5.0, 0.4, 2.2), 0.08)
+	k.box(1, Vector3(2.5, 1.55, 0), Vector3(0.05, 0.75, 1.95), 0.01, Color.WHITE, Transform3D(Basis(Vector3.BACK, deg_to_rad(-14.0)), Vector3.ZERO))
+	for sz: float in [-1.0, 1.0]:
+		k.box(1, Vector3(1.95, 1.55, sz * 1.16), Vector3(0.9, 0.62, 0.04), 0.01)
+		k.box(6, Vector3(-0.6, 1.15, sz * 1.21), Vector3(3.7, 0.34, 0.03), 0.01)
+		k.box(6, Vector3(-0.6, 2.2, sz * 1.21), Vector3(3.7, 0.08, 0.03), 0.01)
+		k.box(4, Vector3(2.47, 0.95, sz * 0.8), Vector3(0.06, 0.16, 0.3), 0.02)
+		k.box(5, Vector3(-2.47, 0.95, sz * 0.9), Vector3(0.06, 0.4, 0.2), 0.02)
+		for wx: float in [-1.55, 1.5]:
+			k.cyl(2, 0.42, 0.3, 16, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(wx, 0.42, sz * 1.0 - 0.15)), 0.05)
+			k.cyl(3, 0.22, 0.31, 12, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(wx, 0.42, sz * 1.0 - 0.152)))
+	k.box(3, Vector3(2.52, 0.45, 0), Vector3(0.1, 0.16, 2.2), 0.04)
+	k.box(3, Vector3(-2.52, 0.45, 0), Vector3(0.1, 0.16, 2.2), 0.04)
+	var body: Color = Color("d8dde6") if v == 0 else Color("2a3f86") # 1 = the getaway van: navy with gold stripes
+	var stripe: Color = Color("2a62c8") if v == 0 else Color("f5b800")
+	return k.build([ArtMats.paint(body, 0.35, 0.35), ArtMats.get_mat("window_dark"), ArtMats.get_mat("rubber"), ArtMats.get_mat("chrome"),
+		ArtMats.get_mat("headlight"), ArtMats.get_mat("taillight"), ArtMats.paint(stripe, 0.2, 0.4), ArtMats.paint(Color("1a1d26"), 0.3, 0.6)])
+
+
 static func _build_neon_frame(v: int) -> ArrayMesh:
 	# v encodes the neon material: 0 red, 1 blue, 2 pink, 3 green, 4 gold. Panel 2.4 x 0.9, centred, facing +Z.
 	var names: Array[String] = ["neon_red", "neon_blue", "neon_pink", "neon_green", "neon_gold"]
@@ -203,7 +257,7 @@ static func _build_shopfront(v: int) -> ArrayMesh:
 	var w: float = float(v) * 0.1
 	var k: MeshKit = MeshKit.new(4) # 0 frame dark, 1 lit glass, 2 awning, 3 dark glass
 	k.box(0, Vector3(0, 1.5, 0.02), Vector3(w * 0.8, 2.5, 0.06), 0.02)
-	k.box(1, Vector3(-w * 0.12, 1.45, 0.06), Vector3(w * 0.5, 1.9, 0.02), 0.0)
+	k.pane(1, Vector3(-w * 0.12, 1.45, 0.075), Vector3.RIGHT, Vector3.BACK, w * 0.5, 1.9, float(v % 97) * 0.01 + 0.011)
 	k.box(3, Vector3(w * 0.26, 1.45, 0.06), Vector3(w * 0.2, 1.9, 0.02), 0.0)
 	k.box(0, Vector3(w * 0.1, 1.2, 0.07), Vector3(0.06, 2.4, 0.04), 0.01)
 	var stripes: int = maxi(4, int(w * 0.9))
@@ -211,7 +265,7 @@ static func _build_shopfront(v: int) -> ArrayMesh:
 		var sw: float = w * 0.9 / stripes
 		var x: float = -w * 0.45 + sw * (i + 0.5)
 		k.box(2, Vector3(x, 3.05, 0.55), Vector3(sw * 0.98, 0.06, 1.2), 0.01, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-14.0)), Vector3.ZERO) if i % 2 == 0 else Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-14.0)), Vector3.ZERO))
-	return k.build([ArtMats.get_mat("painted_dark"), ArtMats.get_mat("window_lit"), ArtMats.paint(Color("7a1c2a"), 0.0, 0.8), ArtMats.get_mat("window_dark")])
+	return k.build([ArtMats.get_mat("painted_dark"), ArtMats.get_mat("window_shop"), ArtMats.paint(Color("7a1c2a"), 0.0, 0.8), ArtMats.get_mat("window_dark")])
 
 
 static func _build_museum_front(v: int) -> ArrayMesh:
@@ -343,42 +397,117 @@ static func _build_plinth(_v: int) -> ArrayMesh:
 
 
 static func _build_statue(_v: int) -> ArrayMesh:
-	# Stylised hero figure on a plinth, ~2.8 m total, marble white.
-	var k: MeshKit = MeshKit.new(2)
-	k.box(1, Vector3(0, 0.15, 0), Vector3(1.3, 0.3, 1.3), 0.06)
-	k.box(1, Vector3(0, 0.55, 0), Vector3(1.0, 0.5, 1.0), 0.04)
-	k.box(1, Vector3(0, 0.84, 0), Vector3(1.2, 0.08, 1.2), 0.03)
-	var y0: float = 0.88
-	# legs, torso, cape, head, raised arm
-	for sx: float in [-0.14, 0.14]:
-		k.cyl(0, 0.11, 0.8, 10, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(sx, y0, 0)), 0.03)
-	k.lathe(0, [Vector2(0.0, y0 + 0.78), Vector2(0.27, y0 + 0.8), Vector2(0.3, y0 + 1.1), Vector2(0.38, y0 + 1.5), Vector2(0.3, y0 + 1.62), Vector2(0.0, y0 + 1.66)], 12)
-	k.cyl(0, 0.13, 0.18, 10, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, y0 + 1.6, 0)))
-	k.blob(0, Vector3(0, y0 + 1.9, 0), Vector3(0.19, 0.23, 0.2), 1.1, 0.03, Color.WHITE, Color.WHITE)
-	k.box(0, Vector3(0, y0 + 1.15, -0.2), Vector3(0.7, 1.1, 0.06), 0.02, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-8.0)), Vector3.ZERO))
-	k.cyl(0, 0.08, 0.7, 8, Color.WHITE, Transform3D(Basis(Vector3.BACK, deg_to_rad(-155.0)), Vector3(0.36, y0 + 1.5, 0)))
-	k.cyl(0, 0.08, 0.6, 8, Color.WHITE, Transform3D(Basis(Vector3.BACK, deg_to_rad(20.0)), Vector3(-0.38, y0 + 1.45, 0)))
-	return k.build([ArtMats.get_mat("marble_white"), ArtMats.get_mat("marble_black")])
+	# The Collector in triumph: 10.5 m figure on a tiered plinth (marble, brass crown and belt). Fits the atrium statue's
+	# collision boxes (plinth 6 x 1.5 m, body y 1.5..7.5, head 7.5..9.5, crown 9.5..10.5, raised arms at x = +-2.2).
+	# The gallery and lair statues bake the same mesh at 26%. Faces +Z.
+	var k: MeshKit = MeshKit.new(3) # 0 marble white, 1 marble black, 2 brass
+	var X: Basis = Basis.IDENTITY
+	# plinth: three tiers and a plaque
+	k.box(1, Vector3(0, 0.2, 0), Vector3(6.0, 0.4, 6.0), 0.08)
+	k.box(1, Vector3(0, 0.8, 0), Vector3(5.3, 0.8, 5.3), 0.05)
+	k.box(1, Vector3(0, 1.36, 0), Vector3(5.8, 0.28, 5.8), 0.07)
+	k.box(2, Vector3(0, 0.85, 2.66), Vector3(2.0, 0.55, 0.06), 0.02)
+	k.box(2, Vector3(0, 1.52, 0), Vector3(5.9, 0.05, 5.9), 0.01)
+	var y0: float = 1.5
+	# boots and legs
+	for sx: float in [-0.55, 0.55]:
+		k.blob(0, Vector3(sx, y0 + 0.2, 0.25), Vector3(0.5, 0.22, 0.8), 1.0 + sx, 0.03, Color.WHITE, Color.WHITE, 6, 10)
+		k.limb(0, Vector3(sx, y0 + 0.35, 0.0), Vector3(sx * 0.9, y0 + 2.9, 0.0), 0.46, 0.4, 10)
+	# kilt with pleats, belt, buckle
+	var kilt: Array = [Vector2(0.0, y0 + 1.55), Vector2(1.35, y0 + 1.6), Vector2(1.45, y0 + 1.95), Vector2(1.3, y0 + 2.5), Vector2(1.08, y0 + 3.05), Vector2(0.0, y0 + 3.1)]
+	k.lathe(0, kilt, 20, Color.WHITE, Transform3D(Basis.from_scale(Vector3(1.0, 1.0, 0.72)), Vector3.ZERO))
+	for i: int in 12:
+		var a: float = float(i) / 12.0 * TAU
+		k.limb(0, Vector3(cos(a) * 1.0, y0 + 1.6, sin(a) * 0.72), Vector3(cos(a) * 1.16, y0 + 2.8, sin(a) * 0.83), 0.07, 0.05, 5)
+	k.cyl(2, 1.12, 0.3, 20, Color.WHITE, Transform3D(Basis.from_scale(Vector3(1.0, 1.0, 0.72)), Vector3(0, y0 + 3.0, 0)), 0.05)
+	k.box(2, Vector3(0, y0 + 3.15, 0.84), Vector3(0.55, 0.45, 0.14), 0.04)
+	# torso: breastplate lathe (broad chest, tapering waist), pecs, collar
+	var torso: Array = [Vector2(0.0, y0 + 3.2), Vector2(1.0, y0 + 3.25), Vector2(1.08, y0 + 3.9), Vector2(1.3, y0 + 4.8), Vector2(1.5, y0 + 5.35), Vector2(1.3, y0 + 5.8), Vector2(0.6, y0 + 6.0), Vector2(0.0, y0 + 6.05)]
+	k.lathe(0, torso, 22, Color.WHITE, Transform3D(Basis.from_scale(Vector3(1.0, 1.0, 0.68)), Vector3.ZERO))
+	for sx: float in [-0.55, 0.55]:
+		k.blob(0, Vector3(sx, y0 + 4.8, 0.62), Vector3(0.62, 0.45, 0.4), 2.0 + sx, 0.03, Color.WHITE, Color.WHITE, 7, 12)
+	for r: int in 3: # abdominal rows
+		for sx: float in [-0.27, 0.27]:
+			k.blob(0, Vector3(sx, y0 + 3.7 + r * 0.33, 0.7), Vector3(0.24, 0.15, 0.14), float(r) + sx * 5.0, 0.02, Color.WHITE, Color.WHITE, 5, 8)
+	k.cyl(0, 0.34, 0.5, 12, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, y0 + 5.85, 0)), 0.04)
+	k.torus(2, 0.55, 0.07, 22, 6, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, y0 + 5.65, 0.05)))
+	# shoulders, arms raised in triumph: upper arm out, forearm up, fists
+	for sx: float in [-1.0, 1.0]:
+		k.blob(0, Vector3(sx * 1.5, y0 + 5.4, 0.0), Vector3(0.62, 0.55, 0.6), 4.0 + sx, 0.03, Color.WHITE, Color.WHITE, 7, 12)
+		k.limb(0, Vector3(sx * 1.55, y0 + 5.4, 0.0), Vector3(sx * 2.2, y0 + 6.0, 0.1), 0.4, 0.31, 10)
+		k.blob(0, Vector3(sx * 1.9, y0 + 5.75, 0.12), Vector3(0.38, 0.34, 0.36), 5.0 + sx, 0.03, Color.WHITE, Color.WHITE, 6, 10)
+		k.limb(0, Vector3(sx * 2.2, y0 + 6.0, 0.1), Vector3(sx * 2.2, y0 + 7.65, 0.05), 0.31, 0.27, 10)
+		k.torus(2, 0.3, 0.05, 14, 5, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(sx * 2.2, y0 + 6.55, 0.08)))
+		k.blob(0, Vector3(sx * 2.2, y0 + 7.95, 0.05), Vector3(0.36, 0.34, 0.34), 6.0 + sx, 0.04, Color.WHITE, Color.WHITE, 6, 10)
+	# head: skull, jaw, brow, nose, ears, swept hair; crown
+	var hc: Vector3 = Vector3(0, y0 + 7.1, 0)
+	k.blob(0, hc + Vector3(0, 0.05, -0.05), Vector3(0.74, 0.88, 0.8), 7.0, 0.015, Color.WHITE, Color.WHITE, 9, 16)
+	k.blob(0, hc + Vector3(0, -0.52, 0.22), Vector3(0.58, 0.4, 0.5), 8.0, 0.015, Color.WHITE, Color.WHITE, 7, 12)
+	k.blob(0, hc + Vector3(0, -0.8, 0.5), Vector3(0.22, 0.18, 0.2), 9.0, 0.01, Color.WHITE, Color.WHITE, 5, 8)
+	k.limb(0, hc + Vector3(-0.42, 0.28, 0.6), hc + Vector3(0.42, 0.28, 0.6), 0.11, 0.11, 8)
+	k.limb(0, hc + Vector3(0, 0.22, 0.66), hc + Vector3(0, -0.28, 0.92), 0.1, 0.09, 7)
+	k.limb(0, hc + Vector3(-0.2, -0.5, 0.72), hc + Vector3(0.22, -0.46, 0.72), 0.045, 0.045, 5)
+	for sx: float in [-1.0, 1.0]:
+		k.blob(0, hc + Vector3(sx * 0.74, 0.0, -0.05), Vector3(0.1, 0.22, 0.14), 10.0 + sx, 0.01, Color.WHITE, Color.WHITE, 5, 8)
+		k.blob(0, hc + Vector3(sx * 0.24, 0.12, 0.7), Vector3(0.14, 0.1, 0.1), 11.0 + sx, 0.01, Color.WHITE, Color.WHITE, 4, 7)
+	for i: int in 5:
+		k.blob(0, hc + Vector3((float(i) - 2.0) * 0.25, 0.62, 0.0), Vector3(0.28, 0.2, 0.5), 12.0 + i, 0.04, Color.WHITE, Color.WHITE, 5, 8)
+	k.blob(0, hc + Vector3(0, 0.38, -0.5), Vector3(0.8, 0.55, 0.45), 13.0, 0.03, Color.WHITE, Color.WHITE, 6, 12)
+	var cr: Array = [Vector2(0.8, y0 + 7.95), Vector2(0.95, y0 + 8.0), Vector2(1.0, y0 + 8.4), Vector2(0.9, y0 + 8.5), Vector2(0.78, y0 + 8.45)]
+	k.lathe(2, cr, 20)
+	for i: int in 9:
+		var a: float = float(i) / 9.0 * TAU
+		var base: Vector3 = Vector3(cos(a) * 0.95, y0 + 8.35, sin(a) * 0.95)
+		var ht: float = 0.55 + 0.25 * float(i % 2)
+		k.limb(2, base, base + Vector3(cos(a) * 0.1, ht, sin(a) * 0.1), 0.15, 0.03, 6)
+		k.blob(2, base + Vector3(cos(a) * 0.1, ht + 0.04, sin(a) * 0.1), Vector3(0.07, 0.07, 0.07), float(i), 0.0, Color.WHITE, Color.WHITE, 4, 6)
+	# cape: folded sheet behind the shoulders, both faces
+	var gw: int = 12
+	var gh: int = 14
+	var grid: Array = []
+	for j: int in gh + 1:
+		var v: float = float(j) / gh
+		var row: Array = []
+		for i: int in gw + 1:
+			var u: float = float(i) / gw - 0.5
+			var wd: float = lerpf(2.7, 4.3, v)
+			var fold: float = 0.16 * sin(u * 13.0 + v * 2.5) * (0.25 + v)
+			row.append(Vector3(u * wd, y0 + 5.7 - v * 4.9 + 0.12 * absf(u) * v, -0.75 - 0.95 * pow(v, 1.3) + fold))
+		grid.append(row)
+	for j: int in gh:
+		for i: int in gw:
+			var a: Vector3 = grid[j][i]
+			var b: Vector3 = grid[j][i + 1]
+			var c: Vector3 = grid[j + 1][i + 1]
+			var d: Vector3 = grid[j + 1][i]
+			var nn: Vector3 = (b - a).cross(d - a).normalized()
+			if nn.z > 0.0:
+				nn = -nn
+			for side: float in [1.0, -1.0]:
+				k.tri_n(0, a, b, c, nn * side, nn * side, nn * side, Color.WHITE, Color.WHITE, Color.WHITE)
+				k.tri_n(0, a, c, d, nn * side, nn * side, nn * side, Color.WHITE, Color.WHITE, Color.WHITE)
+	k.torus(2, 0.4, 0.06, 18, 5, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, y0 + 5.6, -0.62)))
+	X = Basis.IDENTITY
+	return k.build([ArtMats.get_mat("marble_white"), ArtMats.get_mat("marble_black"), ArtMats.get_mat("brass")])
 
 
 static func _build_potted_plant(v: int) -> ArrayMesh:
 	var k: MeshKit = MeshKit.new(3)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 29 + v
 	k.lathe(0, [Vector2(0, 0), Vector2(0.2, 0), Vector2(0.3, 0.55), Vector2(0.34, 0.62), Vector2(0.3, 0.64), Vector2(0.0, 0.58)], 14)
-	var lo: Color = Color("1b4a2c")
-	var hi: Color = Color("4f9a50")
+	var lo: Color = Color(0.015, 0.07, 0.03)
+	var hi: Color = Color(0.09, 0.24, 0.07)
+	var top: Vector3 = Vector3(0, 1.4, 0)
 	for i: int in 7:
 		var a: float = float(i) / 7.0 * TAU + v
 		var lean: float = 0.35 + 0.1 * float(i % 3)
 		var base: Vector3 = Vector3(0, 0.55, 0)
 		var tip: Vector3 = base + Vector3(cos(a) * lean * 1.2, 0.9 + 0.35 * (i % 3), sin(a) * lean * 1.2)
-		var pts: Array = []
-		for s: int in 6:
-			var t: float = float(s) / 5.0
-			pts.append(base.lerp(tip, t) + Vector3(0, -0.18 * t * t, 0) * 0)
-		k.tube(2, pts, 0.02, 5, Color("3c2a1a"))
-		k.blob(1, tip, Vector3(0.38, 0.26, 0.38), float(i) * 1.3 + v, 0.2, lo, hi, 5, 8)
-	k.blob(1, Vector3(0, 1.45, 0), Vector3(0.5, 0.4, 0.5), 9.0 + v, 0.2, lo, hi, 5, 8)
-	return k.build([ArtMats.paint(Color("a8553a"), 0.0, 0.7), ArtMats.get_mat("leaf"), ArtMats.get_mat("vertex_paint")])
+		k.limb(2, base, tip, 0.028, 0.014, 5, Color("3c2a1a"))
+		_leaf_clump(k, 1, tip, 0.3, 9, top, 1.0, lo, hi, rng, 0.62, 0.5, 1.6)
+	_leaf_clump(k, 1, Vector3(0, 1.45, 0), 0.45, 16, top, 1.0, lo, hi, rng, 0.7, 0.5, 1.6)
+	return k.build([ArtMats.paint(Color("a8553a"), 0.0, 0.7), ArtMats.get_mat("foliage"), ArtMats.get_mat("vertex_paint")])
 
 
 static func _build_chandelier(_v: int) -> ArrayMesh:

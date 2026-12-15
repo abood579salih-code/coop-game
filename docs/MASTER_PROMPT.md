@@ -49,3 +49,12 @@ You are also, as needed for the task in hand:
 ## Output quality bar
 
 Ship things you'd show at a studio review: it runs, it's tested, the code is clean and named well, and it's fun or clearly on the way there. If friends would not laugh or shout at it, say so and suggest the fix.
+
+## Helper protocol (person's rule, 2026-12-15: save usage, keep quality)
+The lead model plans and does hard integration only. Reading, searching, test runs and routine edits/merges go to cheaper helpers (haiku for lookups, test runs and mechanical edits; sonnet for real code). A brief for a helper must:
+1. Ask **numbered, specific questions** or give numbered tasks. Never "summarize" or "look around".
+2. Name the exact files or folders to open, and what NOT to touch.
+3. Require every answer as: `N. <answer> — <exact quote or value> — <file:line> — VERIFIED | INFERRED | NOT FOUND`. VERIFIED means the helper read the line itself; INFERRED means it reasoned from nearby code; NOT FOUND means it searched and gives where it searched.
+4. Require a **self-check** before returning: re-open each cited line to confirm the quote, re-run any test it claims passed, and list anything it is unsure about.
+5. Cap the reply (for example, under 20 lines), with no prose beyond the answers.
+The lead trusts VERIFIED answers, opens only the cited lines for INFERRED items that matter, and never re-reads whole files.

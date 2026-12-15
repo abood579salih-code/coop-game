@@ -10,6 +10,9 @@ var count: int = 0
 
 
 func add(kind: String, variant: int, xf: Transform3D) -> void:
+	DecorCollision.note(kind, variant, xf) # collision is recorded in every mode, meshes only when the art is on
+	if not DecorCollision.visuals:
+		return
 	var mesh: ArrayMesh = PropFactory.mesh(kind, variant)
 	add_mesh(mesh, xf)
 
@@ -24,13 +27,16 @@ func add_mesh(mesh: ArrayMesh, xf: Transform3D) -> void:
 		var mat: Material = mesh.surface_get_material(s)
 		var key: int = mat.get_instance_id() if mat != null else 0
 		if not chunk.has(key):
-			chunk[key] = {"mat": mat, "v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
+			chunk[key] = {"mat": mat, "v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "i": PackedInt32Array()}
 		var d: Dictionary = chunk[key]
 		var arr: Array = mesh.surface_get_arrays(s)
 		var src_v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var src_n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		var src_c: PackedColorArray = arr[Mesh.ARRAY_COLOR]
 		var src_i: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var src_u: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+		if src_u.size() != src_v.size():
+			src_u.resize(src_v.size())
 		var base: int = (d["v"] as PackedVector3Array).size()
 		var dv: PackedVector3Array = d["v"]
 		var dn: PackedVector3Array = d["n"]
@@ -40,6 +46,9 @@ func add_mesh(mesh: ArrayMesh, xf: Transform3D) -> void:
 			dv.append(xf * src_v[j])
 			dn.append((nb * src_n[j]).normalized())
 		dc.append_array(src_c)
+		var du: PackedVector2Array = d["u"]
+		du.append_array(src_u)
+		d["u"] = du
 		for idx: int in src_i:
 			di.append(base + idx)
 		d["v"] = dv
@@ -62,6 +71,7 @@ func build(parent: Node3D, node_name: String, shadows: bool = true, vis_end: flo
 			arr[Mesh.ARRAY_VERTEX] = d["v"]
 			arr[Mesh.ARRAY_NORMAL] = d["n"]
 			arr[Mesh.ARRAY_COLOR] = d["c"]
+			arr[Mesh.ARRAY_TEX_UV] = d["u"]
 			arr[Mesh.ARRAY_INDEX] = d["i"]
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			if d["mat"] != null:

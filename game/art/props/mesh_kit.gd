@@ -8,6 +8,8 @@ var _v: Array[PackedVector3Array] = []
 var _n: Array[PackedVector3Array] = []
 var _c: Array[PackedColorArray] = []
 var _i: Array[PackedInt32Array] = []
+var _uv: Array[PackedVector2Array] = []
+var _cur_uv: Vector2 = Vector2.ZERO ## UV written for every following vertex (panes override it per corner)
 
 
 func _init(slots: int = 1) -> void:
@@ -16,12 +18,14 @@ func _init(slots: int = 1) -> void:
 		_n.append(PackedVector3Array())
 		_c.append(PackedColorArray())
 		_i.append(PackedInt32Array())
+		_uv.append(PackedVector2Array())
 
 
 func _vert(slot: int, p: Vector3, n: Vector3, col: Color) -> int:
 	_v[slot].append(p)
 	_n[slot].append(n)
 	_c[slot].append(col)
+	_uv[slot].append(_cur_uv)
 	return _v[slot].size() - 1
 
 
@@ -68,6 +72,60 @@ func quad(slot: int, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color 
 		nrm = (b - a).cross(d - a).normalized()
 	tri(slot, a, b, c, col, nrm)
 	tri(slot, a, c, d, col, nrm)
+
+
+## A window pane for the interior-mapping shader (window_pane.gdshader): quad centred at `center`, `w` wide along `right`,
+## `h` tall along UP, facing `out`. UV = metres from the bottom-left corner, vertex colour = (seed, w/4, h/4).
+func pane(slot: int, center: Vector3, right: Vector3, out: Vector3, w: float, h: float, seed_v: float) -> void:
+	var up: Vector3 = Vector3.UP
+	var col: Color = Color(float(int(absf(seed_v) * 100.0) % 255) / 255.0, w * 0.25, h * 0.25, 1.0) # 8-bit vertex colour
+	var corners: Array[Vector3] = [center - right * (w * 0.5) - up * (h * 0.5), center + right * (w * 0.5) - up * (h * 0.5),
+		center + right * (w * 0.5) + up * (h * 0.5), center - right * (w * 0.5) + up * (h * 0.5)]
+	var uvs: Array[Vector2] = [Vector2(0, 0), Vector2(w, 0), Vector2(w, h), Vector2(0, h)]
+	var ids: Array[int] = []
+	for i: int in 4:
+		_cur_uv = uvs[i]
+		ids.append(_vert(slot, corners[i], out, col))
+	_cur_uv = Vector2.ZERO
+	var g: Vector3 = (corners[1] - corners[0]).cross(corners[2] - corners[0])
+	if g.dot(out) > 0.0: # clockwise front faces
+		_i[slot].append_array([ids[0], ids[2], ids[1], ids[0], ids[3], ids[2]])
+	else:
+		_i[slot].append_array([ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]])
+
+
+## Foliage card (quad with UV 0..1, sprig base at the bottom) with an explicit smoothed normal. Vertex colour = tint,
+## alpha = wind weight (bottom corners 40% of `sway`, top corners `sway`). Meant for foliage.gdshader (cull disabled).
+func card(slot: int, center: Vector3, right: Vector3, up: Vector3, w: float, h: float, nrm: Vector3, col: Color, sway: float = 1.0) -> void:
+	var r: Vector3 = right * (w * 0.5)
+	var u: Vector3 = up * (h * 0.5)
+	var pts: Array[Vector3] = [center - r - u, center + r - u, center + r + u, center - r + u]
+	var uvs: Array[Vector2] = [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+	var ids: Array[int] = []
+	for i: int in 4:
+		_cur_uv = uvs[i]
+		var c: Color = Color(col.r, col.g, col.b, sway * (0.4 if i < 2 else 1.0))
+		ids.append(_vert(slot, pts[i], nrm, c))
+	_cur_uv = Vector2.ZERO
+	_i[slot].append_array([ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]])
+
+
+## Tapered capsule from a to b (radii ra at a, rb at b), smooth normals: limbs, branches, arms.
+func limb(slot: int, a: Vector3, b: Vector3, ra: float, rb: float, segs: int = 8, col: Color = Color.WHITE) -> void:
+	var d: Vector3 = b - a
+	var len: float = d.length()
+	if len < 0.001:
+		return
+	var dir: Vector3 = d / len
+	var axis: Vector3 = Vector3.UP.cross(dir)
+	var basis: Basis = Basis.IDENTITY
+	if axis.length() > 0.0001:
+		basis = Basis(axis.normalized(), Vector3.UP.angle_to(dir))
+	elif dir.y < 0.0:
+		basis = Basis(Vector3.RIGHT, PI)
+	var prof: Array = [Vector2(0, -ra * 0.9), Vector2(ra * 0.6, -ra * 0.65), Vector2(ra, 0.0), Vector2(lerpf(ra, rb, 0.5) * 1.02, len * 0.5),
+		Vector2(rb, len), Vector2(rb * 0.6, len + rb * 0.65), Vector2(0, len + rb * 0.9)]
+	lathe(slot, prof, segs, col, Transform3D(basis, a), true)
 
 
 ## Box centred at `center` (local to xf) with half-size h; bevel > 0 chamfers all 12 edges.
@@ -284,6 +342,7 @@ func build(materials: Array = []) -> ArrayMesh:
 		arr[Mesh.ARRAY_VERTEX] = _v[s]
 		arr[Mesh.ARRAY_NORMAL] = _n[s]
 		arr[Mesh.ARRAY_COLOR] = _c[s]
+		arr[Mesh.ARRAY_TEX_UV] = _uv[s]
 		arr[Mesh.ARRAY_INDEX] = _i[s]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		if s < materials.size() and materials[s] != null:

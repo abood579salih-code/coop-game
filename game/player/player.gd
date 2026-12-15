@@ -125,6 +125,7 @@ func _ready() -> void:
 	$Body/Nose.material_override = Mats.get_mat("white")
 	_setup_crew()
 	_make_name_label()
+	collision_mask |= 16 # also collide with layer 5 "decor" (set-dressing boxes, art/dress/decor_collision.gd); guard sight rays use mask 1 and ignore it
 	floor_snap_length = 0.35
 	feel = PlayerFeel.new()
 	feel.name = "Feel"
@@ -134,7 +135,7 @@ func _ready() -> void:
 	power_slots_changed.connect(func() -> void: Log.event("power_slots", {"id": peer_id, "slots": power_slots.map(func(x: StringName) -> String: return String(x))}))
 	knocked_out_changed.connect(func(down: bool) -> void: Log.event("ko_state", {"id": peer_id, "down": down}))
 	if is_multiplayer_authority():
-		input_source = BotInput.from_file(Cli.resolve_path(Cli.get_value("bot"))) if Cli.has("bot") else PlayerInput.new()
+		input_source = BotInput.from_file(Cli.resolve_path(Cli.get_value("bot"))) if Cli.has("bot") else GatedPlayerInput.new()
 		add_child(input_source)
 		_camera = _camera_rig
 		_camera.setup(self)
@@ -322,6 +323,7 @@ func _move(delta: float) -> void:
 		if sliding:
 			sliding = false
 			_set_crouch(false)
+		Sfx.play_at(&"jump", global_position, 0.0, 1.0, self)
 		if feel != null:
 			feel.on_jump()
 	var g: float = t.gravity
@@ -503,6 +505,8 @@ func _find_interactable() -> Interactable:
 		if it == null or not it.in_range(self) or not it.can_interact(self):
 			continue
 		var d: float = it.global_position.distance_squared_to(global_position)
+		if it is ReviveInteractable:
+			d -= 1000000.0 # a downed teammate always wins over a lever or pedestal that is also in range
 		if d < best_d:
 			best_d = d
 			best = it
@@ -523,6 +527,22 @@ func _request_interact(target: NodePath) -> void:
 		return
 	var ok: bool = it.try_interact(self)
 	Log.event("interact", {"by": peer_id, "target": String(it.name), "ok": ok})
+	if not ok:
+		var why: String = "Too far away" if not it.in_range(self, Interactable.RANGE_SLACK) else "Can't do that right now"
+		if peer_id == 1:
+			_interact_refused(why)
+		else:
+			_interact_refused.rpc_id(peer_id, why)
+
+
+## Host refused an interact: tell the owner why (shown as a toast by the controls layer).
+@rpc("any_peer", "call_remote", "reliable")
+func _interact_refused(reason: String) -> void:
+	if not is_multiplayer_authority() or (multiplayer.get_remote_sender_id() not in [0, 1]):
+		return
+	var layer: Node = get_tree().current_scene.get_node_or_null("Controls") if get_tree().current_scene != null else null
+	if layer is ControlsLayer and (layer as ControlsLayer).prompts != null:
+		(layer as ControlsLayer).prompts.toast(reason)
 
 
 ## Owner pressed power key `slot`; the PowerController does the rest.

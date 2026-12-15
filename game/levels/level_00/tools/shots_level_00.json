@@ -1,0 +1,11 @@
+[
+  {"name": "00_player_view_spawn", "player_view": true},
+  {"name": "01_carpark", "from": [70, 4.0, 41], "at": [30, 1.5, 38], "fov": 70},
+  {"name": "02_sneak_hallway", "from": [12, 4.5, 20], "at": [6, 1.0, 6], "fov": 75},
+  {"name": "03_trust_room", "from": [17, 4.0, 10], "at": [26, 1.0, 2], "fov": 75},
+  {"name": "04_sample_lab", "from": [35, 4.0, 3], "at": [44, 2.0, 11], "fov": 75},
+  {"name": "05_gym_buddy", "from": [40, 3.0, 30], "at": [29, 6.0, 15], "fov": 80},
+  {"name": "06_crafts_cage", "from": [51, 3.5, 15], "at": [64, 1.5, 6], "fov": 75},
+  {"name": "07_bay_shutter", "from": [51, 3.0, 33], "at": [62, 1.5, 26], "fov": 75},
+  {"name": "08_office_mug", "from": [66, 9.5, 32], "at": [55, 6.5, 26], "fov": 75}
+]

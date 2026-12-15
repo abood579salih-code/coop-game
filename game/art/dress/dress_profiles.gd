@@ -78,9 +78,9 @@ class Level01Profile extends BaseProfile:
 		"cells": {"mat": "concrete_dark", "dado": "", "crown": "", "floor": "concrete_dark", "ceil": "concrete_dark"},
 		"lobby": {"mat": "plaster", "dado": "wood", "crown": "plaster", "floor": "terrazzo", "ceil": "plaster"},
 		"security": {"mat": "plaster_dark", "dado": "", "crown": "", "floor": "carpet", "ceil": "plaster_dark"},
-		"anteroom": {"mat": "steel_dark", "dado": "", "crown": "", "floor": "steel_dark", "ceil": "steel_dark"},
+		"anteroom": {"mat": "steel_hall", "dado": "", "crown": "", "floor": "steel_floor", "ceil": "steel_dark"},
 		"mezzanine": {"mat": "wallpaper", "dado": "wood", "crown": "plaster", "floor": "carpet_red", "ceil": "plaster"},
-		"vault": {"mat": "steel", "dado": "", "crown": "", "floor": "steel_dark", "ceil": "steel_dark"},
+		"vault": {"mat": "steel_hall", "dado": "", "crown": "", "floor": "steel_floor", "ceil": "steel_dark"},
 	}
 	var rooms: Array[Dictionary] = []
 

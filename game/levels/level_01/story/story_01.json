@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "_doc": "Level 01 story layer data. Briefing, tip, objectives, debriefs and Collector lines are copies of docs/story/data (campaign.json run 1, villains.json collector); tests/test_story_01.gd keeps them equal. Everything else is new for this level. Every line is 90 characters or less. Speaker ids are keys of 'speakers'. Text in [brackets] is a caption for silent action.",
+  "speakers": {
+    "static": {"name": "Auntie Static", "color": "f5b800"},
+    "benchley": {"name": "Benchley", "color": "52b788"},
+    "collector": {"name": "The Collector", "color": "9d4edd", "intercom": true},
+    "plaque": {"name": "Brass plaque", "color": "d4a648"},
+    "sign": {"name": "Sign", "color": "edf2f4"},
+    "narrator": {"name": "", "color": "8d99ae"},
+    "dale": {"name": "Doorman Dale", "color": "3a86ff"},
+    "darlene": {"name": "Desk Darlene", "color": "3a86ff"},
+    "gary": {"name": "Gary", "color": "3a86ff"},
+    "shelly": {"name": "Shelly", "color": "3a86ff"},
+    "morris": {"name": "Mezz Morris", "color": "3a86ff"},
+    "mo": {"name": "Monitor Mo", "color": "3a86ff"},
+    "guard": {"name": "Guard", "color": "3a86ff"}
+  },
+  "title_card": "RUN 1: OPENING NIGHT. He kept the ticket. You kept the stub.",
+  "briefing": [
+    {"speaker": "static", "text": "Morning, capes. Well. Ex-capes. Sit down, the dryers are warm."},
+    {"speaker": "static", "text": "Recap: you handed your powers to a coat check. All of you. On purpose."},
+    {"speaker": "static", "text": "The coat check was The Collector. Day thirty-one, he says they're his."},
+    {"speaker": "static", "text": "Tonight his museum opens. He's across town at the gala, toasting himself."},
+    {"speaker": "static", "text": "Six guards, six powers under glass, one snow globe he loves more than people."},
+    {"speaker": "static", "text": "Plant your exit first. How you go in decides how you get out. It's on my pillow."},
+    {"speaker": "static", "text": "Look for case fourteen. Madge Hush is in it. She'll know you're coming."},
+    {"speaker": "static", "text": "Take the laundry van. There's a suit in the back. It fits four. Don't ask."}
+  ],
+  "informant_tip": {"speaker": "benchley", "text": "Henchman Gus hides his doodle pen in the news box. Don't tell him I told you."},
+  "objectives": {
+    "main": "Steal the Centerpiece and get out before the lair comes down.",
+    "side": ["Take back all six powers.", "Discover a fusion.", "Open case 14.", "Leave nobody in the cells."]
+  },
+  "debrief_win": [
+    {"speaker": "static", "text": "You did it! Mostly! The snow globe's on the folding table. It hums. I hate it."},
+    {"speaker": "static", "text": "Bad news. He kept receipts. He lent the rest of your powers to five friends."},
+    {"speaker": "static", "text": "First receipt says 'The Gardener'. Bring gloves."}
+  ],
+  "debrief_fail": [
+    {"speaker": "static", "text": "So that went loud. Loud's fine. Loud is just quiet with enthusiasm."},
+    {"speaker": "static", "text": "He's throwing the gala again tomorrow. Man can't stop toasting himself. Go again."}
+  ],
+  "collector": {
+    "caught": [
+      "Ah! A hero. Loose. Unboxed. Do you know what that does to your value?",
+      "Don't struggle. You'll crease."
+    ],
+    "monologue": [
+      "It began when I was six. My mother threw away my sticker collection.",
+      "A complete set. Even the shiny one. I have not been complete since.",
+      "So I resolved to own one of everything. Then two, in case of scratches.",
+      "Your powers sat at my coat check for thirty-one days. Read your ticket.",
+      "Thirty days, they're yours. Thirty-one, they're an exhibit.",
+      "I don't even use them. Using things lowers the resale value.",
+      "This museum has a wing for my wings. The wing wing. I'm very proud of it.",
+      "The snow globe? I'm holding it for a friend. Quiet fellow. Tips poorly.",
+      "You shall go in case fifteen, between a rare stamp and a rarer stamp.",
+      "Where was I? Ah yes. I was six. Stickers."
+    ],
+    "tv_gala": [
+      "Tonight we celebrate the greatest collection in the city. Mine. Thank you.",
+      "Please stop touching the ice sculpture of me. It's a limited edition.",
+      "I'll head home soon. I miss my things. They don't miss me. Yet."
+    ]
+  },
+  "intercom": {
+    "lair_entered": [
+      {"speaker": "collector", "text": "This is a recorded message. Welcome to my museum. Touch nothing. Admire everything."}
+    ],
+    "cases_open": [
+      {"speaker": "collector", "text": "Motion in the gallery. Probably the cleaner. We don't have a cleaner."}
+    ],
+    "vault_open": [
+      {"speaker": "collector", "text": "Who opened my vault? Only I open my vault. Ceremonially. With a small trumpet."}
+    ],
+    "alarm_1": [
+      {"speaker": "collector", "text": "Security, someone is having fun in my museum. Make them stop."}
+    ],
+    "alarm_2": [
+      {"speaker": "collector", "text": "Lockdown! Put the vault code on every screen so I can check it. No, wait. Don't."}
+    ],
+    "prize_grabbed": [
+      {"speaker": "collector", "text": "MY SNOW GLOBE. Fine. FINE. Building, you may have your tantrum."},
+      {"speaker": "static", "text": "You've got it! Now run. That humming is the building changing its mind."}
+    ],
+    "caught_hint": [
+      {"speaker": "static", "text": "He's monologuing at your friend. Good. Let him. Go open that cell."}
+    ]
+  },
+  "beats": {
+    "truck_jingle": {
+      "title": "Ice-cream truck jingle",
+      "lines": [
+        {"speaker": "narrator", "text": "[The ice-cream truck plays its jingle. All of it. At full volume.]"},
+        {"speaker": "dale", "text": "Not my department."}
+      ]
+    },
+    "plaques": {
+      "title": "Brass plaques",
+      "lines": [
+        {"speaker": "narrator", "text": "[Every plaque in the building is in his voice. You can tell.]"}
+      ]
+    },
+    "turnstile_bump": {
+      "title": "Big Guy walks into the turnstile",
+      "lines": [
+        {"speaker": "narrator", "text": "[The new guy walks into the turnstile. Then, with confidence, again.]"},
+        {"speaker": "darlene", "text": "You have to swipe, hon. It's not a revolving door. It's barely a door."}
+      ]
+    },
+    "no_launching": {
+      "title": "\"No launching people\" sign",
+      "lines": [
+        {"speaker": "shelly", "text": "The sign says no launching people! It's a SIGN! It's RIGHT THERE!"},
+        {"speaker": "collector", "text": "Who launched a person at my face? Who reads a sign and thinks 'challenge'?"}
+      ]
+    },
+    "mo_donut": {
+      "title": "Monitor Mo's doodled donut",
+      "lines": [
+        {"speaker": "narrator", "text": "[Mo takes a bite. The donut vanishes. He checks both sleeves.]"},
+        {"speaker": "mo", "text": "Best donut I never had."}
+      ]
+    },
+    "swap_bonk": {
+      "title": "Swap momentum into the vault door",
+      "lines": [
+        {"speaker": "narrator", "text": "[BONK. You arrive at full sprint. The vault door does not.]"},
+        {"speaker": "collector", "text": "That door is older than you. Show it some respect."}
+      ]
+    },
+    "grown_stuck": {
+      "title": "Grown hero stuck in the vault doorway",
+      "lines": [
+        {"speaker": "narrator", "text": "[Too big for the door. Too proud to shrink. A stalemate with masonry.]"}
+      ],
+      "carrying_lines": [
+        {"speaker": "narrator", "text": "[Wedged in the doorway with a snow globe. The globe is fine. You are not.]"}
+      ]
+    },
+    "phase_drop": {
+      "title": "Centerpiece phased onto Desk Darlene's desk",
+      "lines": [
+        {"speaker": "narrator", "text": "[The snow globe drops through the floor and lands on the front desk.]"},
+        {"speaker": "darlene", "text": "Delivery? I'm going to need someone to sign for this."}
+      ],
+      "elsewhere_lines": [
+        {"speaker": "narrator", "text": "[The snow globe drops through the floor. Somewhere below, a thud.]"}
+      ]
+    },
+    "statue_ramp": {
+      "title": "The statue falls and becomes a ramp",
+      "lines": [
+        {"speaker": "narrator", "text": "[The statue of The Collector topples east and lands as a ramp.]"},
+        {"speaker": "collector", "text": "Not the statue! Anything but the... oh. That's actually a lovely ramp."}
+      ]
+    },
+    "plush_wave": {
+      "title": "Gift shop plush avalanche",
+      "lines": [
+        {"speaker": "narrator", "text": "[The gift shop shelves give way. A wave of plush Collectors. They squeak.]"},
+        {"speaker": "collector", "text": "Those are nine ninety-nine each! Plus tax! Plus ME!"}
+      ]
+    },
+    "headlines": {
+      "title": "Newspaper front page",
+      "lines": []
+    }
+  },
+  "plaques": [
+    {"id": "case_shrink", "anchor": "canister:shrink", "text": "SHRINK. Confiscated from a man who would not stop hiding in my soup."},
+    {"id": "case_stretch", "anchor": "canister:stretch", "text": "STRETCH. Reached for my canapes. Kept reaching. Bad manners, good exhibit."},
+    {"id": "statue", "anchor": "statue", "text": "ME. Bronze, ten and a half metres. Life size, emotionally."},
+    {"id": "statue_crown", "anchor": "canister:swap", "text": "SWAP. Kept in the crown, where only I can reach. I can't reach either."},
+    {"id": "vault_grow", "anchor": "canister:grow", "text": "GROW. Seized for blocking my view at the opera. From the lobby."},
+    {"id": "vault_phase", "anchor": "canister:phase", "text": "PHASE. Walked through my wall without an appointment. Never again."},
+    {"id": "centerpiece", "anchor": "prize", "text": "THE CENTERPIECE. Not for sale. Not for touching. Not for you."},
+    {"id": "news_box", "anchor": "canister:doodle", "text": "PORT SUNDAY PRESS. Today: 'Collector Opens Museum of Himself'. 50c."}
+  ],
+  "sign_no_launching": "NO CLIMBING.\nNO LAUNCHING PEOPLE.",
+  "mime": {
+    "cell": [16, 22],
+    "floor": "ground",
+    "prompt": "Tip the busker",
+    "look": [
+      {"speaker": "narrator", "text": "[A living statue on a crate. His hat is on the pavement. It is empty.]"}
+    ],
+    "tip": [
+      {"speaker": "narrator", "text": "[You drop a coin in the hat. He bows. Exactly one coin's worth.]"}
+    ],
+    "tip_again": [
+      {"speaker": "narrator", "text": "[He is still bowing. He may bow until Tuesday.]"}
+    ]
+  },
+  "newspaper": {
+    "masthead": "THE PORT SUNDAY PRESS",
+    "headlines": [
+      {"id": "statue_ramp", "when": ["won", "statue_fell"], "weight": 6, "text": "STATUE OF LOCAL VILLAIN USED AS RAMP"},
+      {"id": "truck", "when": ["truck"], "weight": 5, "text": "ICE CREAM TRUCK FOUND AT CRIME SCENE"},
+      {"id": "plush", "when": ["plush"], "weight": 5, "text": "GIFT SHOP COLLAPSE BURIES STREET IN PLUSH VILLAINS"},
+      {"id": "phase_drop", "when": ["phase_drop"], "weight": 6, "text": "SNOW GLOBE FALLS THROUGH CEILING, SIGNED FOR AT FRONT DESK"},
+      {"id": "donut", "when": ["mo_donut"], "weight": 4, "text": "GUARD EATS EVIDENCE, EVIDENCE WAS IMAGINARY"},
+      {"id": "launch", "when": ["no_launching"], "weight": 4, "text": "MUSEUM SIGN IGNORED BY PERSON MID-AIR"},
+      {"id": "bonk", "when": ["swap_bonk"], "weight": 3, "text": "VAULT DOOR WINS ROUND ONE"},
+      {"id": "stuck", "when": ["grown_stuck"], "weight": 3, "text": "LARGE MAN STUCK IN DOOR, DOOR 'NOT SORRY'"},
+      {"id": "ghost", "when": ["won", "ghost"], "weight": 4, "text": "NOBODY SAW A THING, SAY SIX VERY RELAXED GUARDS"},
+      {"id": "mime", "when": ["mime_tipped"], "weight": 2, "text": "STREET PERFORMER RECEIVES FIRST TIP IN RECORDED HISTORY"},
+      {"id": "won_main", "when": ["won"], "weight": 1, "text": "MUSEUM'S OPENING NIGHT ENDS WITH SNOW GLOBE THEFT"},
+      {"id": "won_loud", "when": ["won", "loud"], "weight": 2, "text": "OPENING NIGHT 'LOUDER THAN EXPECTED', SAYS ENTIRE STREET"},
+      {"id": "lost_main", "when": ["lost"], "weight": 1, "text": "MUSEUM SURVIVES OPENING NIGHT, MOSTLY"},
+      {"id": "lost_caught", "when": ["lost", "caught"], "weight": 2, "text": "COLLECTOR ADDS 'LIVE HERO' TO MUSEUM, CRITICS DIVIDED"}
+    ]
+  }
+}

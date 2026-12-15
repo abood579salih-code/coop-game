@@ -6,7 +6,8 @@ signal host_requested(player_name: String, port: int)
 signal join_requested(player_name: String, ip: String, port: int)
 
 const LEVEL_CHOICES: Array[Array] = [
-	["Level 01: Opening Night", "level_01"], ["Slice (short heist)", "slice"],
+	["Level 01: Opening Night", "level_01"], ["Level 00: Orientation Day (tutorial)", "level_00"],
+	["Level 02: Borrowed Time", "level_02"], ["Level 03: Deep Sleeper", "level_03"], ["Slice (short heist)", "slice"],
 	["Power lab", "power_lab"], ["Big Guy lab", "big_guy_lab"],
 ]
 
@@ -37,6 +38,13 @@ func _ready() -> void:
 	title.theme_type_variation = &"TitleLabel"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
+	if not NetGuard.last_message.is_empty(): # why we are back here: rejected, host left, timed out...
+		var status: Label = Label.new()
+		status.text = NetGuard.last_message
+		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		status.custom_minimum_size = Vector2(340, 0)
+		status.add_theme_color_override("font_color", Color("ffb347"))
+		box.add_child(status)
 	_name = _field(box, "Name", Net.local_name)
 	_port = _field(box, "Port", str(Net.DEFAULT_PORT))
 	var lvl_label: Label = Label.new()
@@ -53,7 +61,7 @@ func _ready() -> void:
 	host.pressed.connect(func() -> void:
 		_apply_level()
 		host_requested.emit(_name.text.strip_edges(), _port_value()))
-	_ip = _field(box, "Host IP", "127.0.0.1")
+	_ip = _field(box, "Host IP", NetGuard.last_ip)
 	var join: Button = _button(box, "Join")
 	join.pressed.connect(func() -> void:
 		_apply_level()
@@ -61,6 +69,9 @@ func _ready() -> void:
 	var settings: Button = _button(box, "Settings")
 	settings.theme_type_variation = &"GhostButton"
 	settings.pressed.connect(_show_settings)
+	var controls: Button = _button(box, "Controls")
+	controls.theme_type_variation = &"GhostButton"
+	controls.pressed.connect(_show_controls)
 	var credits: Button = _button(box, "Credits")
 	credits.theme_type_variation = &"GhostButton"
 	credits.pressed.connect(_show_credits)
@@ -76,6 +87,12 @@ func _show_credits() -> void:
 	var c: Credits = Credits.new()
 	c.name = "Credits"
 	add_child(c)
+
+
+func _show_controls() -> void:
+	var r: RebindMenu = RebindMenu.new()
+	r.name = "Controls"
+	add_child(r)
 
 
 func _show_settings() -> void:

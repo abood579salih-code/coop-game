@@ -45,4 +45,4 @@ func _set_open(v: bool) -> void:
 
 func _refresh() -> void:
 	_mat.albedo_color = Mats.PALETTE["green"] if is_open else Mats.PALETTE["red"]
-	prompt = "%s (done)" % gate_id if is_open else ("Pull the lever" if tall else "Use the keypad")
+	prompt = "Gate open" if is_open else ("Pull the lever" if tall else "Use the keypad")
