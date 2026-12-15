@@ -125,6 +125,7 @@ func _ready() -> void:
 	$Body/Nose.material_override = Mats.get_mat("white")
 	_setup_crew()
 	_make_name_label()
+	collision_mask |= 16 # also collide with layer 5 "decor" (set-dressing boxes, art/dress/decor_collision.gd); guard sight rays use mask 1 and ignore it
 	floor_snap_length = 0.35
 	feel = PlayerFeel.new()
 	feel.name = "Feel"
