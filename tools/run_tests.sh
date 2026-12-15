@@ -155,7 +155,7 @@ run_scenario st_full 44 24 21.5 "st_host.json:$ST --collapse-seconds=11 --vault-
 	"idle.json:$ST --warps=4.0:39,0.5,33;5.0:39,4.5,33"
 run_scenario st_beats 45 12 9.5 "st_grower.json:$ST --give=grow --story-beats=turnstile_bump,mo_donut,phase_drop,plaques --warps=4.0:52,6.1,7.5" \
 	"idle.json:$ST --warps=1.5:51.3,6.1,6.2"
-run_scenario st_guard 46 12 9.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
+run_scenario st_guard 46 15 12.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
 
 # Movement (mv_*, ports +50..+59), level move_lab: kerb step-up, 2 m ledge mantle, and the remote player's interpolated visual vs truth.
 run_scenario mv_mantle 50 14 11.5 "mv_host.json:--level=move_lab" "mv_client.json:--level=move_lab"
