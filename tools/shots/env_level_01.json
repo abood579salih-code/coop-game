@@ -1,10 +1,118 @@
 [
-  {"name": "player_view", "player_view": true},
-  {"name": "entrance", "from": [58, 1.8, 52.5], "at": [67, 3.6, 40], "fov": 62},
-  {"name": "street_hero", "from": [70, 2.0, 54], "at": [28, 6, 41], "fov": 62},
-  {"name": "street_high", "from": [18, 13, 55], "at": [52, 3, 43], "fov": 64},
-  {"name": "atrium", "from": [31, 1.7, 33], "at": [41, 6.5, 23], "fov": 80},
-  {"name": "gallery", "from": [23, 1.7, 20], "at": [10, 1.2, 6], "fov": 75},
-  {"name": "mezzanine", "from": [30.5, 7.7, 36], "at": [41, 8, 20], "fov": 78},
-  {"name": "lobby", "from": [60, 1.7, 22], "at": [67, 1.8, 37], "fov": 75}
+ {
+  "name": "player_view",
+  "player_view": true
+ },
+ {
+  "name": "entrance",
+  "from": [
+   58,
+   1.8,
+   52.5
+  ],
+  "at": [
+   67,
+   3.6,
+   40
+  ],
+  "fov": 62
+ },
+ {
+  "name": "street_hero",
+  "from": [
+   70,
+   2.0,
+   54
+  ],
+  "at": [
+   28,
+   6,
+   41
+  ],
+  "fov": 62
+ },
+ {
+  "name": "street_high",
+  "from": [
+   18,
+   13,
+   55
+  ],
+  "at": [
+   52,
+   3,
+   43
+  ],
+  "fov": 64
+ },
+ {
+  "name": "atrium",
+  "from": [
+   31,
+   1.7,
+   33
+  ],
+  "at": [
+   41,
+   6.5,
+   23
+  ],
+  "fov": 80
+ },
+ {
+  "name": "gallery",
+  "from": [
+   23,
+   1.7,
+   20
+  ],
+  "at": [
+   10,
+   1.2,
+   6
+  ],
+  "fov": 75
+ },
+ {
+  "name": "mezzanine",
+  "from": [
+   30.5,
+   7.7,
+   36
+  ],
+  "at": [
+   41,
+   8,
+   20
+  ],
+  "fov": 78
+ },
+ {
+  "name": "lobby",
+  "from": [
+   60,
+   1.7,
+   22
+  ],
+  "at": [
+   67,
+   1.8,
+   37
+  ],
+  "fov": 75
+ },
+ {
+  "name": "vault_door",
+  "from": [
+   45,
+   7.7,
+   7
+  ],
+  "at": [
+   58,
+   7.3,
+   7
+  ],
+  "fov": 70
+ }
 ]

@@ -144,7 +144,7 @@ static func _special(mat_name: String) -> StandardMaterial3D:
 			m.metallic = 1.0
 			m.roughness = 0.12
 		"leaf":
-			m.albedo_color = Color(1, 1, 1)
+			m.albedo_color = Color(0.72, 0.8, 0.72)
 			m.vertex_color_use_as_albedo = true
 			m.roughness = 0.85
 			m.rim_enabled = true

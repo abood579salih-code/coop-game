@@ -110,7 +110,7 @@ class Level01Profile extends BaseProfile:
 			return _gate_mat(body)
 		for g: StringName in body.get_groups():
 			if String(g).begins_with("collapse_floor"):
-				return top_mat(body, Vector3.ZERO)
+				return "plaster_dark" if n.begins_with("Roof_") else top_mat(body, Vector3.ZERO)
 		if body.is_in_group(&"statue"):
 			return {"Plinth": "marble_black", "Body": "marble_white", "Head": "marble_white", "Crown": "brass",
 				"ArmL": "marble_white", "ArmR": "marble_white"}.get(n, "marble_white")
