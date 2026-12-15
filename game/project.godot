@@ -12,6 +12,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 Log="*res://autoload/Log.gd"
 Net="*res://autoload/Net.gd"
 Game="*res://autoload/Game.gd"
+Gfx="*res://render/graphics_settings.gd"
 
 [display]
 
@@ -101,3 +102,13 @@ common/physics_ticks_per_second=60
 [rendering]
 
 renderer/rendering_method="forward_plus"
+anti_aliasing/screen_space_roughness_limiter/enabled=true
+global_illumination/gi/use_half_resolution=true
+environment/volumetric_fog/volume_size=80
+environment/volumetric_fog/volume_depth=64
+environment/volumetric_fog/use_filter=2
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/positional_shadow/atlas_size=4096
+reflections/sky_reflections/roughness_layers=6
+reflections/reflection_atlas/reflection_size=256
+reflections/reflection_atlas/reflection_count=24

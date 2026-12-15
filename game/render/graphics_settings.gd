@@ -1,0 +1,201 @@
+extends Node
+## Autoload "Gfx". Quality presets (Low / Medium / High default / Ultra) plus vsync, FPS cap and render scale.
+## Saved to user://settings.cfg ([graphics]). `--quality=<preset>` on the command line wins for that run and is never saved.
+## Viewport-level settings (AA, scaling, shadow atlas, LOD) are applied here. Environment features (SSAO, SSIL, SSR,
+## glow, fog, volumetric fog, SDFGI) are applied to an Environment by apply_to_environment(), called by LevelLighting's rig
+## on level load and again whenever `changed` fires. Does nothing visual when the display is headless.
+
+signal changed
+
+const PATH: String = "user://settings.cfg"
+const PRESET_NAMES: Array[String] = ["low", "medium", "high", "ultra"]
+const DEFAULT_PRESET: String = "high"
+const FPS_CHOICES: Array[int] = [0, 60, 120, 144, 165, 240]
+
+## msaa: 0 off, 1 2x, 2 4x, 3 8x. aa: 0 none, 1 FXAA. upscaler: 0 off (bilinear), 1 FSR1, 2 FSR2.
+## shadow_lights: how many omni/spot lights may cast shadows. lod: mesh_lod_threshold (pixels; higher = coarser LODs).
+## vfog: 0 off, 1 on. ssil: 0 off, 1 half res, 2 full res. ssao/ssr quality: 0 off.
+const PRESETS: Dictionary = {
+	"low": {
+		"msaa": 0, "fxaa": true, "taa": false, "upscaler": 1, "scale": 0.75,
+		"atlas": 2048, "dir_atlas": 2048, "soft_shadow": 0, "shadow_lights": 3, "dir_splits": 2, "dir_distance": 50.0,
+		"ssao": 0, "ssil": 0, "ssr": 0, "glow": true, "fog": true, "vfog": 0, "sdfgi": false,
+		"lod": 3.0, "probes": false, "light_fade": 0.6,
+	},
+	"medium": {
+		"msaa": 0, "fxaa": false, "taa": true, "upscaler": 0, "scale": 1.0,
+		"atlas": 4096, "dir_atlas": 4096, "soft_shadow": 1, "shadow_lights": 5, "dir_splits": 2, "dir_distance": 70.0,
+		"ssao": 1, "ssil": 0, "ssr": 0, "glow": true, "fog": true, "vfog": 0, "sdfgi": false,
+		"lod": 2.0, "probes": true, "light_fade": 0.8,
+	},
+	"high": {
+		"msaa": 1, "fxaa": false, "taa": false, "upscaler": 0, "scale": 1.0,
+		"atlas": 4096, "dir_atlas": 4096, "soft_shadow": 2, "shadow_lights": 8, "dir_splits": 2, "dir_distance": 90.0,
+		"ssao": 2, "ssil": 1, "ssr": 1, "glow": true, "fog": true, "vfog": 1, "sdfgi": false,
+		"lod": 1.0, "probes": true, "light_fade": 1.0,
+	},
+	"ultra": {
+		"msaa": 2, "fxaa": false, "taa": true, "upscaler": 0, "scale": 1.0,
+		"atlas": 8192, "dir_atlas": 8192, "soft_shadow": 3, "shadow_lights": 12, "dir_splits": 4, "dir_distance": 120.0,
+		"ssao": 3, "ssil": 2, "ssr": 2, "glow": true, "fog": true, "vfog": 1, "sdfgi": true,
+		"lod": 0.5, "probes": true, "light_fade": 1.4,
+	},
+}
+
+var preset: String = DEFAULT_PRESET
+var vsync: bool = false
+var max_fps: int = 0
+## 0 means "use the preset's render scale"; otherwise 0.5 .. 1.0.
+var render_scale: float = 0.0
+## True when --quality overrode the saved preset for this run.
+var cli_override: bool = false
+
+
+func _ready() -> void:
+	load_settings()
+	var cli: String = Cli.get_value("quality", "").to_lower()
+	if PRESETS.has(cli):
+		preset = cli
+		cli_override = true
+	elif not cli.is_empty():
+		push_warning("Unknown --quality=%s (use low, medium, high or ultra)" % cli)
+	apply()
+
+
+func data() -> Dictionary:
+	return PRESETS[preset]
+
+
+func is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
+func load_settings() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(PATH) != OK:
+		return
+	var p: String = String(cfg.get_value("graphics", "preset", DEFAULT_PRESET))
+	preset = p if PRESETS.has(p) else DEFAULT_PRESET
+	vsync = bool(cfg.get_value("graphics", "vsync", false))
+	max_fps = int(cfg.get_value("graphics", "max_fps", 0))
+	render_scale = clampf(float(cfg.get_value("graphics", "render_scale", 0.0)), 0.0, 1.0)
+
+
+func save_settings() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(PATH)  # keep other sections
+	cfg.set_value("graphics", "preset", preset if not cli_override else String(cfg.get_value("graphics", "preset", DEFAULT_PRESET)))
+	cfg.set_value("graphics", "vsync", vsync)
+	cfg.set_value("graphics", "max_fps", max_fps)
+	cfg.set_value("graphics", "render_scale", render_scale)
+	cfg.save(PATH)
+
+
+## Change one or more settings, persist and re-apply. Keys: preset, vsync, max_fps, render_scale.
+func set_options(opts: Dictionary) -> void:
+	if opts.has("preset") and PRESETS.has(String(opts["preset"])):
+		preset = String(opts["preset"])
+		cli_override = false
+	vsync = bool(opts.get("vsync", vsync))
+	max_fps = int(opts.get("max_fps", max_fps))
+	render_scale = clampf(float(opts.get("render_scale", render_scale)), 0.0, 1.0)
+	save_settings()
+	apply()
+
+
+func effective_scale() -> float:
+	return render_scale if render_scale > 0.0 else float(data()["scale"])
+
+
+## Applies the viewport and server level settings. Environment features follow via the `changed` signal.
+func apply() -> void:
+	if is_headless():
+		changed.emit()
+		return
+	var d: Dictionary = data()
+	var vp: Viewport = get_tree().root
+	vp.msaa_3d = int(d["msaa"]) as Viewport.MSAA
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if d["fxaa"] else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.use_taa = bool(d["taa"])
+	var s: float = effective_scale()
+	match int(d["upscaler"]):
+		1: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		2: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+		_: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	if s >= 0.999:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = s
+	vp.positional_shadow_atlas_size = int(d["atlas"])
+	vp.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
+	vp.positional_shadow_atlas_quad_1 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16
+	vp.positional_shadow_atlas_quad_2 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16
+	vp.positional_shadow_atlas_quad_3 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_64
+	vp.mesh_lod_threshold = float(d["lod"])
+	RenderingServer.directional_shadow_atlas_set_size(int(d["dir_atlas"]), true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(_soft_quality(int(d["soft_shadow"])))
+	RenderingServer.positional_soft_shadow_filter_set_quality(_soft_quality(int(d["soft_shadow"])))
+	RenderingServer.environment_set_ssao_quality(_ssao_quality(int(d["ssao"])), true, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssil_quality(_ssil_quality(int(d["ssil"])), true, 0.5, 4, 50.0, 300.0)
+	RenderingServer.environment_set_volumetric_fog_filter_active(int(d["vfog"]) > 0)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = max_fps
+	changed.emit()
+
+
+static func _soft_quality(i: int) -> RenderingServer.ShadowQuality:
+	match i:
+		0: return RenderingServer.SHADOW_QUALITY_HARD
+		1: return RenderingServer.SHADOW_QUALITY_SOFT_LOW
+		2: return RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
+		_: return RenderingServer.SHADOW_QUALITY_SOFT_HIGH
+
+
+static func _ssao_quality(i: int) -> RenderingServer.EnvironmentSSAOQuality:
+	match i:
+		1: return RenderingServer.ENV_SSAO_QUALITY_LOW
+		2: return RenderingServer.ENV_SSAO_QUALITY_MEDIUM
+		3: return RenderingServer.ENV_SSAO_QUALITY_HIGH
+		_: return RenderingServer.ENV_SSAO_QUALITY_VERY_LOW
+
+
+static func _ssil_quality(i: int) -> RenderingServer.EnvironmentSSILQuality:
+	match i:
+		1: return RenderingServer.ENV_SSIL_QUALITY_LOW
+		2: return RenderingServer.ENV_SSIL_QUALITY_MEDIUM
+		3: return RenderingServer.ENV_SSIL_QUALITY_HIGH
+		_: return RenderingServer.ENV_SSIL_QUALITY_VERY_LOW
+
+
+## Switches the post-processing features of `env` to match the preset. The look (colours, densities) is set by the rig;
+## this only decides what is on and how expensive it is. `fog_density` / `vfog_density` are the rig's tuned values.
+func apply_to_environment(env: Environment, fog_density: float = 0.0, vfog_density: float = 0.0) -> void:
+	var d: Dictionary = data()
+	env.ssao_enabled = int(d["ssao"]) > 0
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 2.2
+	env.ssao_power = 1.6
+	env.ssao_detail = 0.5
+	env.ssao_light_affect = 0.25
+	env.ssil_enabled = int(d["ssil"]) > 0
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.9
+	env.ssil_sharpness = 0.9
+	env.ssil_normal_rejection = 1.0
+	env.ssr_enabled = int(d["ssr"]) > 0
+	env.ssr_max_steps = 48 if int(d["ssr"]) >= 2 else 24
+	env.ssr_fade_in = 0.15
+	env.ssr_fade_out = 2.0
+	env.ssr_depth_tolerance = 0.3
+	env.glow_enabled = bool(d["glow"])
+	env.fog_enabled = bool(d["fog"]) and fog_density > 0.0
+	env.fog_density = fog_density
+	env.volumetric_fog_enabled = int(d["vfog"]) > 0 and vfog_density > 0.0
+	env.volumetric_fog_density = vfog_density
+	env.sdfgi_enabled = bool(d["sdfgi"])
+	if env.sdfgi_enabled:
+		env.sdfgi_cascades = 4
+		env.sdfgi_min_cell_size = 0.4
+		env.sdfgi_use_occlusion = true
+		env.sdfgi_energy = 0.8
+		env.sdfgi_bounce_feedback = 0.4
+		env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
