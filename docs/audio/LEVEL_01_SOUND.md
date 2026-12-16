@@ -43,3 +43,36 @@ The Music-bus low-pass opens from 8 kHz to full with guard tension (was 5 kHz). 
 ### Not done
 
 Vault-door music drop, `ost_collapse` and the Collector sting at lockdown (LEVEL_01_MOMENTS rungs 5 to 6) are not wired.
+
+
+## Rooms, ambience, spots, footsteps, alarm ducking
+
+Data: `game/levels/level_01/audio_rooms.json` (room profiles), `audio_emitters.json` (spot positions), `level_01.json` (room rects). Code: `game/audio/audio_rooms.gd` (`AudioRooms`), `game/audio/level01_spot.gd` (`Level01Spot`). Loops are synthesized by `tools/audio/level01_spots.py` into `game/assets/audio/level01/` (credited in CREDITS.md as CAPERS original, CC0). Test: `godot --headless --path game -s res://tests/test_audio_level01.gd`.
+
+**How it works.** `AudioDirector.set_ambience("level_01")` creates an `AudioRooms` child (and frees it when the ambience stops). Five times a second it finds the local player (the `players` group member with multiplayer authority), looks up the room from the player's x/z against the room rects, with the floor closest to the player's y winning where rooms stack (atrium ground vs mezzanine upper, everything vs the roof). The current room is kept 0.6 m past its edge so doorways do not flicker. On a room change it tweens for 0.8 s (smoothstep): the SFX bus reverb (room size, damping, wet), the Ambience bus low-pass (open outdoors, muffled indoors), the bed gains, and sets the default footstep surface. The first room fades in over 2.5 s with the beds.
+
+**Beds.** The director's museum tone and night city are trimmed per room (`trim_db`). `AudioRooms` owns four more 2D loops on the Ambience bus: HVAC, vault hum, rain, wind. Values in the table are dB offsets from each bed's own event level; beds quieter than -26 dB are left out of the table (-60 is fully off).
+
+| Room | Reverb size / damping / wet | Ambience low-pass | Beds up (dB offset) | Footsteps | Spots |
+|---|---|---|---|---|---|
+| street | 0.22 / 0.55 / 0.03 | 20000 Hz | city +4, rain +0, wind -14 | concrete | neon buzz, 3 x rain, 2 x drip |
+| gallery | 0.42 / 0.75 / 0.10 | 5500 Hz | museum -4, city -22, hvac -6 | wood | 2 x HVAC vent, wall clock, 2 x case / monitor hum |
+| dock | 0.72 / 0.30 / 0.26 | 7000 Hz | museum -8, city -12, hvac -2, rain -22 | metal | HVAC vent, 2 x dock machinery, drip |
+| atrium | 0.90 / 0.25 / 0.35 | 8000 Hz | museum -2, city -16, hvac -8 | concrete | HVAC vent |
+| giftshop | 0.28 / 0.70 / 0.07 | 6500 Hz | museum -4, city -14, hvac -8, rain -24 | soft | neon buzz, freezer hum |
+| cells | 0.40 / 0.35 / 0.20 | 6000 Hz | museum -6, city -22, hvac -10 | concrete | drip |
+| lobby | 0.48 / 0.65 / 0.11 | 6500 Hz | museum -2, city -14, hvac -6, rain -24 | soft | HVAC vent, wall clock |
+| security | 0.18 / 0.75 / 0.05 | 5500 Hz | museum -4, hvac +0 | metal | HVAC vent, wall clock, case / monitor hum |
+| anteroom | 0.26 / 0.70 / 0.07 | 6000 Hz | museum -3, hvac -2 | concrete | - |
+| mezzanine | 0.85 / 0.30 / 0.30 | 8000 Hz | museum -2, city -16, hvac -6 | concrete | HVAC vent |
+| vault | 0.12 / 0.92 / 0.02 | 4500 Hz | museum -16, vault +4 | concrete | - |
+| terrace | 0.30 / 0.50 / 0.05 | 18000 Hz | city -2, rain -3, wind -4 | concrete | wind |
+| roof | 0.20 / 0.50 / 0.03 | 20000 Hz | city -4, rain -3, wind +0 | concrete | 2 x wind |
+
+Spot emitters are `AudioStreamPlayer3D` loops made by `AudioDirector.emitter()` on the Ambience bus (so the lockdown duck and the Ambience slider apply), with per-spot `max_distance` and `unit_size` from the json (inverse-distance falloff, about -24 dB at the range, duller with distance). The laser hall hum and the vault prize hum already come from the `LaserGrid` / `VaultPrize` auto emitters, so they are not listed.
+
+**Footsteps.** `PlayerFeel.surface_of()` still honours a collider's `surface` meta or `surface_*` group. Only when it finds none does it ask `AudioRooms.default_surface()`: gallery wood, dock metal, security metal catwalk, lobby and gift shop soft carpet, everything else concrete (the atrium marble uses the concrete set). Outside Level 1 the answer is always concrete.
+
+**Alarm ducking.** While `Game.alarm_level >= 2` (lockdown) an `AudioEffectAmplify` on the Ambience bus goes to -6 dB (0.25 s attack) and one on the Music bus to -3 dB, so the siren and guard barks cut through; both return to 0 dB over 1.5 s when the alarm drops. They are separate bus effects, so the volume sliders and the music tension filter (still effect 0 on the Music bus) are untouched. Guard voices and radio are on the Voice bus and are not ducked.
+
+**Tuning.** Change numbers in `audio_rooms.json` (nothing else needs to change); add a spot by adding a row to `audio_emitters.json` with an existing `spot_*` event, or a new event in `audio_events.gd` plus a loop from `level01_spots.py` and a CREDITS row.
