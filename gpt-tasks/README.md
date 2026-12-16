@@ -45,7 +45,7 @@ Keep each session small: one task, one PR. Loop like this:
 | 014 | Writing pack extensions (barks, intercom, tips, headlines) | `game/data/writing/` |
 | 015 | Item and status icons | `game/assets/icons/items/` |
 | 016 | Hero final polish (blend shapes, cape bones) | `game/assets/models/hero/hero_final.glb` |
-| 017 | Pets and display jar art (task file arrives with PR #31) | see `gpt-tasks/tasks/017-pets-jar-art.md` |
+| 017 | Pets and display jar art | see `gpt-tasks/tasks/017-pets-jar-art.md` |
 | 018 | **Realistic environment assets, first batch (TOP PRIORITY: do this first)** | `game/assets/models/env/` |
 
 Suggested order if you have limited usage: 018, 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).
