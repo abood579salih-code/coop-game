@@ -116,23 +116,23 @@ func _plan_for(r: String) -> Array[Dictionary]:
 	var g: Array[Dictionary] = []
 	match r:
 		"route_host": # plant the car, open the vault, take Grow, high-five Phase, grab the prize, leave by the car
-			g = [{"go": "SpotCar", "check": "planted"}, {"go": "Switch_k1", "check": "switch"},
+			g = [{"go": "SpotCar", "check": "planted"}, {"go": "Keypad_k1", "check": "keypad"},
 				{"go": "Canister_grow", "check": "power"}, {"power": 0},
 				{"wait": "peer_near_vault"}, {"high_five": 0}, {"go": "VaultPrize", "check": "carry"},
-				{"exit": "getaway_car"}]
+				{"go": "GetawayTruck", "check": "once"}, {"wait": "won"}]
 		"route_cases": # case lever upstairs, then both gallery cases
 			g = [{"go": "Switch_L1", "check": "switch"}, {"go": "Canister_shrink", "check": "power"},
-				{"go": "Canister_stretch", "check": "power"}, {"power": 0}, {"wait": "getaway"}, {"exit": "getaway_car"}]
+				{"go": "Canister_stretch", "check": "power"}, {"power": 0}, {"wait": "getaway"}, {"go": "GetawayTruck", "check": "once"}, {"wait": "won"}]
 		"route_street": # Doodle on the street, then Phase in the vault once it is open, fuse with the host
 			g = [{"go": "Canister_doodle", "check": "power"}, {"power": 0}, {"drop": 0}, {"wait": "gate:vault_door"},
-				{"go": "Canister_phase", "check": "power"}, {"high_five": 1}, {"wait": "getaway"}, {"exit": "getaway_car"}]
+				{"go": "Canister_phase", "check": "power"}, {"high_five": 1}, {"wait": "getaway"}, {"go": "GetawayTruck", "check": "once"}, {"wait": "won"}]
 		"route_longway": # no plant: open the vault, grab the prize, carry it out the long way (gift shop window, street)
-			g = [{"go": "Switch_k1", "check": "switch"}, {"go": "VaultPrize", "check": "carry"}, {"exit": "long_way"}]
+			g = [{"go": "Keypad_k1", "check": "keypad"}, {"go": "VaultPrize", "check": "carry"}, {"exit": "long_way"}]
 		"idle":
 			g = []
 		"route_crown": # Swap off the statue crown from the mezzanine rail, then the dock lever
 			g = [{"go": "Canister_swap", "check": "power"}, {"power": 0}, {"go": "Switch_L2", "check": "switch"},
-				{"wait": "getaway"}, {"exit": "getaway_car"}]
+				{"wait": "getaway"}, {"go": "GetawayTruck", "check": "once"}, {"wait": "won"}]
 		_:
 			g = []
 	return g
@@ -229,6 +229,12 @@ func _run_goal(delta: float) -> void:
 			_finish(true)
 			return
 		_retry_left -= delta
+		if str(_goal.get("check", "")) == "keypad" and _tries == 0 and it.has_method("submit"):
+			# The real player reads the code off the monitors; the bot cheats and types it (code is on every peer).
+			_tries = 1
+			_retry_left = 1.0
+			it.call("submit", str(it.get("code")))
+			return
 		if _retry_left <= 0.0:
 			if _tries >= INTERACT_TRIES:
 				_finish(false, "interact did nothing (in range %.1f m, can_interact=%s)" % [player.global_position.distance_to(target), it.can_interact(player)])
@@ -337,6 +343,10 @@ func _check_ok(it: Interactable) -> bool:
 			return Game.planted_escape != ""
 		"switch":
 			return bool(it.get("is_open"))
+		"keypad":
+			return level.has_method("is_gate_open") and level.is_gate_open(str(it.get("gate_id")))
+		"once":
+			return _tries >= 1
 		"power":
 			return player.power_slots.has(it.get("power_id"))
 		"carry":
@@ -345,6 +355,8 @@ func _check_ok(it: Interactable) -> bool:
 
 
 func _condition(c: String) -> bool:
+	if c == "won":
+		return Game.phase == Game.Phase.WON
 	if c == "getaway":
 		return Game.phase == Game.Phase.GETAWAY or Game.phase == Game.Phase.WON
 	if c.begins_with("gate:"):
