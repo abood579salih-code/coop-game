@@ -1,4 +1,4 @@
-Status: TODO
+Status: PARTLY DONE by Claude (2026-12-16). Do NOT redo these: `walk`, `jog`, `sprint`, `crouch_idle`, `crouch_walk`, `jump_start`, `fall`, `land_hard`, `slide` now come from Quaternius' Universal Animation Library (CC0), retargeted per hero into `game/assets/anims/crew_locomotion_<hero>.res` by `tools/anim/retarget_ual.gd` and merged into the animator at load (`CrewVisual.add_locomotion_clips`). Still open if you want to help: `start`, `stop`, `turn_180`, `land_soft`, `mantle`, `knocked_out`, `get_up` (code already picks them up by these names when they are in the glb), and per-hero personality variants. Clips you add to the glb win over the library ones of the same name.
 
 # 019: Hero locomotion clips (smooth movement)
 
