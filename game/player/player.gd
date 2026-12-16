@@ -795,6 +795,7 @@ func send_to_cell(pos: Vector3) -> void:
 	if carried_id != &"":
 		set_carried(&"")
 	_host_hold = null
+	Game.alarm_floor = maxi(Game.alarm_floor, DifficultyRules.alarm_floor_after_catch) # a catch means the guards know: the alarm never cools below this
 	knocked_out = false
 	caged = true
 	powers.rpc_teleport.rpc_id(peer_id, pos)

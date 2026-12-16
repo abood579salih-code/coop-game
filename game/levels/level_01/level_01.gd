@@ -71,6 +71,8 @@ func _build() -> void:
 	data = GuardData.load_json(DATA_PATH)
 	DifficultyRules.configure(data.get("difficulty", {})) # heavy prize, hold times, alarm cooldown: docs/design/FUN_AND_DIFFICULTY.md 5b
 	Game.begin_run()
+	if Log.enabled and Cli.has("alarm-cooldown"): # test helper: a short cooldown so scenarios can watch the alarm cool
+		DifficultyRules.alarm_cooldown_s = float(Cli.get_value("alarm-cooldown"))
 	_build_canisters()
 	_build_switches()
 	_build_plant_spots()

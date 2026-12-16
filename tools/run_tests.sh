@@ -191,6 +191,9 @@ run_scenario df_swap 19560 8 5.5 "df_swap_host.json:--level=level_01 --no-guards
 # df_lockdown: alarm 2 drops shutters on the atrium doors (a late joiner sees them): the host is stopped, a Phase hero walks through.
 run_scenario df_lockdown 19580 12 9.5 "df_lockdown_host.json:$DF --alarm-at=1.0:2 --warps=0.3:49.5,0.3,20.5;3.0:49.5,0.3,20.5" \
 	"df_lockdown_phase.json:$DF --give=phase --warps=3.0:49.5,0.3,21.6"
+# df_alarm_floor / df_alarm_cool: alarm 2 cools one level per cooldown (4 s here instead of 30); after a catch it stops at 1, otherwise it reaches 0.
+run_scenario df_alarm_floor 19590 18 15.5 "idle.json:$DF --alarm-cooldown=4 --alarm-at=4.0:2 --warps=0.3:65,6.1,15" "idle.json:$DF --alarm-cooldown=4 --cage-at=2.0"
+run_scenario df_alarm_cool 19591 18 15.5 "idle.json:$DF --alarm-cooldown=4 --alarm-at=4.0:2 --warps=0.3:65,6.1,15" idle.json
 run_scenario df_posts 19570 30 27.5 "df_posts_host.json:--level=level_01 --warps=0.3:65,6.1,15;2.0:6,0.5,50" idle.json
 
 # Controls (ping, quick chat, pause) over 4 real processes; see game/input/README.md.

@@ -84,7 +84,6 @@ func _on_spotted(guard_id: StringName, peer_id: int) -> void:
 func _on_caught(guard_id: StringName, peer_id: int) -> void:
 	Log.event("guard_caught", {"name": "Guard_%s" % guard_id, "id": peer_id})
 	Game.stat_add("caught")
-	Game.alarm_floor = maxi(Game.alarm_floor, DifficultyRules.alarm_floor_after_catch)
 	for n: Node in get_tree().get_nodes_in_group(&"players"):
 		var p: Player = n as Player
 		if p != null and p.peer_id == peer_id:

@@ -32,6 +32,10 @@ func _initialize() -> void:
 			_posts(logs)
 		"df_lockdown":
 			_lockdown(logs)
+		"df_alarm_floor":
+			_alarm(logs, 1)
+		"df_alarm_cool":
+			_alarm(logs, 0)
 		_:
 			check(false, "unknown scenario %s" % scenario)
 	quit(1 if failures > 0 else 0)
@@ -292,3 +296,18 @@ func _lockdown(logs: Array[Array]) -> void:
 		if e["name"] == "net_true" and float(e["t"]) > 4.2:
 			cl_x = maxf(cl_x, float(e["data"]["x"]))
 	check(cl_x > 55.5, "the Phase hero walked through the shutter to x %.2f" % cl_x)
+
+
+## Alarm 2 cools one level per cooldown (4 s in this test; 30 s in the game). After a catch the floor is 1: it stops there.
+func _alarm(logs: Array[Array], final_level: int) -> void:
+	var levels: Array = _ev(logs[0], "alarm")
+	var seq: Array = levels.map(func(e: Dictionary) -> int: return int(e["data"]["level"]))
+	check(seq.size() >= 2 and seq[0] == 2 and seq[1] == 1, "alarm went 2 then down to 1 (%s)" % [seq])
+	check((seq.back() if not seq.is_empty() else -1) == final_level, "the alarm ended at %d (%s)" % [final_level, seq])
+	if final_level == 1:
+		check(not seq.has(0), "the alarm never reached 0 after a catch")
+	else:
+		check(seq.size() == 3, "the alarm cooled to 0 without a catch")
+	if levels.size() >= 2:
+		var gap: float = float(levels[1]["t"]) - float(levels[0]["t"])
+		check(gap > 3.5 and gap < 5.5, "one level per cooldown (%.2f s for a 4 s cooldown)" % gap)
