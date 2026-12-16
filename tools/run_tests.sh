@@ -146,6 +146,8 @@ L1="--level=level_01"
 run_scenario l1_full 40 22 19.5 "l1_host.json:$L1 --no-guards --vault-code=472 --pad-entry=472 --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,44" \
 	"l1_client.json:$L1 --no-guards --warps=0.5:24,0.5,52;1.6:9,0.3,44.5"
 run_scenario l1_guard 41 22 19.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
+# l1_softlock: a player warped to [47.3, 7.1, 36.6] (on the mezzanine plant, grid cell 23,18) walks off the pot and is not wedged between it and the wall.
+run_scenario l1_softlock 47 9 7 "l1_softlock.json:$L1 --no-guards --warps=0.5:47.3,7.1,36.6"
 
 # Level 01 story layer (st_*, ports +44..+46), checker tests/check_story_logs.gd. st_full: 4 peers through the whole loop
 # with a 10 s collapse (statue ramp + plush wave), car plant, a launch at the statue, the busker tipped. st_beats: bonk and

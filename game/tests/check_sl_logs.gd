@@ -24,6 +24,8 @@ func _initialize() -> void:
 			_l1_full(logs)
 		"l1_guard":
 			_l1_guard(logs)
+		"l1_softlock":
+			_l1_softlock(logs)
 		_:
 			check(false, "unknown scenario %s" % scenario)
 	quit(1 if failures > 0 else 0)
@@ -183,3 +185,21 @@ func _l1_guard(logs: Array[Array]) -> void:
 		lo = lo.min(v)
 		hi = hi.max(v)
 	check(not pos.is_empty() and (hi - lo).length() > 3.0, "client sees Gary's replicated position move (%.1f m)" % ((hi - lo).length() if not pos.is_empty() else 0.0))
+
+
+## l1_softlock: warped onto the mezzanine plant at [47.3, 7.1, 36.6], the host walks south (into the old pot/wall wedge) and lets go of the stick.
+## The pot sat 0.78 m from the south wall, narrower than the 0.8 m capsule, so the player was lifted onto the rim and stuck 0.78-1.1 m up.
+## Within 3 s of the warp the host must stand on the floor (y 6.0) and keep standing there.
+func _l1_softlock(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var warps: Array = _ev(host, "test_warp", {"id": 1})
+	check(warps.size() == 1, "the soft-lock spot [47.3, 7.1, 36.6] was warped to")
+	if warps.is_empty():
+		return
+	var t0: float = float(warps[0]["t"])
+	var late: Array = _ev(host, "net_true", {"id": 1}).filter(func(e: Dictionary) -> bool: return float(e["t"]) >= t0 + 3.0)
+	check(late.size() >= 3, "host kept reporting positions 3 s after the warp (%d)" % late.size())
+	var max_y: float = -INF
+	for e: Dictionary in late:
+		max_y = maxf(max_y, float(e["data"]["y"]))
+	check(max_y <= 6.1, "host stands on the floor (y 6.0) 3 s after the warp, not lifted onto the pot (max y %.2f)" % max_y)
