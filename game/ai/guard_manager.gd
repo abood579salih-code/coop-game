@@ -281,7 +281,8 @@ func _rpc_bark(i: int, bark_id: StringName, line_index: int) -> void:
 		_show_bark(i, bark_id, line_index)
 
 func _show_bark(i: int, bark_id: StringName, line_index: int) -> void:
-	var line: String = GuardBarks.line(bark_id, line_index)
+	var key: StringName = StringName(String(brains[i].display_name).split(" ")[-1].to_lower()) if i < brains.size() else &""
+	var line: String = GuardBarks.personal_line(key, bark_id, line_index)
 	if i < agents.size():
 		agents[i].show_bark(bark_id, line)
 	bark.emit(brains[i].id, bark_id, line)
