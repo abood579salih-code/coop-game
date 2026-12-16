@@ -51,7 +51,9 @@ scenario ob_l1 22 19.5 "tests/bots/l1_host.json:$L1 --no-guards --vault-code=472
 L0="--level=level_00 --no-guards --follow-objectives"
 scenario ob_l0 90 0 "none:$L0" "none"
 # ob_l0_jog: the same bot jogs instead of sprinting; the boom gate must bonk it back and then let it through.
-scenario ob_l0_jog 60 0 "none:$L0 --bot-no-sprint" "none"
+scenario ob_l0_jog 50 0 "none:$L0 --bot-no-sprint" "none"
+# ob_l0_jog_rescue: the jogger who then stands at the door unticked climbs the rescue ladder (10/25/45 s); tier 3 waives the sprint.
+scenario ob_l0_jog_rescue 110 0 "none:$L0 --bot-no-sprint" "none"
 
 echo
 if [ $FAILED -eq 0 ]; then echo "OBJECTIVES: ALL PASSED"; rm -rf "$OUT"; else echo "OBJECTIVES: FAILURES (logs in $OUT)"; fi
