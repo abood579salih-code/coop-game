@@ -36,6 +36,10 @@ func _run() -> void:
 		shots = [_spawn_runners()] # --shot-run: a side-on line of heroes: stand, jog, sprint, crouch-walk (movement feel review)
 	if Cli.has("shot-run"):
 		await get_tree().create_timer(2.5).timeout # let the runners reach their steady gait
+	if Cli.has("shot-fx"):
+		await _fx_shots(cam)
+		OS.kill(OS.get_process_id())
+		return
 	for s: Dictionary in shots:
 		if s.get("player_view", false):
 			var vp_cam: Camera3D = get_viewport().get_camera_3d()
@@ -159,3 +163,60 @@ func _process(_delta: float) -> void:
 		var d: Player = _runners[i]
 		if is_instance_valid(d):
 			d.velocity = _run_dir * speeds[i] # dummies are remote-style bodies: the gait comes from this velocity alone
+
+
+## --shot-fx: the power effects (Grow, Stretch, Swap, Phase, fusion) played through the real PowerFx glue in the level,
+## with the real crew models, from one fixed camera ~9 m away. --fx-delay=<s> sets how long after the trigger each shot is taken.
+func _fx_shots(cam: Camera3D) -> void:
+	var host: Player = null
+	for p: Node in get_tree().get_nodes_in_group(&"players"):
+		host = p as Player
+		break
+	if host == null:
+		return
+	PowerFx.shake_enabled = false
+	var delay: float = float(Cli.get_value("fx-delay", "0.35"))
+	var fwd: Vector3 = -host.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var right: Vector3 = fwd.cross(Vector3.UP)
+	var base: Vector3 = host.global_position
+	var crew: Array[Player] = []
+	for i: int in 3:
+		var d: Player = load("res://player/player.tscn").instantiate() as Player
+		d.name = str(9001 + i)
+		d.color_index = i + 1
+		d.display_name = "Crew%d" % (i + 1)
+		host.get_parent().add_child(d)
+		d.rotation.y = host.rotation.y
+		crew.append(d)
+	var slots: Array[Vector3] = [base + right * 2.2, base + right * 4.6, base + right * 7.2 + fwd * 0.5]
+	for i: int in 3:
+		crew[i].global_position = slots[i]
+	if host.knocked_out:
+		host.revive(1)
+	var center: Vector3 = base + right * 3.6 + Vector3(0, 1.1, 0)
+	var from: Vector3 = center + fwd * 9.0 + Vector3(0, 1.4, 0)
+	cam.fov = 50.0
+	cam.position = from
+	cam.look_at(center)
+	cam.make_current()
+	_set_hud_visible(false)
+	await get_tree().create_timer(1.0).timeout
+	var up: Vector3 = Vector3.UP * 1.2
+	var steps: Array = [
+		["grow", func() -> void: host.body_scale = 2.2, func() -> void: host.body_scale = 1.0],
+		["stretch", func() -> void: PowerFx.play(host, &"stretch_vfx", host.global_position + up, crew[1].global_position + up), Callable()],
+		["swap", func() -> void: PowerFx.play(host, &"swap_vfx", crew[0].global_position + up, crew[2].global_position + up), Callable()],
+		["phase", func() -> void: crew[0].phasing = true, func() -> void: crew[0].phasing = false],
+		["fusion", func() -> void: PowerFx.play(host, &"fusion_vfx", (crew[0].global_position + crew[1].global_position) * 0.5 + up, Vector3(1, 2, 0)), Callable()],
+	]
+	for st: Array in steps:
+		(st[1] as Callable).call()
+		await get_tree().create_timer(delay).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(out_dir.path_join("fx_%s.png" % st[0]))
+		print("shot ", out_dir.path_join("fx_%s.png" % st[0]))
+		if (st[2] as Callable).is_valid():
+			(st[2] as Callable).call()
+		await get_tree().create_timer(2.0).timeout

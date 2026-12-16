@@ -95,6 +95,7 @@ func play(color: Color = Color(0, 0, 0, 0)) -> void:
 
 func _on_play() -> void:
 	_mat.set_shader_parameter("tint", tint)
+	_hand_mat.set_shader_parameter("tint", tint)
 	_wobble = 1.0
 	set_process(true)
 	var at: Vector3 = to_local(_hand)
@@ -130,10 +131,12 @@ func _on_play() -> void:
 		m.set_shader_parameter("tint", tint.lerp(Color.WHITE, 0.35))
 		m.set_shader_parameter("segments", 8.0)
 		m.set_shader_parameter("thickness", 0.28)
+		m.set_shader_parameter("fade_start", 0.55) # holds, so it is still there a third of a second after the snap
+		m.set_shader_parameter("gain", 3.0)
 		mi.material_override = m
 		ring_holder.add_child(mi)
-		tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, 0.45)
-		tw.tween_callback(ring_holder.queue_free).set_delay(0.45)
+		tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, 0.5)
+		tw.tween_callback(ring_holder.queue_free).set_delay(0.5)
 
 
 func _process(delta: float) -> void:
