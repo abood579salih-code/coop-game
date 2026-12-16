@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #58)
 
 # 010: Villain model: the Mime
 
