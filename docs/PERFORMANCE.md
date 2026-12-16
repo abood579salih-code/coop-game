@@ -98,3 +98,22 @@ Level 01 after environment polish round 2 (interior-mapped windows, foliage card
 - Lighting, sky and post cost in draw calls is the High minus Low difference: 120 to 430 in the worst rooms (moon cascades and the 8 shadow slots re-draw visible casters), well under the 600 allowance. The remainder is scene content, which is what grows when props are added: the atrium (1,039) and the street views looking along the shop row (about 750) are the heaviest on High. Round 2 added about 250 draw calls to the atrium (ceilings 3 meshes, the 10.5 m statue in 3 materials x 3 shadow passes, foliage, more lights); the art as a whole costs 190 to 560 draw calls per view (shadow passes included) against 700 allowed.
 - Slice (round 2): High street overview 612, lair front 919; Low 467 and 731. Primitives stay under 0.95 M. Ultra was not re-measured (it was 494 and 1,007 before round 2).
 - If a view nears 1,500: lower `dir_splits` or `shadow_lights` in `game/render/graphics_settings.gd`, add `visibility_range` to small props, or merge static props into MultiMeshes.
+
+### Look pass v3 (graphics stream, High preset, software Vulkan, 1600x900, other streams' content included)
+`tools/shots.sh level_01 out 1600x900 --perf-log` (draws include shadow passes, GPU independent). Worst view in the standard tour: atrium 1,334 draws; the rest 355 to 1,092; all under the 1,500 budget. The new effects add little to draw calls (grain/vignette 1 fullscreen quad, rain 1, lamp fog volumes and area lights none); the rise over the table above is mostly other streams' content (heroes, HUD props, journal). GPU time was not measured here.
+
+| Viewpoint | Draws | Primitives | Objects |
+|---|---|---|---|
+| player_view | 957 | 1,091,680 | 1,018 |
+| street_front | 749 | 735,760 | 794 |
+| street_level | 994 | 780,938 | 1,030 |
+| atrium | 1,334 | 978,186 | 1,377 |
+| gallery | 355 | 225,866 | 384 |
+| vault | 459 | 252,592 | 478 |
+| lobby | 1,067 | 692,494 | 1,121 |
+| laser_hall | 1,076 | 879,142 | 1,108 |
+| street_walk | 1,092 | 1,023,436 | 1,141 |
+| street_hero | 1,084 | 1,112,670 | 1,131 |
+| street_puddle (tools/art/shots_gfx.json) | 1,325 | 1,121,990 | 1,357 |
+
+To measure the frame-time cost of the v3 effects on the laptop: run `tools\run_perf.bat` once at High, then with `--aa=smaa` (no FSR2 render scale) and compare; the budget for the whole pass is about 3 ms (research estimates: LUT 0, finish 0.2, shafts 0.5, area lights 0.3, contact shadows 0.3, wet shader 0.1, rain 0.2, minus about 3 ms saved by rendering at 77%).

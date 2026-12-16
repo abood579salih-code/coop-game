@@ -45,8 +45,8 @@ Code: `game/render/`. `LevelLighting.apply(world, level)` (called from `World._r
 
 | | Low | Medium | High (default) | Ultra |
 |---|---|---|---|---|
-| AA | FXAA | TAA | MSAA 2x | MSAA 4x + TAA |
-| Render scale / upscaler | 75% FSR1 | 100% | 100% | 100% |
+| AA | FXAA | SMAA 1x | TAA + FSR2 | MSAA 4x + TAA |
+| Render scale / upscaler | 75% FSR1 | 100% | 77% FSR2 (about 1478x832 at 1080p) | 100% |
 | Shadowed omni/spot lights (cap) | 3 | 5 | 8 | 12 |
 | Moon cascades / distance | 2 / 50 m | 2 / 70 m | 2 / 90 m | 4 / 120 m |
 | Shadow atlases, soft filter | 2048 hard | 4096 soft low | 4096 soft med | 8192 soft high |
@@ -55,6 +55,9 @@ Code: `game/render/`. `LevelLighting.apply(world, level)` (called from `World._r
 | Volumetric fog | off | off | on (density 0.007, 80x80x64) | on |
 | GI | none | probes | probes | probes + SDFGI |
 | Reflection probes | off | on | on | on |
+| Film finish (grain, vignette, edge aberration) | off | light | full | full |
+| Wet street ripples + drizzle | off | off | on | on |
+| Contact shadows (moon), AreaLight3D panels, lamp/skylight fog shafts | off | off | on | on |
 | Mesh LOD threshold (px) | 3 | 2 | 1 | 0.5 |
 | Light distance fade | 0.6x | 0.8x | 1x | 1.4x |
 
@@ -91,3 +94,23 @@ Props that need a real light carry a `Marker3D` named `LightHint_<kind>` as a ch
 | `chandelier` | `ArtDressing/MuseumProps/Chandelier/LightHint_chandelier` (gallery, atrium x4, lobby) | warm 1.0,0.82,0.55 / 4 to 6 / 16 |
 | `neon` | `ArtDressing/ShopRow/LightHint_neon_<N>`, 0.8 m in front of each shop sign | the sign colour / 1.5 / 6 |
 Find them with `world.find_children("LightHint_*", "Marker3D", true, false)`. Lamp, chandelier and neon meshes are emissive too, so the light only adds the pool on the ground.
+
+
+## Look pass v3 (graphics stream, 2026-12-16)
+Shots before/after: `docs/screenshots/v3/` (`before_*.jpg` are the old look). Tool: `tools/art/shots_gfx.json` (`--shots=` view list).
+- **Grade** (`render/color_grade.gd`, `screen_finish.gd/.gdshader`): a procedural 32^3 3D LUT feeds `Environment.adjustment_color_correction` (blacks lifted about 2%, teal in shadows, warm upper mids, neutral whites, mild S-curve; three flavours: street, interior, vault, swapped per exposure zone). AgX `tonemap_agx_white` 7.0 and `tonemap_agx_contrast` 1.15 (properties exist in 4.8: `ClassDB` check). `ScreenFinish` (CanvasLayer -1, below the HUD) adds vignette 0.15, grain 0.025, edge aberration 0.0014, stronger vignette in alarm; preset key `finish`. The HotSpudLab post-effect stack was not vendored: it is a compute `CompositorEffect` stack, a LUT plus one canvas pass is cheaper and needs no add-on.
+- **Materials**: 14 CC0 ambientCG sets at 1K (marble, asphalt, brick, wood, plaster, concrete, kerb, sidewalk, limestone, terrazzo, gravel, carpet, velvet; checker marble composited from two). Licence record and sources: `game/art/textures/CREDITS.md`, `LICENSE-CC0.txt`; re-create with `tools/art/fetch_cc0.py`. `ArtMats` loads `<name>_{a,n,r}.jpg` first, then the generated `.png`. Brass, steel, painted metal, wallpaper and the decal atlas are still generated.
+- **Wet street**: `art/shaders/wet_asphalt.gdshader` (material "asphalt"): world-XZ asphalt set, noise puddle mask (near-mirror, roughness 0.03, flattened normal), damp sheen with clearcoat, ring ripples when `rain` (preset key). `render/rain_fx.gd`: 1,600 additive streak particles that follow the camera outdoors only. SSR keeps 24 steps (High) / 48 (Ultra); the street probe is unchanged.
+- **Light shafts / area lights / contact shadows**: `LightingRig.lamp_shaft()` (cone `FogVolume` under every street lamp, density 0.06) and `box_shaft()` (atrium skylight column, density 0.028); lamp spots carry `light_volumetric_fog_energy` 1.5. `LightingRig.area_panel()` makes `AreaLight3D` ceiling panels (class exists in 4.8; properties `area_size`, `area_range`, set by name so it degrades to nothing if absent): 4 gallery, 4 lobby, 3 vault strips. Contact shadows: `Light3D.shadow_contact_shadows_allow` on the moon plus project setting `rendering/lights_and_shadows/contact_shadow/enabled`; multi-bounce AO: `rendering/lights_and_shadows/multi_bounce_occlusion/enabled`. All verified to exist in 4.8 via ClassDB / ProjectSettings property lists. Their GPU cost is INFERRED (no GPU here): measure with `tools\run_perf.bat`.
+- **AA**: High is now TAA + FSR2 at 77% (buys GPU time for the above); watch for ghosting on the skinned heroes and switch with `--aa=smaa|taa|fsr2|msaa|fxaa|none` (one run, not saved) or by editing `PRESETS` in `graphics_settings.gd`. Debanding is on in project settings.
+- **Decals**: grime, cracks, stains, puddle tiles and AO blobs are already baked mesh decals (`art/dress/decal_kit.gd`), so no extra `Decal` nodes were added.
+
+## LightmapGI: bake on the RTX machine (cannot run here)
+`LightmapGI.bake()` needs a GPU and is not exposed to scripting, so it cannot run headless or on the build container (software Vulkan would take 10+ minutes per small scene). Steps for the person, on the machine with the RTX 4060:
+1. **Static geometry first.** The museum is generated at load by `LevelDressing`, so the editor has nothing to bake. Add (small dev task, not done yet) a debug flag that, after dressing, calls `ArrayMesh.lightmap_unwrap(Transform3D.IDENTITY, 0.25)` on each chunk mesh, sets `owner` on `ArtDressing` and the level's geometry, and saves `PackedScene` to `res://levels/level_01/level_01_static.scn`. Until that exists, LightmapGI has no UV2 and cannot bake.
+2. Open `game/` in Godot 4.8, open that scene, set every baked `MeshInstance3D` to `gi_mode = Static` (the dynamic props, doors, cases and statue parts stay `Dynamic`).
+3. Add a `LightmapGI` node per room group (gallery, atrium, lobby, vault) with: Quality `High`, Bounces 3, Directional on (4.8 directional specular), Use Texture Pack on, Max Texture Size 4096, Denoiser on, Interior on, Generate Probes `Subdivision 8`.
+4. Set the lights that should be baked (`LightHint` chandeliers, AreaLight3D panels, picture lights) to `light_bake_mode = Static`; leave the moon, flashlights, beacons and anything gameplay-driven `Dynamic`. Baked lights drop out of the 8-shadow budget.
+5. Bake (`Bake Lightmaps` in the toolbar; 10 to 30 minutes), commit the generated `.lmbake` and `.exr` files under `res://levels/level_01/`.
+6. In `LevelLighting`, remove the interior `ReflectionProbe` ambient override for baked rooms (the lightmap already carries bounce light) and lower SSIL to 0.5 there; re-run `tools/shots.sh` and compare with `docs/screenshots/v3/`.
+Expected: about 0.3 to 0.8 ms runtime for a large jump in realism (INFERRED, see `docs/research/GRAPHICS_RESEARCH.md` section 1).
