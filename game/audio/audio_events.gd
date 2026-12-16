@@ -114,6 +114,11 @@ const EVENTS: Dictionary = {
 	&"music_stealth": {"files": ["music/ost/ost_stealth_museum.ogg"], "bus": &"Music", "loop": true},
 	&"music_chase": {"files": ["music/ost/ost_chase.ogg"], "bus": &"Music", "loop": true},
 	&"music_hq": {"files": ["music/ost/ost_hq.ogg"], "bus": &"Music", "loop": true},
+	# Level 1 stealth stems (same length, sample-aligned; AudioMusicLayers plays them together, only the volume moves).
+	&"music_stealth_museum_base": {"files": ["music/ost/ost_stealth_museum__base.ogg"], "bus": &"Music", "loop": true},
+	&"music_stealth_museum_near": {"files": ["music/ost/ost_stealth_museum__near.ogg"], "bus": &"Music", "loop": true},
+	&"music_stealth_museum_suspicion": {"files": ["music/ost/ost_stealth_museum__suspicion.ogg"], "bus": &"Music", "loop": true},
+	&"music_stealth_museum_spotted": {"files": ["music/ost/ost_stealth_museum__spotted.ogg"], "bus": &"Music", "loop": true},
 
 	# --- Ambience beds (2D) and emitters (3D) ----------------------------------------------------------------------
 	&"amb_museum": {"files": ["ambience/museum_room_tone.ogg"], "bus": &"Ambience", "loop": true},

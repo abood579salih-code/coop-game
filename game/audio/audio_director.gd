@@ -495,6 +495,32 @@ func guard_tension() -> float:
 	return t
 
 
+## Facts for the stealth stems (AudioMusicLayers): closest guard to the listener, anyone suspicious / chasing, lockdown.
+func _push_layer_inputs() -> void:
+	var susp: bool = int(_game_value(&"alarm_level", 0)) == 1
+	var chase: bool = false
+	for st: int in _guard_state.values():
+		match st:
+			1, 3: susp = true
+			2: chase = true
+	var lock: bool = int(_game_value(&"alarm_level", 0)) >= 2 or int(_game_value(&"phase", 1)) == 2
+	music.set_layer_inputs(nearest_guard_distance(), susp, chase, lock)
+
+
+## Metres from the listener (camera) to the closest guard; INF with no guards or no camera.
+func nearest_guard_distance() -> float:
+	var ear: Variant = _listener()
+	var best: float = INF
+	if ear == null:
+		return best
+	for m: Node in _managers:
+		for a: Variant in m.get(&"agents"):
+			var agent: Node3D = a as Node3D
+			if agent != null and is_instance_valid(agent) and agent.is_inside_tree():
+				best = minf(best, agent.global_position.distance_to(ear))
+	return best
+
+
 func _on_phase(p: int) -> void:
 	var game: Node = get_node_or_null(game_path)
 	# Game.Phase: RIDE_IN, CAPER, GETAWAY, WON, LOST
@@ -518,6 +544,7 @@ func _process(delta: float) -> void:
 	# The heist music started before the director heard the phase change: start the level ambience now.
 	if _amb_level == "" and (music.state == &"stealth" or music.state == &"chase"):
 		set_ambience(String(_game_value(&"level_name", "default")))
+	_push_layer_inputs()
 	music.tick(delta, guard_tension(), _game_value(&"phase", 1), float(_game_value(&"collapse_time_left", 999.0)))
 
 
