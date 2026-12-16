@@ -37,6 +37,9 @@ static func _build(kind: String, v: int) -> MeshKit:
 	k = StoryPropsMuseum.build(kind, v)
 	if k != null:
 		return k
+	k = StoryPropsHall.build(kind, v)
+	if k != null:
+		return k
 	k = StoryPropsBack.build(kind, v)
 	if k != null:
 		return k
