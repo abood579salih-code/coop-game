@@ -36,8 +36,9 @@ func _ready() -> void:
 	_barks.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_barks.anchor_left = 0.2
 	_barks.anchor_right = 0.8
-	_barks.offset_top = -345
-	_barks.offset_bottom = -265
+	_barks.offset_top = -384 # bottom at y = 784, clear of the caption speaker tab (y >= 792)
+	_barks.offset_bottom = -296
+	_barks.add_theme_constant_override(&"separation", 8)
 	_barks.alignment = BoxContainer.ALIGNMENT_END
 	_barks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_barks)
@@ -74,16 +75,28 @@ func say_lines(lines: Array, priority: int = 1) -> void:
 func bark(speaker_name: String, text: String) -> void:
 	if not enabled or _barks == null:
 		return
-	var l: Label = Label.new()
-	l.text = "%s: %s" % [speaker_name, text] if speaker_name != "" else text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.theme_type_variation = &"HudBark"
-	_barks.add_child(l)
+	var plate: Control = Comic.plate(&"PlateInk", Comic.RED) # guard barks: red accent
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var l: Label = Comic.label(Comic.plate_content(plate), "%s: %s" % [speaker_name, text] if speaker_name != "" else text, &"TLabel")
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.custom_minimum_size.x = minf(l.get_theme_font(&"font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size(&"font_size")).x + 4.0, 900.0)
+	_barks.add_child(plate)
+	Comic.pop_in(plate)
 	while _barks.get_child_count() > MAX_BARKS:
 		var old: Node = _barks.get_child(0)
 		_barks.remove_child(old)
 		old.queue_free()
-	get_tree().create_timer(BARK_SECONDS).timeout.connect(l.queue_free) # a bound method drops itself if l is freed first
+	get_tree().create_timer(BARK_SECONDS).timeout.connect(_end_bark.bind(plate))
+
+
+func _end_bark(plate: Variant) -> void:
+	if not is_instance_valid(plate) or plate.is_queued_for_deletion():
+		return
+	Comic.fade_out(plate)
+	get_tree().create_timer(0.3).timeout.connect(func() -> void:
+		if is_instance_valid(plate):
+			plate.queue_free())
 
 
 ## Clears everything on screen and queued (e.g. when the debrief takes over).
