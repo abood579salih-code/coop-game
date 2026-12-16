@@ -77,12 +77,18 @@ static func _walk(n: Node, root: Node3D) -> void:
 	for c: Node in n.get_children():
 		if c == root:
 			continue
-		if c is GateSwitch:
-			_switch(c as GateSwitch)
-		elif c is Level01Canister:
-			_canister(c as Level01Canister)
-		elif c is VaultPrize:
-			_prize(c as VaultPrize)
+		# matched by script name, not class: referencing the classes would drag autoload-dependent scripts into the
+		# compile chain of every headless test that loads this file
+		var gname: String = ""
+		var scr: Script = c.get_script() as Script
+		if scr != null:
+			gname = String(scr.get_global_name())
+		if gname == "GateSwitch":
+			_switch(c)
+		elif gname == "Level01Canister":
+			_canister(c)
+		elif gname == "VaultPrize":
+			_prize(c)
 		elif c is StaticBody3D:
 			_body(c as StaticBody3D)
 		elif c is Node3D and not (c is CollisionObject3D):
@@ -101,7 +107,7 @@ static func _add_mesh(parent: Node3D, mesh: Mesh, pos: Vector3, rot_y: float = 0
 
 
 ## The lever's original box becomes a status lamp that still switches red to green; the housing is new.
-static func _switch(sw: GateSwitch) -> void:
+static func _switch(sw: Node) -> void:
 	for c: Node in sw.get_children():
 		if c is MeshInstance3D and (c as MeshInstance3D).mesh is BoxMesh:
 			var lamp: MeshInstance3D = c as MeshInstance3D
@@ -111,27 +117,27 @@ static func _switch(sw: GateSwitch) -> void:
 			sph.radial_segments = 10
 			sph.rings = 5
 			lamp.mesh = sph
-			if sw.tall:
+			if sw.get("tall"):
 				lamp.position = Vector3(0, 1.02, 0.17)
-				_add_mesh(sw, PropFactory.mesh("switch_stand", 0), Vector3.ZERO, 0.0, true)
+				_add_mesh(sw as Node3D, PropFactory.mesh("switch_stand", 0), Vector3.ZERO, 0.0, true)
 			else:
 				lamp.position = Vector3(0, 0.36, 0.0)
-				_add_mesh(sw, PropFactory.mesh("keypad_panel", 0), Vector3.ZERO)
+				_add_mesh(sw as Node3D, PropFactory.mesh("keypad_panel", 0), Vector3.ZERO)
 			return
 
 
 ## Glass + brass vial around the canister's own glowing cylinder (kept as the power core, material and colour untouched).
-static func _canister(ped: Level01Canister) -> void:
+static func _canister(ped: Node) -> void:
 	for c: Node in ped.get_children():
 		if c is MeshInstance3D and (c as MeshInstance3D).mesh is CylinderMesh:
 			var core: MeshInstance3D = c as MeshInstance3D
 			(core.mesh as CylinderMesh).top_radius = 0.2
 			(core.mesh as CylinderMesh).bottom_radius = 0.2
-			_add_mesh(ped, PropFactory.mesh("power_vial", 0), core.position)
+			_add_mesh(ped as Node3D, PropFactory.mesh("power_vial", 0), core.position)
 			return
 
 
-static func _prize(p: VaultPrize) -> void:
+static func _prize(p: Node) -> void:
 	var gem_holder: Node3D = null
 	for c: Node in p.get_children():
 		if c is MeshInstance3D and (c as MeshInstance3D).mesh is BoxMesh:
@@ -141,7 +147,7 @@ static func _prize(p: VaultPrize) -> void:
 				if g is MeshInstance3D and (g as MeshInstance3D).mesh is SphereMesh:
 					(g as MeshInstance3D).visible = false
 					gem_holder = c as Node3D
-	_add_mesh(p, PropFactory.mesh("prize_pedestal", 0), Vector3.ZERO)
+	_add_mesh(p as Node3D, PropFactory.mesh("prize_pedestal", 0), Vector3.ZERO)
 	if gem_holder != null:
 		var gem: MeshInstance3D = _add_mesh(gem_holder, PropFactory.mesh("prize_gem", 0), Vector3.ZERO)
 		gem.scale = Vector3.ONE * 0.85
