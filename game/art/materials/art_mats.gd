@@ -15,7 +15,7 @@ const DEFS: Dictionary = {
 	# lobby / gift shop floor: CC0 herringbone parquet (Poly Haven), polished, with a wear layer
 	"terrazzo": {"tex": "parquet", "meters": 2.6, "rough": 0.8, "normal": 0.9, "tint": Color(1.1, 1.04, 1.0), "grime": 9.0},
 	# dado, benches, partitions: CC0 dark panelled mahogany (Poly Haven)
-	"wood": {"tex": "panelwood", "meters": 3.0, "rough": 1.0, "normal": 1.1, "tint": Color(2.1, 1.8, 1.65)},
+	"wood": {"tex": "panelwood", "meters": 7.5, "rough": 1.0, "normal": 1.1, "tint": Color(1.5, 1.4, 1.35)},
 	"door_wood": {"tex": "door_planks", "meters": 1.2, "rough": 0.9, "normal": 1.0, "tint": Color(0.9, 1.3, 2.4)}, # navy lacquer leaf
 	"door_panel": {"tex": "door_planks", "meters": 1.2, "rough": 0.8, "normal": 0.8, "tint": Color(1.4, 2.0, 3.4)},
 	"wallpaper": {"tex": "wallpaper", "meters": 2.0, "rough": 1.0, "normal": 1.0},
