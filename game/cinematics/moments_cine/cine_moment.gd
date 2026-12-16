@@ -11,7 +11,8 @@ extends Node3D
 ##     c.play({"origin": $StreetMarker})   # no targets = its own little stage (stand-alone preview)
 
 signal finished
-## Title-card hook. The cinematic draws no text: show `text` however the UI likes (Moments card, label...).
+## Emitted when the cinematic puts up its title card (say()). The card itself is drawn by the cinematic (TitleCard),
+## so the game's caption box never needs to show it; the signal is for loggers and previews.
 signal caption(text: String)
 
 @export var duration: float = 6.0
@@ -25,6 +26,15 @@ signal caption(text: String)
 ## false = only this cinematic's own clock slows; the simulation and the network keep real time.
 @export var use_engine_time_scale: bool = true
 @export var hide_on_finish: bool = true
+## Hide the in-game HUD, prompts, caption box, waypoint and nameplates while playing (restored on finish, skip or free).
+@export var hide_game_ui: bool = true
+## Keep the lens out of walls, the van and the crew (CineKit.safe_camera_pos), tested every frame.
+@export var safe_camera: bool = true
+## Look up an authored anchor (anchors.json, see CineStage) when no `origin` is handed in. false = skip anchors.
+@export var use_anchor: bool = true
+## When no `origin` is handed in and a level is loaded (and has no authored anchor): look for open ground in the level (stage_spec) or go isolated.
+## false = always isolated in a level. Only the van arrival searches by default; the others carry their own set pieces.
+@export var search_level: bool = false
 
 var clock: float = 0.0: set = seek
 var cam: Camera3D
@@ -34,6 +44,16 @@ var targets: Dictionary = {}
 ## force it with targets.stage (e.g. {"origin": far_away, "stage": true} plays a pocket stage out of sight of the level).
 var standalone: bool = true
 var bars: CineKit.Letterbox
+var title: CineKit.TitleCard
+## Where the title card sits (fraction of the screen height; 0.77 = lower third). Set it in _init / _build.
+var card_y: float = 0.77
+## How the stage was chosen: &"supplied" (origin handed in), &"level" (open ground found in the level),
+## &"isolated" (own stage far above the level), &"anchor" (authored anchors.json spot in the real level), &"preview" (no level loaded, plays where it stands).
+var stage_mode: StringName = &"preview"
+## The authored anchor used (anchors.json entry: id, position, heading_deg, notes, keep_clear, drive_m?), {} if none.
+var anchor: Dictionary = {}
+## Decor AABBs near an anchored stage (trees, lamps, shop-row trim ...): the lens is kept out of them too.
+var _decor: Array[AABB] = []
 
 var _prev_cam: Camera3D
 var _ts: CineKit.TimeScale
@@ -41,6 +61,10 @@ var _tween: Tween
 var _events: Array[Array] = []
 var _fired: int = 0
 var _built: bool = false
+var _ui: CineKit.UiHider
+var _muted: Array[Light3D] = []
+var _card_text: String = ""
+var _card_t0: float = -1.0
 
 
 func _ready() -> void:
@@ -56,8 +80,32 @@ func prepare(t: Dictionary = {}) -> void:
 	standalone = bool(t.get("stage", not t.has("origin")))
 	if t.has("origin"):
 		global_transform = CineKit.to_xform(t["origin"])
+		stage_mode = &"supplied"
 	if not _built:
 		_built = true
+		var an: Dictionary = {}
+		if not t.has("origin") and is_inside_tree() and use_anchor and bool(t.get("anchor", true)) and anchor_id() != "":
+			an = CineStage.anchor_for(Game.level_name, anchor_id())
+		if not an.is_empty():
+			# authored anchor: play in the real level exactly there (no search, no isolated stage)
+			anchor = an["data"] as Dictionary
+			global_transform = an["xform"] as Transform3D
+			stage_mode = &"anchor"
+			standalone = false
+			_decor = CineStage.decor_near(get_tree().root, global_position, 45.0)
+		elif not t.has("origin") and is_inside_tree():
+			var st: Dictionary = CineStage.choose(self, stage_spec() if search_level else {})
+			stage_mode = st["mode"]
+			if stage_mode != &"preview":
+				global_transform = st["xform"] as Transform3D
+				standalone = stage_mode != &"level"
+			if stage_mode == &"isolated":
+				_muted = CineStage.mute_suns(get_tree(), self)
+		if hide_game_ui and is_inside_tree():
+			_ui = CineKit.UiHider.new()
+			_ui.name = "UiHider"
+			add_child(_ui)
+			_ui.hide_ui(self)
 		cam = Camera3D.new()
 		cam.name = "CineCamera"
 		cam.near = 0.08
@@ -69,6 +117,9 @@ func prepare(t: Dictionary = {}) -> void:
 		bars = CineKit.Letterbox.new()
 		bars.name = "Letterbox"
 		add_child(bars)
+		title = CineKit.TitleCard.new()
+		title.name = "TitleCard"
+		add_child(title)
 		_build()
 		_events.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	bars.visible = letterbox or film_grain
@@ -118,6 +169,45 @@ func seek(t: float) -> void:
 	if film_grain:
 		bars.set_grain_seed(floorf(clock * 24.0))
 	_shot(clock)
+	if safe_camera:
+		_keep_lens_clear()
+	if title != null:
+		title.y_frac = card_y
+		title.update_card(_card_text, clock - _card_t0 if _card_t0 >= 0.0 else -1.0, duration - clock)
+
+
+## Pull the lens out of level collision, the van and the crew (CineKit.safe_camera_pos), along the line from the shot's
+## look-at target to the lens. Runs after every _shot, so every cinematic is covered, in a level or not.
+func _keep_lens_clear() -> void:
+	if cam == null or not cam.is_inside_tree() or not cam.has_meta(&"cine_target"):
+		return
+	var tgt: Vector3 = to_global(cam.get_meta(&"cine_target") as Vector3)
+	var want: Vector3 = cam.global_position
+	var p: Vector3 = CineKit.safe_camera_pos(tgt, want, [], get_world_3d(), cam_avoid())
+	if not p.is_equal_approx(want):
+		cam.global_position = p
+
+
+## World AABBs the lens must stay out of: the van and every visible crew actor that is a direct child (+ decor near an anchor).
+func cam_avoid() -> Array[AABB]:
+	var out: Array[AABB] = _decor.duplicate()
+	for c: Node in get_children():
+		if c is CineVan:
+			out.append((c as CineVan).solid_aabb())
+		elif c is CineKit.Actor and (c as CineKit.Actor).visible:
+			out.append(CineKit.actor_aabb(c as Node3D))
+	return out
+
+
+## Id of this cinematic's authored anchor in anchors.json ("" = it has none). Overridden per cinematic.
+func anchor_id() -> String:
+	return ""
+
+
+## Footprint the stage search must find clear (local frame: origin on the ground, y up). Keys: boxes [[centre, size]],
+## segs [[from, to]] camera lines, sky [points] + sky_h, flat [points], backdrop [from, dir, min, max]. See CineStage.
+func stage_spec() -> Dictionary:
+	return {"boxes": [[Vector3(0, 3.0, 0), Vector3(12, 5.0, 12)]], "sky": [Vector3(0, 0.5, 0)], "sky_h": 8.0}
 
 
 func _finish() -> void:
@@ -134,17 +224,29 @@ func _finish() -> void:
 	elif cam.current:
 		cam.clear_current()
 	_prev_cam = null
+	_restore_world()
 	if hide_on_finish:
 		visible = false
 		bars.visible = false
+		title.visible = false
 	_on_finish()
 	finished.emit()
+
+
+func _restore_world() -> void:
+	if _ui != null and is_instance_valid(_ui):
+		_ui.restore()
+	for l: Light3D in _muted:
+		if is_instance_valid(l):
+			l.visible = true
+	_muted.clear()
 
 
 func _exit_tree() -> void:
 	# belt and braces: the TimeScale child restores itself too
 	if _ts != null:
 		_ts.release()
+	_restore_world()
 	playing = false
 
 
@@ -160,6 +262,8 @@ func at(t: float, c: Callable) -> void:
 
 
 func say(text: String) -> void:
+	_card_text = text
+	_card_t0 = clock
 	caption.emit(text)
 
 

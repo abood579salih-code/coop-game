@@ -31,6 +31,10 @@ var _chandelier: Node3D
 var _hot: OmniLight3D
 
 
+func anchor_id() -> String:
+	return "collapse"
+
+
 func _init() -> void:
 	duration = 5.6
 

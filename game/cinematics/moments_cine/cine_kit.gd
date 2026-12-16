@@ -62,6 +62,7 @@ static func look(cam: Camera3D, pos: Vector3, target: Vector3, roll_deg: float =
 	if pos.distance_squared_to(target) < 0.0001:
 		target = pos + Vector3.FORWARD
 	var up: Vector3 = Vector3.UP if absf((target - pos).normalized().dot(Vector3.UP)) < 0.995 else Vector3.BACK
+	cam.set_meta(&"cine_target", target) # CineMoment pulls the lens along pos -> target when something solid is in the way
 	cam.transform = Transform3D(Basis.IDENTITY, pos).looking_at(target, up)
 	if roll_deg != 0.0:
 		cam.rotate_object_local(Vector3.BACK, deg_to_rad(roll_deg))
@@ -79,6 +80,92 @@ static func to_xform(v: Variant) -> Transform3D:
 
 # ------------------------------------------------------------------------------------------------ camera tweens
 # For gameplay code that wants one move on its own camera. All positions are in the camera parent's space.
+
+## Camera safety. Pulls `desired` back along the line target -> desired so the lens never ends up inside level collision
+## (a ray plus three offset rays, `margin` metres of air) and never inside one of the `avoid` AABBs (world space: the van, the crew).
+## `ignore` holds CollisionObject3D / RID to leave out of the queries. `world` null = no physics test (AABBs only).
+## Everything is in world space. The camera ends at least `min_dist` from the target unless the target itself is boxed in.
+static func safe_camera_pos(target: Vector3, desired: Vector3, ignore: Array = [], world: World3D = null, avoid: Array = [], margin: float = 0.4, min_dist: float = 0.35) -> Vector3:
+	var dir: Vector3 = desired - target
+	var dist: float = dir.length()
+	if dist < 0.01:
+		return desired
+	dir /= dist
+	var pos: Vector3 = desired
+	for a: Variant in avoid:
+		var box: AABB = (a as AABB).grow(0.3)
+		if not box.has_point(pos):
+			continue
+		if box.has_point(target):
+			pos = target + dir * (_aabb_exit(box, target, dir) + 0.05) # target inside the box: slide outwards instead
+		else:
+			var hit: Variant = box.intersects_ray(target, dir)
+			if hit != null:
+				pos = (hit as Vector3) - dir * 0.05
+	if world == null:
+		return pos
+	var space: PhysicsDirectSpaceState3D = world.direct_space_state
+	if space == null:
+		return pos
+	var ex: Array[RID] = []
+	for n: Variant in ignore:
+		if n is CollisionObject3D:
+			ex.append((n as CollisionObject3D).get_rid())
+		elif n is RID:
+			ex.append(n as RID)
+	var rq: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(target, pos + dir * margin)
+	rq.exclude = ex
+	var rh: Dictionary = space.intersect_ray(rq)
+	if not rh.is_empty():
+		pos = target + dir * maxf(target.distance_to(rh["position"] as Vector3) - margin, minf(min_dist, dist))
+	# three more rays offset sideways and up (not down: a lens a hand above the road must not be pushed off it)
+	var side: Vector3 = dir.cross(Vector3.UP)
+	side = side.normalized() * 0.3 if side.length() > 0.001 else Vector3.RIGHT * 0.3
+	var shortest: float = target.distance_to(pos)
+	for off: Vector3 in [side, -side, Vector3(0, 0.3, 0)]:
+		var r2: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(target + off, pos + off + dir * margin)
+		r2.exclude = ex
+		var h2: Dictionary = space.intersect_ray(r2)
+		if not h2.is_empty():
+			shortest = minf(shortest, maxf(target.distance_to(h2["position"] as Vector3) - margin, minf(min_dist, dist)))
+	pos = target + dir * shortest
+	return pos
+
+
+static func _aabb_exit(a: AABB, o: Vector3, d: Vector3) -> float:
+	var tmax: float = INF
+	for i: int in 3:
+		if absf(d[i]) < 0.000001:
+			continue
+		tmax = minf(tmax, maxf((a.position[i] - o[i]) / d[i], (a.end[i] - o[i]) / d[i]))
+	return 0.0 if tmax == INF else maxf(tmax, 0.0)
+
+
+## World-space AABB of the given meshes (their own AABB pushed through their global transforms).
+static func meshes_aabb(meshes: Array) -> AABB:
+	var out: AABB
+	var first: bool = true
+	for m: Variant in meshes:
+		var mi: MeshInstance3D = m as MeshInstance3D
+		if mi == null or not mi.is_inside_tree():
+			continue
+		var b: AABB = mi.get_aabb()
+		var xf: Transform3D = mi.global_transform
+		for i: int in 8:
+			var p: Vector3 = xf * b.get_endpoint(i)
+			if first:
+				out = AABB(p, Vector3.ZERO)
+				first = false
+			else:
+				out = out.expand(p)
+	return out
+
+
+## Conservative world AABB of a crew actor (about 0.9 m wide, 1.9 m tall, follows its scale).
+static func actor_aabb(a: Node3D, half: float = 0.45, tall: float = 1.9) -> AABB:
+	var s: Vector3 = a.scale.abs()
+	return AABB(a.global_position - Vector3(half * s.x, 0.0, half * s.z), Vector3(half * 2.0 * s.x, tall * s.y, half * 2.0 * s.z))
+
 
 static func dolly(cam: Camera3D, to_pos: Vector3, look_target: Vector3, dur: float) -> Tween:
 	var from: Vector3 = cam.position
@@ -238,6 +325,109 @@ class Letterbox extends CanvasLayer:
 		_top.visible = h > 0.0
 		_bottom.visible = h > 0.0
 
+
+## The cinematic's own title card (a big comic plate in the CAPERS theme: navy plate, gold border, Bangers title).
+## The game's caption box is hidden during a cinematic, so this is the only text on screen. Driven by the clock.
+class TitleCard extends CanvasLayer:
+	var _plate: Control
+	var _label: Label
+	var y_frac: float = 0.77 ## vertical centre of the plate as a fraction of the viewport height
+
+	func _init() -> void:
+		layer = 42
+		visible = false
+		_plate = CineKit.PlatePanel.new()
+		_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_plate)
+		_label = Label.new()
+		_label.theme_type_variation = &"TitleLabel"
+		_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_label.add_theme_color_override("font_color", Color("fff3d6"))
+		_label.add_theme_color_override("font_outline_color", Color("0f1a3a"))
+		_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+		_label.add_theme_constant_override("outline_size", 14)
+		_label.add_theme_constant_override("shadow_offset_x", 5)
+		_label.add_theme_constant_override("shadow_offset_y", 6)
+		add_child(_label)
+
+	## age = seconds since the card was called, left = seconds until the cinematic ends.
+	func update_card(text: String, age: float, left: float) -> void:
+		var on: bool = age >= 0.0 and text != ""
+		visible = on
+		if not on:
+			return
+		var vp: Vector2 = get_viewport().get_visible_rect().size
+		var pop: float = CineKit.spring(CineKit.seg(age, 0.0, 0.5), 1.4, 5.0)
+		var fade: float = CineKit.smooth(CineKit.seg(left, 0.0, 0.3))
+		var fs: int = int(vp.y * 0.14)
+		_label.add_theme_font_size_override("font_size", fs)
+		_label.text = text
+		var sz: Vector2 = _label.get_minimum_size()
+		var w: float = minf(sz.x + vp.y * 0.12, vp.x * 0.92)
+		var h: float = vp.y * 0.2
+		var c: Vector2 = Vector2(vp.x * 0.5, vp.y * y_frac) # lower third by default, clear of the cinema bars
+		var k: float = lerpf(0.55, 1.0, pop)
+		for n: Control in [_plate, _label]:
+			n.size = Vector2(w, h)
+			n.pivot_offset = n.size * 0.5
+			n.position = c - n.size * 0.5
+			n.scale = Vector2.ONE * k
+			n.rotation = deg_to_rad(-2.5)
+			n.modulate.a = clampf(pop * 1.5, 0.0, 1.0) * fade
+
+
+## The slanted navy plate with a gold border and a red slash used by TitleCard.
+class PlatePanel extends Control:
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		var sk: float = h * 0.22
+		var pts: PackedVector2Array = PackedVector2Array([Vector2(sk, 0), Vector2(w, 0), Vector2(w - sk, h), Vector2(0, h)])
+		var shadow: PackedVector2Array = PackedVector2Array()
+		for p: Vector2 in pts:
+			shadow.append(p + Vector2(10, 12))
+		draw_colored_polygon(shadow, Color(0, 0, 0, 0.55))
+		draw_colored_polygon(pts, Color("0f1a3a"))
+		draw_colored_polygon(PackedVector2Array([Vector2(sk, 0), Vector2(sk + w * 0.035, 0), Vector2(w * 0.035, h), Vector2(0, h)]), Color("e63946"))
+		var closed: PackedVector2Array = pts.duplicate()
+		closed.append(pts[0])
+		draw_polyline(closed, Color("f5b800"), 7.0, true)
+
+
+## Hides the in-game UI for the length of a cinematic and puts it back (also when freed or skipped): every CanvasLayer
+## below the pause menu (layer < 35: HUD, prompts, caption box, waypoint and nameplates, level HUDs) except the
+## cinematic's own layers, the fade and the front end. Restores each layer to the state it was found in.
+class UiHider extends Node:
+	var _layers: Array[CanvasLayer] = []
+
+	func hide_ui(owner_node: Node) -> void:
+		restore()
+		for n: Node in owner_node.get_tree().root.find_children("*", "CanvasLayer", true, false):
+			var l: CanvasLayer = n as CanvasLayer
+			if l.layer >= 35 or not l.visible or owner_node.is_ancestor_of(l) or l is Fade or _in_front_end(l):
+				continue
+			l.visible = false
+			_layers.append(l)
+
+	func restore() -> void:
+		for l: CanvasLayer in _layers:
+			if is_instance_valid(l):
+				l.visible = true
+		_layers.clear()
+
+	func _in_front_end(n: Node) -> bool:
+		var p: Node = n.get_parent()
+		while p != null:
+			if p is FrontEndFlow:
+				return true
+			p = p.get_parent()
+		return false
+
+	func _exit_tree() -> void:
+		restore()
+
 # ------------------------------------------------------------------------------------------------ materials
 
 static var _res: Dictionary = {}
@@ -257,6 +447,31 @@ static func soft_dot() -> Texture2D:
 		t.fill_to = Vector2(0.5, 0.0)
 		_res["dot"] = t
 	return _res["dot"]
+
+## Soft vertical streak (bright in the middle, fading at both ends and to the sides) for rain.
+static func streak_tex() -> Texture2D:
+	if not _res.has("streak"):
+		var img: Image = Image.create(8, 64, false, Image.FORMAT_RGBA8)
+		for y: int in 64:
+			for x: int in 8:
+				var u: float = absf(x - 3.5) / 3.5
+				var v: float = absf(y - 31.5) / 31.5
+				var a: float = pow(maxf(1.0 - u, 0.0), 1.5) * pow(maxf(1.0 - v, 0.0), 0.9)
+				img.set_pixel(x, y, Color(1, 1, 1, a))
+		_res["streak"] = ImageTexture.create_from_image(img)
+	return _res["streak"]
+
+## Thin soft ring for rain splashes on wet ground.
+static func splash_tex() -> Texture2D:
+	if not _res.has("splash"):
+		var img: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y: int in 64:
+			for x: int in 64:
+				var d: float = Vector2(x - 31.5, y - 31.5).length() / 31.5
+				var a: float = exp(-pow((d - 0.82) / 0.1, 2.0)) * clampf((1.0 - d) * 6.0, 0.0, 1.0)
+				img.set_pixel(x, y, Color(1, 1, 1, a))
+		_res["splash"] = ImageTexture.create_from_image(img)
+	return _res["splash"]
 
 ## Four-point glint for sparkle (a soft core with a thin cross flare).
 static func star_tex() -> Texture2D:
@@ -626,20 +841,28 @@ class Rain extends MultiMeshInstance3D:
 	var area: Vector3 = Vector3(26, 11, 20)
 	var speed: float = 17.0
 	var count: int = 260
+	var ground_y: float = 0.03 ## local height of the ground the splash rings sit on
+	var _splash: MultiMeshInstance3D
+	var _splashes: int = 0
 
+	## Soft streaks with depth (near drops long and bright, far ones short and faint, all fading at both ends)
+	## and splash rings where the drops land on the ground.
 	static func make(parent: Node, count_: int = 260) -> Rain:
 		var r: Rain = Rain.new()
 		r.count = count_
 		var q: QuadMesh = QuadMesh.new()
-		q.size = Vector2(0.012, 0.42)
+		q.size = Vector2(0.03, 0.5)
 		var m: StandardMaterial3D = StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-		m.albedo_color = Color(0.75, 0.85, 1.0, 0.2)
+		m.vertex_color_use_as_albedo = true
+		m.albedo_texture = CineKit.streak_tex()
+		m.disable_receive_shadows = true
 		r.multimesh = MultiMesh.new()
 		r.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		r.multimesh.use_colors = true
 		r.multimesh.mesh = q
 		RenderingServer.multimesh_set_physics_interpolated(r.multimesh.get_rid(), false)
 		r.multimesh.instance_count = count_
@@ -647,14 +870,47 @@ class Rain extends MultiMeshInstance3D:
 		r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		r.custom_aabb = AABB(Vector3(-60, -5, -60), Vector3(120, 40, 120))
 		parent.add_child(r)
+		# splash rings on the ground (flat quads, scale and fade with a per-drop phase)
+		r._splashes = maxi(count_ / 3, 8)
+		r._splash = MultiMeshInstance3D.new()
+		var pm: PlaneMesh = PlaneMesh.new()
+		pm.size = Vector2.ONE
+		var sm: StandardMaterial3D = StandardMaterial3D.new()
+		sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		sm.vertex_color_use_as_albedo = true
+		sm.albedo_texture = CineKit.splash_tex()
+		sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		r._splash.multimesh = MultiMesh.new()
+		r._splash.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		r._splash.multimesh.use_colors = true
+		r._splash.multimesh.mesh = pm
+		RenderingServer.multimesh_set_physics_interpolated(r._splash.multimesh.get_rid(), false)
+		r._splash.multimesh.instance_count = r._splashes
+		r._splash.material_override = sm
+		r._splash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		r._splash.custom_aabb = r.custom_aabb
+		parent.add_child(r._splash)
 		return r
 
 	func evaluate(t: float, centre: Vector3) -> void:
 		for i: int in count:
+			var depth: float = CineKit.rnd(i, 5) # 0 near .. 1 far
 			var x: float = (CineKit.rnd(i, 1) - 0.5) * area.x
 			var z: float = (CineKit.rnd(i, 2) - 0.5) * area.z
 			var y: float = area.y - fposmod(CineKit.rnd(i, 3) * area.y + t * speed * (0.8 + 0.4 * CineKit.rnd(i, 4)), area.y)
-			multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(centre.x + x + y * 0.06, y, centre.z + z)))
+			var sc: float = lerpf(1.5, 0.55, depth)
+			var b: Basis = Basis.IDENTITY.scaled(Vector3(sc * (0.7 + 0.6 * CineKit.rnd(i, 6)), sc * (0.8 + 0.8 * CineKit.rnd(i, 7)), 1.0))
+			multimesh.set_instance_transform(i, Transform3D(b, Vector3(centre.x + x + y * 0.06, ground_y + y, centre.z + z)))
+			multimesh.set_instance_color(i, Color(0.78, 0.88, 1.0, lerpf(0.55, 0.14, depth)))
+		for i: int in _splashes:
+			var ph: float = fposmod(t * (1.5 + 1.2 * CineKit.rnd(i, 11)) + CineKit.rnd(i, 12), 1.0)
+			var sx: float = (CineKit.rnd(i, 13) - 0.5) * area.x * 0.8
+			var sz: float = (CineKit.rnd(i, 14) - 0.5) * area.z * 0.9
+			var rad: float = 0.06 + 0.34 * ph
+			_splash.multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3(rad, 1.0, rad)), Vector3(centre.x + sx, ground_y + 0.012, centre.z + sz)))
+			_splash.multimesh.set_instance_color(i, Color(0.8, 0.9, 1.0, 0.65 * (1.0 - ph) * (1.0 - ph)))
 
 # ------------------------------------------------------------------------------------------------ actors
 
