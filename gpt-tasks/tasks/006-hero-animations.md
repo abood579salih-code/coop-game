@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #41)
 
 # 006: Hero animation set (all 4 personalities)
 
