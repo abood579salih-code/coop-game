@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[node name="Hq" type="Node3D"]
+
+[node name="Players" type="Node3D" parent="."]
+
+[node name="Spawner" type="MultiplayerSpawner" parent="."]
+spawn_path = NodePath("../Players")
+
+[node name="SpawnPoints" type="Node3D" parent="."]
