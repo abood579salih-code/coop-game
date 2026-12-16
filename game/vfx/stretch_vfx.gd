@@ -18,7 +18,7 @@ var _wobble: float = 0.0
 
 
 func _ready() -> void:
-	lifetime = 0.8
+	lifetime = 0.9
 	var cyl: CylinderMesh = CylinderMesh.new()
 	cyl.top_radius = ARM_RADIUS
 	cyl.bottom_radius = ARM_RADIUS
@@ -131,12 +131,12 @@ func _on_play() -> void:
 		m.set_shader_parameter("tint", tint.lerp(Color.WHITE, 0.35))
 		m.set_shader_parameter("segments", 8.0)
 		m.set_shader_parameter("thickness", 0.28)
-		m.set_shader_parameter("fade_start", 0.55) # holds, so it is still there a third of a second after the snap
+		m.set_shader_parameter("fade_start", 0.8) # holds most of its 0.7 s life, still bright half a second after the snap
 		m.set_shader_parameter("gain", 3.0)
 		mi.material_override = m
 		ring_holder.add_child(mi)
-		tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, 0.5)
-		tw.tween_callback(ring_holder.queue_free).set_delay(0.5)
+		tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, 0.7)
+		tw.tween_callback(ring_holder.queue_free).set_delay(0.7)
 
 
 func _process(delta: float) -> void:

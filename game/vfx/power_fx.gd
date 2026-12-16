@@ -65,7 +65,7 @@ static func scale_changed(p: Player, old_scale: float, new_scale: float) -> void
 	if new_scale > old_scale:
 		# Grow: quick wind-up flash, then shockwave + first stomp + shake that fades with distance.
 		var parent: Node = p.get_parent()
-		PowerVFX.windup(parent, p.global_position, color, 1.6, WINDUP)
+		PowerVFX.windup(parent, p.global_position, color, 1.2, WINDUP, 0.9) # dimmer and smaller so it does not blow out under the shockwave
 		p.get_tree().create_timer(WINDUP).timeout.connect(func() -> void:
 			if not is_instance_valid(p) or not p.is_inside_tree():
 				return
@@ -146,7 +146,8 @@ static func phase_changed(p: Player, on: bool) -> void:
 		fx.set_active(true)
 		# 0.12 s wind-up ring on enter, then the whoosh (the ghost shell itself shows at once; gameplay is untouched)
 		var pc: Color = color_of(p.color_index)
-		PowerVFX.windup(p.get_parent(), p.global_position, pc, 1.5, WINDUP)
+		# strong gold ring, thick and wide so it reads at 9 m
+		PowerVFX.windup(p.get_parent(), p.global_position, pc.lerp(Color(1.0, 0.82, 0.2), 0.7), 2.6, WINDUP, 3.6, 0.34)
 		p.get_tree().create_timer(WINDUP).timeout.connect(func() -> void:
 			if is_instance_valid(fx) and fx.is_inside_tree() and fx.is_active():
 				fx.play(pc))

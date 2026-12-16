@@ -20,8 +20,8 @@ func _ready() -> void:
 
 func _on_play() -> void:
 	# Shockwave must still be clearly on screen ~0.35 s after play: big, thick, bright, holds before it fades (about 0.65 s).
-	burst_ring(6.5, 0.65, tint.lerp(Color.WHITE, 0.25), 0.0, 0.06, 0.34, 0.7, 3.2, Tween.TRANS_QUAD)
-	burst_ring(4.0, 0.55, Color(1, 1, 1, 1), 14.0, 0.08, 0.22, 0.6, 2.6, Tween.TRANS_QUAD)
+	burst_ring(6.5, 0.65, tint.lerp(Color.WHITE, 0.1), 0.0, 0.06, 0.3, 0.7, 2.3, Tween.TRANS_QUAD)
+	burst_ring(4.0, 0.55, tint, 14.0, 0.08, 0.2, 0.6, 1.5, Tween.TRANS_QUAD)
 	_dust(22, 4.5, 1.1)
 	# rocks: small dark blobs with gravity
 	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
@@ -43,7 +43,7 @@ func _on_play() -> void:
 
 ## One footstep while giant. Cheap: 8 particles + one ring.
 func stomp() -> void:
-	burst_ring(1.8, 0.35, Color(1, 1, 1, 0.6), 0.0)
+	burst_ring(1.8, 0.35, Color(1, 1, 1, 0.6), 0.0, 0.05, 0.12, 0.0, 1.2)
 	var d: GPUParticles3D = _dust(8, 2.0, 0.4)
 	get_tree().create_timer(1.2, false).timeout.connect(func() -> void: # stomp() can run for as long as the giant walks
 		if is_instance_valid(d):
