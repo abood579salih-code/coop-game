@@ -1,4 +1,4 @@
-Status: TODO
+Status: IN PROGRESS (codex)
 
 # 004: Power and fusion icons
 
