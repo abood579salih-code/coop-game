@@ -28,3 +28,82 @@ static func pick_ground(speed: float, crouching: bool, have: Array, m: MovementT
 		var authored: float = {&"walk": m.walk_clip_speed, &"jog": m.jog_clip_speed, &"sprint": m.sprint_clip_speed}[clip]
 		return {"clip": clip, "rate": stride_rate(speed, authored, m.rate_min, m.rate_max)}
 	return {"clip": &"run", "rate": stride_rate(speed, m.run_clip_speed, m.run_rate_min, m.run_rate_max)}
+
+
+## Stride amplitude for the one `run` clip below its slowest playback rate: the clip cannot play slower than
+## `rate_min`, so the limb swing is scaled toward the rest pose instead (shorter strides), and ground speed per
+## cycle matches the body speed. 1.0 at or above authored * rate_min, 0 when standing.
+static func stride_amp(speed: float, authored: float, rate_min: float) -> float:
+	return clampf(speed / maxf(authored * rate_min, 0.1), 0.0, 1.0)
+
+
+## Normalised time (0..1) in the `jump` clip to show for vertical speed `vy` (launch speed `v0`): the pose follows
+## the arc instead of the clock, so a long fall never runs past the clip's end into the standing pose.
+## Push-off 0.10 -> deepest tuck 0.5 at the apex -> legs reaching down to 0.72 when falling at 10 m/s or faster.
+static func air_clip_pos(vy: float, v0: float) -> float:
+	if vy >= 0.0:
+		return lerpf(0.5, 0.1, clampf(vy / maxf(v0, 0.1), 0.0, 1.0))
+	return lerpf(0.5, 0.72, clampf(-vy / 10.0, 0.0, 1.0))
+
+
+## Running bob of the hips (metres, model scale), from the run phase 0..1 (0 and 0.5 = legs passing, 0.25 and
+## 0.75 = feet furthest apart). A runner's centre of mass is lowest at mid-stance (legs passing) and highest in
+## flight; the `run` clip has it the wrong way round (a walk's bob), so this replaces it: returns the full
+## correction to add to the clip's hip height (`clip_dip` = the clip's own dip at stride extremes).
+static func run_bob(phase: float, amount: float, clip_dip: float) -> float:
+	var s: float = sin(TAU * phase)
+	return clip_dip * s * s - amount * (1.0 - s * s)
+
+
+## Pelvis yaw and roll (radians) for the run phase: the hip of the leg swinging forward goes forward, and the
+## pelvis drops a little toward the swing leg. x = yaw (+ turns the right hip forward), y = roll.
+static func pelvis_sway(phase: float, yaw_amp: float, roll_amp: float) -> Vector2:
+	var s: float = sin(TAU * phase)
+	return Vector2(yaw_amp * s, -roll_amp * s)
+
+
+## One step of a damped spring toward `target`. state = (x, v); `freq` in Hz-like rad/s, `zeta` 1 = no overshoot.
+static func spring_step(state: Vector2, target: float, freq: float, zeta: float, dt: float) -> Vector2:
+	var x: float = state.x
+	var v: float = state.y
+	# Semi-implicit Euler, sub-stepped so long frames stay stable.
+	var n: int = clampi(int(ceil(dt / 0.008)), 1, 8)
+	var h: float = dt / n
+	for i: int in n:
+		v += (-freq * freq * (x - target) - 2.0 * zeta * freq * v) * h
+		x += v * h
+	return Vector2(x, v)
+
+
+## Knee position for a two-bone leg (or arm) from root `a` reaching `target`, keeping the bend in the plane of the
+## current knee `b` (falls back to `pole` when the limb is straight). Lengths l1 (a-b) and l2 (b-foot) are kept.
+static func ik_knee(a: Vector3, b: Vector3, target: Vector3, l1: float, l2: float, pole: Vector3) -> Vector3:
+	var d: Vector3 = target - a
+	var dir: Vector3 = d.normalized() if d.length() > 0.0001 else Vector3.DOWN
+	var dist: float = clampf(d.length(), absf(l1 - l2) + 0.0001, l1 + l2 - 0.0001)
+	var cos_a: float = clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
+	var side: Vector3 = (b - a) - dir * dir.dot(b - a)
+	if side.length() < 0.005:
+		side = pole - dir * dir.dot(pole)
+	side = side.normalized() if side.length() > 0.0001 else Vector3.FORWARD
+	return a + dir * (l1 * cos_a) + side * (l1 * sqrt(maxf(0.0, 1.0 - cos_a * cos_a)))
+
+
+## Swing of `anim` away from `rest` scaled by `k` and capped at `max_angle` radians (shoulders: the crew rigs
+## have no clavicle weights, so big upper-arm swings drag the shoulder cap off the torso).
+static func limit_swing(rest: Quaternion, anim: Quaternion, k: float, max_angle: float) -> Quaternion:
+	var q: Quaternion = rest.slerp(anim, clampf(k, 0.0, 1.0))
+	var ang: float = rest.angle_to(q)
+	if ang > max_angle and ang > 0.0001:
+		q = rest.slerp(q, max_angle / ang)
+	return q
+
+
+## Spring kick for a landing at `fall_speed` m/s: soft at 2 m/s, hard at 24 m/s and above.
+static func landing_impulse(fall_speed: float, m: MovementTuning) -> float:
+	return lerpf(m.land_impulse_soft, m.land_impulse_hard, clampf((fall_speed - 2.0) / 22.0, 0.0, 1.0))
+
+
+## Horizontal speed multiplier right after a landing (heavy landings cost a little momentum).
+static func landing_speed_keep(fall_speed: float, m: MovementTuning) -> float:
+	return lerpf(1.0, m.hard_land_slow, clampf((fall_speed - m.hard_land_speed) / maxf(24.0 - m.hard_land_speed, 0.1), 0.0, 1.0))

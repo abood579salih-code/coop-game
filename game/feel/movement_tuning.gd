@@ -24,7 +24,7 @@ extends Resource
 @export var fall_gravity_mult: float = 1.4
 @export var cut_jump_mult: float = 2.2 ## extra gravity while rising with the key released (variable height)
 @export var apex_speed: float = 1.8 ## |vy| below this counts as the apex
-@export var apex_gravity_mult: float = 0.65 ## lighter gravity around the apex (hang time)
+@export var apex_gravity_mult: float = 0.65 ## lighter gravity around the apex of a jump, on both sides of the peak (hang time)
 @export var terminal_velocity: float = 38.0
 @export var coyote_time: float = 0.08 ## about 5 frames at 60 Hz
 @export var jump_buffer: float = 0.12
@@ -58,7 +58,24 @@ extends Resource
 @export var accel_pitch: float = 0.012 ## radians of pitch per m/s^2 of forward acceleration (leans into a start, back on a stop)
 @export var upper_body_lead: float = 0.55 ## share of the turn error the chest and head are already facing (turn-in-place lead)
 @export var upper_body_lead_max: float = 0.7 ## radians
-@export var land_squash_max: float = 0.22
+
+@export_group("Pose")
+## Procedural body language on the crew skeleton (feel/crew_pose.gd), all visual only. Distances in metres at scale 1.
+@export var lean_whole_body: float = 0.35 ## share of the forward lean that tilts the whole model (the rest bends at the hips)
+@export var jump_push_time: float = 0.07 ## take-off: the legs extend out of a crouch over this long (the jump itself is not delayed)
+@export var jump_push_drop: float = 0.13 ## hip drop at the start of the push-off
+@export var land_spring_freq: float = 13.0 ## rad/s of the leg-compression spring (landing, stop, mantle)
+@export var land_spring_damping: float = 0.8 ## 1 = no rebound
+@export var land_impulse_soft: float = 6.0 ## spring kick for a 2 m/s landing (peak compression about 0.2)
+@export var land_impulse_hard: float = 27.0 ## spring kick for a 24 m/s landing (peak compression about 0.85)
+@export var land_drop: float = 0.20 ## hip drop at full compression
+@export var land_torso: float = 0.45 ## radians of forward bend at full compression
+@export var crouch_drop: float = 0.30 ## hip drop when fully crouched
+@export var crouch_torso: float = 0.35 ## radians of forward bend when fully crouched
+@export var fall_arm_raise: float = 0.35 ## radians the arms open out when falling at 10 m/s or faster
+@export var step_smooth_rate: float = 22.0 ## /s the model catches up after a step-up snap
+@export var hard_land_speed: float = 14.0 ## fall speed (m/s) from which a landing briefly slows the run
+@export var hard_land_slow: float = 0.8 ## horizontal speed kept after the hardest landing (24 m/s fall)
 
 @export_group("Animation")
 ## Authored ground speed of each locomotion clip (m/s). The playback rate is speed / authored so feet do not slide.
@@ -121,3 +138,15 @@ static func speed_scale_for(body_scale: float) -> float:
 ## True while a buffered jump press and the coyote window overlap (a jump fires this tick).
 static func jump_fires(buffer_left: float, coyote_left: float) -> bool:
 	return buffer_left > 0.0 and coyote_left > 0.0
+
+
+## Gravity for this tick (Player._move): heavier falling, heavier rising with the key released (variable height),
+## and lighter within apex_speed of the peak of a jump on BOTH sides of it (the hang; walking off a ledge gets none).
+static func gravity_for(m: MovementTuning, vy: float, jump_held: bool, from_jump: bool) -> float:
+	if from_jump and absf(vy) < m.apex_speed and (jump_held or vy <= 0.0):
+		return m.gravity * m.apex_gravity_mult
+	if vy < 0.0:
+		return m.gravity * m.fall_gravity_mult
+	if vy > 0.0 and not jump_held:
+		return m.gravity * m.cut_jump_mult
+	return m.gravity

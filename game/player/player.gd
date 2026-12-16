@@ -114,6 +114,7 @@ var _slide_dir: Vector3 = Vector3.ZERO
 var _ground_y: float = 0.0 ## feet height when last on the floor
 var _was_on_floor: bool = true
 var _fall_speed: float = 0.0
+var _air_from_jump: bool = false ## airborne because of a jump (apex hang applies), not from walking off a ledge
 var _mantle_t: float = 0.0
 var _mantle_from: Vector3 = Vector3.ZERO
 var _mantle_to: Vector3 = Vector3.ZERO
@@ -159,6 +160,7 @@ func _ready() -> void:
 	_make_name_label()
 	collision_mask |= 16 # also collide with layer 5 "decor" (set-dressing boxes, art/dress/decor_collision.gd); guard sight rays use mask 1 and ignore it
 	floor_snap_length = 0.35
+	floor_constant_speed = true # same ground speed up and down ramps (no slow crawl uphill, no surge downhill)
 	feel = PlayerFeel.new()
 	feel.name = "Feel"
 	add_child(feel)
@@ -385,16 +387,13 @@ func _move(delta: float) -> void:
 		if sliding:
 			sliding = false
 			_set_crouch(false)
+		_air_from_jump = true
 		Sfx.play_at(&"jump", global_position, 0.0, 1.0, self)
 		if feel != null:
 			feel.on_jump()
-	var g: float = t.gravity
-	if velocity.y < 0.0:
-		g *= t.fall_gravity_mult
-	elif velocity.y > 0.0 and not input_source.is_pressed(&"jump"):
-		g *= t.cut_jump_mult
-	elif absf(velocity.y) < t.apex_speed:
-		g *= t.apex_gravity_mult ## hang at the top of a held jump
+	if on_floor and velocity.y <= 0.0:
+		_air_from_jump = false
+	var g: float = MovementTuning.gravity_for(t, velocity.y, input_source.is_pressed(&"jump"), _air_from_jump)
 	if ladder_contacts > 0 and move_in.y < -0.1:
 		velocity.y = CLIMB_SPEED # drawn ladders: push forward to climb
 	elif not on_floor:
@@ -419,6 +418,10 @@ func _move(delta: float) -> void:
 	elif not _was_on_floor:
 		if _fall_speed > 2.0:
 			landed.emit(_fall_speed)
+			# A heavy landing costs a little momentum (none below tuning.hard_land_speed).
+			var keep: float = Gait.landing_speed_keep(_fall_speed, t)
+			velocity.x *= keep
+			velocity.z *= keep
 		_fall_speed = 0.0
 	else:
 		_fall_speed = 0.0
@@ -540,6 +543,8 @@ func _try_step_up(delta: float) -> void:
 	var rise: float = max_h - down.get_travel().length()
 	if rise > 0.02:
 		global_position.y += rise + 0.01
+		if feel != null:
+			feel.on_step_up(rise + 0.01) # the model eases up the step instead of popping
 
 
 # --- mantle ------------------------------------------------------------------
