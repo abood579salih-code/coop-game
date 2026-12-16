@@ -9,6 +9,9 @@ static var _mesh: CapsuleMesh
 static var _nose: BoxMesh
 static var _mat: StandardMaterial3D
 
+## Set false (before add_child) to keep the gray-box capsule, e.g. in tests that only need the API.
+var use_rigged_visual: bool = DisplayServer.get_name() != "headless"
+
 var _mark: Label3D
 var _speech: Label3D
 var _speech_left: float = 0.0
@@ -33,6 +36,12 @@ func _ready() -> void:
 	nose.mesh = _nose
 	nose.position = Vector3(0.0, 1.5, -0.5)
 	add_child(nose)
+	# Interim rigged body (crew GLB). On failure the gray-box capsule stays, same pattern as Player._setup_crew.
+	if use_rigged_visual and GuardVisual.attach(self):
+		body.hide()
+		nose.hide()
+	elif use_rigged_visual:
+		push_warning("guard visual failed to load for %s, using capsule" % name)
 	_mark = _label(2.3, 96)
 	_speech = _label(2.8, 40)
 
