@@ -172,6 +172,11 @@ static func _level_01(rig: LightingRig, world: Node3D) -> void:
 	rig.probe("ProbeSecurity", Vector3(14, 9.0, 10), Vector3(24, 6, 16), true, Color(0.6, 0.72, 0.95), 0.2)
 	rig.probe("ProbeVault", Vector3(66, 9.0, 14), Vector3(24, 6, 24), true, Color(0.7, 0.8, 1.0), 0.15)
 
+	# Gold getaway route: the three exits glow gold once the getaway starts (gold means "go here").
+	rig.route_light("RouteCar", Vector3(9, 2.6, 43), 9.0, 9.0)
+	rig.route_light("RouteZip", Vector3(75, 8.6, 37), 9.0, 9.0)
+	rig.route_light("RouteLongWay", Vector3(2, 2.6, 48), 7.0, 8.0)
+
 	# Alarm beacons.
 	for p: Vector3 in [Vector3(20, 4.9, 41), Vector3(60, 4.9, 41), Vector3(14, 5.0, 14), Vector3(40, 5.0, 8),
 			Vector3(40, 5.0, 34), Vector3(66, 5.0, 25), Vector3(14, 11.0, 10), Vector3(40, 11.0, 6), Vector3(66, 11.0, 14)]:

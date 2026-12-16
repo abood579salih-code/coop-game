@@ -46,6 +46,9 @@ var _base_moon_energy: float
 var _base_sat: float = 1.08
 var _alarm: float = 0.0
 var _alarm_target: float = 0.0
+var _route_lights: Array[Light3D] = []
+var _route: float = 0.0
+var _route_target: float = 0.0
 var _zones: Array[Dictionary] = [] ## [{box: AABB, exposure: float}], first match wins; no match = EXPOSURE_STREET
 var _exposure: float = EXPOSURE_STREET
 var _look: int = 0
@@ -182,6 +185,7 @@ func spot(nm: String, pos: Vector3, target: Vector3, color: Color, energy: float
 
 
 func _register(l: Light3D, shadow_priority: int) -> void:
+	l.set_meta("base_color", l.light_color)
 	_lights.append(l)
 	if shadow_priority > 0:
 		_shadow_candidates.append({"light": l, "prio": shadow_priority})
@@ -190,6 +194,16 @@ func _register(l: Light3D, shadow_priority: int) -> void:
 ## A street lamp pool: a downward sodium spot.
 func street_lamp(nm: String, pos: Vector3, shadow_priority: int = 0, energy: float = 16.0) -> SpotLight3D:
 	return spot(nm, pos, pos + Vector3.DOWN, SODIUM, energy, 16.0, 64.0, shadow_priority, 1.2, 1.5)
+
+
+## Gold getaway-route marker: dark until the GETAWAY phase, then fades in (gold means "go here"). Not tinted by the alarm.
+func route_light(nm: String, pos: Vector3, energy: float = 7.0, light_range: float = 8.0) -> OmniLight3D:
+	var l: OmniLight3D = omni(nm, pos, GOLD, 0.0, light_range, 0, 1.4, 4.0)
+	l.set_meta("route_energy", energy)
+	l.set_meta("is_route", true)
+	l.light_specular = 0.2
+	_route_lights.append(l)
+	return l
 
 
 # ---- Reflection probes -----------------------------------------------------------------------------------------------
@@ -334,6 +348,7 @@ func _refresh_alarm_target() -> void:
 	if Cli.has("force-alarm"):
 		t = 1.0
 	_alarm_target = t
+	_route_target = 1.0 if Game.phase == Game.Phase.GETAWAY or Cli.has("force-alarm") else 0.0
 	set_process(true)
 
 
@@ -367,6 +382,7 @@ func _update_exposure(delta: float) -> void:
 func _process(delta: float) -> void:
 	_update_exposure(delta)
 	_alarm = move_toward(_alarm, _alarm_target, delta * 1.6)
+	_route = move_toward(_route, _route_target, delta * 0.8)
 	if _alarm > 0.0:
 		var spin: float = delta * (3.2 + 2.2 * _alarm)
 		for b: Node3D in _beacons:
@@ -374,7 +390,7 @@ func _process(delta: float) -> void:
 	_apply_alarm_look()
 	if _finish != null:
 		_finish.set_alarm(_alarm)
-	if _alarm <= 0.0 and _alarm_target <= 0.0 and _zones.is_empty():
+	if _alarm <= 0.0 and _alarm_target <= 0.0 and _route <= 0.0 and _route_target <= 0.0 and _zones.is_empty():
 		set_process(false)
 
 
@@ -383,7 +399,15 @@ func _apply_alarm_look() -> void:
 	if env == null:
 		return
 	var a: float = _alarm
-	env.ambient_light_color = _base_ambient.lerp(ALARM_AMBIENT, a * 0.5)
+	env.ambient_light_color = _base_ambient.lerp(ALARM_AMBIENT, a * 0.8)
+	# Every practical light bleeds toward villain red as the alarm rises (route lights stay gold).
+	for l: Light3D in _lights:
+		if is_instance_valid(l) and not l.has_meta("is_route"):
+			l.light_color = (l.get_meta("base_color") as Color).lerp(Color(1.0, 0.16, 0.10), a * 0.7)
+	var pulse: float = 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
+	for r: Light3D in _route_lights:
+		if is_instance_valid(r):
+			r.light_energy = float(r.get_meta("route_energy")) * _route * pulse
 	env.fog_light_color = _base_fog.lerp(Color(0.25, 0.03, 0.05), a * 0.7)
 	env.adjustment_saturation = _base_sat + 0.12 * a
 	env.adjustment_contrast = 1.2 + 0.08 * a

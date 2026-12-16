@@ -34,6 +34,9 @@ var _target: float = 100.0
 var _guard_count: int = 60
 var _prop_count: int = 400
 var _preset: String = "recommended"
+## --level=level_01: measure the real level (its own lighting, dressing and props) with a flythrough instead of the synthetic arena.
+var _level: String = ""
+const LEVEL_PATHS: Dictionary = {"level_01": "res://levels/level_01/level_01.tscn"}
 var _use_vfx: bool = true
 var _out_dir: String = "user://perf"
 
@@ -68,11 +71,18 @@ func _ready() -> void:
 	_rng.seed = 20261215 # same layout every run, so results are comparable
 	_apply_display()
 	_apply_preset()
-	_build_environment()
-	_build_arena()
-	_build_props()
-	_build_players()
-	_build_guards()
+	_level = Cli.get_value("level", "")
+	if _level != "" and LEVEL_PATHS.has(_level):
+		_use_vfx = false
+		Game.level_name = _level
+		add_child((load(LEVEL_PATHS[_level]) as PackedScene).instantiate()) # builds its own dressing and lighting
+	else:
+		_level = ""
+		_build_environment()
+		_build_arena()
+		_build_props()
+		_build_players()
+		_build_guards()
 	_build_camera()
 	_build_overlay()
 	_real_vfx = _use_vfx and ResourceLoader.exists(VFX_DIR + "shrink_vfx.tscn")
@@ -324,7 +334,7 @@ func _build_guards() -> void:
 func _build_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 80.0 # same as the player camera
-	_camera.far = 200.0
+	_camera.far = 200.0 if _level == "" else 400.0
 	add_child(_camera)
 	_camera.make_current()
 	_update_camera(0.0)
@@ -343,7 +353,25 @@ func _build_overlay() -> void:
 
 ## Fixed flythrough: a slow orbit that dips to player height, swings wide, then overflies the
 ## whole hall. Depends only on scene time, so every run sees the same shots.
+const LEVEL_PATH: Array[Vector3] = [Vector3(40, 2.2, 46), Vector3(14, 2.0, 12), Vector3(14, 3.0, 28), Vector3(40, 2.2, 10),
+		Vector3(40, 4.0, 30), Vector3(66, 2.2, 28), Vector3(40, 8.0, 25), Vector3(66, 8.5, 14), Vector3(40, 2.2, 46)]
+const LEVEL_LOOK: Array[Vector3] = [Vector3(40, 4.0, 40), Vector3(14, 2.0, 2), Vector3(4, 2.5, 18), Vector3(40, 3.0, 25),
+		Vector3(40, 4.0, 25), Vector3(66, 2.0, 14), Vector3(40, 8.0, 20), Vector3(66, 7.0, 20), Vector3(40, 4.0, 40)]
+const LEVEL_LEG: float = 3.5 # seconds per waypoint leg
+
+
+func _update_level_camera(t: float) -> void:
+	var f: float = fposmod(t / LEVEL_LEG, float(LEVEL_PATH.size() - 1))
+	var i: int = int(f)
+	var u: float = smoothstep(0.0, 1.0, f - float(i))
+	_camera.position = LEVEL_PATH[i].lerp(LEVEL_PATH[i + 1], u)
+	_camera.look_at(LEVEL_LOOK[i].lerp(LEVEL_LOOK[i + 1], u), Vector3.UP)
+
+
 func _update_camera(t: float) -> void:
+	if _level != "":
+		_update_level_camera(t)
+		return
 	var a: float = t * 0.21
 	var radius: float = 20.0 + 14.0 * sin(t * 0.13)
 	var height: float = 7.0 + 5.5 * sin(t * 0.17 + 1.0)
