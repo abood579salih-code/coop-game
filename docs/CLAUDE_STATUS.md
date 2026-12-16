@@ -65,5 +65,6 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/002-big-guy-model` | 002 · Big Guy suit | DONE (PR #32) |
+| `gpt/011-guard-variants` | 011 · Five guard designs | IN PROGRESS (codex) |
 
 Main branch: `claude/project-thread-ruot4w`.
