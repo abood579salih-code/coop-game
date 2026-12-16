@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #40)
 
 # 005: Comedy writing pack
 

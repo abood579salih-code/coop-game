@@ -1,0 +1,152 @@
+[
+  {
+    "id": "guard_01",
+    "mood": "fooled",
+    "text": "Fine. Tell payroll the extra shoulder gets docked for lateness."
+  },
+  {
+    "id": "guard_02",
+    "mood": "fooled",
+    "text": "Move along. The clipboard people are always shaped like that."
+  },
+  {
+    "id": "guard_03",
+    "mood": "fooled",
+    "text": "Ah, knee drill. I missed the last one and my trousers got written up."
+  },
+  {
+    "id": "guard_04",
+    "mood": "fooled",
+    "text": "Stereo boots? Budget cuts everywhere and you get stereo boots."
+  },
+  {
+    "id": "guard_05",
+    "mood": "fooled",
+    "text": "Break room's that way. Try the wide door this time."
+  },
+  {
+    "id": "guard_06",
+    "mood": "fooled",
+    "text": "That zipper's got better manners than my supervisor."
+  },
+  {
+    "id": "guard_07",
+    "mood": "fooled",
+    "text": "I see the hat passed. Congratulations to the hat."
+  },
+  {
+    "id": "guard_08",
+    "mood": "fooled",
+    "text": "Sign here. And here, where you signed yesterday."
+  },
+  {
+    "id": "guard_09",
+    "mood": "fooled",
+    "text": "Union limp? Right. I won't put it in the shift notes."
+  },
+  {
+    "id": "guard_10",
+    "mood": "fooled",
+    "text": "Carry on. I'll tell the door to expect a little extra paperwork."
+  },
+  {
+    "id": "guard_11",
+    "mood": "unsure",
+    "text": "Why did your elbow just ask me for a chair?"
+  },
+  {
+    "id": "guard_12",
+    "mood": "unsure",
+    "text": "Hold still. Your badge is moving against traffic."
+  },
+  {
+    "id": "guard_13",
+    "mood": "unsure",
+    "text": "Was that a cough or a vote?"
+  },
+  {
+    "id": "guard_14",
+    "mood": "unsure",
+    "text": "Your boots disagree on which way we're facing."
+  },
+  {
+    "id": "guard_15",
+    "mood": "unsure",
+    "text": "I've seen worse suits. I just can't remember when."
+  },
+  {
+    "id": "guard_16",
+    "mood": "unsure",
+    "text": "Did your collar just say 'present'?"
+  },
+  {
+    "id": "guard_17",
+    "mood": "unsure",
+    "text": "How many lunches did you say you brought?"
+  },
+  {
+    "id": "guard_18",
+    "mood": "unsure",
+    "text": "Your belt is making a noise like a folding table."
+  },
+  {
+    "id": "guard_19",
+    "mood": "unsure",
+    "text": "I'm going to need the face above the zipper to answer."
+  },
+  {
+    "id": "guard_20",
+    "mood": "unsure",
+    "text": "You turned left in three separate installments."
+  },
+  {
+    "id": "guard_21",
+    "mood": "alarmed",
+    "text": "That jacket just evacuated!"
+  },
+  {
+    "id": "guard_22",
+    "mood": "alarmed",
+    "text": "Four faces on one badge is a new record. Call it in!"
+  },
+  {
+    "id": "guard_23",
+    "mood": "alarmed",
+    "text": "Stop! Your bottom half is running the wrong way!"
+  },
+  {
+    "id": "guard_24",
+    "mood": "alarmed",
+    "text": "The visitor has shed a person! Sound the alarm!"
+  },
+  {
+    "id": "guard_25",
+    "mood": "alarmed",
+    "text": "Nobody authorized a human staircase!"
+  },
+  {
+    "id": "guard_26",
+    "mood": "alarmed",
+    "text": "Your hat is on the floor and you're still wearing it!"
+  },
+  {
+    "id": "guard_27",
+    "mood": "alarmed",
+    "text": "Lock the door! The coat has started talking back!"
+  },
+  {
+    "id": "guard_28",
+    "mood": "alarmed",
+    "text": "I counted eight shoes. I'm done doing math alone!"
+  },
+  {
+    "id": "guard_29",
+    "mood": "alarmed",
+    "text": "That wasn't a sneeze. Three people said 'bless you'!"
+  },
+  {
+    "id": "guard_30",
+    "mood": "alarmed",
+    "text": "Code red! The employee has come apart at the seams!"
+  }
+]
