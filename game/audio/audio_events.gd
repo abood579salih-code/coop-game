@@ -101,17 +101,18 @@ const EVENTS: Dictionary = {
 	&"thud": {"files": ["interact/thud.ogg"], "range": 35.0, "pitch": [0.9, 1.1]},
 
 	# --- Stingers -------------------------------------------------------------------------------------------------
-	&"win": {"files": ["music/victory_sting.ogg"], "bus": &"Music"},
-	&"lose": {"files": ["music/fail_sting.ogg"], "bus": &"Music"},
+	&"win": {"files": ["music/ost/ost_victory.ogg"], "bus": &"Music"},
+	&"lose": {"files": ["music/ost/ost_busted.ogg"], "bus": &"Music"},
 	&"heist_success": {"files": ["stingers/heist_success.ogg"], "bus": &"UI", "duck": 10.0},
 	&"heist_failed": {"files": ["stingers/heist_failed.ogg"], "bus": &"UI", "duck": 10.0},
 	&"level_up": {"files": ["stingers/level_up.ogg"], "bus": &"UI", "duck": 8.0},
 	&"oops": {"files": ["stingers/oops_banjo.ogg"], "duck": 5.0},
 
 	# --- Music (driven by AudioMusic, not played directly) ----------------------------------------------------------
-	&"music_menu": {"files": ["music/menu_theme.ogg"], "bus": &"Music", "loop": true},
-	&"music_stealth": {"files": ["music/stealth_loop.ogg"], "bus": &"Music", "loop": true},
-	&"music_chase": {"files": ["music/chase_loop.ogg"], "bus": &"Music", "loop": true},
+	&"music_menu": {"files": ["music/ost/ost_title.ogg"], "bus": &"Music", "loop": true},
+	&"music_stealth": {"files": ["music/ost/ost_stealth_museum.ogg"], "bus": &"Music", "loop": true},
+	&"music_chase": {"files": ["music/ost/ost_chase.ogg"], "bus": &"Music", "loop": true},
+	&"music_hq": {"files": ["music/ost/ost_hq.ogg"], "bus": &"Music", "loop": true},
 
 	# --- Ambience beds (2D) and emitters (3D) ----------------------------------------------------------------------
 	&"amb_museum": {"files": ["ambience/museum_room_tone.ogg"], "bus": &"Ambience", "loop": true},
