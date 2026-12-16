@@ -60,7 +60,38 @@ Pure math is covered by `game/tests/test_camera_clip.gd`.
 | Camera `h_offset` / `shoulder` | 0.7 | 0.55 | Player sits closer to screen centre (player.tscn Camera, player_camera.gd). |
 | `cam_bob_walk` / `cam_bob_sprint` | 0.012 / 0.032 | 0.004 / 0.0107 | One third: the bounce belongs to the character, not the camera. |
 
-Speed lines: `PlayerFeel.sprint_intensity_changed(k)` already exists for the HUD and DustFx puffs run while sprinting, so no new vfx was added. Landing squash already exists in `PlayerFeel._process` (a spring on the crew node scale, impulse scaled by fall speed, capped by `land_squash_max` 0.22); the collider is untouched.
+Speed lines: `PlayerFeel.sprint_intensity_changed(k)` already exists for the HUD and DustFx puffs run while sprinting, so no new vfx was added. Landing squash on the crew node scale was removed in the human pass below (it read as rubber/lego); landings now bend the knees through `CrewPose`.
+
+## Human pass: shoulder pop, run and jump (old / new / why)
+
+Owner feedback: shoulder pops out while running, movement like a toy, jump stiff like lego.
+
+**Shoulder pop, root cause (measured).** The crew rigs from `tools/blender/rig_meshy.py` have no clavicle weights, and the arm mask `ramp(sz+.115-z,.04)` skins the shoulder cap to `UpperArm` up to about 9 cm above the shoulder joint (hundreds of vertices per model with UpperArm weight > 0.25 at +3 to +9 cm). The `run` clip swings `UpperArm` from -55 to +29 degrees, so the top of the shoulder rotates around the joint and lifts off the torso. Measured with a skinning script (shoulder-cap vertices in the Chest frame vs rest, 16 run frames): showoff mean 2.5 cm / worst 10.4 cm, heavy 2.1 / 10.3, menace 1.8 / 6.7, professional 2.3 / 7.7. The upper-body lead and the crew lean/scale do not change it (lead 0 vs 0.7: identical numbers; the arms follow the chest). After the fix: showoff 0.9 / 5.1, heavy 0.8 / 5.5, menace 0.6 / 2.9, professional 0.8 / 3.4. The proper fix belongs in `rig_meshy.py` (lower that arm mask cap to about +0.04 and weight the shoulder bone); until then `CrewVisual.relax_shoulder_weights` moves most of that weight to Chest at load.
+
+| Value | Old | New | Why |
+|---|---|---|---|
+| Upper-arm swing (`CrewPose.arm_swing` / `arm_swing_max`) | clip as authored (-55..+29 deg) | x0.62, capped 34 deg (0.3 when carrying, less in hard turns) | Shoulder pop; arms pump from the elbow instead. |
+| Elbow bend while running (`elbow_bend`) | 49-58 deg | +26 deg | Runners keep elbows near 90 deg. |
+| Arm tuck (`arm_tuck`) | none | 7 deg in | Arms swung out of the A-pose read as flailing from behind. |
+| Shoulder-cap skin weights | UpperArm up to +9 cm above the joint | faded to 30 percent by +8 cm (inside the joint only), rest to Chest | Same; done once per mesh in the RenderingServer skin buffer. |
+| Run bob (`CrewPose.bob`, `Gait.run_bob`) | clip dips hips 4.2 cm at stride extremes (a walk's bob) | clip dip undone, 2.8 cm low at mid-stance (scaled with speed) | Runner's centre of mass is lowest at mid-stance. |
+| Pelvis sway (`pelvis_yaw` / `pelvis_roll`) | none | 6 / 2.5 deg with the stride | Hips swing with the legs. |
+| Shoulder counter-rotation | clip twisted spine+chest WITH the pelvis (+12 deg) | chest set to -5 deg against the pelvis | Contralateral arm/shoulder swing. |
+| Upper-body lead | 0.3/0.4/0.1/0.2 of lead on spine/chest/neck/head | same, each bone capped at 0.3 rad | Never folds one joint. |
+| Low-speed run (`Gait.stride_amp`) | clip clamped at rate 0.6 below 3.3 m/s, feet skated | limb swing scaled toward rest below 3.3 m/s, smoothed | Stride length matches speed. |
+| Forward lean (`lean_whole_body`) | 100 percent whole model from the feet | 35 percent whole model, 65 percent bent at the hips; head counters 60 percent | A body pivoting at the feet looked like a toy. |
+| Landing (`land_spring_*`, `land_impulse_*`, `land_drop`, `land_torso`) | crew node squashed (scale y down to 0.78) | hips drop with two-bone leg IK (feet planted), torso bends; 5 / 10.5 / 24 m/s fall: 5.2 / 8.2 / 15.8 cm drop, peak at 0.083 s, settled 0.32-0.37 s, no rebound | Human compression, no rubber scale. |
+| Jump push-off (`jump_push_time` / `jump_push_drop`) | 5 percent scale stretch | starts 13 cm crouched, legs extend over 0.07 s while the body already rises | Anticipation without delaying the jump. |
+| Air pose (`Gait.air_clip_pos`) | `jump` clip by the clock, ended in the standing pose after 1.04 s | posed from vertical speed: 0.1 launch, 0.5 tuck at apex, 0.72 falling; torso leans in while rising, arms open up to `fall_arm_raise` 0.35 rad when falling | No stiff standing pose in long falls. |
+| Apex hang (`MovementTuning.gravity_for`) | x0.65 only on the rising side | x0.65 within 1.8 m/s on both sides of the peak, only after a jump | The hang was cut in half by the fall multiplier. Held jump air time 0.675 -> 0.725 s, height unchanged. |
+| Hard landing (`hard_land_speed` / `hard_land_slow`) | none | from 14 m/s fall, keep down to 80 percent of horizontal speed at 24 m/s | Weight on big drops; normal jumps (about 10.5 m/s) unaffected. |
+| Step-up | body and model snapped up to 0.36 m in one tick | model eases up (`step_smooth_rate` 22 /s) | No pop on stairs. |
+| `floor_constant_speed` | false | true | Same speed up and down ramps. |
+| Crouch pose (`crouch_drop` / `crouch_torso`) | crew scale y x0.78 | hips 0.30 m down with knee IK, 0.35 rad forward | Reads as a crouch, not a squashed model. |
+
+Everything above is visual only (CrewPose on the crew skeleton, `CrewVisual`/`PlayerFeel` on every peer from the replicated velocity), except `gravity_for`, the hard-landing slow, and `floor_constant_speed` (owner physics). Remote peers detect take-off from the replicated vertical speed. Before/after sheets: `/mnt/project-files/before_after/20261216_1623_*`.
+
+Locomotion clip sources (not imported): Quaternius Universal Animation Library 1 and 2 (walk, jog, sprint, jump, land on one humanoid rig, glTF; the pack pages and OpenGameArt list it as CC0, confirm the licence file in the download before importing): https://quaternius.com/packs/universalanimationlibrary.html, https://opengameart.org/content/universal-animation-library, https://quaternius.com/packs/universalanimationlibrary2.html. Retargeting needs a bone map to the 19-bone crew rig (Hips/Spine/Chest/Neck/Head/Shoulder/UpperArm/LowerArm/Hand/UpperLeg/LowerLeg/Foot). Mixamo clips are free to use but not CC0 and cannot be redistributed as files.
 
 ## Sprint reasons
 
@@ -78,4 +109,5 @@ HUD hookup: after the local player spawns, `player.sprint_blocked.connect(func(r
 
 - Sprint is silently dead while crouching, carrying (solo and duo carry can disable it via `DifficultyRules`), inside the Big Guy suit, behind the tutorial gate (the Mug in level 00 blocks sprint, `game/levels/level_00/tutorial_comms.gd`), and frozen (knocked out, caged, rooted). `Player.sprint_blocked` now reports why (see Sprint reasons); the HUD owner still needs to show it.
 - Animation clips missing from all four crew glbs (`game/assets/models/crew/{showoff,heavy,menace,professional}.glb`). Checked with Godot: each has only `high_five`, `idle`, `jump`, `power_up`, `run`. `gait.gd` and `crew_visual.gd` look for these and fall back to `run` plus procedural lean: `walk`, `jog`, `sprint`, `fall`, `crouch_idle`, `crouch_walk`, `knocked_out`, `jump_start`, `land_soft`, `land_hard`, `stop`, `turn_180`, `slide`, `mantle`. Request for GPT (task 019): priority `walk`, `jog`, `sprint`, `fall`, `knocked_out`, then crouch pair, then the one-shots. Authored speeds expected: walk 1.6, jog 4.0, sprint 7.0 m/s (`MovementTuning` animation group).
+- `crouching` / `crouch_amount` are not replicated, so other peers do not see the crouch pose (pre-existing).
 - The ceiling case (camera pitched down under a 3.1 m ceiling) rendered with no visible before/after difference in my lab scene, so only the wall pair was saved.
