@@ -125,12 +125,13 @@ func _make_row() -> Dictionary:
 	_margins(name_plate, 24, 8, 20, 8)
 	var h: HBoxContainer = HBoxContainer.new()
 	h.add_theme_constant_override(&"separation", 8)
-	h.custom_minimum_size.x = NAME_W - 44.0
 	Comic.plate_content(name_plate).add_child(h)
 	var nl: Label = Comic.label(h, "", &"TLabel")
 	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	nl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	# Room for a full 12-character name at the label size (widest realistic caps), so it is never clipped.
+	nl.custom_minimum_size.x = ceilf(nl.get_theme_font(&"font").get_string_size("MARIGOLD-LOW", HORIZONTAL_ALIGNMENT_LEFT, -1, Comic.T_LABEL).x) + 6.0
 	d["name"] = nl
 	var dist: Label = Comic.label(h, "", &"TLabel")
 	dist.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

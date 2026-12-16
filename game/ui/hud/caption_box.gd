@@ -24,6 +24,8 @@ const STRIPE: float = 8.0
 const TAB_HEIGHT: float = 34.0
 const TAB_OVERLAP: float = 6.0
 const TAB_INSET: float = 16.0
+const TEXT_SLACK: float = 6.0
+const GROUP: StringName = &"caption_box"
 
 var _box: Control
 var _plate: Control
@@ -34,10 +36,13 @@ var _color: Color = Comic.CREAM
 var _speaker: String = ""
 var _showing: bool = false
 var _motion: Tween
+var _height: float = 0.0 ## current plate height (tweened on a resize)
+var _size_tween: Tween
 
 
 func _ready() -> void:
 	layer = 30
+	add_to_group(GROUP)
 	HudSettings.ensure_loaded()
 	make_root()
 	_box = Control.new()
@@ -160,17 +165,43 @@ func _place() -> void:
 	var c: MarginContainer = Comic.plate_content(_plate)
 	c.add_theme_constant_override(&"margin_left", int(pad + STRIPE))
 	c.add_theme_constant_override(&"margin_right", int(pad))
-	c.add_theme_constant_override(&"margin_top", int(PAD_Y))
-	c.add_theme_constant_override(&"margin_bottom", int(PAD_Y))
-	_text.custom_minimum_size = Vector2(tw, lines * LINE_HEIGHT)
-	var sz: Vector2 = Vector2(tw + 2.0 * pad + STRIPE, h)
+	c.add_theme_constant_override(&"margin_top", int(PAD_Y - TEXT_SLACK * 0.5))
+	c.add_theme_constant_override(&"margin_bottom", int(PAD_Y - TEXT_SLACK * 0.5))
+	# The label needs a few px beyond lines * LINE_HEIGHT or it trims the last line with an ellipsis (negative line_spacing).
+	_text.custom_minimum_size = Vector2(tw, lines * LINE_HEIGHT + TEXT_SLACK)
+	var sz: Vector2 = Vector2(tw + 2.0 * pad + STRIPE, h) # 74 px for one line, 116 for two
+	_target_size = sz
+	_cs = cs
+	_scale = sc
+	if _height <= 0.0 or not _box.visible or Comic.reduce_motion() or _height == h:
+		_height = h
+		_apply_size(sz)
+	else:
+		if _size_tween != null and _size_tween.is_valid():
+			_size_tween.kill()
+		_size_tween = create_tween()
+		_size_tween.tween_method(func(v: float) -> void: _apply_size(Vector2(_target_size.x, v)), _height, h, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_size_tween.tween_callback(func() -> void: _height = _target_size.y)
+	_place_tab()
+
+
+var _target_size: Vector2 = Vector2.ZERO
+var _cs: Vector2 = Vector2(1920, 1080)
+var _scale: float = 1.0
+
+
+func _apply_size(sz: Vector2) -> void:
 	_plate.custom_minimum_size = sz
 	_plate.size = sz
 	_plate.position = Vector2.ZERO
 	_box.size = sz
-	_box.scale = Vector2(sc, sc)
+	_box.scale = Vector2(_scale, _scale)
 	_box.pivot_offset = Vector2(sz.x * 0.5, sz.y)
-	_box.position = Vector2((cs.x - sz.x) * 0.5, BOTTOM_EDGE - sz.y)
+	_box.position = Vector2((_cs.x - sz.x) * 0.5, BOTTOM_EDGE - sz.y)
+
+
+func _place_tab() -> void:
 	var tsz: Vector2 = _tab.get_combined_minimum_size()
 	_tab.size = Vector2(tsz.x, TAB_HEIGHT)
 	_tab.position = Vector2(TAB_INSET, TAB_OVERLAP - TAB_HEIGHT)
+

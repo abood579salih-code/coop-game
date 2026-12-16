@@ -17,6 +17,7 @@ func _initialize() -> void:
 	var CrewStrip: GDScript = load("res://ui/hud/crew_strip.gd")
 	var QuickChatWheel: GDScript = load("res://ui/hud/quick_chat_wheel.gd")
 	var CaptionBox: GDScript = load("res://ui/hud/caption_box.gd")
+	var PromptHud0: GDScript = load("res://input/prompt_hud.gd")
 	var HudSettings: GDScript = load("res://ui/hud/hud_settings.gd")
 	# timer format M:SS
 	check(WatchTimer.call(&"format_time", 74.0) == "1:14", "74 s is 1:14, got %s" % WatchTimer.call(&"format_time", 74.0))
@@ -35,6 +36,11 @@ func _initialize() -> void:
 	check(CaptionBox.call(&"speaker_color", "Auntie Static") == Color("f5b800"), "Auntie Static is gold")
 	check(CaptionBox.call(&"speaker_color", "The Collector") == Color("e63946"), "Collector is red")
 	check(CaptionBox.call(&"speaker_color", "Brenda") == Color("f5b800"), "Brenda is gold")
+	# one prompt at a time: the hint band yields to the interact prompt / danger reason; both clear the caption by 24 px
+	var ObjectiveTracker: GDScript = load("res://ui/hud/objective_tracker.gd")
+	check(ObjectiveTracker.call(&"hint_suppressed", true) == true and ObjectiveTracker.call(&"hint_suppressed", false) == false, "hint hides while a prompt is active")
+	check(float(ObjectiveTracker.get(&"CAPTION_GAP")) >= 24.0 and float(PromptHud0.get(&"CAPTION_GAP")) >= 24.0, "prompt and hint keep 24 px above the caption")
+	check(CaptionBox.get_script_constant_map()["LINE_HEIGHT"] * 1.0 + 32.0 == 74.0 and 2.0 * CaptionBox.get_script_constant_map()["LINE_HEIGHT"] + 32.0 == 116.0, "caption is 74 px for one line, 116 for two")
 	# safe area: 64 px sides, 48 px top and bottom at 100%
 	var r: Rect2 = HudSettings.call(&"safe_rect", Vector2(1920, 1080))
 	check(is_equal_approx(r.position.x, 64.0) and is_equal_approx(r.position.y, 48.0), "safe margin 64/48, got %s" % r)

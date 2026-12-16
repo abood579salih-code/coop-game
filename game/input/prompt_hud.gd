@@ -23,6 +23,8 @@ const SPRINT_BLOCKED_TEXT: Dictionary = {
 }
 const AIMED: Dictionary = {&"stretch": [12.0, &"stretchable"], &"swap": [25.0, &"swappable"]}
 const BAND: Vector2 = Vector2(960, 760) ## where prompts with no object sit
+const CAPTION_GAP: float = 24.0 ## minimum clearance between the prompt and the caption's top edge
+const GROUP: StringName = &"prompt_hud"
 const PIP_RISE: float = 64.0 ## cap centre is this far above the pip
 
 var _local: Player
@@ -75,6 +77,7 @@ var demo: Dictionary = {}
 
 func _ready() -> void:
 	layer = 5
+	add_to_group(GROUP)
 	Bindings.ensure_loaded()
 	HudSettings.ensure_loaded()
 	make_root()
@@ -278,13 +281,28 @@ func _refresh_demo() -> void:
 
 # --- pieces ----------------------------------------------------------------------
 
+## True while the interact prompt, a blocked-reason strip or a status plate is up. The tutorial hint band yields to it
+## (priority: danger reason > interact prompt > hint), so only one prompt is ever on screen.
+func is_prompt_active() -> bool:
+	return _prompt_shown or _reason_shown or (_status != null and _status.visible)
+
+
+## Highest y a prompt may reach so it clears a showing caption by CAPTION_GAP (canvas coordinates; 99999 when none).
+func _caption_limit() -> float:
+	for n: Node in get_tree().get_nodes_in_group(&"caption_box"):
+		var cb: CaptionBox = n as CaptionBox
+		if cb != null and cb.is_showing():
+			return cb.top_y() - CAPTION_GAP
+	return 99999.0
+
+
 func _set_status(text: String) -> void:
 	var was: bool = _status.visible
 	_status.visible = text != ""
 	_status_text.text = text.to_upper()
 	if _status.visible:
 		var sz: Vector2 = _fit(_status, VERB_H)
-		_status.position = Vector2(BAND.x - sz.x * 0.5, BAND.y - sz.y * 0.5)
+		_status.position = Vector2(BAND.x - sz.x * 0.5, minf(BAND.y - sz.y * 0.5, _caption_limit() - sz.y))
 		if not was:
 			Comic.pop_in(_status)
 			Comic.jitter(_status)
@@ -448,6 +466,7 @@ func _place_prompt() -> void:
 			_group.pivot_offset = local_pip
 			_group.scale = Vector2(s, s)
 			_group.position = gp - local_pip
+			_lift_clear_of_caption(local_pip, s)
 			_pip.position = pip - _pip.size * 0.5
 			_pip.visible = true
 			return
@@ -455,6 +474,15 @@ func _place_prompt() -> void:
 	_group.pivot_offset = Vector2.ZERO
 	_group.scale = Vector2.ONE
 	_group.position = BAND - Vector2(w * 0.5, cap_sz.y * 0.5)
+	_lift_clear_of_caption(Vector2.ZERO, 1.0)
+
+
+## Shifts the group up so its scaled bottom edge sits at least CAPTION_GAP above a showing caption.
+func _lift_clear_of_caption(pivot: Vector2, s: float) -> void:
+	var bottom: float = _group.position.y + pivot.y + (_group.size.y - pivot.y) * s
+	var over: float = bottom - _caption_limit()
+	if over > 0.0:
+		_group.position.y -= over
 
 
 ## Hold ring: fills clockwise with the hold; early release drains in 150 ms; completion flashes, grows 1.25 and fades in 160 ms.

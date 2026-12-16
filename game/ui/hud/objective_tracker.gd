@@ -10,6 +10,7 @@ const PLATE_H: float = 64.0
 const OPT_H: float = 36.0
 const OPT_POS: Vector2 = Vector2(96.0, 72.0) ## from the safe-area corner: (160, 120) on the design canvas
 const BAND_Y: float = 760.0
+const CAPTION_GAP: float = 24.0
 const DONE_SWAP: float = 0.9
 const TICK_TIME: float = 0.6
 const DONE_LINGER: float = 1.5
@@ -85,7 +86,31 @@ func _layout() -> void:
 	if _cur.has("plate"):
 		(_cur["plate"] as Control).position = _origin + Vector2(ICON_BLOCK + 8.0, 0.0)
 	if _hint != null:
-		_hint.position = Vector2((size.x - _hint.size.x) * 0.5, BAND_Y)
+		var y: float = BAND_Y
+		for n: Node in get_tree().get_nodes_in_group(&"caption_box"):
+			var cb: CaptionBox = n as CaptionBox
+			if cb != null and cb.is_showing():
+				y = minf(y, cb.top_y() - CAPTION_GAP - _hint.size.y)
+		_hint.position = Vector2((size.x - _hint.size.x) * 0.5, y)
+		_apply_hint_priority()
+
+
+## One prompt at a time: the hint band hides while the interact prompt / danger reason is up and returns after.
+## True when the hint should be suppressed (testable without nodes).
+static func hint_suppressed(prompt_active: bool) -> bool:
+	return prompt_active
+
+
+func _apply_hint_priority() -> void:
+	var busy: bool = false
+	for n: Node in get_tree().get_nodes_in_group(&"prompt_hud"):
+		if n.has_method(&"is_prompt_active") and bool(n.call(&"is_prompt_active")):
+			busy = true
+	var want: bool = _hint_state != "" and not hint_suppressed(busy)
+	if want != _hint.visible:
+		_hint.visible = want
+		if want:
+			Comic.pop_in(_hint)
 
 
 # --- markup ---------------------------------------------------------------------------------------------------------
