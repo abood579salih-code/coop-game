@@ -4,6 +4,9 @@ extends Area3D
 
 const KO_TIME: float = 4.0
 
+var raises_alarm: bool = false ## level 01: walking through a laser also raises the alarm by one (docs/design/FUN_AND_DIFFICULTY.md 5b)
+var max_alarm: int = 2
+
 
 static func create(grid_name: String, size: Vector3) -> LaserGrid:
 	var g: LaserGrid = LaserGrid.new()
@@ -44,3 +47,5 @@ func _on_body_entered(body: Node3D) -> void:
 	Log.event("laser_triggered", {"id": p.peer_id})
 	Sfx.play_at(&"laser_zap", p.global_position)
 	p.knock_out(KO_TIME)
+	if raises_alarm:
+		GuardSetup.raise_alarm(mini(Game.alarm_level + 1, max_alarm))

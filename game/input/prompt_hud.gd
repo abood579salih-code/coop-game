@@ -26,6 +26,8 @@ var _interact_text: Label
 var _status: Label
 var _toast: Label
 var _toast_left: float = 0.0
+var _hold_bar: ProgressBar
+var _hold_label: Label
 var _slots: Array[Dictionary] = [] ## {panel, key, icon, name, state, bar}
 
 
@@ -66,6 +68,17 @@ func _ready() -> void:
 	_interact_text = ip[2]
 	_toast = _label(prompts, "", &"HudSmallLabel")
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hold_label = _label(prompts, "", &"HudSmallLabel")
+	_hold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hold_label.visible = false
+	_hold_bar = ProgressBar.new()
+	_hold_bar.custom_minimum_size = Vector2(220, 14)
+	_hold_bar.show_percentage = false
+	_hold_bar.max_value = 1.0
+	_hold_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hold_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hold_bar.visible = false
+	prompts.add_child(_hold_bar)
 
 	var slots: HBoxContainer = HBoxContainer.new()
 	slots.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -121,8 +134,11 @@ func refresh() -> void:
 # --- pieces ----------------------------------------------------------------------
 
 func _refresh_status() -> void:
+	if _local.caged:
+		_status.text = "IN THE CELLS: a teammate has to open the bars"
+		return
 	if _local.knocked_out:
-		_status.text = "KNOCKED OUT: a teammate can revive you (%s next to you)" % Bindings.glyph(&"interact")
+		_status.text = "KNOCKED OUT: a teammate can revive you (hold %s next to you)" % Bindings.glyph(&"interact")
 		return
 	var pc: PowerController = _local.powers
 	if pc.fusion_def != null:
@@ -228,7 +244,7 @@ static func find_local_player(tree: SceneTree) -> Player:
 ## What the interact key would do right now. Same pick as Player._find_interactable (nearest in range and usable).
 ## Returns {"action", "text", "ok"} or {}. ok=false means "you're next to it but can't use it" with a reason.
 static func interact_hint(p: Player) -> Dictionary:
-	if p.knocked_out:
+	if p.knocked_out or p.caged:
 		return {}
 	var best: Interactable = null
 	var best_d: float = INF
@@ -334,6 +350,16 @@ static func blocked_reason(p: Player, action: StringName) -> String:
 		var def: PowerDef = PowerRegistry.get_def(id)
 		return "%s recharging: %.1fs" % [def.display_name if def != null else String(id), cd]
 	return ""
+
+
+## Hold-to-interact feedback (revive, cell bars, window smash): a bar that fills over the hold time. frac < 0 hides it.
+func set_hold_progress(frac: float, text: String = "") -> void:
+	if _hold_bar == null:
+		return
+	_hold_bar.visible = frac >= 0.0
+	_hold_label.visible = frac >= 0.0 and text != ""
+	_hold_bar.value = maxf(frac, 0.0)
+	_hold_label.text = "Hold %s: %s" % [Bindings.glyph(&"interact"), text]
 
 
 func toast(text: String) -> void:

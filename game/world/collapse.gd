@@ -65,7 +65,7 @@ func _physics_process(delta: float) -> void:
 		_running = false
 		Game.set_collapse_time_left(0.0)
 		Log.event("collapse_expired")
-		Game.set_phase(Game.Phase.LOST)
+		Game.lose("collapsed")
 
 
 @rpc("authority", "call_local", "reliable")

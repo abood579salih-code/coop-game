@@ -164,5 +164,6 @@ static func _arrived(peer: int, level: Level01, escape: String) -> void:
 		var p: Player = n as Player
 		if p != null and p.peer_id == peer and p.carried_id == VaultPrize.CARRY_ID:
 			Log.event("extracted", {"by": peer, "escape": escape})
+			Game.stat_set("exit", escape)
 			Game.set_phase(Game.Phase.WON)
 			return
