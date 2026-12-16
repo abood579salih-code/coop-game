@@ -185,6 +185,17 @@ func _build_theme() -> Theme:
 		t.add_type(kind[0])
 		t.set_type_variation(kind[0], &"PanelContainer")
 		t.set_stylebox("panel", kind[0], _comic_box(kind[1], kind[2], 6, Vector2(18, 10), kind[0] == &"ComicChip"))
+	t.add_type(&"PaperTab")
+	t.set_type_variation(&"PaperTab", &"Button")
+	t.set_font_size("font_size", &"PaperTab", 46)
+	_button_styles(t, &"PaperTab", Color("fff4d6"), Color("ffe9a8"), Color("f0d98a"), NAVY, INK)
+	for st: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var sb: StyleBox = t.get_stylebox(st, &"PaperTab")
+		if sb is StyleBoxFlat:
+			(sb as StyleBoxFlat).set_corner_radius_all(0)
+			(sb as StyleBoxFlat).shadow_color = INK
+			(sb as StyleBoxFlat).shadow_offset = Vector2(6, 6) if st != "pressed" and st != "hover_pressed" else Vector2(2, 2)
+			(sb as StyleBoxFlat).shadow_size = 0
 	t.add_type(&"ComicTight")
 	t.set_type_variation(&"ComicTight", &"PanelContainer")
 	t.set_stylebox("panel", &"ComicTight", _comic_box(NAVY, INK, 4, Vector2(10, 6), false))

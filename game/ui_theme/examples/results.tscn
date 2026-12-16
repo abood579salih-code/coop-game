@@ -16,160 +16,160 @@ shader_parameter/drift_speed = null
 color = Color(0.05882353, 0.101960786, 0.22745098, 1)
 thickness = 4
 
-[sub_resource type="FontVariation" id="FontVariation_hhoao"]
+[sub_resource type="FontVariation" id="FontVariation_lgqpm"]
 base_font = ExtResource("3_amo36")
 variation_opentype = {
 2003265652: 900
 }
 
-[node name="Results" type="Control" unique_id=1302355883]
+[node name="Results" type="Control" unique_id=474255916]
 layout_mode = 3
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 theme = ExtResource("1_w7pii")
 
-[node name="Background" type="ColorRect" parent="." unique_id=559130329]
+[node name="Background" type="ColorRect" parent="." unique_id=1177491601]
 material = SubResource("ShaderMaterial_cyktr")
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 
-[node name="Center" type="CenterContainer" parent="." unique_id=2108866675]
+[node name="Center" type="CenterContainer" parent="." unique_id=2121180935]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 
-[node name="@VBoxContainer@82" type="VBoxContainer" parent="Center" unique_id=1189160895]
+[node name="@VBoxContainer@82" type="VBoxContainer" parent="Center" unique_id=715313458]
 custom_minimum_size = Vector2(1000, 0)
 layout_mode = 2
 theme_override_constants/separation = 20
 
-[node name="FrontPage" type="PanelContainer" parent="Center/@VBoxContainer@82" unique_id=382287123]
+[node name="FrontPage" type="PanelContainer" parent="Center/@VBoxContainer@82" unique_id=246552683]
 layout_mode = 2
 theme_type_variation = &"PaperPanel"
 
-[node name="@VBoxContainer@83" type="VBoxContainer" parent="Center/@VBoxContainer@82/FrontPage" unique_id=1642598743]
+[node name="@VBoxContainer@83" type="VBoxContainer" parent="Center/@VBoxContainer@82/FrontPage" unique_id=1034624224]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Masthead" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=1108754520]
+[node name="Masthead" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=386977253]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="Paper" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Masthead" unique_id=1379497286]
+[node name="Paper" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Masthead" unique_id=1192413435]
 layout_mode = 2
 theme_type_variation = &"PaperMasthead"
 text = "THE DAILY CAPE"
 
-[node name="@Control@84" type="Control" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Masthead" unique_id=927663064]
+[node name="@Control@84" type="Control" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Masthead" unique_id=1884518176]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="@Label@85" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Masthead" unique_id=1052976992]
+[node name="@Label@85" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Masthead" unique_id=1918179366]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "LATE EDITION  ·  25¢"
 horizontal_alignment = 2
 
-[node name="@HSeparator@86" type="HSeparator" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=981357066]
+[node name="@HSeparator@86" type="HSeparator" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=59379786]
 layout_mode = 2
 theme_override_styles/separator = SubResource("StyleBoxLine_kluax")
 
-[node name="Headline" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=47611317]
+[node name="Headline" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=490593707]
 layout_mode = 2
 theme_type_variation = &"PaperHeadline"
 text = "HEROES ROB VILLAIN, MUSEUM LEFT IN RUINS"
 autowrap_mode = 2
 
-[node name="Subhead" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=1937071006]
+[node name="Subhead" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=2090524788]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "\"I only went in for the Stretch canister,\" says hero seen tangled in a chandelier."
 autowrap_mode = 2
 
-[node name="Columns" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=993245609]
+[node name="Columns" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83" unique_id=1664037909]
 layout_mode = 2
 theme_override_constants/separation = 30
 
-[node name="Stats" type="GridContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns" unique_id=420145694]
+[node name="Stats" type="GridContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns" unique_id=1664794440]
 layout_mode = 2
 theme_override_constants/h_separation = 24
 theme_override_constants/v_separation = 4
 columns = 2
 
-[node name="@Label@87" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1223994230]
+[node name="@Label@87" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=625585300]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "Escape time"
 
-[node name="@Label@88" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1535347934]
+[node name="@Label@88" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1775370420]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
-theme_override_fonts/font = SubResource("FontVariation_hhoao")
+theme_override_fonts/font = SubResource("FontVariation_lgqpm")
 text = "03:41"
 
-[node name="@Label@89" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1287134143]
+[node name="@Label@89" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=801798105]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "Loot"
 
-[node name="@Label@90" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=119113304]
+[node name="@Label@90" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1703845265]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
-theme_override_fonts/font = SubResource("FontVariation_hhoao")
+theme_override_fonts/font = SubResource("FontVariation_lgqpm")
 text = "$12,400"
 
-[node name="@Label@91" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1559942345]
+[node name="@Label@91" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=2016791758]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "Alarms tripped"
 
-[node name="@Label@92" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=2048673646]
+[node name="@Label@92" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1502903209]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
-theme_override_fonts/font = SubResource("FontVariation_hhoao")
+theme_override_fonts/font = SubResource("FontVariation_lgqpm")
 text = "3"
 
-[node name="@Label@93" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1064500232]
+[node name="@Label@93" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=155856178]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "Fusions found"
 
-[node name="@Label@94" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1529192004]
+[node name="@Label@94" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=61896078]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
-theme_override_fonts/font = SubResource("FontVariation_hhoao")
+theme_override_fonts/font = SubResource("FontVariation_lgqpm")
 text = "2 / 40"
 
-[node name="@Label@95" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=1573433256]
+[node name="@Label@95" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=954610896]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "Escape used"
 
-[node name="@Label@96" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=794789605]
+[node name="@Label@96" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Stats" unique_id=370345034]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
-theme_override_fonts/font = SubResource("FontVariation_hhoao")
+theme_override_fonts/font = SubResource("FontVariation_lgqpm")
 text = "Zipline"
 
-[node name="Awards" type="VBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns" unique_id=1217392070]
+[node name="Awards" type="VBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns" unique_id=295161117]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
-[node name="@Label@97" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=2016665105]
+[node name="@Label@97" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=318389459]
 layout_mode = 2
 theme_type_variation = &"PaperMasthead"
 theme_override_font_sizes/font_size = 26
 text = "CREW AWARDS"
 
-[node name="@HBoxContainer@98" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=136611599]
+[node name="@HBoxContainer@98" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=1053976931]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="@TextureRect@99" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@98" unique_id=827482809]
+[node name="@TextureRect@99" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@98" unique_id=160889592]
 modulate = Color(0.9019608, 0.22352941, 0.27450982, 1)
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
@@ -177,22 +177,22 @@ texture = ExtResource("4_5eokx")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@100" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@98" unique_id=1865786812]
+[node name="@Label@100" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@98" unique_id=65912007]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
-theme_override_fonts/font = SubResource("FontVariation_hhoao")
+theme_override_fonts/font = SubResource("FontVariation_lgqpm")
 text = "Kiko"
 
-[node name="@Label@101" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@98" unique_id=1466606815]
+[node name="@Label@101" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@98" unique_id=2018804494]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "· Most dramatic fall"
 
-[node name="@HBoxContainer@102" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=2143050355]
+[node name="@HBoxContainer@102" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=797491788]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="@TextureRect@103" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@102" unique_id=2043906564]
+[node name="@TextureRect@103" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@102" unique_id=823240828]
 modulate = Color(0.9607843, 0.72156864, 0, 1)
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
@@ -200,22 +200,22 @@ texture = ExtResource("4_5eokx")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@104" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@102" unique_id=1941064704]
+[node name="@Label@104" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@102" unique_id=1455179731]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
-theme_override_fonts/font = SubResource("FontVariation_hhoao")
+theme_override_fonts/font = SubResource("FontVariation_lgqpm")
 text = "Moth"
 
-[node name="@Label@105" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@102" unique_id=518175502]
+[node name="@Label@105" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@102" unique_id=1814014626]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "· Fused with everyone"
 
-[node name="@HBoxContainer@106" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=849409286]
+[node name="@HBoxContainer@106" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=1867017636]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="@TextureRect@107" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@106" unique_id=1379957120]
+[node name="@TextureRect@107" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@106" unique_id=1432018714]
 modulate = Color(0.29803923, 0.7882353, 0.9411765, 1)
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
@@ -223,22 +223,22 @@ texture = ExtResource("4_5eokx")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@108" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@106" unique_id=596479549]
+[node name="@Label@108" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@106" unique_id=70715533]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
-theme_override_fonts/font = SubResource("FontVariation_hhoao")
+theme_override_fonts/font = SubResource("FontVariation_lgqpm")
 text = "Dr. Dee"
 
-[node name="@Label@109" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@106" unique_id=1728488389]
+[node name="@Label@109" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@106" unique_id=1130733286]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "· Napped in a display case"
 
-[node name="@HBoxContainer@110" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=290883573]
+[node name="@HBoxContainer@110" type="HBoxContainer" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards" unique_id=1497308458]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="@TextureRect@111" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@110" unique_id=1356467648]
+[node name="@TextureRect@111" type="TextureRect" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@110" unique_id=451846329]
 modulate = Color(0.41960785, 0.8509804, 0.40784314, 1)
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
@@ -246,29 +246,29 @@ texture = ExtResource("4_5eokx")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@112" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@110" unique_id=1951257288]
+[node name="@Label@112" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@110" unique_id=570084651]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
-theme_override_fonts/font = SubResource("FontVariation_hhoao")
+theme_override_fonts/font = SubResource("FontVariation_lgqpm")
 text = "Pip"
 
-[node name="@Label@113" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@110" unique_id=734221435]
+[node name="@Label@113" type="Label" parent="Center/@VBoxContainer@82/FrontPage/@VBoxContainer@83/Columns/Awards/@HBoxContainer@110" unique_id=1853765756]
 layout_mode = 2
 theme_type_variation = &"PaperLabel"
 text = "· Carried the scientist"
 
-[node name="Buttons" type="HBoxContainer" parent="Center/@VBoxContainer@82" unique_id=515475058]
+[node name="Buttons" type="HBoxContainer" parent="Center/@VBoxContainer@82" unique_id=2079793894]
 layout_mode = 2
 theme_override_constants/separation = 16
 alignment = 1
 
-[node name="LobbyButton" type="Button" parent="Center/@VBoxContainer@82/Buttons" unique_id=412221326]
+[node name="LobbyButton" type="Button" parent="Center/@VBoxContainer@82/Buttons" unique_id=1447003993]
 custom_minimum_size = Vector2(280, 64)
 layout_mode = 2
 theme_type_variation = &"GhostButton"
 text = "BACK TO LOBBY"
 
-[node name="AgainButton" type="Button" parent="Center/@VBoxContainer@82/Buttons" unique_id=947143192]
+[node name="AgainButton" type="Button" parent="Center/@VBoxContainer@82/Buttons" unique_id=1555177286]
 custom_minimum_size = Vector2(280, 64)
 layout_mode = 2
 text = "PLAY AGAIN"

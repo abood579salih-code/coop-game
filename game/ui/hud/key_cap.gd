@@ -21,6 +21,10 @@ static func make(action: StringName = &"", size: int = 24) -> KeyCap:
 	return k
 
 
+func _ready() -> void:
+	_refit() # now that the theme is reachable, measure with the real font
+
+
 func set_action(action: StringName) -> void:
 	set_text_glyph(Bindings.glyph(action))
 

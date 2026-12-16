@@ -52,6 +52,19 @@ func _tex(sz: Vector2) -> TextureRect:
 func pick_target() -> Dictionary:
 	if _local == null or not is_instance_valid(_local):
 		_local = PromptHud.find_local_player(get_tree())
+	if _local != null and _local.knocked_out: # you are down: point at the nearest standing teammate
+		var best: Player = null
+		var best_d: float = INF
+		for n: Node in get_tree().get_nodes_in_group(&"players"):
+			var q: Player = n as Player
+			if q != null and q != _local and not q.knocked_out and q.is_inside_tree():
+				var d: float = q.global_position.distance_squared_to(_local.global_position)
+				if d < best_d:
+					best_d = d
+					best = q
+		if best != null:
+			return {"node": best, "kind": "mate"}
+		return {}
 	if _local != null and not _local.knocked_out:
 		for n: Node in get_tree().get_nodes_in_group(&"players"):
 			var p: Player = n as Player
@@ -76,8 +89,8 @@ func _process(_delta: float) -> void:
 	var kind: String = pick["kind"]
 	if kind != _kind:
 		_kind = kind
-		_icon.texture = Comic.icon("revive" if kind == "revive" else "diamond")
-		_arrow.modulate = Comic.GREEN if kind == "revive" else Color.WHITE
+		_icon.texture = Comic.icon("revive" if kind == "revive" else ("player" if kind == "mate" else "diamond"))
+		_arrow.modulate = Comic.GREEN if kind != "goal" else Color.WHITE
 		_marker.visible = false
 	var up: float = 2.6 if tgt is Player else 1.0
 	var world: Vector3 = tgt.global_position + Vector3.UP * up
