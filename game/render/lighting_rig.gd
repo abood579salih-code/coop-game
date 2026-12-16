@@ -403,7 +403,7 @@ func _apply_alarm_look() -> void:
 	# Every practical light bleeds toward villain red as the alarm rises (route lights stay gold).
 	for l: Light3D in _lights:
 		if is_instance_valid(l) and not l.has_meta("is_route"):
-			l.light_color = (l.get_meta("base_color") as Color).lerp(Color(1.0, 0.16, 0.10), a * 0.7)
+			l.light_color = (l.get_meta("base_color", l.light_color) as Color).lerp(Color(1.0, 0.16, 0.10), a * 0.7)
 	var pulse: float = 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
 	for r: Light3D in _route_lights:
 		if is_instance_valid(r):
