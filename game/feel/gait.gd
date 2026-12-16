@@ -27,4 +27,4 @@ static func pick_ground(speed: float, crouching: bool, have: Array, m: MovementT
 			clip = &"sprint"
 		var authored: float = {&"walk": m.walk_clip_speed, &"jog": m.jog_clip_speed, &"sprint": m.sprint_clip_speed}[clip]
 		return {"clip": clip, "rate": stride_rate(speed, authored, m.rate_min, m.rate_max)}
-	return {"clip": &"run", "rate": stride_rate(speed, m.run_clip_speed, 0.3, m.run_rate_max)}
+	return {"clip": &"run", "rate": stride_rate(speed, m.run_clip_speed, m.run_rate_min, m.run_rate_max)}

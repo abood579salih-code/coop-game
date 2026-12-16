@@ -65,7 +65,7 @@ func _simulate_jump(t: MovementTuning, hold: bool) -> float:
 
 
 func _windows(t: MovementTuning) -> void:
-	check(is_equal_approx(t.jump_buffer, 0.12) and is_equal_approx(t.coyote_time, 0.12), "buffer and coyote are 0.12 s")
+	check(is_equal_approx(t.jump_buffer, 0.12) and is_equal_approx(t.coyote_time, 0.08), "buffer 0.12 s, coyote 0.08 s")
 	# Walk off a ledge at time 0; a press inside the coyote window still jumps, a press outside does not.
 	var dt: float = 1.0 / 60.0
 	var coyote: float = t.coyote_time
@@ -74,12 +74,12 @@ func _windows(t: MovementTuning) -> void:
 	var buffer: float = 0.0
 	for i: int in 30:
 		coyote = maxf(coyote - dt, 0.0)
-		if i == int(0.08 / dt):
+		if i == int(0.05 / dt):
 			buffer = t.jump_buffer
 		if MovementTuning.jump_fires(buffer, coyote):
 			fired_early = true
 		buffer = maxf(buffer - dt, 0.0)
-	check(fired_early, "a jump pressed 0.08 s after leaving the ground still fires (coyote)")
+	check(fired_early, "a jump pressed 0.05 s after leaving the ground still fires (coyote)")
 	coyote = t.coyote_time
 	buffer = 0.0
 	for i: int in 30:
@@ -98,7 +98,7 @@ func _windows(t: MovementTuning) -> void:
 		buf = maxf(buf - dt, 0.0)
 		left -= dt
 		steps += 1
-	check(MovementTuning.jump_fires(buf + dt, t.coyote_time), "buffered press lands inside the 0.12 s window")
+	check(MovementTuning.jump_fires(buf + dt, t.coyote_time), "buffered press lands inside the buffer window")
 	check(not MovementTuning.jump_fires(0.0, t.coyote_time), "no press, no jump")
 	check(not MovementTuning.jump_fires(0.1, 0.0), "airborne beyond coyote, no jump")
 
@@ -161,23 +161,24 @@ func _feel_targets(t: MovementTuning) -> void:
 	var tt: float = t.walk_speed / t.ground_accel
 	check(tt >= 0.18 and tt <= 0.22, "time to jog speed %.3f s in 0.18..0.22" % tt)
 	var ts: float = (t.sprint_speed - t.walk_speed) / t.sprint_accel
-	check(absf(ts - 0.30) < 0.02, "jog to sprint %.3f s is 0.30" % ts)
+	check(absf(ts - 0.35) < 0.02, "jog to sprint %.3f s is 0.35" % ts)
 	var td: float = t.walk_speed / t.ground_decel
 	check(td >= 0.16 and td <= 0.20, "stop from jog %.3f s in 0.16..0.20" % td)
 	var tr: float = 2.0 * t.walk_speed / (t.ground_accel * t.turn_accel_mult)
 	check(absf(tr - 0.25) < 0.04, "reverse pivot %.3f s about 0.25" % tr)
 	check(t.turn_rate == 10.0 and t.lean_max == 0.2, "turn rate 10 rad/s, lean max 0.2")
-	check(t.cam_follow_h == 12.0 and t.cam_follow_v == 8.0 and t.cam_fov == 70.0 and t.cam_sprint_fov == 8.0, "camera follow 12/8, FOV 70 + 8")
+	check(t.cam_follow_h == 12.0 and t.cam_follow_v == 8.0 and t.cam_fov == 70.0 and t.cam_sprint_fov == 9.0, "camera follow 12/8, FOV 70 + 9")
 
 
 func _gait(t: MovementTuning) -> void:
 	var old: Array = [&"idle", &"run", &"jump"]
 	check(Gait.pick_ground(0.0, false, [], t)["clip"] == &"idle", "standing still = idle")
-	for v: float in [2.0, 5.0, 8.0]:
+	for v: float in [3.5, 5.0, 7.5]:
 		var pk: Dictionary = Gait.pick_ground(v, false, [], t)
 		check(pk["clip"] == &"run", "fallback uses run at %.0f m/s" % v)
 		var stride: float = pk["rate"] * t.run_clip_speed / v # authored feet speed over ground speed: 1.0 = no slide
 		check(absf(stride - 1.0) < 0.02, "run rate matches ground speed at %.0f m/s (ratio %.3f)" % [v, stride])
+	check(Gait.pick_ground(1.0, false, [], t)["rate"] == t.run_rate_min and Gait.pick_ground(20.0, false, [], t)["rate"] == t.run_rate_max, "run rate clamps to 0.6..1.4")
 	var have: Array = [&"walk", &"jog", &"sprint"]
 	check(Gait.pick_ground(1.6, false, have, t)["clip"] == &"walk", "1.6 m/s picks walk")
 	check(Gait.pick_ground(5.0, false, have, t)["clip"] == &"jog", "5 m/s picks jog")
@@ -186,4 +187,6 @@ func _gait(t: MovementTuning) -> void:
 		var pk: Dictionary = Gait.pick_ground(v, false, have, t)
 		check(pk["rate"] >= t.rate_min and pk["rate"] <= t.rate_max, "rate in range at %.1f m/s" % v)
 	check(Gait.pick_ground(2.5, true, [&"crouch_walk"], t)["clip"] == &"crouch_walk", "crouch walk clip when present")
+	var psrc: String = FileAccess.get_file_as_string("res://player/player.gd")
+	check(psrc.contains("signal sprint_blocked(reason: StringName)") and psrc.contains("static func sprint_block_text"), "Player exposes sprint_blocked and sprint_block_text")
 	check(old.size() == 3, "old clip set unchanged")
