@@ -134,6 +134,8 @@ func _build_memorable() -> void:
 	monologue.picked.connect(func(_kind: int, delta: float) -> void:
 		if delta > 0.0 and monologue.peer_id != 0:
 			run_stats.add(monologue.peer_id, &"monologue_saves")) # a flattery pick that bought him more time
+	monologue.started.connect(func(peer: int, villain: String) -> void: Log.event("monologue_started", {"id": peer, "villain": villain}))
+	monologue.ended.connect(func(peer: int, reason: String) -> void: Log.event("monologue_ended", {"id": peer, "reason": reason}))
 	journal = JournalState.new()
 	journal.name = "JournalState"
 	add_child(journal)

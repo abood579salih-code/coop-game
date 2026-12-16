@@ -167,6 +167,11 @@ func _l1_guard(logs: Array[Array]) -> void:
 	check(not _ev(host, "guard_spotted", {"id": cid}).is_empty(), "host: a guard spotted client %d" % cid)
 	check(not _ev(host, "guard_caught", {"id": cid}).is_empty(), "host: a guard caught client %d" % cid)
 	check(not _ev(host, "sent_to_cell", {"id": cid}).is_empty(), "host: client %d was sent to the holding cell" % cid)
+	# THE MONOLOGUE runs between the catch and the cell (Insomniac villains refuse it and go straight to the cell).
+	var insomniac: bool = _ev(host, "traits_rolled").any(func(e: Dictionary) -> bool: return (e["data"]["traits"] as Array).has("insomniac"))
+	var ended: Array = _ev(host, "monologue_ended", {"id": cid})
+	check(not ended.is_empty() and str(ended[0]["data"]["reason"]) == ("refused" if insomniac else "patience"), "host: the Monologue ended by %s before the cell" % ("refusal (Insomniac)" if insomniac else "patience running out"))
+	check(insomniac or not _ev(host, "monologue_started", {"id": cid}).is_empty(), "host: a Monologue started for the caught client")
 	_both(logs, "client %d caged (replicated)" % cid, func(l: Array) -> bool: return not _ev(l, "caged_state", {"id": cid, "caged": true}).is_empty())
 	check(_ev(host, "ko_state", {"id": cid, "down": true}).is_empty(), "host: the catch no longer knocks the client out in place")
 	_both(logs, "alarm level >= 1", func(l: Array) -> bool: return _ev(l, "alarm").any(func(e: Dictionary) -> bool: return int(e["data"]["level"]) >= 1))

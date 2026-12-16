@@ -145,7 +145,7 @@ run_scenario sl_car 33 24 21 "idle.json:$SL" "sl_car_walker.json:$SL --warps=9.4
 L1="--level=level_01"
 run_scenario l1_full 40 22 19.5 "l1_host.json:$L1 --no-guards --vault-code=472 --pad-entry=472 --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,44" \
 	"l1_client.json:$L1 --no-guards --warps=0.5:24,0.5,52;1.6:9,0.3,44.5"
-run_scenario l1_guard 41 12 9.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
+run_scenario l1_guard 41 22 19.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
 
 # Level 01 story layer (st_*, ports +44..+46), checker tests/check_story_logs.gd. st_full: 4 peers through the whole loop
 # with a 10 s collapse (statue ramp + plush wave), car plant, a launch at the statue, the busker tipped. st_beats: bonk and
@@ -207,12 +207,12 @@ fi
 # cases (smash + quiet), zipline and getaway truck. See game/gadgets/README.md.
 GD="--level=gadget_lab"
 run_scenario gd_four 70 28 25 "gd_host.json:$GD --vault-code=472 --pad-entry=999 --lab-getaway-at=13 --give=doodle --carry=vault_prize --warps=1.0:10,0.3,-9.5;13.5:19,0.3,3" \
-
-# Display jar (jar_*, port +70), scene jar/jar_net_lab.tscn: the host knocks out the client, the client steers the cat, the host smashes the jar.
-SCENE=res://jar/jar_net_lab.tscn run_scenario jar_rescue 70 16 13 "jar_smasher.json:--jar-ko-after=2" "jar_downed.json"
 	"gd_reader.json:$GD --pad-entry=known --warps=0.5:-10,0.3,-9.3;4.0:10.5,0.3,-9.6;9.0:-20,0.3,1.5" \
 	"gd_card.json:$GD --warps=0.5:-10,0.3,10.5;2.5:-10,0.3,6.2;4.0:-10,0.3,10.5;9.0:20,0.3,3" \
 	"gd_smasher.json:$GD --warps=0.5:6,0.3,7.5;9.0:21,0.3,3"
+
+# Display jar (jar_*, port +70), scene jar/jar_net_lab.tscn: the host knocks out the client, the client steers the cat, the host smashes the jar.
+SCENE=res://jar/jar_net_lab.tscn run_scenario jar_rescue 70 16 13 "jar_smasher.json:--jar-ko-after=2" "jar_downed.json"
 
 # Levels 00 (tutorial) and 03: their own bot scenarios (ports are random per script; see each README).
 if [ -z "${ONLY:-}" ] || [[ "levels_extra" =~ $ONLY ]]; then

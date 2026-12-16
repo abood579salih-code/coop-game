@@ -223,6 +223,7 @@ func _laser(logs: Array[Array]) -> void:
 	var host: Array = logs[0]
 	check(not _ev(host, "laser_triggered", {"id": 1}).is_empty(), "host touched the laser")
 	check(not _ev(host, "ko_state", {"id": 1, "down": true}).is_empty(), "the laser still knocks out")
+	check(not _ev(host, "jarred", {"id": 1}).is_empty(), "a knockout puts the hero in the display jar (the jar rule, docs/DECISIONS.md)")
 	_both(logs, "alarm level 1 after the laser", func(l: Array) -> bool: return _ev(l, "alarm").any(func(e: Dictionary) -> bool: return int(e["data"]["level"]) == 1))
 	var laser_t: float = _t(_ev(host, "laser_triggered", {"id": 1}))
 	var alarm: Array = _ev(host, "alarm", {"level": 1})
