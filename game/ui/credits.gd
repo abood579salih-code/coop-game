@@ -13,6 +13,7 @@ const MUSIC_LINE: String = "Music: original CAPERS soundtrack, CC0, rendered wit
 const FONT_LINES: Array[String] = [
 	"Bangers by Vernon Adams, SIL Open Font License 1.1.",
 	"Nunito by Vernon Adams, Cyreal and Jacques Le Bailly, SIL Open Font License 1.1.",
+	"Barlow Condensed by The Barlow Project Authors, SIL Open Font License 1.1.",
 ]
 const ENGINE_LINE: String = "Made with Godot Engine (MIT license), godotengine.org."
 

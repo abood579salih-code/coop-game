@@ -1,80 +1,47 @@
 class_name Hud
-extends CanvasLayer
-## Minimal HUD (CAPERS theme): player list (top left), phase + collapse timer + alarm (top center), FPS (top right),
-## (the power slots, prompts and toasts live in PromptHud, game/input/).
+extends ScaledLayer
+## The in-heist HUD (docs/UX_DIRECTION.md section 3). Builds every piece in code on a 1920x1080 design canvas:
+## objective tracker and hint chip (top left), world waypoint, alarm pips and collapse watch (top centre), crew strip (top right).
+## Power slots, prompts and toasts live in PromptHud (game/input/). Reads game state only.
 
-const REFRESH: float = 0.2
-
-@onready var _players: RichTextLabel = $Players
-@onready var _phase: Label = $Phase
-@onready var _fps: Label = $Fps
-
-var _accum: float = 0.0
-var _local: Player
-var _timer: Label
+var tracker: ObjectiveTracker
+var waypoint: WaypointLayer
+var _fps: Label
+var demo: Dictionary = {} ## HudDemo screenshots only
 
 
 func _ready() -> void:
-	_phase.theme_type_variation = &"HudLabel"
-	_fps.theme_type_variation = &"HudSmallLabel"
-	_timer = Label.new()
-	_timer.theme_type_variation = &"BigNumberLabel"
-	_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_timer)
-	_timer.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_timer.position.y = 34.0
-	_timer.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_players.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_players.size = Vector2(300, 140)
-	_players.position = Vector2(12, 10)
-	_players.bbcode_enabled = true
-	_players.fit_content = true
-	_players.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_phase.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_phase.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_phase.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_fps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	Net.player_joined.connect(func(_id: int, _i: Dictionary) -> void: _refresh_players())
-	Net.player_left.connect(func(_id: int) -> void: _refresh_players())
-	Game.phase_changed.connect(func(_p: Game.Phase) -> void: _refresh_phase())
-	_refresh_players()
-	_refresh_phase()
+	layer = 4
+	HudSettings.ensure_loaded()
+	make_root()
+	waypoint = WaypointLayer.new()
+	waypoint.name = "Waypoint"
+	waypoint.layer = self
+	root.add_child(waypoint)
+	tracker = ObjectiveTracker.new()
+	tracker.name = "Objectives"
+	root.add_child(tracker)
+	_fps = Comic.label(root, "", &"HudMinor")
+	_fps.visible = false
+	_layout()
+	if Cli.has("hud-demo"):
+		var d: HudDemo = HudDemo.new()
+		d.hud = self
+		add_child(d)
 
 
-func _process(delta: float) -> void:
-	_accum += delta
-	if _accum < REFRESH:
-		return
-	_accum = 0.0
-	_fps.text = "%d FPS" % Engine.get_frames_per_second()
-	if _local == null or not is_instance_valid(_local):
-		_local = _find_local_player()
-	_refresh_phase()
+func _on_rescaled() -> void:
+	if tracker != null:
+		_layout()
 
 
-func _find_local_player() -> Player:
-	for n: Node in get_tree().get_nodes_in_group(&"players"):
-		var p: Player = n as Player
-		if p != null and p.is_multiplayer_authority():
-			return p
-	return null
+func _layout() -> void:
+	var r: Rect2 = safe_rect()
+	tracker.position = r.position
+	_fps.position = Vector2(r.end.x - 90.0, r.position.y)
 
 
-func _refresh_players() -> void:
-	var text: String = ""
-	for id: int in Net.players:
-		var color: Color = Mats.PALETTE[Mats.PLAYER_COLORS[Net.get_color_index(id) % Mats.PLAYER_COLORS.size()]]
-		text += "[color=#%s]%s[/color]%s\n" % [color.to_html(false), Net.get_player_name(id), " (host)" if id == 1 else ""]
-	_players.text = text
-
-
-func _refresh_phase() -> void:
-	var text: String = Game.phase_name()
-	if Game.alarm_level > 0:
-		text += "  ALARM %d" % Game.alarm_level
-	if Game.planted_escape != "":
-		text += "  (escape: %s)" % Game.planted_escape
-	_phase.text = text
-	_timer.text = "%d" % int(ceilf(Game.collapse_time_left)) if Game.phase == Game.Phase.GETAWAY else ""
+func _process(_delta: float) -> void:
+	_fps.visible = HudSettings.show_fps
+	if _fps.visible:
+		_fps.text = "%d FPS" % Engine.get_frames_per_second()

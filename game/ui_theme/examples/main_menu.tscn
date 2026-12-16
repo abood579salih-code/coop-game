@@ -11,35 +11,35 @@ shader_parameter/dot_color = null
 shader_parameter/cell = null
 shader_parameter/drift_speed = null
 
-[node name="MainMenu" type="Control" unique_id=147532481]
+[node name="MainMenu" type="Control" unique_id=1440627625]
 layout_mode = 3
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 theme = ExtResource("1_53xbo")
 
-[node name="Background" type="ColorRect" parent="." unique_id=1710999362]
+[node name="Background" type="ColorRect" parent="." unique_id=1404151163]
 material = SubResource("ShaderMaterial_ep6gf")
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 
-[node name="Center" type="CenterContainer" parent="." unique_id=993117572]
+[node name="Center" type="CenterContainer" parent="." unique_id=1961139965]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 
-[node name="@VBoxContainer@2" type="VBoxContainer" parent="Center" unique_id=1263284797]
+[node name="@VBoxContainer@2" type="VBoxContainer" parent="Center" unique_id=1360727585]
 custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 theme_override_constants/separation = 14
 
-[node name="Logo" type="Control" parent="Center/@VBoxContainer@2" unique_id=275613146]
+[node name="Logo" type="Control" parent="Center/@VBoxContainer@2" unique_id=1757442059]
 custom_minimum_size = Vector2(520, 230)
 layout_mode = 2
 
-[node name="Burst" type="TextureRect" parent="Center/@VBoxContainer@2/Logo" unique_id=695793914]
+[node name="Burst" type="TextureRect" parent="Center/@VBoxContainer@2/Logo" unique_id=28183827]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -47,7 +47,7 @@ texture = ExtResource("3_iahal")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Title" type="Label" parent="Center/@VBoxContainer@2/Logo" unique_id=2120105909]
+[node name="Title" type="Label" parent="Center/@VBoxContainer@2/Logo" unique_id=759369995]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -58,49 +58,49 @@ text = "CAPERS"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Tagline" type="Label" parent="Center/@VBoxContainer@2" unique_id=1421676348]
+[node name="Tagline" type="Label" parent="Center/@VBoxContainer@2" unique_id=2100322424]
 layout_mode = 2
 theme_type_variation = &"SubHeaderLabel"
 text = "Caper = heist.  Cape = hero."
 horizontal_alignment = 1
 
-[node name="Buttons" type="VBoxContainer" parent="Center/@VBoxContainer@2" unique_id=399883675]
+[node name="Buttons" type="VBoxContainer" parent="Center/@VBoxContainer@2" unique_id=25393665]
 custom_minimum_size = Vector2(380, 0)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/separation = 16
 
-[node name="PlayButton" type="Button" parent="Center/@VBoxContainer@2/Buttons" unique_id=1860546334]
+[node name="PlayButton" type="Button" parent="Center/@VBoxContainer@2/Buttons" unique_id=779902202]
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 text = "PLAY"
 
-[node name="SettingsButton" type="Button" parent="Center/@VBoxContainer@2/Buttons" unique_id=779338761]
+[node name="SettingsButton" type="Button" parent="Center/@VBoxContainer@2/Buttons" unique_id=1766382257]
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_type_variation = &"GhostButton"
 text = "SETTINGS"
 
-[node name="CreditsButton" type="Button" parent="Center/@VBoxContainer@2/Buttons" unique_id=602438263]
+[node name="CreditsButton" type="Button" parent="Center/@VBoxContainer@2/Buttons" unique_id=220375300]
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_type_variation = &"GhostButton"
 text = "CREDITS"
 
-[node name="QuitButton" type="Button" parent="Center/@VBoxContainer@2/Buttons" unique_id=154409997]
+[node name="QuitButton" type="Button" parent="Center/@VBoxContainer@2/Buttons" unique_id=1207464842]
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_type_variation = &"DangerButton"
 text = "QUIT"
 
-[node name="Version" type="Label" parent="." unique_id=2063131305]
+[node name="Version" type="Label" parent="." unique_id=243740165]
 layout_mode = 0
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -244.0
-offset_top = -37.0
+offset_left = -302.0
+offset_top = -43.0
 offset_right = -20.0
 offset_bottom = -14.0
 grow_horizontal = 0

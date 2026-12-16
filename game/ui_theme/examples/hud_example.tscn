@@ -12,7 +12,7 @@
 [ext_resource type="Texture2D" path="res://ui_theme/icons/loot.svg" id="10_wl3mx"]
 [ext_resource type="Texture2D" path="res://ui_theme/icons/package.svg" id="11_fm4fd"]
 
-[node name="HudExample" type="Control" unique_id=1945744592]
+[node name="HudExample" type="Control" unique_id=279300035]
 layout_mode = 3
 anchors_preset = 0
 anchor_right = 1.0
@@ -21,13 +21,13 @@ mouse_filter = 2
 theme = ExtResource("1_7tuyp")
 script = ExtResource("2_bjkki")
 
-[node name="FakeWorld_DeleteMe" type="ColorRect" parent="." unique_id=70408062]
+[node name="FakeWorld_DeleteMe" type="ColorRect" parent="." unique_id=989145335]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.22745098, 0.2901961, 0.41960785, 1)
 
-[node name="Floor" type="ColorRect" parent="FakeWorld_DeleteMe" unique_id=620822423]
+[node name="Floor" type="ColorRect" parent="FakeWorld_DeleteMe" unique_id=1435556510]
 layout_mode = 0
 anchor_top = 1.0
 anchor_right = 1.0
@@ -35,23 +35,23 @@ anchor_bottom = 1.0
 offset_top = -300.0
 color = Color(0.3254902, 0.3764706, 0.49019608, 1)
 
-[node name="Crew" type="PanelContainer" parent="." unique_id=977283026]
+[node name="Crew" type="PanelContainer" parent="." unique_id=953905782]
 layout_mode = 0
 offset_left = 16.0
 offset_top = 16.0
-offset_right = 16.0
-offset_bottom = 16.0
+offset_right = 64.0
+offset_bottom = 56.0
 theme_type_variation = &"HudPanel"
 
-[node name="@VBoxContainer@50" type="VBoxContainer" parent="Crew" unique_id=1754113381]
+[node name="@VBoxContainer@50" type="VBoxContainer" parent="Crew" unique_id=735767313]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="Crew1" type="HBoxContainer" parent="Crew/@VBoxContainer@50" unique_id=593183508]
+[node name="Crew1" type="HBoxContainer" parent="Crew/@VBoxContainer@50" unique_id=1673850760]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="@TextureRect@51" type="TextureRect" parent="Crew/@VBoxContainer@50/Crew1" unique_id=645535612]
+[node name="@TextureRect@51" type="TextureRect" parent="Crew/@VBoxContainer@50/Crew1" unique_id=1358361522]
 modulate = Color(0.9019608, 0.22352941, 0.27450982, 1)
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
@@ -59,17 +59,17 @@ texture = ExtResource("3_qf21c")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@52" type="Label" parent="Crew/@VBoxContainer@50/Crew1" unique_id=1156532593]
+[node name="@Label@52" type="Label" parent="Crew/@VBoxContainer@50/Crew1" unique_id=366703287]
 layout_mode = 2
 theme_type_variation = &"HudLabel"
 theme_override_colors/font_color = Color(0.9019608, 0.22352941, 0.27450982, 1)
 text = "Kiko"
 
-[node name="Crew2" type="HBoxContainer" parent="Crew/@VBoxContainer@50" unique_id=2049285991]
+[node name="Crew2" type="HBoxContainer" parent="Crew/@VBoxContainer@50" unique_id=73737095]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="@TextureRect@53" type="TextureRect" parent="Crew/@VBoxContainer@50/Crew2" unique_id=1720802707]
+[node name="@TextureRect@53" type="TextureRect" parent="Crew/@VBoxContainer@50/Crew2" unique_id=426103702]
 modulate = Color(0.9607843, 0.72156864, 0, 1)
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
@@ -77,40 +77,40 @@ texture = ExtResource("3_qf21c")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@54" type="Label" parent="Crew/@VBoxContainer@50/Crew2" unique_id=1552209239]
+[node name="@Label@54" type="Label" parent="Crew/@VBoxContainer@50/Crew2" unique_id=364542893]
 layout_mode = 2
 theme_type_variation = &"HudLabel"
 theme_override_colors/font_color = Color(0.9607843, 0.72156864, 0, 1)
 text = "Moth"
 
-[node name="Crew3" type="HBoxContainer" parent="Crew/@VBoxContainer@50" unique_id=1977063276]
+[node name="Crew3" type="HBoxContainer" parent="Crew/@VBoxContainer@50" unique_id=800694180]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="@TextureRect@55" type="TextureRect" parent="Crew/@VBoxContainer@50/Crew3" unique_id=1117936531]
+[node name="@TextureRect@55" type="TextureRect" parent="Crew/@VBoxContainer@50/Crew3" unique_id=1164230687]
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 texture = ExtResource("4_b8whb")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@56" type="Label" parent="Crew/@VBoxContainer@50/Crew3" unique_id=938961549]
+[node name="@Label@56" type="Label" parent="Crew/@VBoxContainer@50/Crew3" unique_id=1104166297]
 layout_mode = 2
 theme_type_variation = &"HudLabel"
 theme_override_colors/font_color = Color(0.29803923, 0.7882353, 0.9411765, 1)
 text = "Dr. Dee"
 
-[node name="@Label@57" type="Label" parent="Crew/@VBoxContainer@50/Crew3" unique_id=665147113]
+[node name="@Label@57" type="Label" parent="Crew/@VBoxContainer@50/Crew3" unique_id=879734569]
 layout_mode = 2
 theme_type_variation = &"HudSmallLabel"
 theme_override_colors/font_color = Color(1, 0.3529412, 0.4, 1)
 text = "KNOCKED OUT 7s"
 
-[node name="Crew4" type="HBoxContainer" parent="Crew/@VBoxContainer@50" unique_id=1985161510]
+[node name="Crew4" type="HBoxContainer" parent="Crew/@VBoxContainer@50" unique_id=171081533]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="@TextureRect@58" type="TextureRect" parent="Crew/@VBoxContainer@50/Crew4" unique_id=1422876880]
+[node name="@TextureRect@58" type="TextureRect" parent="Crew/@VBoxContainer@50/Crew4" unique_id=964825201]
 modulate = Color(0.41960785, 0.8509804, 0.40784314, 1)
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
@@ -118,13 +118,13 @@ texture = ExtResource("3_qf21c")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@59" type="Label" parent="Crew/@VBoxContainer@50/Crew4" unique_id=94979727]
+[node name="@Label@59" type="Label" parent="Crew/@VBoxContainer@50/Crew4" unique_id=577356364]
 layout_mode = 2
 theme_type_variation = &"HudLabel"
 theme_override_colors/font_color = Color(0.41960785, 0.8509804, 0.40784314, 1)
 text = "Pip"
 
-[node name="PhaseTimer" type="VBoxContainer" parent="." unique_id=652578675]
+[node name="PhaseTimer" type="VBoxContainer" parent="." unique_id=1878930874]
 layout_mode = 0
 anchor_left = 0.5
 anchor_right = 0.5
@@ -133,70 +133,70 @@ offset_bottom = 10.0
 grow_horizontal = 2
 theme_override_constants/separation = 0
 
-[node name="PhaseLabel" type="Label" parent="PhaseTimer" unique_id=784417171]
+[node name="PhaseLabel" type="Label" parent="PhaseTimer" unique_id=293566087]
 layout_mode = 2
 theme_type_variation = &"SubHeaderLabel"
 text = "THE GETAWAY"
 horizontal_alignment = 1
 
-[node name="TimerRow" type="HBoxContainer" parent="PhaseTimer" unique_id=786791813]
+[node name="TimerRow" type="HBoxContainer" parent="PhaseTimer" unique_id=1380289406]
 layout_mode = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="@TextureRect@60" type="TextureRect" parent="PhaseTimer/TimerRow" unique_id=1840898484]
+[node name="@TextureRect@60" type="TextureRect" parent="PhaseTimer/TimerRow" unique_id=530909050]
 custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 texture = ExtResource("5_lp80u")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="TimerValue" type="Label" parent="PhaseTimer/TimerRow" unique_id=1529145402]
+[node name="TimerValue" type="Label" parent="PhaseTimer/TimerRow" unique_id=945456735]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"BigNumberLabel"
 text = "01:29"
 horizontal_alignment = 1
 
-[node name="TimerCaption" type="Label" parent="PhaseTimer" unique_id=435882500]
+[node name="TimerCaption" type="Label" parent="PhaseTimer" unique_id=1309255606]
 layout_mode = 2
 theme_type_variation = &"HudSmallLabel"
 theme_override_colors/font_color = Color(1, 0.3529412, 0.4, 1)
 text = "LAIR COLLAPSING"
 horizontal_alignment = 1
 
-[node name="Alarm" type="PanelContainer" parent="." unique_id=1808391039]
+[node name="Alarm" type="PanelContainer" parent="." unique_id=613495726]
 layout_mode = 0
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -16.0
+offset_left = -64.0
 offset_top = 16.0
 offset_right = -16.0
-offset_bottom = 16.0
+offset_bottom = 56.0
 grow_horizontal = 0
 theme_type_variation = &"HudPanel"
 
-[node name="@HBoxContainer@61" type="HBoxContainer" parent="Alarm" unique_id=2122522444]
+[node name="@HBoxContainer@61" type="HBoxContainer" parent="Alarm" unique_id=1099212555]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="@TextureRect@62" type="TextureRect" parent="Alarm/@HBoxContainer@61" unique_id=110180831]
+[node name="@TextureRect@62" type="TextureRect" parent="Alarm/@HBoxContainer@61" unique_id=1503361693]
 custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 texture = ExtResource("6_8ue8k")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@VBoxContainer@63" type="VBoxContainer" parent="Alarm/@HBoxContainer@61" unique_id=934597402]
+[node name="@VBoxContainer@63" type="VBoxContainer" parent="Alarm/@HBoxContainer@61" unique_id=1136006294]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="@Label@64" type="Label" parent="Alarm/@HBoxContainer@61/@VBoxContainer@63" unique_id=1280028843]
+[node name="@Label@64" type="Label" parent="Alarm/@HBoxContainer@61/@VBoxContainer@63" unique_id=1581659170]
 layout_mode = 2
 theme_type_variation = &"HudLabel"
 text = "ALARM"
 
-[node name="AlarmBar" type="ProgressBar" parent="Alarm/@HBoxContainer@61/@VBoxContainer@63" unique_id=1318638383]
+[node name="AlarmBar" type="ProgressBar" parent="Alarm/@HBoxContainer@61/@VBoxContainer@63" unique_id=1352462472]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(220, 22)
 layout_mode = 2
@@ -204,21 +204,21 @@ theme_type_variation = &"AlarmBar"
 value = 62.0
 show_percentage = false
 
-[node name="AlarmCaption" type="Label" parent="Alarm/@HBoxContainer@61/@VBoxContainer@63" unique_id=1194791850]
+[node name="AlarmCaption" type="Label" parent="Alarm/@HBoxContainer@61/@VBoxContainer@63" unique_id=677368011]
 layout_mode = 2
 theme_type_variation = &"HudSmallLabel"
 text = "Guards are suspicious"
 
-[node name="Crosshair" type="Label" parent="." unique_id=355546572]
+[node name="Crosshair" type="Label" parent="." unique_id=2035973984]
 layout_mode = 0
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -5.0
-offset_top = -11.5
-offset_right = 5.0
-offset_bottom = 11.5
+offset_left = -6.0
+offset_top = -14.5
+offset_right = 6.0
+offset_bottom = 14.5
 grow_horizontal = 2
 grow_vertical = 2
 theme_type_variation = &"HudLabel"
@@ -226,7 +226,7 @@ theme_override_font_sizes/font_size = 28
 text = "+"
 horizontal_alignment = 1
 
-[node name="Prompts" type="VBoxContainer" parent="." unique_id=1067728900]
+[node name="Prompts" type="VBoxContainer" parent="." unique_id=1136138611]
 layout_mode = 0
 anchor_left = 0.5
 anchor_top = 1.0
@@ -238,54 +238,54 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_constants/separation = 10
 
-[node name="FusionPrompt" type="PanelContainer" parent="Prompts" unique_id=368130411]
+[node name="FusionPrompt" type="PanelContainer" parent="Prompts" unique_id=258908331]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
 theme_type_variation = &"PromptPanel"
 
-[node name="@HBoxContainer@65" type="HBoxContainer" parent="Prompts/FusionPrompt" unique_id=598837796]
+[node name="@HBoxContainer@65" type="HBoxContainer" parent="Prompts/FusionPrompt" unique_id=1297203986]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="@TextureRect@66" type="TextureRect" parent="Prompts/FusionPrompt/@HBoxContainer@65" unique_id=841581379]
+[node name="@TextureRect@66" type="TextureRect" parent="Prompts/FusionPrompt/@HBoxContainer@65" unique_id=1510074979]
 custom_minimum_size = Vector2(48, 48)
 layout_mode = 2
 texture = ExtResource("7_p0hx6")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@67" type="Label" parent="Prompts/FusionPrompt/@HBoxContainer@65" unique_id=848535266]
+[node name="@Label@67" type="Label" parent="Prompts/FusionPrompt/@HBoxContainer@65" unique_id=817319513]
 layout_mode = 2
 theme_type_variation = &"KeyCap"
 text = "F"
 
-[node name="@Label@68" type="Label" parent="Prompts/FusionPrompt/@HBoxContainer@65" unique_id=863888866]
+[node name="@Label@68" type="Label" parent="Prompts/FusionPrompt/@HBoxContainer@65" unique_id=1341351504]
 layout_mode = 2
 theme_type_variation = &"PromptLabel"
 text = "HIGH-FIVE MOTH:  POCKET ROCKET!"
 vertical_alignment = 1
 
-[node name="InteractPrompt" type="PanelContainer" parent="Prompts" unique_id=10983281]
+[node name="InteractPrompt" type="PanelContainer" parent="Prompts" unique_id=1353005836]
 layout_mode = 2
 size_flags_horizontal = 4
 theme_type_variation = &"HudPanel"
 
-[node name="@HBoxContainer@69" type="HBoxContainer" parent="Prompts/InteractPrompt" unique_id=382793205]
+[node name="@HBoxContainer@69" type="HBoxContainer" parent="Prompts/InteractPrompt" unique_id=622064954]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="@Label@70" type="Label" parent="Prompts/InteractPrompt/@HBoxContainer@69" unique_id=1615240505]
+[node name="@Label@70" type="Label" parent="Prompts/InteractPrompt/@HBoxContainer@69" unique_id=700048123]
 layout_mode = 2
 theme_type_variation = &"KeyCap"
 text = "E"
 
-[node name="@Label@71" type="Label" parent="Prompts/InteractPrompt/@HBoxContainer@69" unique_id=584155318]
+[node name="@Label@71" type="Label" parent="Prompts/InteractPrompt/@HBoxContainer@69" unique_id=1297002143]
 layout_mode = 2
 theme_type_variation = &"HudLabel"
 text = "Grab the Stretch canister"
 
-[node name="PowerSlots" type="HBoxContainer" parent="." unique_id=799682252]
+[node name="PowerSlots" type="HBoxContainer" parent="." unique_id=151905863]
 layout_mode = 0
 anchor_left = 0.5
 anchor_top = 1.0
@@ -297,20 +297,20 @@ grow_horizontal = 2
 grow_vertical = 0
 theme_override_constants/separation = 18
 
-[node name="Slot1" type="VBoxContainer" parent="PowerSlots" unique_id=1956661595]
+[node name="Slot1" type="VBoxContainer" parent="PowerSlots" unique_id=273207933]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Slot1Panel" type="PanelContainer" parent="PowerSlots/Slot1" unique_id=1548135871]
+[node name="Slot1Panel" type="PanelContainer" parent="PowerSlots/Slot1" unique_id=441304405]
 custom_minimum_size = Vector2(96, 96)
 layout_mode = 2
 theme_type_variation = &"SlotPanel"
 
-[node name="@Control@72" type="Control" parent="PowerSlots/Slot1/Slot1Panel" unique_id=1686413151]
+[node name="@Control@72" type="Control" parent="PowerSlots/Slot1/Slot1Panel" unique_id=893339536]
 custom_minimum_size = Vector2(76, 76)
 layout_mode = 2
 
-[node name="Slot1Icon" type="TextureRect" parent="PowerSlots/Slot1/Slot1Panel/@Control@72" unique_id=1339832824]
+[node name="Slot1Icon" type="TextureRect" parent="PowerSlots/Slot1/Slot1Panel/@Control@72" unique_id=3271557]
 custom_minimum_size = Vector2(76, 76)
 layout_mode = 0
 anchor_right = 1.0
@@ -319,7 +319,7 @@ texture = ExtResource("8_d01xd")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Slot1Key" type="Label" parent="PowerSlots/Slot1/Slot1Panel/@Control@72" unique_id=468570769]
+[node name="Slot1Key" type="Label" parent="PowerSlots/Slot1/Slot1Panel/@Control@72" unique_id=570924935]
 layout_mode = 0
 offset_left = -20.0
 offset_top = -22.0
@@ -329,14 +329,14 @@ theme_type_variation = &"KeyCap"
 text = "LMB"
 horizontal_alignment = 1
 
-[node name="Slot1Name" type="Label" parent="PowerSlots/Slot1" unique_id=483279791]
+[node name="Slot1Name" type="Label" parent="PowerSlots/Slot1" unique_id=1961644098]
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
 theme_type_variation = &"HudSmallLabel"
 text = "SHRINK"
 horizontal_alignment = 1
 
-[node name="Slot1Cooldown" type="ProgressBar" parent="PowerSlots/Slot1" unique_id=493242243]
+[node name="Slot1Cooldown" type="ProgressBar" parent="PowerSlots/Slot1" unique_id=1563611073]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 10)
 layout_mode = 2
@@ -344,20 +344,20 @@ theme_type_variation = &"CooldownBar"
 value = 100.0
 show_percentage = false
 
-[node name="Slot2" type="VBoxContainer" parent="PowerSlots" unique_id=1652015189]
+[node name="Slot2" type="VBoxContainer" parent="PowerSlots" unique_id=441387212]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Slot2Panel" type="PanelContainer" parent="PowerSlots/Slot2" unique_id=1328145443]
+[node name="Slot2Panel" type="PanelContainer" parent="PowerSlots/Slot2" unique_id=645428820]
 custom_minimum_size = Vector2(96, 96)
 layout_mode = 2
 theme_type_variation = &"SlotPanel"
 
-[node name="@Control@73" type="Control" parent="PowerSlots/Slot2/Slot2Panel" unique_id=1869624581]
+[node name="@Control@73" type="Control" parent="PowerSlots/Slot2/Slot2Panel" unique_id=586341074]
 custom_minimum_size = Vector2(76, 76)
 layout_mode = 2
 
-[node name="Slot2Icon" type="TextureRect" parent="PowerSlots/Slot2/Slot2Panel/@Control@73" unique_id=970830146]
+[node name="Slot2Icon" type="TextureRect" parent="PowerSlots/Slot2/Slot2Panel/@Control@73" unique_id=751556069]
 custom_minimum_size = Vector2(76, 76)
 layout_mode = 0
 anchor_right = 1.0
@@ -366,7 +366,7 @@ texture = ExtResource("9_ktmk2")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Slot2Key" type="Label" parent="PowerSlots/Slot2/Slot2Panel/@Control@73" unique_id=786124971]
+[node name="Slot2Key" type="Label" parent="PowerSlots/Slot2/Slot2Panel/@Control@73" unique_id=314521398]
 layout_mode = 0
 offset_left = -20.0
 offset_top = -22.0
@@ -376,14 +376,14 @@ theme_type_variation = &"KeyCap"
 text = "RMB"
 horizontal_alignment = 1
 
-[node name="Slot2Name" type="Label" parent="PowerSlots/Slot2" unique_id=1153664444]
+[node name="Slot2Name" type="Label" parent="PowerSlots/Slot2" unique_id=290652894]
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
 theme_type_variation = &"HudSmallLabel"
 text = "STRETCH"
 horizontal_alignment = 1
 
-[node name="Slot2Cooldown" type="ProgressBar" parent="PowerSlots/Slot2" unique_id=654758406]
+[node name="Slot2Cooldown" type="ProgressBar" parent="PowerSlots/Slot2" unique_id=2132792900]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 10)
 layout_mode = 2
@@ -391,53 +391,53 @@ theme_type_variation = &"CooldownBar"
 value = 40.0
 show_percentage = false
 
-[node name="Loot" type="PanelContainer" parent="." unique_id=1815297091]
+[node name="Loot" type="PanelContainer" parent="." unique_id=756352413]
 layout_mode = 0
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 16.0
-offset_top = -16.0
-offset_right = 16.0
+offset_top = -56.0
+offset_right = 64.0
 offset_bottom = -16.0
 grow_vertical = 0
 theme_type_variation = &"HudPanel"
 
-[node name="@HBoxContainer@74" type="HBoxContainer" parent="Loot" unique_id=432849912]
+[node name="@HBoxContainer@74" type="HBoxContainer" parent="Loot" unique_id=97694163]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="@TextureRect@75" type="TextureRect" parent="Loot/@HBoxContainer@74" unique_id=1826001025]
+[node name="@TextureRect@75" type="TextureRect" parent="Loot/@HBoxContainer@74" unique_id=1346592946]
 custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
 texture = ExtResource("10_wl3mx")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@76" type="Label" parent="Loot/@HBoxContainer@74" unique_id=1342735065]
+[node name="@Label@76" type="Label" parent="Loot/@HBoxContainer@74" unique_id=1399837652]
 layout_mode = 2
 theme_type_variation = &"HudLabel"
 text = "$12,400"
 
-[node name="@TextureRect@77" type="TextureRect" parent="Loot/@HBoxContainer@74" unique_id=1531303582]
+[node name="@TextureRect@77" type="TextureRect" parent="Loot/@HBoxContainer@74" unique_id=1589752548]
 custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
 texture = ExtResource("11_fm4fd")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@78" type="Label" parent="Loot/@HBoxContainer@74" unique_id=2013426181]
+[node name="@Label@78" type="Label" parent="Loot/@HBoxContainer@74" unique_id=625788307]
 layout_mode = 2
 theme_type_variation = &"HudSmallLabel"
 text = "Scientist: with Pip"
 
-[node name="Fps" type="Label" parent="." unique_id=246991243]
+[node name="Fps" type="Label" parent="." unique_id=1873815556]
 layout_mode = 0
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -75.0
-offset_top = -35.0
+offset_left = -96.0
+offset_top = -41.0
 offset_right = -16.0
 offset_bottom = -12.0
 grow_horizontal = 0
