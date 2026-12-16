@@ -145,6 +145,7 @@ static func _rides(level: Level01) -> int:
 			car.path = PackedVector3Array(CAR_PATH)
 			car.position = CAR_PATH[0]
 			car.drive_time = CAR_TIME
+			car.always_visible = true # the parked ice-cream truck IS the getaway truck (the street dresser no longer stands a second one there)
 			level.add_child(car)
 			car.rider_arrived.connect(_arrived.bind(level, "getaway_car"))
 			count += 1

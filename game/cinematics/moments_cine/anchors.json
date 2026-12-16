@@ -1,0 +1,91 @@
+{
+	"_format": "level_id -> list of anchors. position = ground point at the middle of the hero line-up (world metres). heading_deg = yaw about Y of the cinematic frame: its local +Z (towards the van lane and the building behind it) points to (sin h, 0, cos h): 0 = world +Z, 90 = +X, 180 = -Z. The van drives along local -X, the camera shoots from local -Z. drive_m = van run-up (default 18). keep_clear = world boxes {center, size, yaw_deg} the dresser must leave empty. See README.md, Anchors.",
+	"level_01": [
+		{
+			"id": "van_arrival",
+			"position": [
+				16.5,
+				0.0,
+				52.4
+			],
+			"heading_deg": 180.0,
+			"drive_m": 12.0,
+			"notes": "Gala Street, west end beside the spawns (5..11, 53). Heroes on the south kerb, van drives in east along the north lane, museum front (z 41.5) behind the van.",
+			"keep_clear": [
+				{
+					"name": "van lane + parking spot (north lane, van slides +-1.9 m while braking)",
+					"center": [
+						10.1,
+						1.9,
+						48.5
+					],
+					"size": [
+						18.2,
+						3.0,
+						3.8
+					],
+					"yaw_deg": 180.0
+				},
+				{
+					"name": "hero line-up (8 m wide, 1.2 m deep)",
+					"center": [
+						16.5,
+						1.1,
+						52.45
+					],
+					"size": [
+						8.4,
+						2.2,
+						1.2
+					],
+					"yaw_deg": 180.0
+				}
+			]
+		}
+	],
+	"level_00": [
+		{
+			"id": "van_arrival",
+			"position": [
+				62.0,
+				0.0,
+				42.4
+			],
+			"heading_deg": 180.0,
+			"drive_m": 9.0,
+			"notes": "Staff car park, east end where the players spawn (61..67, 41). The van drives in east along the north side with the annex wall behind it; run-up shortened to 12 m so it starts after the jump barrier (x 48..50).",
+			"keep_clear": [
+				{
+					"name": "van lane + parking spot",
+					"center": [
+						57.25,
+						1.9,
+						38.5
+					],
+					"size": [
+						13.9,
+						3.0,
+						3.8
+					],
+					"yaw_deg": 180.0
+				},
+				{
+					"name": "hero line-up (8 m wide, 1.2 m deep)",
+					"center": [
+						62.0,
+						1.1,
+						42.65
+					],
+					"size": [
+						8.4,
+						2.2,
+						1.2
+					],
+					"yaw_deg": 180.0
+				}
+			],
+			"cam_scale": 0.45,
+			"fov_add": 40.0
+		}
+	]
+}

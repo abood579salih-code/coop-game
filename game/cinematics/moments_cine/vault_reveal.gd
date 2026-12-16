@@ -31,6 +31,10 @@ var _door_node: Node3D
 var _door_yaw0: float = 0.0
 
 
+func anchor_id() -> String:
+	return "vault_reveal"
+
+
 func _init() -> void:
 	duration = 7.0
 

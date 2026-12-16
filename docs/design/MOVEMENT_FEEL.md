@@ -24,7 +24,7 @@ Pure math is covered by `game/tests/test_camera_clip.gd`.
 |---|---|---|
 | `walk_speed` | 5.0 m/s | The "jog". |
 | `sprint_speed` | 8.0 m/s | |
-| `crouch_speed` | 2.5 m/s | |
+| `crouch_speed` | 1.2 m/s | Was 2.5; lets the real `crouch_walk` clip play at every crouch speed. |
 | `ground_accel` | 26.0 | 0 to jog about 0.19 s. |
 | `ground_decel` | 28.0 | Jog to stop about 0.18 s. |
 | `sprint_accel` | 16.0 | Jog to sprint about 0.19 s. |
@@ -91,7 +91,39 @@ Owner feedback: shoulder pops out while running, movement like a toy, jump stiff
 
 Everything above is visual only (CrewPose on the crew skeleton, `CrewVisual`/`PlayerFeel` on every peer from the replicated velocity), except `gravity_for`, the hard-landing slow, and `floor_constant_speed` (owner physics). Remote peers detect take-off from the replicated vertical speed. Before/after sheets: `/mnt/project-files/before_after/20261216_1623_*`.
 
-Locomotion clip sources (not imported): Quaternius Universal Animation Library 1 and 2 (walk, jog, sprint, jump, land on one humanoid rig, glTF; the pack pages and OpenGameArt list it as CC0, confirm the licence file in the download before importing): https://quaternius.com/packs/universalanimationlibrary.html, https://opengameart.org/content/universal-animation-library, https://quaternius.com/packs/universalanimationlibrary2.html. Retargeting needs a bone map to the 19-bone crew rig (Hips/Spine/Chest/Neck/Head/Shoulder/UpperArm/LowerArm/Hand/UpperLeg/LowerLeg/Foot). Mixamo clips are free to use but not CC0 and cannot be redistributed as files.
+## Locomotion clips (Quaternius UAL, CC0)
+
+Source: Universal Animation Library 1 and 2 Standard by Quaternius, CC0 1.0, taken from the GitHub mirror `IAFahim/humanoid-clips` (`com.humanoid.clips/Models/UAL{1,2}_Standard.fbx`; its `LICENSE.md` states CC0 for the clips). Verification and quote: `game/assets/anims/CREDITS.md`. Retargeted per hero by `tools/anim/retarget_ual.gd` (world-space rotation deltas with a T-pose to A-pose reference swing per bone, hips scaled by hip height, ground clips offset so the lowest foot touches the floor, air clips never raise the hips) into `game/assets/anims/crew_locomotion_<hero>.res` (about 140 KB each). `CrewVisual.add_locomotion_clips` merges them into the model's animator at load; a clip of the same name in the glb wins. Side strips: `/mnt/project-files/before_after/20261216_1638_locomotion_clips_*`.
+
+| Clip | UAL source | Loop | Length | Authored speed (showoff / heavy / menace / professional, m/s) | When |
+|---|---|---|---|---|---|
+| `walk` | Walk | yes | 1.33 s | 0.83 / 0.87 / 0.75 / 0.85 | 0.3 m/s up to the walk/jog split (2.1 to 2.5 m/s, below); rate up to `walk_rate_max` 2.4 |
+| `jog` | Jog_Fwd | yes | 0.93 s | 5.10 / 5.28 / 4.44 / 5.16 | between the splits, rate down to `jog_rate_min` 0.55 (the 5 m/s "walk_speed" plays at rate about 1.0) |
+| `sprint` | Sprint | yes | 0.67 s | 7.14 / 7.39 / 6.22 / 7.22 (jog stride per cycle; the clip's stance cannot be measured) | above sqrt(jog x sprint), about 6 m/s |
+| `crouch_idle` | Crouch_Idle | yes | 2.93 s | - | crouched, below 0.3 m/s |
+| `crouch_walk` | Crouch_Fwd | yes | 2.00 s | 0.46 / 0.41 / 0.32 / 0.41 | crouched, any speed up to 0.5 m/s past what `crouch_rate_max` 3.4 covers; `crouch_speed` 1.2 plays at rate 2.61 / 2.93 / 3.40 (clamped) / 2.93; `run` + procedural crouch only without the clip or when a crouch starts at sprint speed |
+| `jump_start` | Jump_Start 0.07-0.80 s | no | 0.73 s | - | airborne, rising faster than 1 m/s |
+| `fall` | Jump (air loop) | yes | 2.50 s | - | airborne otherwise |
+| `land_hard` | Jump_Land 0-0.9 s | no | 0.90 s | - | landing after more than `land_clip_air_time` 0.75 s in the air below 3 m/s (cancelled above 2.5 m/s); shorter landings keep the procedural knee bend |
+| `slide` | Slide (UAL2) | yes | 2.00 s | - | while sliding; PlayerFeel's 0.45 rad slide tilt is off when this clip exists |
+
+Rate = speed / authored speed, clamped `rate_min` 0.7 .. `rate_max` 1.4 (walk up to 2.4, jog from 0.55, crouch_walk up to 3.4), 0.3 m/s hysteresis on every split (none on the first pick), `xfade_loco` 0.2 s between ground clips, `xfade_walk_jog` 0.3 s for walk <-> jog (`xfade_air` 0.1 s into air clips), gait phase carried between cyclic clips. On these clips CrewPose keeps the lean, turn lead, head counter, landing/push-off hip drop with leg IK and arm-raise; it drops the run-clip fixes (stride shortening, arm tuck, elbow pump, run bob, pelvis sway, shoulder counter) and keeps 85 percent of the arm swing capped at 45 degrees (was 62 percent / 34 for `run`) for the shoulder cap. While a crouch clip plays, PlayerFeel's crouch hip drop and torso bend fade out over 0.2 s; during `land_hard` its landing drop and torso bend are removed. `Player.crouching` is replicated (move_cfg, on change; NetGuard PROTOCOL 5) so remote peers pick the crouch clips.
+
+Walk/jog hand-over (foot slide, `Gait.pick_ground`, `Gait.walk_jog_split`): walk plays to 2.4x its authored speed, jog from 0.55x, and the switch sits at the geometric mean of those two ground speeds so both clips are off by the same relative amount there. Foot slide = rate x authored / ground speed - 1 (computed from the real functions with the measured per-hero speeds; `run`-free, no library fallback assumed):
+
+| m/s | showoff | heavy | menace | professional |
+|---|---|---|---|---|
+| split | 2.36 | 2.46 | 2.10 | 2.41 |
+| 1.0 | walk r1.20, 0% | walk r1.15, 0% | walk r1.33, 0% | walk r1.18, 0% |
+| 1.5 | walk r1.81, 0% | walk r1.72, 0% | walk r2.00, 0% | walk r1.76, 0% |
+| 2.0 | walk r2.40, 0% | walk r2.30, 0% | walk r2.40, -10% | walk r2.35, 0% |
+| 2.5 | jog r0.55, +12% | jog r0.55, +16% | jog r0.56, 0% | jog r0.55, +14% |
+| 3.0 | jog r0.59, 0% | jog r0.57, 0% | jog r0.68, 0% | jog r0.58, 0% |
+| 3.5 | jog r0.69, 0% | jog r0.66, 0% | jog r0.79, 0% | jog r0.68, 0% |
+| 4.0 | jog r0.78, 0% | jog r0.76, 0% | jog r0.90, 0% | jog r0.78, 0% |
+| crouch 1.2 | crouch_walk r2.61, 0% | r2.93, 0% | r3.40, -9% | r2.93, 0% |
+
+Worst case 16 percent just past the split (before: no clip could reach 1.5 to 3.6 m/s, up to 40 percent). Walk at 2.4x is a 0.55 s cycle and jog at 0.55x a 1.7 s cycle, so the hand-over is also blended for 0.3 s. Not verified in live play: that walk and jog share foot-contact phase (the gait phase is carried over by normalised time), and how the 2.4x walk and 3x crouch look. Guards: `GuardPerception` hears raw ground speed (silent below `walk_noise_speed` 1.0, so crouching at 1.2 is still heard at the walking radius; a shrunk hero crouching below 1.0 is now silent), no code reads `crouch_speed`.
 
 ## Sprint reasons
 
@@ -108,6 +140,6 @@ HUD hookup: after the local player spawns, `player.sprint_blocked.connect(func(r
 ## Known gaps
 
 - Sprint is silently dead while crouching, carrying (solo and duo carry can disable it via `DifficultyRules`), inside the Big Guy suit, behind the tutorial gate (the Mug in level 00 blocks sprint, `game/levels/level_00/tutorial_comms.gd`), and frozen (knocked out, caged, rooted). `Player.sprint_blocked` now reports why (see Sprint reasons); the HUD owner still needs to show it.
-- Animation clips missing from all four crew glbs (`game/assets/models/crew/{showoff,heavy,menace,professional}.glb`). Checked with Godot: each has only `high_five`, `idle`, `jump`, `power_up`, `run`. `gait.gd` and `crew_visual.gd` look for these and fall back to `run` plus procedural lean: `walk`, `jog`, `sprint`, `fall`, `crouch_idle`, `crouch_walk`, `knocked_out`, `jump_start`, `land_soft`, `land_hard`, `stop`, `turn_180`, `slide`, `mantle`. Request for GPT (task 019): priority `walk`, `jog`, `sprint`, `fall`, `knocked_out`, then crouch pair, then the one-shots. Authored speeds expected: walk 1.6, jog 4.0, sprint 7.0 m/s (`MovementTuning` animation group).
-- `crouching` / `crouch_amount` are not replicated, so other peers do not see the crouch pose (pre-existing).
+- Still missing (glbs and libraries): `knocked_out`, `get_up`, `start`, `stop`, `turn_180`, `land_soft`, `mantle` (GPT task 019, remainder). The UAL-based clips above cover walk/jog/sprint/crouch/jump/fall/hard landing/slide.
+- `crouching` is replicated now; `crouch_amount` is not (only the procedural fast-crouch pose on remote peers lacks it).
 - The ceiling case (camera pitched down under a 3.1 m ceiling) rendered with no visible before/after difference in my lab scene, so only the wall pair was saved.

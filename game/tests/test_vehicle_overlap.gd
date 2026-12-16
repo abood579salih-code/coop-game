@@ -47,7 +47,7 @@ func _initialize() -> void:
 	var statics: Array[Dictionary] = []
 	_gather(level, statics)
 	print("[vehicles] %d vehicles, %d prop boxes, %d gameplay boxes" % [vehicles.size(), props.size(), statics.size()])
-	_check(vehicles.size() >= 5, "found vehicles (%d)" % vehicles.size())
+	_check(vehicles.size() >= 4, "found vehicles (%d)" % vehicles.size()) # the getaway ice-cream truck is the GetawayCar gadget now, not a batched prop
 	for i: int in vehicles.size():
 		var a: Dictionary = vehicles[i]
 		print("  ", a["name"], " yaw=%.1f" % rad_to_deg(atan2(-(a["basis"] as Basis).x.z, (a["basis"] as Basis).x.x)))

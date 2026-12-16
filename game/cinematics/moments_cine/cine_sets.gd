@@ -91,7 +91,7 @@ static func street(parent: Node3D, dawn: bool) -> Dictionary:
 		CineKit.prop(root, "streetlamp", 0, Vector3(lx, 0.15, -5.4), 0.0)
 		if not dawn:
 			CineKit.spot(root, Vector3(lx, 6.0, -4.6), Vector3(lx, 0, -4.0), CineKit.SODIUM, 5.0, 13.0, 50.0)
-			CineKit.billboard(root, 1.6, Color(1.0, 0.7, 0.35, 0.8), Vector3(lx, 5.6, -4.8))
+			CineKit.billboard(root, 1.0, Color(1.0, 0.7, 0.35, 0.6), Vector3(lx, 5.6, -4.8))
 			CineKit.ground_glow(root, Vector3(lx, 0.02, -1.5), Vector2(3.0, 9.0), Color(1.0, 0.62, 0.3, 0.22))
 	var sun: DirectionalLight3D = DirectionalLight3D.new()
 	sun.shadow_enabled = true

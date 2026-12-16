@@ -40,6 +40,10 @@ static func origin_between(pos_a: Vector3, pos_b: Vector3) -> Transform3D:
 	return Transform3D(Basis(x, Vector3.UP, x.cross(Vector3.UP)), (pos_a + pos_b) * 0.5)
 
 
+func anchor_id() -> String:
+	return "highfive_fusion"
+
+
 func _init() -> void:
 	duration = 3.3
 
