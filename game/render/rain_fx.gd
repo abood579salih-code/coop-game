@@ -23,7 +23,7 @@ void vertex() { life = INSTANCE_CUSTOM.y; }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
-	float ring = smoothstep(0.16, 0.0, abs(r - life));
+	float ring = 1.0 - smoothstep(0.0, 0.16, abs(r - life));
 	ALBEDO = vec3(0.72, 0.82, 1.0);
 	ALPHA = ring * (1.0 - life) * 0.4 * step(r, 1.0);
 }
