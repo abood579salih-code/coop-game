@@ -8,6 +8,7 @@ extends RefCounted
 ## procedural meshes in game/art/props/story_*.gd. A delivered glb with the same id wins (EnvAssets, see StoryProps.mesh()).
 
 const H_ROUTE: int = 1 ## placement must stay clear of doors, patrol legs, markers and gameplay boxes
+const H_FREE: int = 4 ## sits on or in something that is already there (desk top, shelf top, a floor mat): no clearance check
 const H_WALL: int = 2 ## mounted on a wall: only the route check applies, not the box check against the wall itself
 
 static var batch: PropBatcher
@@ -26,9 +27,10 @@ const LANES: Array[Array] = [
 	[13.0, 26.0, 13.0, 38.5, 0.0, 1.7], [5.0, 35.0, 13.0, 35.0, 0.0, 1.3], [21.0, 38.5, 21.0, 34.0, 0.0, 1.3], # dock: aisle, lever L2, vent crawl exit
 	[13.0, 12.0, 27.0, 13.0, 0.0, 1.5], # gallery to the atrium door
 	[29.0, 13.0, 53.0, 21.0, 0.0, 1.5], # atrium: door to door
-	[67.0, 38.5, 65.0, 28.0, 0.0, 2.2], [65.0, 27.0, 63.0, 22.0, 0.0, 1.8], [53.0, 21.0, 63.0, 21.0, 0.0, 1.5], [73.0, 11.0, 73.0, 19.0, 0.0, 1.6], # lobby
+	[67.0, 38.5, 65.0, 28.0, 0.0, 2.2], [65.0, 27.0, 63.0, 22.0, 0.0, 1.8], [53.0, 21.0, 63.0, 21.0, 0.0, 1.5], [73.0, 12.0, 73.0, 16.0, 0.0, 1.6], # lobby
 	[61.0, 11.0, 61.0, 2.0, 0.0, 1.4], # gift shop door to window
 	[4.0, 17.0, 4.5, 8.0, 6.0, 1.5], [4.5, 7.0, 27.0, 7.0, 6.0, 1.5], # security: stair top to the ante door
+	[73.0, 10.0, 73.0, 5.0, 0.0, 1.6], # holding cell: door to the middle
 	[53.0, 7.0, 73.0, 7.0, 6.0, 1.5], [65.0, 7.0, 65.0, 26.0, 6.0, 1.8], # vault: door to pedestals, centerpiece to the big door spot
 	[53.0, 33.0, 75.0, 37.0, 6.0, 1.7], # terrace: door to the zipline plant
 ]
@@ -57,7 +59,9 @@ static func apply_interior(world: Node3D, m: Node3D, batch_ns: PropBatcher) -> v
 	Level01StoryVault.build(holder)
 	Level01StoryTerrace.build(holder)
 	if DecorCollision.visuals:
-		print("[art] story props: %d placed, %d labels, %d skipped for clearance" % [placed, label_count, dropped.size()])
+		print("[art] story props (interior): %d placed, %d labels, %d skipped for clearance" % [placed, label_count, dropped.size()])
+		if Cli.has("story-verbose"):
+			print("[art] skipped: ", ", ".join(dropped))
 
 
 static func apply_street(world: Node3D, root: Node3D, batch_ns: PropBatcher) -> void:
@@ -72,6 +76,9 @@ static func apply_street(world: Node3D, root: Node3D, batch_ns: PropBatcher) -> 
 	holder.add_child(labels)
 	Level01StoryStreet.build(holder)
 	Level01StoryRoof.build(holder)
+	print("[art] story props (street + roof): %d placed in total, %d labels, %d skipped" % [placed, label_count, dropped.size()])
+	if Cli.has("story-verbose"):
+		print("[art] skipped: ", ", ".join(dropped))
 
 
 static func _begin(world: Node3D, batch_ns: PropBatcher) -> void:
@@ -137,7 +144,7 @@ static func _scan_boxes(n: Node) -> void:
 	if n is CollisionShape3D and (n as CollisionShape3D).shape is BoxShape3D:
 		var body: Node = n.get_parent()
 		var nm: String = String(body.name) if body != null else ""
-		for skip: String in ["Floor", "Room_", "Roof_", "Collapse", "LairBounds", "KillPlane", "Lintel", "Gate_", "Decor"]:
+		for skip: String in ["Floor", "Room_", "Roof", "Collapse", "LairBounds", "KillPlane", "Lintel", "Gate_", "Decor", "Wall", "Parapet", "Rail", "Sill"]:
 			if nm.begins_with(skip):
 				return
 		var cs: CollisionShape3D = n as CollisionShape3D
@@ -156,6 +163,8 @@ static func _scan_boxes(n: Node) -> void:
 
 ## True when a prop footprint (circle of radius r at p) stays out of the walkways and gameplay boxes.
 static func free_at(p: Vector3, r: float, flags: int = H_ROUTE) -> bool:
+	if flags & H_FREE != 0:
+		return true
 	var q: Vector2 = Vector2(p.x, p.z)
 	for c: Dictionary in _clear:
 		if absf(float(c["y"]) - p.y) > 3.0:
@@ -211,6 +220,11 @@ static func put_solid(kind: String, variant: int, pos: Vector3, yaw: float = 0.0
 	return true
 
 
+## Adds a walkway for props to keep out of (x0, z0, x1, z1, floor y, half width).
+static func add_lane(x0: float, z0: float, x1: float, z1: float, y: float, r: float) -> void:
+	_clear.append({"a": Vector2(x0, z0), "b": Vector2(x1, z1), "r": r, "y": y})
+
+
 ## Reserve a disc so later rooms and rows leave it alone (props that were added by hand with batch.add).
 static func reserve(pos: Vector3, r: float) -> void:
 	_fixed.append(Vector4(pos.x, pos.z, r, pos.y))
@@ -238,7 +252,7 @@ static func rope(a: Vector3, b: Vector3, h: float = 0.92) -> void:
 
 
 ## Label3D on a sign. `yaw` faces +Z at 0 (same convention as props). Text colour defaults to dark ink.
-static func label(text: String, pos: Vector3, yaw: float, line_h: float, color: Color = Color("2a2118"), vis_end: float = 18.0, outline: float = 0.0) -> void:
+static func label(text: String, pos: Vector3, yaw: float, line_h: float, color: Color = Color("2a2118"), vis_end: float = 18.0, outline: float = 0.0, pitch: float = 0.0) -> void:
 	if not DecorCollision.visuals or labels == null:
 		return
 	var l: Label3D = Label3D.new()
@@ -252,7 +266,7 @@ static func label(text: String, pos: Vector3, yaw: float, line_h: float, color: 
 	l.outline_modulate = Color(0.03, 0.02, 0.02, 0.9)
 	l.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
 	l.position = pos
-	l.rotation.y = yaw
+	l.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	l.visibility_range_end = vis_end
 	l.visibility_range_end_margin = 2.0
 	l.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED

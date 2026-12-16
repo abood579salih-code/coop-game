@@ -33,6 +33,7 @@ static func apply(world: Node3D) -> void:
 	if DecorCollision.visuals:
 		_facade(world, root)
 	_museum(world, root)
+	Level01StoryProps.apply_street(world, root, batch_ns)
 	PlaceholderSwap.apply(world, root)
 	StairKit.apply(world, root)
 	FloorDecor.apply(world, root)
