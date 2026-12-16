@@ -17,8 +17,8 @@ const RED: Color = Color(1.0, 0.14, 0.10)
 const CASE_GLOW: Color = Color(0.70, 0.92, 1.0)
 ## Fixed manual exposure per zone (no auto-exposure): the rig blends between these by where the camera stands.
 const EXPOSURE_STREET: float = 1.25
-const EXPOSURE_INTERIOR: float = 1.12
-const EXPOSURE_VAULT: float = 1.0
+const EXPOSURE_INTERIOR: float = 0.92
+const EXPOSURE_VAULT: float = 0.78
 ## AgX shoulder (research: white 6 to 8, contrast about 1.15). Tuned by eye in the shot tour.
 const AGX_WHITE: float = 7.0
 const AGX_CONTRAST: float = 1.15
@@ -86,7 +86,7 @@ func setup_environment(moon_dir: Vector3, ambient: Color, ambient_energy: float)
 	env.tonemap_white = 1.6
 	env.tonemap_agx_white = AGX_WHITE ## 4.6+: where scene white clips to display white; lower rolls highlights off sooner
 	env.tonemap_agx_contrast = AGX_CONTRAST
-	env.glow_intensity = 0.7
+	env.glow_intensity = 0.9
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.1
@@ -95,7 +95,7 @@ func setup_environment(moon_dir: Vector3, ambient: Color, ambient_energy: float)
 	for i: int in 7:
 		env.set_glow_level(i, [0.0, 0.4, 0.8, 1.0, 0.7, 0.3, 0.0][i])
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
+	env.adjustment_contrast = 1.2
 	env.adjustment_saturation = _base_sat
 	env.adjustment_color_correction = ColorGrade.get_lut(0)
 	env.fog_light_color = Color(0.10, 0.115, 0.15)
@@ -108,7 +108,7 @@ func setup_environment(moon_dir: Vector3, ambient: Color, ambient_energy: float)
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_gi_inject = 0.2
 	env.volumetric_fog_ambient_inject = 0.15
-	env.volumetric_fog_anisotropy = 0.55
+	env.volumetric_fog_anisotropy = 0.72
 	env.volumetric_fog_temporal_reprojection_enabled = true
 	_base_ambient = ambient
 	_base_fog = env.fog_light_color
@@ -386,7 +386,7 @@ func _apply_alarm_look() -> void:
 	env.ambient_light_color = _base_ambient.lerp(ALARM_AMBIENT, a * 0.5)
 	env.fog_light_color = _base_fog.lerp(Color(0.25, 0.03, 0.05), a * 0.7)
 	env.adjustment_saturation = _base_sat + 0.12 * a
-	env.adjustment_contrast = 1.06 + 0.08 * a
+	env.adjustment_contrast = 1.2 + 0.08 * a
 	if moon != null:
 		moon.light_color = _base_moon_color.lerp(Color(0.85, 0.55, 0.65), a * 0.5)
 		moon.light_energy = _base_moon_energy * (1.0 - 0.25 * a)
