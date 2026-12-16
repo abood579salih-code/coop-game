@@ -49,8 +49,7 @@ var phasing: bool = false:
 		if v != phasing:
 			phasing = v
 			PowerFx.phase_changed(self, v)
-			if _body != null:
-				_body.transparency = 0.6 if v else 0.0
+			_apply_transparency()
 			if crew != null:
 				crew.set_phase(v)
 			Log.event("phasing", {"id": peer_id, "on": v})
@@ -220,6 +219,25 @@ func _update_look() -> void:
 			var to: Vector3 = target.global_position - global_position
 			if Vector2(to.x, to.z).length() > 0.05:
 				look_yaw = atan2(-to.x, -to.z)
+
+
+## Camera proximity fade (PlayerCamera): 0 visible .. 1 hidden. Combined with Phase by max(), so neither undoes the other.
+var view_fade: float = 0.0
+
+
+func set_view_fade(f: float) -> void:
+	if is_equal_approx(f, view_fade):
+		return
+	view_fade = f
+	_apply_transparency()
+
+
+func _apply_transparency() -> void:
+	if _body != null:
+		_body.transparency = maxf(0.6 if phasing else 0.0, view_fade)
+	if crew != null:
+		crew.view_fade = view_fade
+		crew.set_phase(phasing)
 
 
 ## Swap the gray-box capsule for this player's crew model. Any failure keeps the capsule.
