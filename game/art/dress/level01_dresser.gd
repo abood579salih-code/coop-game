@@ -38,8 +38,13 @@ static func apply(world: Node3D) -> void:
 	FloorDecor.apply(world, root)
 	if DecorCollision.visuals:
 		_roof(root)
-		Backdrop.build_skyline(root, Rect2(-46, -50, 176, 136), 190.0, 21)
+		# ring of facades closing the play area (street ends, back alley) in front of the far skyline, on continuous ground
+		Backdrop.build_ground(root, -2.0, 82.0, -4.0, 56.0, 44.03, 52.87, -9.0, 89.0, -8.0, 58.0)
+		Backdrop.build_skyline(root, Rect2(-30, -26, 142, 106), 190.0, 21)
 		Backdrop.build_shop_row(root, Vector3(-10, 0, 58), Vector3.RIGHT, Vector3.BACK, 104.0, 5)
+		Backdrop.build_shop_row(root, Vector3(-9, 0, -23), Vector3.BACK, Vector3.LEFT, 79.0, 15, false)
+		Backdrop.build_shop_row(root, Vector3(89, 0, -23), Vector3.BACK, Vector3.RIGHT, 79.0, 17, false)
+		Backdrop.build_shop_row(root, Vector3(-9, 0, -8), Vector3.RIGHT, Vector3.FORWARD, 98.0, 19, false)
 	end_batch(root)
 
 

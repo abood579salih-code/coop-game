@@ -77,20 +77,33 @@ static func _xf_x(angle: float, pos: Vector3) -> Transform3D:
 static func _build_streetlamp(_v: int) -> ArrayMesh:
 	var k: MeshKit = MeshKit.new(2)
 	var dark: Color = Color.WHITE
-	k.cyl(0, 0.2, 0.45, 12, dark, Transform3D.IDENTITY, 0.05)
-	k.cyl(0, 0.11, 0.2, 12, dark, Transform3D(Basis.IDENTITY, Vector3(0, 0.45, 0)), 0.03)
-	k.cyl(0, 0.065, 5.0, 10, dark, Transform3D(Basis.IDENTITY, Vector3(0, 0.6, 0)))
-	k.box(0, Vector3(0, 5.65, 0), Vector3(0.2, 0.2, 0.2), 0.04)
-	# arm: sweeps out along +x
+	# fluted cast base with collar, bolts, tapered pole with a ring band, bracket arm and a domed cobra head
+	k.lathe(0, [Vector2(0, 0), Vector2(0.24, 0), Vector2(0.24, 0.05), Vector2(0.2, 0.09), Vector2(0.16, 0.3), Vector2(0.15, 0.5), Vector2(0.19, 0.54), Vector2(0.19, 0.6), Vector2(0.12, 0.66), Vector2(0.095, 0.72)], 16, dark, Transform3D.IDENTITY, true)
+	for bi: int in 4:
+		var ba: float = TAU * float(bi) / 4.0 + 0.4
+		k.cyl(0, 0.022, 0.035, 6, dark, Transform3D(Basis.IDENTITY, Vector3(cos(ba) * 0.2, 0.05, sin(ba) * 0.2)))
+	k.lathe(0, [Vector2(0.095, 0.72), Vector2(0.078, 1.6), Vector2(0.07, 3.2), Vector2(0.062, 5.55)], 12, dark, Transform3D.IDENTITY, true)
+	k.lathe(0, [Vector2(0.075, 1.28), Vector2(0.095, 1.3), Vector2(0.095, 1.36), Vector2(0.075, 1.38)], 12, dark, Transform3D.IDENTITY, true)
+	k.lathe(0, [Vector2(0.06, 5.5), Vector2(0.1, 5.54), Vector2(0.1, 5.68), Vector2(0.065, 5.74), Vector2(0.0, 5.76)], 12, dark, Transform3D.IDENTITY, true)
 	var pts: Array = []
-	for i: int in 9:
-		var t: float = float(i) / 8.0
-		pts.append(Vector3(1.4 * t, 5.6 + 0.35 * sin(t * PI * 0.5) - 0.06 * t, 0))
-	k.tube(0, pts, 0.05, 6)
-	# head housing + glowing lens
-	k.box(0, Vector3(1.45, 5.82, 0), Vector3(0.95, 0.11, 0.34), 0.04)
-	k.box(0, Vector3(1.45, 5.68, 0), Vector3(0.85, 0.08, 0.3), 0.02)
-	k.box(1, Vector3(1.45, 5.615, 0), Vector3(0.78, 0.035, 0.26), 0.01)
+	for i: int in 11:
+		var t: float = float(i) / 10.0
+		pts.append(Vector3(1.4 * t, 5.62 + 0.38 * sin(t * PI * 0.5) - 0.07 * t * t, 0))
+	k.tube(0, pts, 0.05, 8, dark)
+	# curved brace under the arm
+	var br: Array = []
+	for i: int in 7:
+		var t2: float = float(i) / 6.0
+		br.append(Vector3(0.05 + 0.75 * t2, 5.15 + 0.5 * t2 * t2 * t2 + 0.15 * t2, 0))
+	k.tube(0, br, 0.022, 6, dark)
+	# head: tapered housing, rounded cap, rim, glowing lens, visor
+	k.box(0, Vector3(1.5, 5.86, 0), Vector3(1.0, 0.13, 0.36), 0.05)
+	k.lathe(0, [Vector2(0.0, 0.0), Vector2(0.17, 0.0), Vector2(0.16, 0.07), Vector2(0.08, 0.12), Vector2(0.0, 0.13)], 10, dark, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(1.0, 5.86, 0)), true)
+	k.lathe(0, [Vector2(0.0, 0.0), Vector2(0.17, 0.0), Vector2(0.16, 0.07), Vector2(0.08, 0.12), Vector2(0.0, 0.13)], 10, dark, Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3(2.0, 5.86, 0)), true)
+	k.box(0, Vector3(1.5, 5.74, 0), Vector3(0.94, 0.07, 0.4), 0.025)
+	k.box(0, Vector3(1.5, 5.675, 0), Vector3(0.98, 0.025, 0.44), 0.01)
+	k.box(1, Vector3(1.5, 5.652, 0), Vector3(0.84, 0.03, 0.3), 0.008)
+	k.box(0, Vector3(1.5, 5.97, 0), Vector3(0.5, 0.04, 0.2), 0.015)
 	return k.build([ArtMats.get_mat("lamp_pole"), ArtMats.get_mat("lamp_warm")])
 
 
@@ -109,27 +122,57 @@ static func _build_bench(_v: int) -> ArrayMesh:
 
 static func _build_trash_bin(_v: int) -> ArrayMesh:
 	var k: MeshKit = MeshKit.new(2)
-	k.lathe(0, [Vector2(0, 0), Vector2(0.27, 0), Vector2(0.3, 0.05), Vector2(0.33, 0.85), Vector2(0.35, 0.9)], 14, Color.WHITE, Transform3D.IDENTITY, false)
-	k.lathe(0, [Vector2(0.35, 0.9), Vector2(0.37, 0.92), Vector2(0.37, 0.98), Vector2(0.2, 1.04), Vector2(0.03, 1.07), Vector2(0, 1.07)], 14)
-	k.cyl(1, 0.34, 0.05, 14, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 0.45, 0)))
-	k.cyl(1, 0.3, 0.04, 14, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 0.12, 0)))
+	# ribbed steel drum on a foot ring, rolled rim, domed lid with a handle, two straps, vent slots
+	k.lathe(0, [Vector2(0, 0.04), Vector2(0.26, 0.04), Vector2(0.285, 0.08), Vector2(0.3, 0.12), Vector2(0.305, 0.3), Vector2(0.325, 0.32), Vector2(0.305, 0.34),
+		Vector2(0.31, 0.55), Vector2(0.33, 0.57), Vector2(0.31, 0.59), Vector2(0.325, 0.8), Vector2(0.345, 0.86), Vector2(0.35, 0.9)], 18, Color.WHITE, Transform3D.IDENTITY, true)
+	k.lathe(0, [Vector2(0.35, 0.9), Vector2(0.375, 0.91), Vector2(0.385, 0.94), Vector2(0.37, 0.98), Vector2(0.3, 1.02), Vector2(0.18, 1.06), Vector2(0.07, 1.08), Vector2(0.0, 1.085)], 18, Color.WHITE, Transform3D.IDENTITY, true)
+	k.torus(1, 0.075, 0.016, 12, 5, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 1.09, 0)))
+	k.cyl(1, 0.345, 0.04, 18, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 0.44, 0)), 0.012)
+	k.cyl(1, 0.325, 0.04, 18, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 0.74, 0)), 0.012)
+	k.cyl(1, 0.3, 0.05, 18, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 0)), 0.012)
+	for vi: int in 6:
+		var va: float = TAU * float(vi) / 6.0
+		k.box(1, Vector3(cos(va) * 0.35, 0.82, sin(va) * 0.35), Vector3(0.03, 0.1, 0.03), 0.006, Color.WHITE, Transform3D(Basis(Vector3.UP, -va), Vector3.ZERO))
 	return k.build([ArtMats.paint(Color("2f4a3c"), 0.5, 0.4), ArtMats.get_mat("chrome")])
 
 
 static func _build_hydrant(_v: int) -> ArrayMesh:
 	var k: MeshKit = MeshKit.new(2)
-	k.lathe(0, [Vector2(0, 0), Vector2(0.17, 0), Vector2(0.19, 0.06), Vector2(0.13, 0.12), Vector2(0.12, 0.55), Vector2(0.15, 0.58), Vector2(0.15, 0.62), Vector2(0.11, 0.68), Vector2(0.11, 0.72), Vector2(0.0, 0.8)], 12, Color.WHITE, Transform3D.IDENTITY, true)
-	k.cyl(0, 0.07, 0.4, 10, Color.WHITE, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(-0.2, 0.4, 0)))
-	k.cyl(1, 0.085, 0.06, 10, Color.WHITE, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(0.2, 0.4, 0)))
-	k.cyl(1, 0.085, 0.06, 10, Color.WHITE, Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(-0.26, 0.4, 0)))
-	k.box(1, Vector3(0, 0.73, 0), Vector3(0.1, 0.05, 0.1), 0.01)
+	# fluted-looking cast barrel: base flange with bolts, neck rings, dome bonnet with a pentagon nut; three nozzles with caps and chains
+	k.lathe(0, [Vector2(0, 0), Vector2(0.17, 0), Vector2(0.19, 0.03), Vector2(0.19, 0.07), Vector2(0.14, 0.11), Vector2(0.125, 0.14), Vector2(0.12, 0.5), Vector2(0.135, 0.52), Vector2(0.15, 0.55),
+		Vector2(0.15, 0.6), Vector2(0.125, 0.63), Vector2(0.115, 0.66), Vector2(0.14, 0.68), Vector2(0.14, 0.7), Vector2(0.11, 0.73), Vector2(0.08, 0.78), Vector2(0.03, 0.82), Vector2(0.0, 0.83)], 16, Color.WHITE, Transform3D.IDENTITY, true)
+	for bi: int in 6:
+		var ba: float = TAU * float(bi) / 6.0
+		k.cyl(1, 0.018, 0.025, 6, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(cos(ba) * 0.165, 0.07, sin(ba) * 0.165)))
+	k.cyl(1, 0.05, 0.05, 5, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 0.82, 0)))
+	for sx: float in [-1.0, 1.0]: # side nozzles along X with a collar, cap and chain
+		var rot: Basis = Basis(Vector3.BACK, -PI * 0.5 * sx)
+		k.cyl(0, 0.075, 0.2, 12, Color.WHITE, Transform3D(rot, Vector3(0.1 * sx, 0.4, 0)), 0.01)
+		k.cyl(0, 0.09, 0.03, 12, Color.WHITE, Transform3D(rot, Vector3(0.26 * sx, 0.4, 0)), 0.008)
+		k.cyl(1, 0.082, 0.05, 12, Color.WHITE, Transform3D(rot, Vector3(0.285 * sx, 0.4, 0)), 0.012)
+		k.box(1, Vector3(0.335 * sx, 0.4, 0), Vector3(0.025, 0.03, 0.03), 0.006)
+		var ch: Array = []
+		for ci: int in 6:
+			var ct: float = float(ci) / 5.0
+			ch.append(Vector3(0.14 * sx + 0.01 * sx * ct, 0.5 - 0.13 * sin(ct * PI) - 0.03 * ct, 0.075 + 0.0 * ct))
+		k.tube(1, ch, 0.006, 4)
+	var rotz: Basis = Basis(Vector3.RIGHT, PI * 0.5) # pumper nozzle towards +Z
+	k.cyl(0, 0.1, 0.18, 14, Color.WHITE, Transform3D(rotz, Vector3(0, 0.34, 0.08)), 0.012)
+	k.cyl(0, 0.115, 0.03, 14, Color.WHITE, Transform3D(rotz, Vector3(0, 0.34, 0.24)), 0.008)
+	k.cyl(1, 0.105, 0.05, 14, Color.WHITE, Transform3D(rotz, Vector3(0, 0.34, 0.265)), 0.014)
 	return k.build([ArtMats.paint(Color("c3262e"), 0.3, 0.4), ArtMats.get_mat("brass")])
 
 
 static func _build_bollard(_v: int) -> ArrayMesh:
 	var k: MeshKit = MeshKit.new(2)
-	k.lathe(0, [Vector2(0, 0), Vector2(0.13, 0), Vector2(0.14, 0.04), Vector2(0.12, 0.08), Vector2(0.11, 0.82), Vector2(0.13, 0.86), Vector2(0.13, 0.9), Vector2(0.09, 0.97), Vector2(0, 1.0)], 12, Color.WHITE, Transform3D.IDENTITY, true)
-	k.cyl(1, 0.132, 0.06, 12, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 0.66, 0)))
+	# cast bollard: flanged foot with bolts, tapered shaft, collar grooves, domed cap with a seam, two reflective bands
+	k.lathe(0, [Vector2(0, 0), Vector2(0.15, 0), Vector2(0.16, 0.03), Vector2(0.15, 0.06), Vector2(0.12, 0.1), Vector2(0.11, 0.2), Vector2(0.105, 0.8), Vector2(0.12, 0.83), Vector2(0.135, 0.85),
+		Vector2(0.135, 0.89), Vector2(0.12, 0.91), Vector2(0.115, 0.93), Vector2(0.105, 0.95), Vector2(0.075, 0.99), Vector2(0.035, 1.02), Vector2(0.0, 1.025)], 16, Color.WHITE, Transform3D.IDENTITY, true)
+	for bi: int in 4:
+		var ba: float = TAU * float(bi) / 4.0 + PI * 0.25
+		k.cyl(0, 0.016, 0.022, 6, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(cos(ba) * 0.135, 0.05, sin(ba) * 0.135)))
+	k.cyl(1, 0.112, 0.05, 16, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 0.62, 0)), 0.01)
+	k.cyl(1, 0.109, 0.035, 16, Color.WHITE, Transform3D(Basis.IDENTITY, Vector3(0, 0.45, 0)), 0.008)
 	return k.build([ArtMats.paint(Color("232938"), 0.6, 0.4), ArtMats.get_mat("brass")])
 
 
@@ -147,7 +190,13 @@ static func _build_tree(v: int) -> ArrayMesh:
 	var k: MeshKit = MeshKit.new(2)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 311 + v * 17
-	k.lathe(0, [Vector2(0, 0), Vector2(0.36, 0), Vector2(0.3, 0.12), Vector2(0.2, 0.5), Vector2(0.15, 1.4), Vector2(0.125, 2.6), Vector2(0.1, 3.3), Vector2(0, 3.4)], 9)
+	# trunk: flared root collar, slight bark ridges via a bumpy profile, tapering into the crown; buttress roots
+	k.lathe(0, [Vector2(0, 0), Vector2(0.4, 0), Vector2(0.34, 0.1), Vector2(0.255, 0.3), Vector2(0.215, 0.55), Vector2(0.2, 0.9), Vector2(0.185, 1.4), Vector2(0.165, 1.9), Vector2(0.15, 2.4),
+		Vector2(0.13, 2.9), Vector2(0.11, 3.3), Vector2(0.0, 3.45)], 12)
+	for ri: int in 5:
+		var ra: float = TAU * float(ri) / 5.0 + rng.randf() * 0.5
+		var rd: Vector3 = Vector3(cos(ra), 0, sin(ra))
+		k.limb(0, rd * 0.12 + Vector3(0, 0.55, 0), rd * (0.55 + rng.randf() * 0.2) + Vector3(0, 0.02, 0), 0.07, 0.03, 6)
 	var lo: Color = Color(0.02, 0.07, 0.03)
 	var hi: Color = Color(0.17, 0.38, 0.08)
 	if v == 1:
@@ -160,8 +209,16 @@ static func _build_tree(v: int) -> ArrayMesh:
 	for cl: Array in clumps:
 		var cc: Vector3 = cl[0]
 		var r: float = cl[1]
-		k.limb(0, Vector3(0, 2.4 + rng.randf() * 0.5, 0), cc - Vector3(0, r * 0.4, 0), 0.075, 0.03, 6)
+		var base: Vector3 = Vector3(0, 2.4 + rng.randf() * 0.5, 0)
+		var tip: Vector3 = cc - Vector3(0, r * 0.4, 0)
+		var mid: Vector3 = base.lerp(tip, 0.55) + Vector3(rng.randf_range(-0.12, 0.12), 0.08, rng.randf_range(-0.12, 0.12))
+		k.limb(0, base, mid, 0.085, 0.055, 7)
+		k.limb(0, mid, tip, 0.055, 0.022, 6)
+		for bi: int in 2: # twigs fanning into the clump
+			var bd: Vector3 = Vector3(rng.randfn(), rng.randf_range(0.1, 0.8), rng.randfn()).normalized()
+			k.limb(0, mid, tip + bd * r * 0.55, 0.03, 0.012, 5)
 		_leaf_clump(k, 1, cc, r, int(15.0 * r * r) + 12, crown, 2.2, lo, hi, rng, 1.2, 2.5, 3.5)
+		_leaf_clump(k, 1, cc, r * 1.12, int(6.0 * r * r) + 4, crown, 2.2, lo, hi, rng, 0.62, 2.5, 3.5) # small outer leaf cards: broken-up silhouette
 	return k.build([ArtMats.get_mat("bark"), ArtMats.get_mat("foliage")])
 
 
@@ -190,62 +247,15 @@ static func _leaf_clump(k: MeshKit, slot: int, cc: Vector3, r: float, n: int, cr
 
 
 static func _build_car(v: int) -> ArrayMesh:
-	# v: 0..5 sedan in CAR_COLORS[v]; 10..15 van/SUV in CAR_COLORS[v-10]. Forward is +X, length along X.
+	# v: 0..5 sedan in CAR_COLORS[v]; 10..15 van/SUV in CAR_COLORS[v-10]. Forward is +X, length along X. Lofted bodies (VehicleKit).
 	var van: bool = v >= 10
-	var color: Color = CAR_COLORS[(v - 10 if van else v) % CAR_COLORS.size()]
-	var k: MeshKit = MeshKit.new(6) # 0 paint, 1 glass, 2 rubber, 3 chrome, 4 headlight, 5 taillight
-	var L: float = 4.9 if van else 4.4
-	var W: float = 1.95 if van else 1.85
-	var hh: float = 0.4
-	k.box(0, Vector3(0, 0.62, 0), Vector3(L, 0.62, W), 0.14)
-	if van:
-		k.box(0, Vector3(-0.35, 1.0, 0), Vector3(L - 0.9, 1.35, W - 0.06), 0.2)
-		k.frustum(1, Vector3(-0.35, 1.05, 0), Vector2(L - 0.95, W - 0.14), Vector2(L - 1.4, W - 0.34), 1.0, 0.1)
-		k.box(0, Vector3(-0.4, 1.78, 0), Vector3(L - 1.3, 0.1, W - 0.3), 0.04)
-		hh = 0.5
-	else:
-		k.frustum(1, Vector3(-0.15, 0.92, 0), Vector2(2.5, W - 0.16), Vector2(1.55, W - 0.4), 0.62, -0.1)
-		k.box(0, Vector3(-0.25, 1.56, 0), Vector3(1.5, 0.06, W - 0.44), 0.03)
-		for sz: float in [-1.0, 1.0]:
-			k.box(0, Vector3(-0.25, 1.22, sz * (W * 0.5 - 0.1)), Vector3(0.1, 0.62, 0.05), 0.01)
-	# bumpers, lights, wheels
-	k.box(3, Vector3(L * 0.5, 0.38, 0), Vector3(0.12, 0.16, W - 0.15), 0.04)
-	k.box(3, Vector3(-L * 0.5, 0.38, 0), Vector3(0.12, 0.16, W - 0.15), 0.04)
-	for sz: float in [-1.0, 1.0]:
-		k.box(4, Vector3(L * 0.5 - 0.02, 0.7, sz * (W * 0.5 - 0.28)), Vector3(0.08, 0.14, 0.32), 0.02)
-		k.box(5, Vector3(-L * 0.5 + 0.02, 0.7, sz * (W * 0.5 - 0.28)), Vector3(0.08, 0.13, 0.32), 0.02)
-		for sx: float in [-1.0, 1.0]:
-			var wp: Vector3 = Vector3(sx * (L * 0.5 - 0.85), 0.36, sz * (W * 0.5 - 0.08))
-			var wx: Transform3D = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), wp + Vector3(0, 0, -0.14))
-			k.cyl(2, 0.36, 0.28, 16, Color.WHITE, wx, 0.05)
-			k.cyl(3, 0.22, 0.285, 12, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), wp + Vector3(0, 0, -0.142)))
-	return k.build([ArtMats.paint(color, 0.55, 0.28), ArtMats.get_mat("window_dark"), ArtMats.get_mat("rubber"),
-		ArtMats.get_mat("chrome"), ArtMats.get_mat("headlight"), ArtMats.get_mat("taillight")])
+	var idx: int = (v - 10 if van else v) % CAR_COLORS.size()
+	return VehicleKit.build_car(VehicleKit.CAR_SUV if van else VehicleKit.CAR_SEDAN, CAR_COLORS[idx], idx % 2 == 1)
 
 
 static func _build_laundry_van(v: int) -> ArrayMesh:
 	# The gameplay LaundryVan box (5 x 2.6 x 2.4, origin at its feet-centre): a box van, cab towards +X. The box keeps the collision.
-	var k: MeshKit = MeshKit.new(8) # 0 white paint, 1 glass, 2 rubber, 3 chrome, 4 headlight, 5 taillight, 6 stripe blue, 7 chassis
-	k.box(0, Vector3(-0.6, 1.55, 0), Vector3(3.8, 2.1, 2.4), 0.14)
-	k.box(0, Vector3(1.85, 1.2, 0), Vector3(1.3, 1.4, 2.3), 0.16)
-	k.box(0, Vector3(1.55, 1.95, 0), Vector3(0.9, 0.12, 2.25), 0.04)
-	k.box(7, Vector3(0, 0.55, 0), Vector3(5.0, 0.4, 2.2), 0.08)
-	k.box(1, Vector3(2.5, 1.55, 0), Vector3(0.05, 0.75, 1.95), 0.01, Color.WHITE, Transform3D(Basis(Vector3.BACK, deg_to_rad(-14.0)), Vector3.ZERO))
-	for sz: float in [-1.0, 1.0]:
-		k.box(1, Vector3(1.95, 1.55, sz * 1.16), Vector3(0.9, 0.62, 0.04), 0.01)
-		k.box(6, Vector3(-0.6, 1.15, sz * 1.21), Vector3(3.7, 0.34, 0.03), 0.01)
-		k.box(6, Vector3(-0.6, 2.2, sz * 1.21), Vector3(3.7, 0.08, 0.03), 0.01)
-		k.box(4, Vector3(2.47, 0.95, sz * 0.8), Vector3(0.06, 0.16, 0.3), 0.02)
-		k.box(5, Vector3(-2.47, 0.95, sz * 0.9), Vector3(0.06, 0.4, 0.2), 0.02)
-		for wx: float in [-1.55, 1.5]:
-			k.cyl(2, 0.42, 0.3, 16, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(wx, 0.42, sz * 1.0 - 0.15)), 0.05)
-			k.cyl(3, 0.22, 0.31, 12, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(wx, 0.42, sz * 1.0 - 0.152)))
-	k.box(3, Vector3(2.52, 0.45, 0), Vector3(0.1, 0.16, 2.2), 0.04)
-	k.box(3, Vector3(-2.52, 0.45, 0), Vector3(0.1, 0.16, 2.2), 0.04)
-	var body: Color = Color("d8dde6") if v == 0 else Color("2a3f86") # 1 = the getaway van: navy with gold stripes
-	var stripe: Color = Color("2a62c8") if v == 0 else Color("f5b800")
-	return k.build([ArtMats.paint(body, 0.35, 0.35), ArtMats.get_mat("window_dark"), ArtMats.get_mat("rubber"), ArtMats.get_mat("chrome"),
-		ArtMats.get_mat("headlight"), ArtMats.get_mat("taillight"), ArtMats.paint(stripe, 0.2, 0.4), ArtMats.paint(Color("1a1d26"), 0.3, 0.6)])
+	return VehicleKit.build_box_van(v)
 
 
 static func _build_neon_frame(v: int) -> ArrayMesh:
