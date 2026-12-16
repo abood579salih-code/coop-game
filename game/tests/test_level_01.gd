@@ -60,6 +60,12 @@ func _initialize() -> void:
 			var at_floor: Vector3 = can.global_position
 			at_floor.y = 6.0 if can.get_meta("floor") == "upper" else 0.0
 			_reach(spawn, at_floor, "spawn to %s" % can.name)
+	# The street Big Guy suit (Level01.SUIT_OFFSET from the van marker: 4.5 m south of it) is on the navmesh and reachable from spawn.
+	var van_marker: Vector3 = (_level.get_node("Markers/van") as Node3D).global_position
+	var suit_at: Vector3 = Vector3(van_marker.x, 0.0, van_marker.z + 4.5)
+	_check(NavigationServer3D.map_get_closest_point(_map, suit_at).distance_to(suit_at) < 0.6, "Big Guy suit spot is on the navmesh")
+	_reach(spawn, suit_at, "spawn to Big Guy suit")
+	_reach(suit_at, Vector3(67.0, 0.3, 47.0), "Big Guy suit to Doorman Dale's door (street side)")
 	_reach(spawn, (_level.get_node("Markers/holding_cell") as Node3D).global_position, "spawn to holding cell")
 	for path: Path3D in _in_group("patrol_path"):
 		var n: int = path.curve.point_count

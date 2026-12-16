@@ -15,6 +15,7 @@ const CANISTER_DROP: float = 1.15 ## PowerPedestal's canister floats this far ab
 const CROWN_REACH: float = 9.0 ## the Swap canister sits 10.5 m up the statue: grabbable from the mezzanine rail (closest walkable point there is ~8.1 m away)
 const CROWN_MIN_FEET_Y: float = 5.0 ## ...but only from upstairs or higher: not by jumping onto the statue plinth (y 1.5)
 const BUSTED_GRACE: float = 2.0 ## every hero down this long (caged or knocked out) = BUSTED; shorter blips (a failed high five) do not count
+const SUIT_OFFSET: Vector3 = Vector3(0.0, 0.0, 4.5) ## from the van marker (41, 47): suit stands at (41, 0, 51.5), on the open street
 const FALL_Y: float = -8.0
 const TICK: float = 0.2
 const COLLAPSE_REF_SECONDS: float = 90.0 ## the authored scale of the floor-fall times (10, 25, 40, 50, 70, 80)
@@ -85,6 +86,7 @@ func _build() -> void:
 	Game.begin_run()
 	_build_memorable()
 	_build_phone_booth()
+	_build_big_guy_suit()
 	if Log.enabled and Cli.has("alarm-cooldown"): # test helper: a short cooldown so scenarios can watch the alarm cool
 		DifficultyRules.alarm_cooldown_s = float(Cli.get_value("alarm-cooldown"))
 	_build_canisters()
@@ -219,6 +221,19 @@ static func gate_for_canister(text: String) -> String:
 	if text == "vault":
 		return "vault_door"
 	return ""
+
+
+## The henchman suit the "Find a disguise" objective points at: one BigGuy (host-authoritative, same node name on every peer, before
+## Net.join, like the lab) parked on the street beside the laundry van's south face, on the walk from the spawns to Doorman Dale's door.
+## The van marker (group big_guy_suit) is the anchor so the JSON stays the source of truth.
+func _build_big_guy_suit() -> void:
+	for m: Marker3D in _markers(&"big_guy_suit"):
+		var suit: BigGuy = (load("res://big_guy/big_guy.tscn") as PackedScene).instantiate() as BigGuy
+		suit.name = "BigGuy"
+		add_child(suit)
+		suit.global_position = Vector3(m.global_position.x, 0.0, m.global_position.z) + SUIT_OFFSET
+		Log.event("suit_placed", {"x": snappedf(suit.global_position.x, 0.1), "z": snappedf(suit.global_position.z, 0.1)})
+		return
 
 
 func _build_canisters() -> void:

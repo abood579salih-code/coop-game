@@ -131,7 +131,8 @@ func _ride_in_entry(me: Player) -> void:
 	if boarded:
 		_prim("Walk in like you own the place", _connection("front_door", me))
 	else:
-		_prim("Find a disguise", suit_spot)
+		var suit_node: Node3D = _nearest(&"big_guy", me)
+		_prim("Find a disguise", suit_node if suit_node != null else suit_spot)
 		_show_once("suit", &"interact", "CLIMB IN: FOUR HEROES, ONE COAT")
 
 

@@ -148,6 +148,7 @@ func _l1_full(logs: Array[Array]) -> void:
 	var host: Array = logs[0]
 	var cl: Array = logs[1]
 	var cid: int = _peer_of(cl)
+	_both(logs, "the street Big Guy suit placed once at (41, 51.5)", func(l: Array) -> bool: return _ev(l, "suit_placed", {"x": 41.0, "z": 51.5}).size() == 1)
 	check(not _ev(host, "interact", {"by": cid, "target": "Canister_doodle", "ok": true}).is_empty(), "host accepted the client's street canister pickup")
 	check(not _ev(host, "pedestal", {"by": cid, "power": "doodle"}).is_empty(), "client was given Doodle")
 	check(not _ev(host, "escape_planted", {"kind": "car", "by": cid}).is_empty(), "client planted the getaway car")
