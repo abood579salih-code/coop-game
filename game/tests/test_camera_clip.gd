@@ -56,6 +56,14 @@ func _initialize() -> void:
 			ok = false
 		last = a
 	check(ok, "fade alpha is monotonic in distance")
+	# Nameplate
+	check(CameraClip.plate_scale(4.0) == 1.0 and CameraClip.plate_scale(10.0) == 1.0, "plate: authored size at 4 m and beyond")
+	for dd: float in [0.3, 0.8, 1.5, 2.0, 2.67, 3.0, 3.9]:
+		var app: float = CameraClip.plate_scale(dd) * CameraClip.PLATE_REF_DIST / dd
+		check(app <= 1.5 + 0.001, "plate apparent size <= 1.5x at %.2f m (got %f)" % [dd, app])
+	check(CameraClip.plate_alpha(2.0) == 1.0 and CameraClip.plate_alpha(1.5) == 1.0, "plate opaque at 1.5 m+")
+	check(CameraClip.plate_alpha(1.0) == 0.0 and CameraClip.plate_alpha(0.3) == 0.0, "plate hidden at 1.0 m and closer")
+	check(absf(CameraClip.plate_alpha(1.25) - 0.5) < 0.001, "plate half faded at 1.25 m")
 	if failures == 0:
 		print("PASS test_camera_clip")
 	quit(1 if failures > 0 else 0)

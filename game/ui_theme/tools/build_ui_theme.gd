@@ -27,6 +27,10 @@ var body_bold: FontVariation
 var body_black: FontVariation
 var label_font: FontVariation ## Barlow Condensed SemiBold, +tracking
 var label_bold: FontVariation ## Barlow Condensed Bold
+var numeral: FontFile ## Bowlby One: numerals and stamps (HUD_STYLE_V2 section 3)
+var title_it: FontVariation ## Bangers, +3% spacing, leaning with the plate
+var label_bold_it: FontVariation
+var label_semi_it: FontVariation
 
 
 func _initialize() -> void:
@@ -36,6 +40,10 @@ func _initialize() -> void:
 	body_black = _weight(900)
 	label_font = _tracked(load(DIR + "fonts/BarlowCondensed-SemiBold.ttf"))
 	label_bold = _tracked(load(DIR + "fonts/BarlowCondensed-Bold.ttf"))
+	numeral = load(DIR + "fonts/BowlbyOne-Regular.ttf")
+	title_it = _italic(display, 2)
+	label_bold_it = _italic(load(DIR + "fonts/BarlowCondensed-Bold.ttf"), 1)
+	label_semi_it = _italic(load(DIR + "fonts/BarlowCondensed-SemiBold.ttf"), 1)
 	theme = _build_theme()
 	var err: int = ResourceSaver.save(theme, DIR + "capers_theme.tres")
 	print("theme saved: ", err)
@@ -53,6 +61,15 @@ func _tracked(f: Font) -> FontVariation:
 	var v := FontVariation.new()
 	v.base_font = f
 	v.spacing_glyph = 1 ## about +2% tracking at HUD sizes
+	return v
+
+
+## Faux italic so HUD words lean with their plate (HUD_STYLE_V2 section 3): shear x by -0.14 as the plate skew does.
+func _italic(f: Font, spacing: int) -> FontVariation:
+	var v := FontVariation.new()
+	v.base_font = f
+	v.spacing_glyph = spacing
+	v.variation_transform = Transform2D(Vector2(1, 0), Vector2(-0.14, 1), Vector2.ZERO)
 	return v
 
 
@@ -173,7 +190,12 @@ func _build_theme() -> Theme:
 	_label_var(t, &"HudHint", label_bold, 24, CREAM)
 	_label_var(t, &"HudPromptVerb", label_bold, 28, CREAM, 6, INK)
 	_label_var(t, &"HudReason", label_bold, 22, CREAM)
-	_label_var(t, &"HudMinor", label_font, 18, CREAM, 5, INK)
+	_label_var(t, &"HudMinor", label_font, 20, CREAM, 5, INK)
+	_label_var(t, &"HudNetDebug", label_font, 18, Color(0.72, 0.78, 0.86, 0.7), 4, INK) # F3 net readout: the one deliberate sub-20 debug size
+	_label_var(t, &"HudAside", label_bold, 22, CREAM, 5, INK) # tutorial feed lines
+	_label_var(t, &"HudBark", label_bold, 22, Color("b8c4d6"), 5, INK) # guard bark lane
+	_label_var(t, &"HudCertificate", display, 40, INK) # orientation certificate title
+	_label_var(t, &"HudCertBody", body_bold, 22, Color("2b2d42")) # orientation certificate body
 	_label_var(t, &"HudTimer", display, 72, CREAM, 10, INK)
 	_label_var(t, &"HudCooldown", display, 40, CREAM, 8, INK)
 	_label_var(t, &"HudBanner", display, 34, INK)
@@ -185,6 +207,21 @@ func _build_theme() -> Theme:
 		t.add_type(kind[0])
 		t.set_type_variation(kind[0], &"PanelContainer")
 		t.set_stylebox("panel", kind[0], _comic_box(kind[1], kind[2], 6, Vector2(18, 10), kind[0] == &"ComicChip"))
+	# --- HUD style v2 (docs/design/HUD_STYLE_V2.md): type scale tokens and the four plate faces.
+	_label_var(t, &"TTitle", title_it, 64, CREAM)
+	_label_var(t, &"THead", title_it, 40, CREAM)
+	_label_var(t, &"TCaption", body_bold, 32, CREAM)
+	_label_var(t, &"TObjective", label_bold_it, 28, CREAM)
+	_label_var(t, &"TPrompt", label_bold_it, 26, CREAM)
+	_label_var(t, &"TLabel", label_semi_it, 22, CREAM)
+	_label_var(t, &"TMin", label_semi_it, 20, CREAM)
+	_label_var(t, &"TNumeral64", numeral, 64, CREAM)
+	_label_var(t, &"TNumeral40", numeral, 40, CREAM)
+	var comic: GDScript = load("res://ui/hud/comic.gd")
+	for face: StringName in [&"PlateInk", &"PlateCream", &"PlateGold", &"PlateDanger"]:
+		t.add_type(face)
+		t.set_type_variation(face, &"PanelContainer")
+		t.set_stylebox("panel", face, comic.call(&"plate_style", face, GOLD))
 	t.add_type(&"PaperTab")
 	t.set_type_variation(&"PaperTab", &"Button")
 	t.set_font_size("font_size", &"PaperTab", 46)

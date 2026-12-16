@@ -1018,7 +1018,19 @@ func _make_name_label() -> void:
 	label.pixel_size = 0.006
 	label.modulate = Mats.player_mat(color_index).albedo_color.lightened(0.25)
 	label.no_depth_test = true
+	label.visible = not is_multiplayer_authority() # your own plate is never shown (it filled the screen next to walls)
 	add_child(label)
+
+
+func _process(_delta: float) -> void:
+	if _label == null or not _label.visible:
+		return
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var dist: float = cam.global_position.distance_to(_label.global_position)
+	_label.scale = Vector3.ONE * CameraClip.plate_scale(dist)
+	_label.modulate.a = CameraClip.plate_alpha(dist)
 
 
 func _log_position(delta: float) -> void:

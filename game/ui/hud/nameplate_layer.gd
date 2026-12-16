@@ -1,6 +1,6 @@
 class_name NameplateLayer
 extends Control
-## World nameplates in screen space (UX_DIRECTION 3.7): 22 px Barlow, never over your own head, faded beyond 25 m, hidden behind
+## World nameplates in screen space (UX_DIRECTION 3.7): a small ink plate in the crew colour (T_LABEL), never over your own head, faded beyond 25 m, hidden behind
 ## walls, except a knocked-out or pinging mate who shows through walls at 50% with a revive icon. Replaces the Player's own
 ## Label3D (hidden here) so the own-player nameplate is gone.
 
@@ -64,9 +64,14 @@ func _update_plate(cam: Camera3D, me: Player, p: Player) -> void:
 	box.visible = true
 	box.modulate.a = a
 	var k: float = layer.k if layer != null else 1.0
-	(plate["label"] as Label).text = p.display_name
-	(plate["label"] as Label).add_theme_color_override(&"font_color", Mats.PALETTE[Mats.PLAYER_COLORS[p.color_index % Mats.PLAYER_COLORS.size()]])
+	(plate["label"] as Label).text = p.display_name.to_upper()
+	var col: Color = Mats.PALETTE[Mats.PLAYER_COLORS[p.color_index % Mats.PLAYER_COLORS.size()]]
+	if plate["color"] != col:
+		plate["color"] = col
+		(Comic.plate_face(box).get_theme_stylebox(&"panel") as StyleBoxFlat).border_color = col
+		Comic.plate_set_accent(box, col)
 	(plate["icon"] as Control).visible = ko
+	box.size = Vector2.ZERO
 	box.position = cam.unproject_position(head) / k - Vector2(box.size.x * 0.5, box.size.y)
 
 
@@ -78,17 +83,25 @@ func _occluded(cam: Camera3D, head: Vector3, p: Player, me: Player) -> bool:
 
 
 func _make_plate() -> Dictionary:
-	var box: HBoxContainer = HBoxContainer.new()
+	var box: Control = Comic.plate(&"PlateInk", Comic.CREAM)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_theme_constant_override("separation", 4)
-	add_child(box)
+	var c: MarginContainer = Comic.plate_content(box)
+	c.add_theme_constant_override(&"margin_left", 18)
+	c.add_theme_constant_override(&"margin_top", 2)
+	c.add_theme_constant_override(&"margin_right", 14)
+	c.add_theme_constant_override(&"margin_bottom", 4)
+	var h: HBoxContainer = HBoxContainer.new()
+	h.add_theme_constant_override(&"separation", 6)
+	c.add_child(h)
 	var icon: TextureRect = TextureRect.new()
 	icon.texture = Comic.icon("revive")
 	icon.custom_minimum_size = Vector2(26, 26)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.visible = false
-	box.add_child(icon)
-	var l: Label = Comic.label(box, "", &"HudNameplate")
-	return {"box": box, "label": l, "icon": icon}
+	h.add_child(icon)
+	var l: Label = Comic.label(h, "", &"TLabel")
+	add_child(box)
+	return {"box": box, "label": l, "icon": icon, "color": Color(0, 0, 0, 0)}

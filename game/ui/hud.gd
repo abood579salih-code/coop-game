@@ -1,7 +1,8 @@
 class_name Hud
 extends ScaledLayer
 ## The in-heist HUD (docs/UX_DIRECTION.md section 3). Builds every piece in code on a 1920x1080 design canvas:
-## objective tracker and hint chip (top left), world waypoint, alarm pips and collapse watch (top centre), crew strip (top right).
+## objective tracker (top left), alarm meter (top centre), collapse timer (top right), crew strip with quick chat (bottom left),
+## world waypoint and the edge halftone vignette (HUD_STYLE_V2 section 5).
 ## Power slots, prompts and toasts live in PromptHud (game/input/). Reads game state only.
 
 var tracker: ObjectiveTracker
@@ -25,9 +26,9 @@ func _ready() -> void:
 	vignette.name = "AlarmVignette"
 	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var vm: ShaderMaterial = ShaderMaterial.new()
-	vm.shader = preload("res://ui_theme/shaders/vignette.gdshader")
+	var vm: ShaderMaterial = Comic.edge_halftone_material(Comic.RED)
 	vignette.material = vm
+	vignette.visible = false # AlarmMeter shows it only while its amount is above 0
 	root.add_child(vignette)
 	plates = NameplateLayer.new()
 	plates.name = "Nameplates"
@@ -57,7 +58,7 @@ func _ready() -> void:
 	crew = CrewStrip.new()
 	crew.name = "Crew"
 	root.add_child(crew)
-	_fps = Comic.label(root, "", &"HudMinor")
+	_fps = Comic.label(root, "", &"TLabel")
 	_fps.visible = false
 	_layout()
 	if Cli.has("hud-demo"):
@@ -73,18 +74,16 @@ func _on_rescaled() -> void:
 
 func _layout() -> void:
 	var r: Rect2 = safe_rect()
-	tracker.position = r.position
 	var cs: Vector2 = canvas_size()
-	watch.position = Vector2((cs.x - watch.custom_minimum_size.x) * 0.5, r.position.y)
-	alarm.position = Vector2((cs.x - 3.0 * 58.0) * 0.5, r.position.y + (WatchTimer.FACE + 10.0 if watch.visible else 0.0))
-	crew.position = Vector2(r.end.x - 280.0, r.position.y)
-	crew.size.x = 280.0
-	crew.custom_minimum_size.x = 280.0
+	alarm.position = Vector2((cs.x - AlarmMeter.WIDTH) * 0.5, r.position.y)
+	watch.position = Vector2(r.end.x - watch.size.x, r.position.y)
+	crew.size = Vector2(crew.size.x, crew.custom_minimum_size.y)
+	crew.position = Vector2(r.position.x, r.end.y - crew.custom_minimum_size.y)
 	_fps.position = Vector2(r.end.x - 90.0, r.end.y - 30.0)
 
 
 func _process(_delta: float) -> void:
-	_layout() # cheap: a few position assignments; keeps the alarm pips under the watch when it appears
+	_layout() # cheap: a few position assignments; keeps the timer's right edge put as its plate grows
 	_fps.visible = HudSettings.show_fps
 	if _fps.visible:
 		_fps.text = "%d FPS" % Engine.get_frames_per_second()
