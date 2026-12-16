@@ -125,6 +125,11 @@ func is_showing() -> bool:
 
 
 ## Lines of text the label wraps to (tests: never more than 2).
+## Top of the box including the speaker tab, in this layer's scaled coordinates (for HUD pieces that must stay clear of it).
+func top_y() -> float:
+	return _box.position.y - _box.size.y * (_box.scale.y - 1.0) - 36.0 if _box != null else 99999.0
+
+
 func visible_lines() -> int:
 	return mini(_text.get_line_count(), 2) if _text != null else 0
 

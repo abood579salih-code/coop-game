@@ -44,9 +44,29 @@ func _initialize() -> void:
 	var menu: Control = (load("res://ui/settings_menu.gd") as GDScript).new()
 	root.add_child(menu)
 	await process_frame
-	if menu.find_children("*", "OptionButton", true, false).size() != 3:
-		failures += 1
-		print("  FAIL: settings screen should have preset, scale and FPS dropdowns")
+	# The menu has many dropdowns (tabs, text size, ...): look for the graphics ones by their contents.
+	var found: Dictionary = {"preset": false, "scale": false, "fps": false, "aa": false}
+	for ob: Node in menu.find_children("*", "OptionButton", true, false):
+		var b: OptionButton = ob as OptionButton
+		var items: Array[String] = []
+		for i: int in b.item_count:
+			items.append(b.get_item_text(i))
+		if items == ["Low", "Medium", "High", "Ultra"]:
+			found["preset"] = true
+		elif items.has("Preset default") and items.has("50%") and items.has("100%"):
+			found["scale"] = true
+		elif items.has("Uncapped") and items.has("60"):
+			found["fps"] = true
+		elif items.has("SMAA") and items.has("TAA") and items.has("FXAA") and items.has("Off"):
+			found["aa"] = true
+			for m: String in ["FSR 2 (upscaled TAA)", "MSAA 2x"]:
+				if not items.has(m):
+					failures += 1
+					print("  FAIL: AA dropdown lacks %s" % m)
+	for k: String in found:
+		if not found[k]:
+			failures += 1
+			print("  FAIL: settings screen lacks the %s dropdown" % k)
 	menu.queue_free()
 	world.queue_free()
 	await process_frame

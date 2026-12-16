@@ -38,9 +38,11 @@ var _follow: Dictionary = {}        # AudioStreamPlayer3D -> Node3D it tracks
 var _amb_players: Array[AudioStreamPlayer] = []
 var _amb_level: String = ""
 var _managers: Array[Node] = []
+var _cue_player: AudioStreamPlayer
 var _guard_state: Dictionary = {}   # "<mgr id>/<guard id>" -> state int
 var _guard_steps: Dictionary = {}   # agent instance id -> [last pos, distance walked]
 var _last_tick_second: int = -1
+var _alarm_seen: int = 0            ## last alarm level heard, so the lockdown sting plays once per rise
 
 
 static func enabled() -> bool:
@@ -86,6 +88,8 @@ func _ready() -> void:
 	var game: Node = get_node_or_null(game_path)
 	if game != null:
 		game.connect(&"phase_changed", _on_phase)
+		if game.has_signal(&"alarm_level_changed"):
+			game.connect(&"alarm_level_changed", _on_alarm_level)
 	# Anything already in the scene (the director can be created after the level loaded).
 	_scan(get_tree().root)
 	for call: Callable in _queued:
@@ -130,6 +134,8 @@ func play_at(id: StringName, pos: Vector3, volume_db: float = 0.0, pitch: float 
 	var stream: AudioStream = _pick_stream(id, def)
 	if stream == null:
 		return null
+	if id == &"vault_open":
+		vault_opened()
 	var p: AudioStreamPlayer3D = _grab_3d(id, int(def.get("max", 4)))
 	var rng: float = float(def.get("range", 30.0))
 	p.stream = stream
@@ -266,9 +272,39 @@ func set_music(which: StringName) -> void:
 	if not is_inside_tree():
 		_queued.append(set_music.bind(which))
 		return
+	if which == &"chase" and int(_game_value(&"phase", 1)) == 2:
+		which = &"collapse" # the getaway has its own loop (ost_collapse); Game._pick_music still asks for chase
 	music.set_state(which)
 	if which == &"menu":
 		set_ambience("")
+
+
+## An ending-card music cue (EndingCards.music_cue). The heist music is already silent after a win / loss; a new cue
+## replaces the one still playing. "silence" (and any unknown id) plays nothing. Returns the player or null.
+func play_cue(cue_id: String) -> AudioStreamPlayer:
+	if _cue_player != null and is_instance_valid(_cue_player) and _cue_player.playing:
+		_cue_player.stop()
+	_cue_player = null
+	set_music(&"")
+	var ev: StringName = AudioEvents.CUE_EVENTS.get(cue_id, &"")
+	if ev == &"":
+		return null
+	_cue_player = play(ev)
+	return _cue_player
+
+
+## Hook for the vault door: the stealth stems duck to near silence behind a low-pass for about 11 s, then come back
+## (LEVEL_01_MOMENTS A2). Called automatically when the `vault_open` sound plays (CodeKeypad._unlock does that on every
+## peer); call it yourself from a different vault door.
+func vault_opened() -> void:
+	music.vault_drop()
+
+
+## Hook for the prize lift: starts the collapse loop (ost_collapse) after half a second of muffled silence. Called
+## automatically on Game.phase_changed(GETAWAY), which VaultPrize.interact() sets on the grab; public so a level that
+## lifts its centerpiece some other way can call it.
+func prize_taken() -> void:
+	music.set_state(&"collapse")
 
 
 ## Starts or stops a 2D loop event (the lockdown siren).
@@ -341,6 +377,7 @@ func set_ambience(level: String) -> void:
 	if level == _amb_level:
 		return
 	_amb_level = level
+	_sync_rooms(level)
 	for p: AudioStreamPlayer in _amb_players:
 		var t: Tween = create_tween()
 		t.tween_property(p, "volume_db", -60.0, 1.5)
@@ -357,10 +394,33 @@ func set_ambience(level: String) -> void:
 		p.volume_db = -60.0
 		add_child(p)
 		p.play(randf() * 10.0) # start the beds at different points so they never phase against each other
-		var t2: Tween = create_tween()
-		t2.tween_property(p, "volume_db", float(def.get("db", 0.0)) + float(bed[1]), 2.5)
+		var base_db: float = float(def.get("db", 0.0)) + float(bed[1])
+		p.set_meta(&"bed", bed[0])
+		p.set_meta(&"base_db", base_db)
+		var t2: Tween = p.create_tween() # (dies with the bed) fades to base + the room trim AudioRooms may have set (level_01)
+		t2.tween_method(func(k: float) -> void:
+			if is_instance_valid(p):
+				p.volume_db = lerpf(-60.0, base_db + float(p.get_meta(&"trim_db", 0.0)), k), 0.0, 1.0, 2.5)
+		t2.tween_callback(func() -> void:
+			if is_instance_valid(p):
+				p.set_meta(&"faded", true))
 		_amb_players.append(p)
 	event_log.append("ambience:" + level)
+
+
+## The level's 2D ambience bed players (meta "bed" = event id, "base_db", "trim_db", "faded"), for AudioRooms.
+func amb_beds() -> Array[AudioStreamPlayer]:
+	return _amb_players
+
+
+## Level 1 only: the room acoustics node (AudioRooms) lives exactly as long as the level_01 ambience.
+func _sync_rooms(level: String) -> void:
+	var rooms: Node = get_node_or_null("AudioRooms")
+	if level == "level_01" and rooms == null:
+		add_child(AudioRooms.new())
+	elif level != "level_01" and rooms != null:
+		rooms.name = "AudioRooms_gone" # free the name now, the node leaves at the end of the frame
+		rooms.queue_free()
 
 
 func ambience_level() -> String:
@@ -495,8 +555,47 @@ func guard_tension() -> float:
 	return t
 
 
+## Facts for the stealth stems (AudioMusicLayers): closest guard to the listener, anyone suspicious / chasing, lockdown.
+func _push_layer_inputs() -> void:
+	var susp: bool = int(_game_value(&"alarm_level", 0)) == 1
+	var chase: bool = false
+	for st: int in _guard_state.values():
+		match st:
+			1, 3: susp = true
+			2: chase = true
+	var lock: bool = int(_game_value(&"alarm_level", 0)) >= 2 or int(_game_value(&"phase", 1)) == 2
+	music.set_layer_inputs(nearest_guard_distance(), susp, chase, lock)
+
+
+## Metres from the listener (camera) to the closest guard; INF with no guards or no camera.
+func nearest_guard_distance() -> float:
+	var ear: Variant = _listener()
+	var best: float = INF
+	if ear == null:
+		return best
+	for m: Node in _managers:
+		for a: Variant in m.get(&"agents"):
+			var agent: Node3D = a as Node3D
+			if agent != null and is_instance_valid(agent) and agent.is_inside_tree():
+				best = minf(best, agent.global_position.distance_to(ear))
+	return best
+
+
+## Alarm level 2 (lockdown) while the heist is still quiet: the Collector sting plays once over the chase hand-over and
+## the music ducks 6 dB under it for 4 s (LEVEL_01_MOMENTS rung 5). Not once the prize is lifted: the collapse owns that.
+func _on_alarm_level(level: int) -> void:
+	if level >= 2 and _alarm_seen < 2 and int(_game_value(&"phase", 1)) == 1:
+		if play(&"sting_collector") != null:
+			music.duck_hold(6.0, 4.0)
+	_alarm_seen = level
+
+
 func _on_phase(p: int) -> void:
 	var game: Node = get_node_or_null(game_path)
+	if p == 2:
+		prize_taken()
+	elif p == 0 or p == 1:
+		_alarm_seen = 0
 	# Game.Phase: RIDE_IN, CAPER, GETAWAY, WON, LOST
 	if (p == 0 or p == 1) and game != null:
 		set_ambience(String(game.get(&"level_name")))
@@ -518,6 +617,7 @@ func _process(delta: float) -> void:
 	# The heist music started before the director heard the phase change: start the level ambience now.
 	if _amb_level == "" and (music.state == &"stealth" or music.state == &"chase"):
 		set_ambience(String(_game_value(&"level_name", "default")))
+	_push_layer_inputs()
 	music.tick(delta, guard_tension(), _game_value(&"phase", 1), float(_game_value(&"collapse_time_left", 999.0)))
 
 

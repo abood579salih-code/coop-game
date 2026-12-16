@@ -48,6 +48,12 @@ Keep each session small: one task, one PR. Loop like this:
 | 017 | Pets and display jar art | see `gpt-tasks/tasks/017-pets-jar-art.md` |
 | 018 | **Realistic environment assets, first batch (TOP PRIORITY: do this first)** | `game/assets/models/env/` |
 | 019 | **Hero locomotion clips (walk/jog/sprint/stop/turn/land; second priority)** | `game/assets/models/crew/` |
-| 021 | **Level 1 realistic props (stanchions, plinths, cases, benches, crates, banners, dock and vault props)** | `game/assets/models/env/` |
+| 020 | Second opinion on the director plan | `docs/design/DIRECTOR_PLAN_GPT_REVIEW.md` |
+| 021 | HUD art kit (key caps, power icons, ping stickers, caption portrait frames) | `game/assets/ui/` |
+| 022 | Level 1 hero props, batch 2 (vault set, sculptures, decor, doors, clutter, debris) | `game/assets/models/env/` |
+| 023 | Second-opinion review: HUD style, onboarding, movement feel | `docs/reviews/gpt_review_ux.md` |
+| 024 | Second-opinion review: Level 1 flow and pacing | `docs/reviews/gpt_review_level01.md` |
+| 025 | Guard animation batch 2 (patrol, alert, chase, search, stunned, catch) | `game/assets/models/guards/` |
+| 026 | **Level 1 realistic props (stanchions, plinths, cases, benches, crates, banners, dock and vault props)** | `game/assets/models/env/` |
 
-Suggested order if you have limited usage: 018, 019, 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).
+Suggested order if you have limited usage: 018, 019, 021, 023, 024, 022, 025, 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).

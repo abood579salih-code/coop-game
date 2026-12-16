@@ -1,6 +1,6 @@
 Status: TODO
 
-# 021: Level 1 realistic props (museum, dock, vault, street)
+# 026: Level 1 realistic props (museum, dock, vault, street)
 
 **Why:** the person says the floors, walls, doors and props in the level 1 museum look too simple. Claude dresses every room with procedural stand-ins today. Replace them with real, detailed models, starting with the museum crowd-control and display pieces. Any id you deliver wins over the stand-in with no code change.
 
@@ -53,5 +53,5 @@ More from the wishlist if time allows (same rules, ids as in the wishlist table)
 5. Look at your own previews. If an asset looks like a box with a texture, redo it.
 
 ## Done when
-Every table asset above is present with glb, meta.json and preview, within budget, and importing cleanly. Write `gpt-tasks/done/021.md` (under 15 lines): ids delivered, tris per asset, texture sizes, what you used from Meshy (prompt and reference image names) and what you edited by hand, anything missing. Open a PR into `claude/project-thread-ruot4w`, set the Status line to `DONE (PR #n)`, and add your line under "GPT/Codex work" in `docs/CLAUDE_STATUS.md`.
+Every table asset above is present with glb, meta.json and preview, within budget, and importing cleanly. Write `gpt-tasks/done/026.md` (under 15 lines): ids delivered, tris per asset, texture sizes, what you used from Meshy (prompt and reference image names) and what you edited by hand, anything missing. Open a PR into `claude/project-thread-ruot4w`, set the Status line to `DONE (PR #n)`, and add your line under "GPT/Codex work" in `docs/CLAUDE_STATUS.md`.
 Never edit anything under `game/` except `game/assets/models/env/`.

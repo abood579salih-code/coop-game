@@ -12,24 +12,30 @@ func check(ok: bool, msg: String) -> void:
 
 
 func _initialize() -> void:
+	# Load the HUD scripts at run time: they mention autoloads (Game, Net, Log), which a `-s` script cannot compile against statically.
+	var WatchTimer: GDScript = load("res://ui/hud/watch_timer.gd")
+	var CrewStrip: GDScript = load("res://ui/hud/crew_strip.gd")
+	var QuickChatWheel: GDScript = load("res://ui/hud/quick_chat_wheel.gd")
+	var CaptionBox: GDScript = load("res://ui/hud/caption_box.gd")
+	var HudSettings: GDScript = load("res://ui/hud/hud_settings.gd")
 	# timer format M:SS
-	check(WatchTimer.format_time(74.0) == "1:14", "74 s is 1:14, got %s" % WatchTimer.format_time(74.0))
-	check(WatchTimer.format_time(9.2) == "0:10", "ceil to the next second")
-	check(WatchTimer.format_time(-3.0) == "0:00", "never negative")
+	check(WatchTimer.call(&"format_time", 74.0) == "1:14", "74 s is 1:14, got %s" % WatchTimer.call(&"format_time", 74.0))
+	check(WatchTimer.call(&"format_time", 9.2) == "0:10", "ceil to the next second")
+	check(WatchTimer.call(&"format_time", -3.0) == "0:00", "never negative")
 	# crew names cut to 12 characters
-	check(CrewStrip.short_name("Marigold-Longname").length() <= CrewStrip.MAX_NAME, "crew name is cut to 12")
-	check(CrewStrip.short_name("Pip") == "Pip", "short names stay")
+	check(CrewStrip.call(&"short_name", "Marigold-Longname").length() <= int(CrewStrip.get(&"MAX_NAME")), "crew name is cut to 12")
+	check(CrewStrip.call(&"short_name", "Pip") == "Pip", "short names stay")
 	# quick chat wedges: six, 12 o'clock is wedge 0, clockwise
-	check(QuickChatWheel.wedge_at(Vector2(0, -100), 6) == 0, "up is wedge 0")
-	check(QuickChatWheel.wedge_at(Vector2(100, -10), 6) == 1, "right-up is wedge 1")
-	check(QuickChatWheel.wedge_at(Vector2(0, 100), 6) == 3, "down is wedge 3")
-	check(QuickChatWheel.wedge_at(Vector2(-100, -10), 6) == 5, "left-up is wedge 5")
-	check(QuickChatWheel.wedge_at(Vector2(5, 5), 6) == -1, "dead zone picks nothing")
+	check(QuickChatWheel.call(&"wedge_at", Vector2(0, -100), 6) == 0, "up is wedge 0")
+	check(QuickChatWheel.call(&"wedge_at", Vector2(100, -10), 6) == 1, "right-up is wedge 1")
+	check(QuickChatWheel.call(&"wedge_at", Vector2(0, 100), 6) == 3, "down is wedge 3")
+	check(QuickChatWheel.call(&"wedge_at", Vector2(-100, -10), 6) == 5, "left-up is wedge 5")
+	check(QuickChatWheel.call(&"wedge_at", Vector2(5, 5), 6) == -1, "dead zone picks nothing")
 	# captions: speaker colours
-	check(CaptionBox.speaker_color("Auntie Static") == Color("f5b800"), "Auntie Static is gold")
-	check(CaptionBox.speaker_color("The Collector") == Color("e63946"), "Collector is red")
+	check(CaptionBox.call(&"speaker_color", "Auntie Static") == Color("f5b800"), "Auntie Static is gold")
+	check(CaptionBox.call(&"speaker_color", "The Collector") == Color("e63946"), "Collector is red")
 	# safe area: 64 px sides, 48 px top and bottom at 100%
-	var r: Rect2 = HudSettings.safe_rect(Vector2(1920, 1080))
+	var r: Rect2 = HudSettings.call(&"safe_rect", Vector2(1920, 1080))
 	check(is_equal_approx(r.position.x, 64.0) and is_equal_approx(r.position.y, 48.0), "safe margin 64/48, got %s" % r)
 	# theme: every HUD type variation exists and no per-file font size is needed
 	var theme: Theme = load("res://ui_theme/capers_theme.tres") as Theme
