@@ -29,6 +29,7 @@ static func apply(world: Node3D) -> void:
 	var root: Node3D = Node3D.new()
 	root.name = "ArtDressing"
 	world.add_child(root)
+	Level01Boundary.apply(world)
 	_street(world, root)
 	if DecorCollision.visuals:
 		_facade(world, root)
