@@ -16,6 +16,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | 2026-12-16 | Rebuild CAPERS tutorial and first minutes | Round 2: boom gate hold, H shows route, cosmetic alarm 1, spawn faces barrier; Trevor's cone waiting on a hook in game/ai | `game/levels/level_00/`, `game/objectives/` | PR open from `claude/project-thread-mt2m39` |
 | Make CAPERS movement feel smooth | Locomotion, animation blending, camera (`game/feel/`, `player_feel`, `player_camera`, `crew_visual`) | Power effects |
 | Make level 1 museum look stunning | Level 1 environment art | Lighting, props |
+| Fix vehicles and street dressing | Procedural vehicles and street trees (`game/art/props/vehicle_factory.gd`, `game/art/props/tools/vehicle_lineup.*`, the car/tree builders in `prop_factory.gd`, vehicle placement in `game/art/dress/level01_dresser.gd`), `game/tests/test_vehicle_overlap.gd`, `gpt-tasks/tasks/032-level1-vehicles-trees.md` | Collision layout, lighting, wall materials, core code |
 | Light level 1 cinematically | Level 1 lighting and post (`game/render/`, light moods) | Geometry, props |
 | Dress level 1 with props and story | Level 1 props | Architecture, lights |
 | Make level 1 guards and stealth readable | Guard AI (`game/ai/`) | Level layout |
@@ -31,6 +32,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 ### Status log (previous Active rows, kept for history)
 | Date | Thread | What | Owns (files/folders) | Status |
 |---|---|---|---|---|
+| 2026-12-16 | Fix vehicles and street dressing | Lofted procedural vehicles (sedan, van, delivery van, laundry van, crew van, ice-cream truck: curved body, tinted glass, wheels with tyre/rim/hub, arches, lights, plates, clearcoat), forking street trees with varied foliage clumps, oriented-footprint overlap test (0.3 m clearance), GPT task 032 (TOP PRIORITY) | `game/art/props/vehicle_factory.gd`, `game/tests/test_vehicle_overlap.gd` | PR open into ruot4w |
 | 2026-12-16 | Rebuild CAPERS tutorial and first minutes | Real-sprint check, rescue ladder, 10 m walk, boom gate 3.6 s, fusion partner text, L01 stair/disguise waypoints | `game/levels/level_00/` (director, level_00.gd), `game/objectives/` | PR open into ruot4w from `claude/project-thread-mt2m39` |
 | 2026-12-16 | Light level 1 cinematically | L1 lighting/GI/fog/grade per room; round 3: alarm red light tint, gold getaway route, perf --level mode | game/render/level_lighting.gd (L1 section) | in progress |
 | 2026-12-16 | Light level 1 cinematically | L1 lighting/GI/fog/grade per room; pass 2 bold done (ambient, exposure, fog, grade) | game/render/level_lighting.gd (L1 section) | in progress |
