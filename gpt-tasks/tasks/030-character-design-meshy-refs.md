@@ -1,4 +1,4 @@
-Status: TODO
+Status: IN PROGRESS (codex)
 
 # 030: Character design and Meshy-ready reference images (DO THIS NEXT, highest priority)
 
