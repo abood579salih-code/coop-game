@@ -5,22 +5,29 @@ extends Node
 ## 5 are per player: a teammate opening the door teaches you nothing. Each step drives the shared Objectives node: one
 ## goal line, one waypoint target, one hint chip. Brenda stays as colour over the PA (captions) and never carries the
 ## instruction. The host only helps with BUDDY (a co-op pair that is stuck at the high-five gets him after a while).
-## Steps: 1 walk 5 m, 2 hop the barrier, 3 sprint through the boom gate, 4 badge in (hold E), 5 slip past Trevor to the lab,
+## Steps: 1 walk 10 m, 2 hop the barrier, 3 sprint through the boom gate, 4 badge in (hold E), 5 slip past Trevor to the lab,
 ## 6 take a sample and shrink into the vent, 7 high-five for a fusion (BUDDY when solo), 8 grab the Mug and get out.
 
-const NUDGE_AFTER: float = 25.0
 const BUDDY_HELP_AFTER: float = 45.0
-const WALK_DONE_M: float = 5.0
+const WALK_DONE_M: float = 10.0 ## matches the design (docs/levels JSON)
+const SPRINT_SPEED_MIN: float = 7.0 ## m/s on the ground: a real sprint is 8, a jog 5 (guards hear a sprint from about 7.5)
+const SPRINT_DONE_S: float = 0.6 ## of real sprinting for the chip to tick and the step to count
+## Lost-player rescue ladder (docs/design/reviews/LEVEL_00_REVIEW.md section e): seconds without progress on a step.
+const RESCUE_NUDGE: float = 10.0 ## chip comes back, waypoint pulses
+const RESCUE_PLAIN: float = 25.0 ## one plain instruction line from Brenda
+const RESCUE_ROUTE: float = 45.0 ## a gold trail along the floor to the target, and the step helps (sprint is waived)
+const PROGRESS_M: float = 3.0 ## getting this much closer to the waypoint counts as progress
+const SPRINT_STEP: int = 2
 const HINT_NEAR_BARRIER: float = 7.0
 const HINT_NEAR_BADGE: float = 9.0
-const HINT_DONE_LINGER: float = 1.0
+const HINT_DONE_LINGER: float = 0.6 ## the tick shows this long, then the chip leaves
 ## room id -> the connection to head for next ("*" = anywhere else)
 const SNEAK_CHAIN: Dictionary = {"carpark": "front_door", "reception": "d_rec_sneak", "sneak": "d_sneak_trust", "trust": "d_trust_lab", "*": "d_trust_lab"}
 const LAB_CHAIN: Dictionary = {"carpark": "front_door", "reception": "d_rec_sneak", "sneak": "d_sneak_trust", "trust": "d_trust_lab", "gym": "d_lab_gym", "*": "d_lab_gym"}
 const MUG_CHAIN: Dictionary = {"carpark": "front_door", "reception": "d_rec_sneak", "sneak": "d_sneak_trust", "trust": "d_trust_lab", "lab": "d_lab_gym",
 	"gym": "d_gym_heavy", "heavy": "shutter", "stairwell": "mug", "crafts": "d_gym_crafts", "*": "d_gym_heavy"}
 const FIRE_CHAIN: Dictionary = {"office": "stairs_office", "stairwell": "fire_exit", "heavy": "shutter", "gym": "d_gym_heavy", "*": "fire_exit"}
-const HELD_HINTS: Array[StringName] = [&"move_forward", &"sprint", &"crouch"] ## done while held, not just on the press
+const HELD_HINTS: Array[StringName] = [&"move_forward", &"crouch"] ## done while held, not just on the press (sprint needs real speed, see _sprint_s)
 const STEP_IDS: Array[String] = ["walk", "jump", "sprint", "badge", "sneak", "sample_vent", "fusion", "mug_getaway"]
 
 ## Brenda's lines are colour only: no input names, nothing that contradicts what the goal line asks.
@@ -34,6 +41,19 @@ const BRENDA: Array[String] = [
 	"Two heroes, one handshake. HR calls it a fusion. HR calls everything something.",
 	"That is the boss's mug. It is wired to a party horn. Please do not lift it.",
 ]
+
+## What Brenda says when a player has been stuck on a step for RESCUE_PLAIN seconds: plain, no jokes (step id -> line).
+const PLAIN: Dictionary = {
+	"walk": "Walk toward the gold marker. The STAFF door is at the far end of the car park.",
+	"jump": "Run at the barrier and press jump.",
+	"sprint": "Hold sprint the whole way down the lane.",
+	"badge": "Stand at the gold reader and hold the button.",
+	"sneak": "Wait until he walks away. Then go behind the crates.",
+	"sample_vent": "Take the sample. Press your power key. Walk to the small vent.",
+	"fusion": "Stand next to BUDDY and press high-five.",
+	"fusion_team": "Take a SHRINK and a STRETCH sample, stand next to a teammate and both press high-five.",
+	"mug_getaway": "Go up the stairs. The Mug is on the desk. Then carry it down and out the fire exit.",
+}
 
 ## Placeholder lines (story pass can replace them). Keys are used by Level00 and TutorialComms.
 const ASIDES: Dictionary = {
@@ -59,8 +79,13 @@ var current: int = 0 ## this peer's local step, 0 based; STEP_IDS.size() = finis
 var _objectives: Objectives
 var _start_pos: Vector3 = Vector3.ZERO
 var _have_start: bool = false
-var _stuck: float = 0.0
-var _nudged: bool = false
+var _stuck: float = 0.0 ## seconds on this step without getting closer to the waypoint (the rescue ladder's clock)
+var _best_dist: float = -1.0
+var _rescue_tier: int = 0
+var _trail: MeshInstance3D = null
+var _sprint_s: float = 0.0 ## seconds of real sprinting in a row during the sprint step
+var _sprinted: bool = false ## latched once _sprint_s reached SPRINT_DONE_S in the sprint step
+var _sprint_assist: bool = false ## rescue tier 3: the step counts without a sprint (nobody is stuck)
 var _getaway_seen: bool = false
 var _hint_key: String = ""
 var _hint_done_at: float = -1.0
@@ -99,15 +124,13 @@ func _process(delta: float) -> void:
 	if not _have_start:
 		_have_start = true
 		_start_pos = me.global_position
+	_track_sprint(me, delta)
 	var before: int = current
 	_advance(me)
 	if current != before:
 		_enter_step()
 	_drive(me)
-	_stuck += delta
-	if not _nudged and _stuck >= NUDGE_AFTER and current < STEP_IDS.size():
-		_nudged = true
-		hud.aside(ASIDES["nudge"][0], ASIDES["nudge"][1])
+	_rescue(me, delta)
 
 
 # --- progress (local) ----------------------------------------------------------------
@@ -115,6 +138,8 @@ func _process(delta: float) -> void:
 ## Latches every step this player has finished; the current step is the one after the furthest done.
 func _advance(me: Player) -> void:
 	for i: int in STEP_IDS.size():
+		if i > SPRINT_STEP and not done[SPRINT_STEP]:
+			break # nothing after the sprint lesson counts until it has been done (or the rescue ladder waived it)
 		if not done[i] and _check(STEP_IDS[i], me):
 			done[i] = true
 			Log.event("tutorial_step", {"n": i + 1, "id": STEP_IDS[i], "peer": me.peer_id})
@@ -134,8 +159,7 @@ func _check(id: String, me: Player) -> bool:
 			var bar: Node3D = level.get_node_or_null("Nav/Props/Barrier_0") as Node3D
 			return bar != null and pos.x < bar.global_position.x - 1.0
 		"sprint":
-			var gate: Node3D = level.get_node_or_null("Gates/Gate_boom_gate") as Node3D
-			return gate != null and (pos.x < gate.global_position.x - 1.0 or pos.z < Level00.CARPARK_Z)
+			return _through_gate(pos) and (_sprinted or _sprint_assist)
 		"badge":
 			return pos.z < Level00.CARPARK_Z - 0.5 or level.flag("badge:%d" % me.peer_id)
 		"sneak":
@@ -147,6 +171,24 @@ func _check(id: String, me: Player) -> bool:
 		"mug_getaway":
 			return Game.phase == Game.Phase.WON
 	return false
+
+
+func _through_gate(pos: Vector3) -> bool:
+	var gate: Node3D = level.get_node_or_null("Gates/Gate_boom_gate") as Node3D
+	return gate != null and (pos.x < gate.global_position.x - 1.0 or pos.z < Level00.CARPARK_Z - 0.5)
+
+
+## Real sprinting only: ground speed above SPRINT_SPEED_MIN, counted in a row during the sprint step.
+func _track_sprint(me: Player, delta: float) -> void:
+	if current != SPRINT_STEP or _sprinted:
+		return
+	var speed: float = Vector2(me.velocity.x, me.velocity.z).length()
+	if speed >= SPRINT_SPEED_MIN and me.is_on_floor():
+		_sprint_s += delta
+		if _sprint_s >= SPRINT_DONE_S:
+			_sprinted = true
+	else:
+		_sprint_s = 0.0
 
 
 ## The Sample Lab and the vent slot just south of it (the vent button sits outside the lab's rect).
@@ -161,8 +203,8 @@ func _in_room(room_id: String, pos: Vector3) -> bool:
 # --- what the player is told ----------------------------------------------------------
 
 func _enter_step() -> void:
-	_stuck = 0.0
-	_nudged = false
+	_reset_rescue()
+	_sprint_s = 0.0
 	if current >= STEP_IDS.size():
 		return
 	hud.say("Brenda", BRENDA[current])
@@ -181,7 +223,9 @@ func _drive(me: Player) -> void:
 	match id:
 		"walk":
 			line = "Reach the STAFF door"
-			target = _conn("front_door")
+			# the waypoint is the first thing on the way (the barrier): the straight line to the far door cuts the corner of the
+			# car park, past the barrier and the boom gate lane
+			target = level.get_node_or_null("Nav/Props/Barrier_0") as Node3D
 			hint_action = &"move_forward"
 			hint_words = "MOVE"
 		"jump":
@@ -191,8 +235,12 @@ func _drive(me: Player) -> void:
 				hint_action = &"jump"
 				hint_words = "JUMP"
 		"sprint":
-			line = "Beat the boom gate"
-			target = level.get_node_or_null("Gates/Gate_boom_gate") as Node3D
+			if _through_gate(pos): # through without a real sprint (the gate gave up on a jogger): the lesson is still open
+				line = "Sprint to the STAFF door"
+				target = level.get_node_or_null("BadgeReader") as Node3D
+			else:
+				line = "Sprint through the boom gate"
+				target = level.get_node_or_null("Gates/Gate_boom_gate") as Node3D
 			hint_action = &"sprint"
 			hint_words = "HOLD TO SPRINT"
 		"badge":
@@ -228,16 +276,22 @@ func _drive(me: Player) -> void:
 					hint_words = "TAKE SAMPLE"
 		"fusion":
 			var has_sample: bool = _holds(me, &"shrink") or _holds(me, &"stretch")
+			var with_buddy: bool = level.solo() or level.flag("buddy_active")
 			if not has_sample:
 				line = "Take a free sample first"
 				target = level.get_node_or_null("Dispenser_stretch") as Node3D
-			elif level.solo() or level.flag("buddy_active"):
+			elif with_buddy:
 				line = "High-five BUDDY"
 				target = level.buddy
+			elif not (_holds(me, &"shrink") and _holds(me, &"stretch")):
+				# the Pocket Rocket needs SHRINK + STRETCH between the two partners: say who needs what
+				var missing: StringName = &"stretch" if _holds(me, &"shrink") else &"shrink"
+				line = "Take a %s sample too: the fusion needs SHRINK + STRETCH" % String(missing).to_upper()
+				target = level.get_node_or_null("Dispenser_%s" % missing) as Node3D
 			else:
-				line = "High-five a teammate"
+				line = "High-five a teammate (SHRINK + STRETCH)"
 				target = level.marker("rocket_pad")
-			if has_sample:
+			if has_sample and (with_buddy or (_holds(me, &"shrink") and _holds(me, &"stretch"))):
 				hint_action = &"high_five"
 				hint_words = "HIGH-FIVE A PARTNER"
 		"mug_getaway":
@@ -281,10 +335,105 @@ func _drive_hint(action: StringName, words: String, step_id: String) -> void:
 		_objectives.hint(action, words)
 	var pressed: bool = InputMap.has_action(action) and (Input.is_action_just_pressed(action)
 		or (HELD_HINTS.has(action) and Input.is_action_pressed(action)))
+	if action == &"sprint":
+		pressed = _sprinted # the key alone proves nothing (crouched, frozen, carrying): the chip ticks on real speed
 	if _hint_done_at < 0.0 and pressed:
 		_hint_done_at = _clock + HINT_DONE_LINGER
 		_hinted_done[key] = true
 		_objectives.finish_hint()
+
+
+# --- lost-player rescue ladder ----------------------------------------------------------
+
+func _reset_rescue() -> void:
+	_stuck = 0.0
+	_best_dist = -1.0
+	_set_tier(0)
+
+
+## Per player, per step: no progress (step unchanged and not 3 m closer to the waypoint) for 10 / 25 / 45 s climbs the ladder.
+func _rescue(me: Player, delta: float) -> void:
+	if current >= STEP_IDS.size() or Game.phase == Game.Phase.WON:
+		_set_tier(0)
+		return
+	var tgt: Node3D = _objectives.primary_target
+	if tgt != null and is_instance_valid(tgt):
+		var d: float = Vector3(tgt.global_position.x - me.global_position.x, 0.0, tgt.global_position.z - me.global_position.z).length()
+		if _best_dist < 0.0 or d < _best_dist - PROGRESS_M:
+			_best_dist = d
+			_stuck = 0.0
+			_set_tier(0)
+	_stuck += delta
+	if _stuck >= RESCUE_ROUTE:
+		_set_tier(3)
+	elif _stuck >= RESCUE_PLAIN:
+		_set_tier(2)
+	elif _stuck >= RESCUE_NUDGE:
+		_set_tier(1)
+
+
+func _set_tier(tier: int) -> void:
+	if tier == _rescue_tier:
+		return
+	var up: bool = tier > _rescue_tier
+	_rescue_tier = tier
+	_objectives.set_rescue_tier(tier)
+	if tier == 0:
+		_clear_trail()
+		return
+	if not up:
+		return
+	var id: String = STEP_IDS[current] if current < STEP_IDS.size() else ""
+	if tier == 1:
+		for k: String in _hinted_done.keys(): # a ticked chip for this step comes back
+			if k.begins_with(id + ":"):
+				_hinted_done.erase(k)
+		_hint_key = ""
+
+	elif tier == 2:
+		var key: String = id
+		if id == "fusion" and not (level.solo() or level.flag("buddy_active")):
+			key = "fusion_team"
+		hud.aside("Brenda", String(PLAIN.get(key, ASIDES["nudge"][1])))
+	elif tier == 3:
+		if id == "sprint":
+			_sprint_assist = true # never block: the lane's gate is up for good by now; the step counts
+		_show_trail(level.comms.local_player())
+
+
+func _show_trail(me: Player) -> void:
+	_clear_trail()
+	var tgt: Node3D = _objectives.primary_target
+	if me == null or tgt == null or DisplayServer.get_name() == "headless":
+		return
+	var map: RID = me.get_world_3d().navigation_map
+	var pts: PackedVector3Array = NavigationServer3D.map_get_path(map, me.global_position, tgt.global_position, true)
+	if pts.size() < 2:
+		pts = PackedVector3Array([me.global_position, tgt.global_position])
+	var im: ImmediateMesh = ImmediateMesh.new()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i: int in pts.size():
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[mini(i + 1, pts.size() - 1)] if i + 1 < pts.size() else pts[i] + (pts[i] - pts[i - 1])
+		var side: Vector3 = (b - a).cross(Vector3.UP).normalized() * 0.22
+		im.surface_add_vertex(a + side + Vector3.UP * 0.06)
+		im.surface_add_vertex(a - side + Vector3.UP * 0.06)
+	im.surface_end()
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.82, 0.2)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_trail = MeshInstance3D.new()
+	_trail.mesh = im
+	_trail.material_override = mat
+	_trail.top_level = true
+	level.add_child(_trail)
+
+
+func _clear_trail() -> void:
+	if _trail != null and is_instance_valid(_trail):
+		_trail.queue_free()
+	_trail = null
 
 
 func _holds(me: Player, power: StringName) -> bool:

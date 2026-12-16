@@ -145,8 +145,12 @@ func _process(delta: float) -> void:
 
 func _update_distance() -> void:
 	var st: Dictionary = _state()
-	var tgt: Node3D = st.get("target") as Node3D
-	if tgt == null or not is_instance_valid(tgt) or not tgt.is_inside_tree():
+	var tv: Variant = st.get("target")
+	if tv == null or not is_instance_valid(tv): # the target may have been freed (a level change); never cast a freed object
+		_distance.text = ""
+		return
+	var tgt: Node3D = tv as Node3D
+	if tgt == null or not tgt.is_inside_tree():
 		_distance.text = ""
 		return
 	if _local == null or not is_instance_valid(_local):

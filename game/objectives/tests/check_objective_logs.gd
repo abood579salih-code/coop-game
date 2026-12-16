@@ -18,6 +18,8 @@ func _initialize() -> void:
 			_ob_l0(logs)
 		"ob_l0_jog":
 			_ob_l0_jog(logs)
+		"ob_l0_jog_rescue":
+			_ob_l0_jog_rescue(logs)
 		_:
 			check(false, "unknown scenario %s" % scenario)
 	quit(1 if failures > 0 else 0)
@@ -120,16 +122,31 @@ func _ob_l0(logs: Array[Array]) -> void:
 			all_have_target = false
 	check(all_have_target, "every objective line has a waypoint target")
 	check(not host.filter(func(e: Dictionary) -> bool: return e["name"] == "extracted").is_empty(), "left with the Mug")
+	check(host.filter(func(e: Dictionary) -> bool: return e["name"] == "boom_bonk").is_empty(), "a real sprint beats the boom gate first time (no bonks)")
+	check(host.any(func(e: Dictionary) -> bool: return e["name"] == "objective" and e["data"]["primary"] == "Sprint through the boom gate"), "the sprint goal line was shown")
 	var hints: Array = host.filter(func(e: Dictionary) -> bool: return e["name"] == "objective_hint").map(func(e: Dictionary) -> String: return str(e["data"]["action"]))
 	for a: String in ["sprint", "jump", "interact", "crouch", "high_five"]:
 		check(hints.has(a), "a '%s' hint chip was shown" % a)
 	check(not hints.has("power_3"), "no more than the taught keys appear in chips")
 
 
-## A hero who jogs (ignores the SPRINT chip) is bonked back by the boom gate, and the gate lets them through after two misses.
+## A hero who jogs (ignores the SPRINT chip) is bonked back by the boom gate, gets through on a later try (the gate never
+## strands anyone), but the sprint step does NOT count and nothing after it does, until the rescue ladder waives it.
 func _ob_l0_jog(logs: Array[Array]) -> void:
 	var host: Array = logs[0]
 	var bonks: Array = host.filter(func(e: Dictionary) -> bool: return e["name"] == "boom_bonk")
 	check(not bonks.is_empty(), "jogging into the boom gate gets you sent back (%d bonk(s))" % bonks.size())
 	var steps: Dictionary = _steps(host)
-	check(steps.has("sprint"), "the gate still lets a jogger through after two misses (no soft lock)")
+	check(steps.has("walk") and steps.has("jump"), "the jogger did the walk and the jump")
+	check(not steps.has("sprint"), "a jog-only hero does not complete the sprint step")
+	check(not steps.has("badge"), "nothing after the sprint lesson counts for a jogger")
+	var texts: Array = _texts(host)
+	check(texts.has("Sprint to the STAFF door"), "the goal still asks for a sprint once the jogger is through the gate (%s)" % str(texts))
+
+
+## A hero who jogs and then idles gets the rescue ladder: tier 1 at 10 s, tier 3 at 45 s, and the sprint step is waived.
+func _ob_l0_jog_rescue(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var tiers: Array = host.filter(func(e: Dictionary) -> bool: return e["name"] == "objective_rescue").map(func(e: Dictionary) -> int: return int(e["data"]["tier"]))
+	check(tiers.has(1) and tiers.has(2) and tiers.has(3), "the rescue ladder climbed tiers 1, 2 and 3 (%s)" % str(tiers))
+	check(_steps(host).has("sprint"), "tier 3 waives the sprint step so nobody is stuck")
