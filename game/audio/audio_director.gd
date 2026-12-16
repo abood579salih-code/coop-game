@@ -356,6 +356,7 @@ func set_ambience(level: String) -> void:
 	if level == _amb_level:
 		return
 	_amb_level = level
+	_sync_rooms(level)
 	for p: AudioStreamPlayer in _amb_players:
 		var t: Tween = create_tween()
 		t.tween_property(p, "volume_db", -60.0, 1.5)
@@ -372,10 +373,33 @@ func set_ambience(level: String) -> void:
 		p.volume_db = -60.0
 		add_child(p)
 		p.play(randf() * 10.0) # start the beds at different points so they never phase against each other
-		var t2: Tween = create_tween()
-		t2.tween_property(p, "volume_db", float(def.get("db", 0.0)) + float(bed[1]), 2.5)
+		var base_db: float = float(def.get("db", 0.0)) + float(bed[1])
+		p.set_meta(&"bed", bed[0])
+		p.set_meta(&"base_db", base_db)
+		var t2: Tween = p.create_tween() # (dies with the bed) fades to base + the room trim AudioRooms may have set (level_01)
+		t2.tween_method(func(k: float) -> void:
+			if is_instance_valid(p):
+				p.volume_db = lerpf(-60.0, base_db + float(p.get_meta(&"trim_db", 0.0)), k), 0.0, 1.0, 2.5)
+		t2.tween_callback(func() -> void:
+			if is_instance_valid(p):
+				p.set_meta(&"faded", true))
 		_amb_players.append(p)
 	event_log.append("ambience:" + level)
+
+
+## The level's 2D ambience bed players (meta "bed" = event id, "base_db", "trim_db", "faded"), for AudioRooms.
+func amb_beds() -> Array[AudioStreamPlayer]:
+	return _amb_players
+
+
+## Level 1 only: the room acoustics node (AudioRooms) lives exactly as long as the level_01 ambience.
+func _sync_rooms(level: String) -> void:
+	var rooms: Node = get_node_or_null("AudioRooms")
+	if level == "level_01" and rooms == null:
+		add_child(AudioRooms.new())
+	elif level != "level_01" and rooms != null:
+		rooms.name = "AudioRooms_gone" # free the name now, the node leaves at the end of the frame
+		rooms.queue_free()
 
 
 func ambience_level() -> String:
