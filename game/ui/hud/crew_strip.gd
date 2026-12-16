@@ -7,6 +7,8 @@ const MAX_NAME: int = 12
 
 var _rows: Dictionary = {} ## Player -> row dict
 var _clock: float = 0.0
+var _base_x: float = 0.0
+var _placed_x: float = NAN
 var demo: Array = [] ## [{name, color, powers: [id, id], state: ""|"carry"|"ko"|"cell"}]
 
 
@@ -21,6 +23,7 @@ static func short_name(n: String) -> String:
 
 
 func _process(delta: float) -> void:
+	_fit()
 	_clock += delta
 	if _clock < 0.2:
 		return
@@ -41,6 +44,15 @@ func _process(delta: float) -> void:
 			(_rows[key]["panel"] as Control).queue_free()
 			_rows.erase(key)
 	visible = not _rows.is_empty()
+
+
+## The HUD lays the strip out 280 px wide at a fixed spot (hud.gd); rows wider than that grow left so the right edge stays put.
+func _fit() -> void:
+	var w: float = maxf(280.0, get_combined_minimum_size().x)
+	if not is_equal_approx(position.x, _placed_x):
+		_base_x = position.x # the HUD re-laid us out
+	_placed_x = _base_x - (w - 280.0)
+	position.x = _placed_x
 
 
 ## Everyone in the heist except the local player.
@@ -74,6 +86,8 @@ func _make_row() -> Dictionary:
 	h.add_child(dot)
 	d["dot"] = dot
 	d["name"] = Comic.label(h, "", &"HudCrewName")
+	(d["name"] as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
+	(d["name"] as Label).text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	var pw: HBoxContainer = HBoxContainer.new()
 	pw.add_theme_constant_override("separation", 4)
 	h.add_child(pw)
@@ -98,6 +112,9 @@ func _make_row() -> Dictionary:
 
 
 func _fill(row: Dictionary, d: Dictionary) -> void:
+	var nl: Label = row["name"]
+	var w: float = nl.get_theme_font(&"font").get_string_size("NNNNNNNNNNNN", HORIZONTAL_ALIGNMENT_LEFT, -1, nl.get_theme_font_size(&"font_size")).x
+	nl.custom_minimum_size.x = ceilf(w) # room for 12 capitals: a name never gets cut or squeezed
 	row["color"] = d["color"]
 	(row["dot"] as Control).queue_redraw()
 	(row["name"] as Label).text = short_name(String(d["name"])).to_upper()

@@ -16,7 +16,7 @@ var _bubbles: Array[Dictionary] = [] ## {panel, peer, left}
 
 
 func _ready() -> void:
-	layer = 6
+	layer = 35 # above the caption box (30) so a ping label is never hidden under a caption
 	make_root()
 	feed = VBoxContainer.new()
 	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -58,7 +58,10 @@ func _sync_markers() -> void:
 	if cam == null:
 		return
 	var me: Player = PromptHud.find_local_player(get_tree())
-	for peer: Variant in data:
+	var placed: Array[Vector2] = []
+	var keys: Array = data.keys()
+	keys.sort()
+	for peer: Variant in keys:
 		var d: Dictionary = data[peer]
 		var m: PingMarker = _marker_nodes.get(peer)
 		if m == null:
@@ -81,7 +84,25 @@ func _sync_markers() -> void:
 			var rx: float = safe.size.x * 0.5 - INSET
 			var ry: float = safe.size.y * 0.5 - INSET
 			pos = c + dir * (1.0 / sqrt(pow(dir.x / rx, 2.0) + pow(dir.y / ry, 2.0)))
+		pos = _separate(pos, placed)
+		placed.append(pos)
 		m.setup(d, pos, me.global_position.distance_to(world) if me != null else 0.0)
+
+
+## Pushes a marker down (or up near the bottom edge) until its sticker + label box clears every marker already placed.
+func _separate(pos: Vector2, placed: Array[Vector2]) -> Vector2:
+	var step: float = PingMarker.SIZE + 40.0 # sticker + its distance label
+	var dir: float = -1.0 if pos.y > canvas_size().y - 260.0 else 1.0
+	for _i: int in 8:
+		var clash: bool = false
+		for o: Vector2 in placed:
+			if absf(o.x - pos.x) < 200.0 and absf(o.y - pos.y) < step:
+				clash = true
+				break
+		if not clash:
+			break
+		pos.y += dir * step
+	return pos
 
 
 # --- chat feed and bubbles ------------------------------------------------------------------------------------------
