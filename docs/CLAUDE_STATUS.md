@@ -13,6 +13,7 @@ Standing rule from the person (2026-12-15): every Claude task keeps one line her
 | 2026-12-15 | Harden CAPERS online co-op | Rejoin, clear errors, version check, lag simulator | `game/net_extra/`, `game/tests/check_nq_logs.gd`, `docs/NETWORKING_QA.md` | PR #30, done |
 | 2026-12-16 | Finish CAPERS signature soundtrack | Full CAPERS OST: 16 cues + 12 stealth layers | `tools/audio/ost/`, `game/assets/audio/music/ost/` | PR #34 merged into main branch |
 | 2026-12-16 | HQ hub "The Daily Caper" + meta profile | Walkable HQ, Fame, trophies, scrapbook, newspaper | `game/hq/`, `game/meta/` | PR #33 merged into main branch |
+| 2026-12-16 | Make CAPERS powers feel amazing | Power VFX wiring (Grow stomp, Stretch arm, Swap, Doodle draw/erase, Shrink trail, Phase exit, fusion wind-up/punch), shake, test_power_fx | `game/vfx/`, `game/powers/doodle_wall.gd`, `game/feel/camera_shake.gd` (add_near only) | PR open from `claude/project-thread-gtzuqx` |
 
 | 2026-12-15 | Finish CAPERS home base and keepsakes | HQ hub, trophy room, scrapbook, photo mode, records, cosmetics, save file | `game/meta/`, `game/hq/` | PR open from `claude/project-thread-pm7c2x` (see PR list) |
 | 2026-12-15 | Set up GPT overnight task queue | Wrote gpt-tasks 006-016 and standing loop instructions | `gpt-tasks/README.md`, `gpt-tasks/tasks/006-016*` | PR pending |
