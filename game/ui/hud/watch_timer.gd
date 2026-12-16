@@ -1,47 +1,57 @@
 class_name WatchTimer
 extends Control
-## Top-centre wristwatch (UX_DIRECTION 3.6): a ring that drains, M:SS in Bangers 72, an exit icon beside it when an escape is
-## planted. Shown only in GETAWAY. Under 20 s it turns red and pulses at 1 Hz.
+## Top-right collapse timer (HUD_STYLE_V2 5.6): an ink plate with a watch icon and M:SS in Bowlby One 64, an exit icon when an
+## escape is planted. Shown only in GETAWAY. Under 20 s the plate turns red-deep with a red offset plate and the digits punch every
+## second.
 
-const FACE: float = 132.0
 const WARN_SECONDS: float = 20.0
+const ICON: float = 44.0
+const HEIGHT: float = 72.0
 
-var _ring: ColorRect
-var _mat: ShaderMaterial
+var _plate: Control
 var _time: Label
+var _holder: Control
 var _exit: TextureRect
 var _total: float = 0.0
-var _t: float = 0.0
+var _last_sec: int = -1
+var _danger: bool = false
 ## Demo hook: {left, total, exit}
 var demo: Dictionary = {}
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(FACE + 150.0, FACE)
-	_ring = ColorRect.new()
-	_ring.size = Vector2(FACE, FACE)
-	_ring.position = Vector2(75, 0)
-	_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_mat = Comic.ring_material(Comic.CREAM)
-	_mat.set_shader_parameter(&"inner", 0.8)
-	_ring.material = _mat
-	add_child(_ring)
-	_time = Comic.label(self, "0:00", &"HudTimer")
-	_time.size = Vector2(FACE, FACE)
-	_time.position = _ring.position
-	_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_time.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_exit = TextureRect.new()
+	_plate = Comic.plate(&"PlateInk", Comic.CREAM)
+	add_child(_plate)
+	var h: HBoxContainer = HBoxContainer.new()
+	h.add_theme_constant_override(&"separation", 14)
+	Comic.plate_content(_plate).add_child(h)
+	var watch: TextureRect = _tex(ICON)
+	watch.texture = Comic.icon("timer")
+	h.add_child(watch)
+	_time = Comic.label(null, "0:00", &"TNumeral64")
+	var font: Font = _time.get_theme_font(&"font")
+	_holder = Control.new() # Bowlby's line is taller than the plate: the label overflows its holder, centred
+	_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_holder.custom_minimum_size = Vector2(font.get_string_size("0:00", HORIZONTAL_ALIGNMENT_LEFT, -1, Comic.T_TITLE).x + 8.0, HEIGHT - 18.0)
+	h.add_child(_holder)
+	_holder.add_child(_time)
+	_time.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_time.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_exit = _tex(36.0)
 	_exit.texture = Comic.icon("exit")
-	_exit.custom_minimum_size = Vector2(64, 64)
-	_exit.size = Vector2(64, 64)
-	_exit.position = Vector2(75 + FACE + 14, FACE * 0.5 - 32)
-	_exit.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_exit.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_exit.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_exit)
+	h.add_child(_exit)
 	visible = false
+
+
+func _tex(px: float) -> TextureRect:
+	var t: TextureRect = TextureRect.new()
+	t.custom_minimum_size = Vector2(px, px)
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
 
 
 static func format_time(seconds: float) -> String:
@@ -49,28 +59,37 @@ static func format_time(seconds: float) -> String:
 	return "%d:%02d" % [s / 60, s % 60]
 
 
-func _process(delta: float) -> void:
-	_t += delta
+func _process(_delta: float) -> void:
 	var on: bool = (Game.phase == Game.Phase.GETAWAY) or not demo.is_empty()
 	if not on:
 		visible = false
 		_total = 0.0
+		_last_sec = -1
 		return
 	var left: float = float(demo.get("left", Game.collapse_time_left))
 	if _total <= 0.0 or left > _total:
 		_total = float(demo.get("total", maxf(left, 1.0)))
 	if not visible:
 		visible = true
-		Comic.slam(self)
-	var danger: bool = left < WARN_SECONDS
-	_time.text = format_time(left)
-	_mat.set_shader_parameter(&"progress", clampf(left / _total, 0.0, 1.0))
-	var col: Color = Comic.RED if danger else Comic.CREAM
-	_mat.set_shader_parameter(&"fill_color", col)
-	_time.add_theme_color_override(&"font_color", col if danger else Comic.CREAM)
-	modulate.a = 1.0
-	if danger and not Comic.reduce_motion():
-		_time.scale = Vector2.ONE * (1.0 + 0.06 * Comic.pulse01(_t))
-		_time.pivot_offset = _time.size * 0.5
+		Comic.pop_in(_plate)
 	var plant: String = String(demo.get("exit", Game.planted_escape))
 	_exit.visible = plant != ""
+	_time.text = format_time(left)
+	_set_danger(left < WARN_SECONDS)
+	var sec: int = maxi(ceili(left), 0)
+	if sec != _last_sec:
+		_last_sec = sec
+		if _danger:
+			Comic.punch(_plate)
+	_plate.size = Vector2.ZERO # shrinks back when the exit icon goes away
+	size = _plate.custom_minimum_size
+
+
+func _set_danger(on: bool) -> void:
+	if on == _danger:
+		return
+	_danger = on
+	var sb: StyleBoxFlat = Comic.plate_face(_plate).get_theme_stylebox(&"panel") as StyleBoxFlat
+	sb.bg_color = Comic.RED_DEEP if on else Color(Comic.INK, 0.96)
+	sb.border_color = Comic.RED if on else Comic.CREAM
+	Comic.plate_set_accent(_plate, Comic.RED if on else Comic.CREAM)
