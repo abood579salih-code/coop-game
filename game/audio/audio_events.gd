@@ -119,12 +119,34 @@ const EVENTS: Dictionary = {
 	&"music_stealth_museum_near": {"files": ["music/ost/ost_stealth_museum__near.ogg"], "bus": &"Music", "loop": true},
 	&"music_stealth_museum_suspicion": {"files": ["music/ost/ost_stealth_museum__suspicion.ogg"], "bus": &"Music", "loop": true},
 	&"music_stealth_museum_spotted": {"files": ["music/ost/ost_stealth_museum__spotted.ogg"], "bus": &"Music", "loop": true},
+	# Ending-card music cues (campaign/ending_cards.gd emits music_cue(id); see CUE_EVENTS below).
+	&"cue_party_waltz": {"files": ["music/ost/ost_hq.ogg"], "bus": &"Music", "loop": true},
+	&"cue_sting_beret": {"files": ["music/ost/ost_stinger_hero.ogg"], "bus": &"Music"},
+	&"cue_coin_clink": {"files": ["interact/prize_grab.ogg"], "bus": &"Music"},
+	&"cue_theme_soft_piano": {"files": ["music/ost/ost_briefing.ogg"], "bus": &"Music", "loop": true},
+	&"cue_city_roar": {"files": ["ambience/city_night.ogg"], "bus": &"Music", "loop": true},
+	&"cue_sting_encore": {"files": ["music/ost/ost_stinger_collector.ogg"], "bus": &"Music"},
+	&"cue_slow_clap": {"files": ["stingers/oops_banjo.ogg"], "bus": &"Music"},
+	&"cue_theme_full_band": {"files": ["music/ost/ost_credits.ogg"], "bus": &"Music", "loop": true},
 
 	# --- Ambience beds (2D) and emitters (3D) ----------------------------------------------------------------------
 	&"amb_museum": {"files": ["ambience/museum_room_tone.ogg"], "bus": &"Ambience", "loop": true},
 	&"amb_city": {"files": ["ambience/city_night.ogg"], "bus": &"Ambience", "loop": true, "db": -8.0},
 	&"amb_hvac": {"files": ["ambience/museum_hvac.ogg"], "bus": &"Ambience", "loop": true, "db": -2.0, "range": 12.0},
 	&"amb_vault": {"files": ["ambience/vault_hum.ogg"], "bus": &"Ambience", "loop": true, "range": 16.0},
+
+	# --- Level 1 room beds and spot emitters (AudioRooms / Level01Spot, data in levels/level_01/audio_*.json) ----------
+	&"amb_rain": {"files": ["level01/rain_loop.ogg"], "bus": &"Ambience", "loop": true, "db": -10.0, "range": 22.0},
+	&"amb_wind": {"files": ["level01/wind_loop.ogg"], "bus": &"Ambience", "loop": true, "db": -12.0, "range": 28.0},
+	&"spot_hvac": {"files": ["ambience/museum_hvac.ogg"], "bus": &"Ambience", "loop": true, "db": -4.0, "range": 11.0},
+	&"spot_clock": {"files": ["level01/clock_tick.ogg"], "bus": &"Ambience", "loop": true, "db": -6.0, "range": 8.0},
+	&"spot_neon": {"files": ["level01/neon_buzz.ogg"], "bus": &"Ambience", "loop": true, "db": -8.0, "range": 14.0},
+	&"spot_rain": {"files": ["level01/rain_loop.ogg"], "bus": &"Ambience", "loop": true, "db": -8.0, "range": 22.0},
+	&"spot_drip": {"files": ["level01/drip_loop.ogg"], "bus": &"Ambience", "loop": true, "db": -6.0, "range": 9.0},
+	&"spot_wind": {"files": ["level01/wind_loop.ogg"], "bus": &"Ambience", "loop": true, "db": -8.0, "range": 28.0},
+	&"spot_freezer": {"files": ["level01/freezer_hum.ogg"], "bus": &"Ambience", "loop": true, "db": -6.0, "range": 9.0},
+	&"spot_case": {"files": ["level01/case_hum.ogg"], "bus": &"Ambience", "loop": true, "db": -10.0, "range": 6.0},
+	&"spot_machinery": {"files": ["level01/dock_machinery.ogg"], "bus": &"Ambience", "loop": true, "db": -4.0, "range": 16.0},
 }
 
 ## Ambience beds per level (Game.level_name). Unknown levels get &"default". [event id, dB offset] pairs.
@@ -139,6 +161,14 @@ const LEVEL_AMBIENCE: Dictionary = {
 const AUTO_EMITTERS: Dictionary = {
 	&"LaserGrid": &"laser_hum",
 	&"VaultPrize": &"amb_vault",
+}
+
+
+## Ending-card cue ids (EndingCards.music_cue) -> event. "silence" (the Big Shush credits) is deliberately mapped to nothing.
+const CUE_EVENTS: Dictionary = {
+	"party_waltz": &"cue_party_waltz", "silence": &"", "sting_beret": &"cue_sting_beret", "coin_clink": &"cue_coin_clink",
+	"theme_soft_piano": &"cue_theme_soft_piano", "city_roar": &"cue_city_roar", "sting_encore": &"cue_sting_encore",
+	"slow_clap": &"cue_slow_clap", "theme_full_band": &"cue_theme_full_band",
 }
 
 

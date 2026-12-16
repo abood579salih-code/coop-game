@@ -201,14 +201,33 @@ func _initialize() -> void:
 	Sfx.music(&"stealth")
 	check(not L.player(&"base").stream_paused and not L.player(&"near").stream_paused, "stems resume together")
 
+	# Ending-card cues map to existing files; "silence" plays nothing.
+	for cue: String in ["party_waltz", "silence", "sting_beret", "coin_clink", "theme_soft_piano", "city_roar", "sting_encore", "slow_clap", "theme_full_band"]:
+		check(AudioEvents.CUE_EVENTS.has(cue), "cue %s is mapped" % cue)
+		var ev: StringName = AudioEvents.CUE_EVENTS.get(cue, &"")
+		check(ev == &"" or AudioEvents.has(ev), "cue %s event exists" % cue)
+	check(d.play_cue("silence") == null and m.state == &"", "silence cue plays nothing and stops the heist music")
+	var cp: AudioStreamPlayer = d.play_cue("theme_full_band")
+	check(cp != null and cp.playing and cp.bus == &"Music", "full band cue plays on the Music bus")
+	d.play_cue("silence")
+	check(not cp.playing, "silence cue stops the previous cue")
+
 	# Cleanup like test_audio.
 	for c: Node in d.find_children("*", "AudioStreamPlayer", true, false):
 		(c as AudioStreamPlayer).stop()
+		(c as AudioStreamPlayer).stream = null
+	d.music.layers = null
+	m = null
+	L = null
 	d.music = null
+	d._cue_player = null
+	d._guard_state.clear()
 	d._streams.clear()
 	d.get_parent().remove_child(d)
 	d.free()
 	AudioDirector._instance = null
+	root.remove_child(game)
+	game.free()
 	AudioDirector.force_enabled = false
 	if failures == 0:
 		print("AUDIO MUSIC LAYERS: all checks passed")

@@ -38,6 +38,7 @@ var _follow: Dictionary = {}        # AudioStreamPlayer3D -> Node3D it tracks
 var _amb_players: Array[AudioStreamPlayer] = []
 var _amb_level: String = ""
 var _managers: Array[Node] = []
+var _cue_player: AudioStreamPlayer
 var _guard_state: Dictionary = {}   # "<mgr id>/<guard id>" -> state int
 var _guard_steps: Dictionary = {}   # agent instance id -> [last pos, distance walked]
 var _last_tick_second: int = -1
@@ -269,6 +270,20 @@ func set_music(which: StringName) -> void:
 	music.set_state(which)
 	if which == &"menu":
 		set_ambience("")
+
+
+## An ending-card music cue (EndingCards.music_cue). The heist music is already silent after a win / loss; a new cue
+## replaces the one still playing. "silence" (and any unknown id) plays nothing. Returns the player or null.
+func play_cue(cue_id: String) -> AudioStreamPlayer:
+	if _cue_player != null and is_instance_valid(_cue_player) and _cue_player.playing:
+		_cue_player.stop()
+	_cue_player = null
+	set_music(&"")
+	var ev: StringName = AudioEvents.CUE_EVENTS.get(cue_id, &"")
+	if ev == &"":
+		return null
+	_cue_player = play(ev)
+	return _cue_player
 
 
 ## Starts or stops a 2D loop event (the lockdown siren).

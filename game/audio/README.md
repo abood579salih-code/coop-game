@@ -14,7 +14,7 @@ Everything goes through `Sfx` (`core/sfx.gd`), which forwards to the `AudioDirec
 
 ## Already working with no other change
 
-- **Adaptive music.** `Game._pick_music()` already calls `Sfx.music()`. Stealth starts muffled (5 kHz low-pass) and opens up +2 dB as guards get suspicious. Chase cuts in within 0.5 s, and stealth picks up where it paused once the chase ends. In the getaway with under 20 s left, the chase runs 6% faster. Alarms, stingers and fusions duck the music, which then swells back.
+- **Adaptive music.** `Game._pick_music()` already calls `Sfx.music()`. Stealth starts softened (8 kHz low-pass) and opens up +2 dB as guards get suspicious. Chase cuts in within 0.5 s, and stealth picks up where it paused once the chase ends. In the getaway with under 20 s left, the chase runs 6% faster. Alarms, stingers and fusions duck the music, which then swells back.
 - **Ambience.** Museum room tone + distant night city start when the heist starts (`level_01`, `slice`; other levels get a quieter room tone). They fade out on the menu.
 - **3D loops.** Every `LaserGrid` hums and every `VaultPrize` has a vault hum, both added automatically.
 - **Guards, in 3D at the guard.** You hear "huh?" / "hey!" voices, radio search chatter, an "all clear" when they give up, a radio click when a chase starts and **guard footsteps** (within 22 m). There's also a 2D "hm?" sting the moment any guard starts investigating.
