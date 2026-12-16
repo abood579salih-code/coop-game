@@ -7,6 +7,20 @@ localhost, headless) driven by navmesh bots. Re-run with `tools/playtest/run_pla
 Last run: 2026-12-15, commit `efd178c` (branch `claude/project-thread-ruot4w`), 7 runs (route, route with guards x2,
 long way, random explore x3). Positions are world metres `[x, y, z]`; cells are `[col, row]` on the 2 m grid.
 
+## Re-run 4 (commit `141fd3c`, 29 more commits on the main branch)
+
+| run | result | exit | lair to exit s | prize carry s | collapse left s | max alarm | KOs | spotted | caught |
+|---|---|---|---|---|---|---|---|---|---|
+| route (guards off) | extracted | getaway_car (truck) | 78.2 | 36.0 | 12.0 | 2 | 2 | 0 | 0 |
+| long way (no plant) | extracted | long_way | 53.1 | 37.6 | 10.5 | 1 | 1 | 0 | 0 |
+| route + guards | not finished | | | | | 2 | 2 | 7 | 4 |
+| explore x2 | not finished | | | | | 2 | 1 to 2 | 6 to 7 | 4 |
+
+Same bots and times as re-run 3, but collapse time left dropped from about 54 s to 10 to 12 s (one carrier): the
+collapse timer was shortened on the main branch. That is inside the 0 to 15 s target. 0 high findings, 0 engine errors.
+All 31 route goals pass. Terrace soft-lock: not seen as before, but a guards-run bot got stuck at `[46.4, 6.0, 36.5]`
+(cell 23,18 upper, next to the old spot) on the way to the dock lever L2, so check that corner by hand.
+
 ## Re-run 3 (commit `af2ca5e`, stakes fixes merged: heavy prize, holding cells, turnstile, front door shutter, laser alarm, Swap y >= 5)
 
 | run | result | exit | lair to exit s | prize carry s | collapse left s | max alarm | KOs | spotted | caught |
