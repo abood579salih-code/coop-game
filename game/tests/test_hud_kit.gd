@@ -34,6 +34,7 @@ func _initialize() -> void:
 	# captions: speaker colours
 	check(CaptionBox.call(&"speaker_color", "Auntie Static") == Color("f5b800"), "Auntie Static is gold")
 	check(CaptionBox.call(&"speaker_color", "The Collector") == Color("e63946"), "Collector is red")
+	check(CaptionBox.call(&"speaker_color", "Brenda") == Color("f5b800"), "Brenda is gold")
 	# safe area: 64 px sides, 48 px top and bottom at 100%
 	var r: Rect2 = HudSettings.call(&"safe_rect", Vector2(1920, 1080))
 	check(is_equal_approx(r.position.x, 64.0) and is_equal_approx(r.position.y, 48.0), "safe margin 64/48, got %s" % r)
@@ -43,6 +44,13 @@ func _initialize() -> void:
 		check(theme.get_type_variation_base(v) != &"", "theme variation %s" % v)
 	check(theme.get_font_size(&"font_size", &"CaptionText") == 32, "caption text is 32 px")
 	check(theme.get_font_size(&"font_size", &"HudTimer") == 72, "timer is 72 px")
+	for v: StringName in [&"HudAside", &"HudBark", &"HudCertificate", &"HudCertBody"]:
+		check(theme.get_type_variation_base(v) == &"Label", "theme variation %s" % v)
+	check(theme.get_font_size(&"font_size", &"HudAside") >= 20 and theme.get_font_size(&"font_size", &"HudBark") >= 20, "aside and bark are 20 px or more")
+	# sprint-blocked reasons
+	var PromptHud: GDScript = load("res://input/prompt_hud.gd")
+	var texts: Dictionary = PromptHud.get(&"SPRINT_BLOCKED_TEXT")
+	check(texts.size() == 4 and texts.has(&"carrying") and texts.has(&"tutorial_gate"), "four sprint-blocked reasons")
 	# the objective tracker never shows phase text and the old debug labels are gone
 	var hud: Node = (load("res://ui/hud.tscn") as PackedScene).instantiate()
 	check(hud.get_node_or_null("Phase") == null and hud.get_node_or_null("Players") == null and hud.get_node_or_null("Fps") == null, "debug labels deleted")

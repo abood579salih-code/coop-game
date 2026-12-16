@@ -13,7 +13,7 @@ extends ScaledLayer
 const SPEAKER_COLORS: Dictionary = {
 	"auntie static": Color("f5b800"), "static": Color("f5b800"), "auntie": Color("f5b800"),
 	"collector": Color("e63946"), "the collector": Color("e63946"),
-	"guard": Color("8d96b5"), "brenda": Color("fff4d6"), "narrator": Color("fff4d6"),
+	"guard": Color("8d96b5"), "brenda": Color("f5b800"), "narrator": Color("fff4d6"),
 }
 const MAX_WIDTH: float = 1040.0
 const BOTTOM_GAP: float = 120.0

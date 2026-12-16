@@ -37,12 +37,9 @@ func _ready() -> void:
 	root_c.add_child(_feed)
 
 
-func _mk_label(font_size: int, color: Color) -> Label:
+func _mk_label(variation: StringName) -> Label:
 	var l: Label = Label.new()
-	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	l.add_theme_constant_override("outline_size", 4)
+	l.theme_type_variation = variation
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -72,7 +69,7 @@ func say(speaker: String, text: String) -> void:
 
 ## A one-off line in the feed (fades after ASIDE_TIME).
 func aside(speaker: String, text: String) -> void:
-	var l: Label = _mk_label(18, Color.WHITE)
+	var l: Label = _mk_label(&"HudAside")
 	l.text = "%s: %s" % [speaker, text]
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(480, 0)
@@ -98,11 +95,13 @@ func show_certificate(names: Array[String]) -> void:
 	add_child(_cert)
 	var col: VBoxContainer = VBoxContainer.new()
 	_cert.add_child(col)
-	var t: Label = _mk_label(26, Color("0b1026"))
+	var t: Label = _mk_label(&"HudCertificate")
 	t.text = "CERTIFICATE OF HENCHMAN ORIENTATION"
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.custom_minimum_size = Vector2(560, 0)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(t)
-	var body: Label = _mk_label(20, Color("2b2d42"))
+	var body: Label = _mk_label(&"HudCertBody")
 	body.text = "Awarded to\n%s\n\nMUG STOLEN FROM TRAINING ANNEX.\nBOSS 'FINE, ACTUALLY'." % "\n".join(names)
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(body)

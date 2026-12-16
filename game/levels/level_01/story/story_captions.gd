@@ -77,10 +77,7 @@ func bark(speaker_name: String, text: String) -> void:
 	var l: Label = Label.new()
 	l.text = "%s: %s" % [speaker_name, text] if speaker_name != "" else text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 18)
-	l.add_theme_color_override("font_color", Color("b8c4d6"))
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
-	l.add_theme_constant_override("outline_size", 4)
+	l.theme_type_variation = &"HudBark"
 	_barks.add_child(l)
 	while _barks.get_child_count() > MAX_BARKS:
 		var old: Node = _barks.get_child(0)

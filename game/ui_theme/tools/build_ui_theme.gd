@@ -173,7 +173,12 @@ func _build_theme() -> Theme:
 	_label_var(t, &"HudHint", label_bold, 24, CREAM)
 	_label_var(t, &"HudPromptVerb", label_bold, 28, CREAM, 6, INK)
 	_label_var(t, &"HudReason", label_bold, 22, CREAM)
-	_label_var(t, &"HudMinor", label_font, 18, CREAM, 5, INK)
+	_label_var(t, &"HudMinor", label_font, 20, CREAM, 5, INK)
+	_label_var(t, &"HudNetDebug", label_font, 18, Color(0.72, 0.78, 0.86, 0.7), 4, INK) # F3 net readout: the one deliberate sub-20 debug size
+	_label_var(t, &"HudAside", label_bold, 22, CREAM, 5, INK) # tutorial feed lines
+	_label_var(t, &"HudBark", label_bold, 22, Color("b8c4d6"), 5, INK) # guard bark lane
+	_label_var(t, &"HudCertificate", display, 40, INK) # orientation certificate title
+	_label_var(t, &"HudCertBody", body_bold, 22, Color("2b2d42")) # orientation certificate body
 	_label_var(t, &"HudTimer", display, 72, CREAM, 10, INK)
 	_label_var(t, &"HudCooldown", display, 40, CREAM, 8, INK)
 	_label_var(t, &"HudBanner", display, 34, INK)
