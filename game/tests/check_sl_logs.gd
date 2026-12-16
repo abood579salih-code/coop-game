@@ -158,7 +158,7 @@ func _l1_full(logs: Array[Array]) -> void:
 	_both(logs, "phase WON after GETAWAY", func(l: Array) -> bool: return not _phase(l, "WON").is_empty() and _t(_phase(l, "WON")) > _t(_phase(l, "GETAWAY")))
 	_both(logs, "no LOST", func(l: Array) -> bool: return _phase(l, "LOST").is_empty())
 	check(not _ev(host, "extracted", {"by": 1, "escape": "getaway_car"}).is_empty(), "host extracted through the car exit")
-	check(not _ev(host, "collapse_started", {"seconds": 90}).is_empty(), "collapse started with the canonical 90 s")
+	check(not _ev(host, "collapse_started", {"seconds": 48}).is_empty(), "collapse started with level 01's 48 s (difficulty.collapse_seconds)")
 
 
 ## Level 01 with guards: Doorman Dale (static, faces the street) catches a client standing in front of the door;
