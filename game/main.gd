@@ -24,9 +24,11 @@ const RUN_FOR_LEVEL: Dictionary = {"level_01": 1, "level_02": 2, "level_03": 3}
 var last_receipt: Array[Dictionary] = [] ## RunBeats.receipt lines for the run just played
 var _level: Node
 var _hud: Node
-var _menu: Menu
-var _lobby: Lobby
+var _lobby: Lobby ## legacy in-level lobby (ui/lobby.gd); the menu path now goes through the front end flow, kept for tests and --lobby
+var _flow: FrontEndFlow ## title, host/join, lobby, loading card, results (game/frontend/, docs/FRONTEND_FLOW.md)
 var _fade: Fade = Fade.new()
+var _cines: CineHooks
+var _flow_launched: bool = false ## the level was started from the front end flow (not --host / --join / bots)
 
 
 func _ready() -> void:
@@ -37,8 +39,19 @@ func _ready() -> void:
 	Net.disconnected_from_host.connect(_show_menu)
 	Game.phase_changed.connect(_submit_run)
 	Net.connection_failed.connect(_show_menu)
+	_flow = FrontEndFlow.new()
+	add_child(_flow)
+	_flow.host_requested.connect(_flow_host)
+	_flow.join_requested.connect(_flow_join)
+	_flow.start_level_requested.connect(func(_id: String) -> void:
+		_flow_launched = true
+		_enter_level()) # Game.level_name is already set
+	_flow.level_exit_requested.connect(_clear)
+	_flow.lobby_left.connect(_show_menu)
+	_flow.quit_requested.connect(_quit)
 	NetGuard.level_required.connect(func(_l: String) -> void:
-		_enter_level()
+		if not _flow.is_front_active(): # in the lobby the host's START brings us into the level
+			_enter_level()
 		NetGuard.level_ready())
 	NetGuard.rejoin_requested.connect(_start_join)
 	if Cli.has("quit-after"):
@@ -156,27 +169,36 @@ func _enter_level() -> void:
 	_hud = HUD_SCENE.instantiate()
 	add_child(_hud)
 	Sfx.music(&"hq" if Game.level_name == "hq" else &"stealth")
+	_flow.on_level_ready()
+	if _cines != null and is_instance_valid(_cines):
+		_cines.queue_free()
+		_cines = null
+	if _flow_launched and CineHooks.enabled(): # signature cinematics only for real menu launches (game/cinematics/moments_cine/)
+		_cines = CineHooks.new()
+		add_child(_cines)
+		_flow.results_delay = CineHooks.RESULTS_DELAY
+		_cines.play_van()
 
 
 func _show_menu() -> void:
 	_clear()
 	Net.shutdown()
 	Sfx.music(&"menu")
-	_menu = Menu.new()
-	_menu.host_requested.connect(func(n: String, port: int) -> void:
-		Net.local_name = n
-		await _fade.cover()
-		_menu.queue_free()
-		_start_host(port, true)
-		_fade.reveal())
-	_menu.join_requested.connect(func(n: String, ip: String, port: int) -> void:
-		Net.local_name = n
-		await _fade.cover()
-		_menu.queue_free()
-		_start_join(ip, port, true)
-		_fade.reveal())
-	add_child(_menu)
-	_fade.reveal()
+	_flow.show_front() # title the first time, host/join afterwards; --fe=lobby|loading|results_win... for testing
+
+
+## Front end asked to host / join: the lobby is already showing, the level loads when the host presses START (the level
+## is not loaded during the lobby, so players cannot move and guards do not tick: Game.lobby_hold is not needed there).
+func _flow_host(player_name: String, port: int) -> void:
+	Net.local_name = player_name
+	if Net.host(port) != OK:
+		_flow.show_menu("Could not open port %d. Is another CAPERS already hosting?" % port)
+
+
+func _flow_join(player_name: String, ip: String, port: int) -> void:
+	Net.local_name = player_name
+	if Net.join(ip, port) != OK:
+		_flow.show_menu(NetGuard.last_message)
 
 
 ## Pause menu: "Leave heist".
@@ -186,14 +208,14 @@ func leave_heist() -> void:
 
 func _clear() -> void:
 	Game._apply_lobby_hold(false)
-	for n: Node in [_level, _hud, _menu, _lobby]:
+	for n: Node in [_level, _hud, _lobby, _cines]:
 		if n != null and is_instance_valid(n):
 			remove_child(n) # out of the tree now, so a new level with the same root name keeps its exact node path
 			n.queue_free()
 	_level = null
 	_hud = null
-	_menu = null
 	_lobby = null
+	_cines = null
 
 
 func _quit() -> void:
