@@ -295,7 +295,7 @@ func _move(delta: float) -> void:
 		_ground_y = global_position.y
 	var sc: float = body_scale
 	rooted_left = maxf(rooted_left - delta, 0.0)
-	var frozen: bool = knocked_out or caged or rooted_left > 0.0
+	var frozen: bool = knocked_out or caged or rooted_left > 0.0 or Game.lobby_hold
 	var move_in: Vector2 = Vector2.ZERO if frozen else input_source.get_move()
 	var wish: Vector3 = Basis(Vector3.UP, look_yaw) * Vector3(move_in.x, 0.0, move_in.y)
 	var horiz: Vector3 = Vector3(velocity.x, 0.0, velocity.z)

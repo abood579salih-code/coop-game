@@ -73,9 +73,16 @@ func _run() -> void:
 	OS.kill(OS.get_process_id())
 
 
+## Layers that were hidden before the tour touched them (F3 net readout, pause) stay hidden when the HUD is "on".
+var _layer_was_visible: Dictionary = {}
+
+
 func _set_hud_visible(on: bool) -> void:
 	for n: Node in get_tree().root.find_children("*", "CanvasLayer", true, false): # the Hud and a level's own overlay (slice)
-		(n as CanvasLayer).visible = on
+		var cl: CanvasLayer = n as CanvasLayer
+		if not _layer_was_visible.has(cl):
+			_layer_was_visible[cl] = cl.visible
+		cl.visible = on and bool(_layer_was_visible[cl])
 
 
 ## --shot-dummies: three extra visual-only crew models beside the host (colour_index 1..3, the last two with powers)

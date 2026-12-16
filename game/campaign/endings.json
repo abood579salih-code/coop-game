@@ -1,0 +1,225 @@
+{
+ "version": 1,
+ "_doc": "Ending card data for game/campaign/ending_sequence.gd. Each ending: story cards, then the Scrapbook credits (generated from the profile's photos run by run, then the developer names with the crew's names underneath), then one end card. Card kinds: title, text, photo (generated), dev (generated), end. Card keys: kind, title, text, caption, music (a cue id for the audio thread, nothing plays them yet), photo (a slot: latest, first, run:N, random), silent (true = no music or voice, plain black), hold (seconds, 0 = by text length). {crew} and {runs} are filled. Cue ids: party_waltz, silence, sting_beret, coin_clink, theme_soft_piano, city_roar, sting_encore, slow_clap, theme_full_band.",
+ "developer_credits": [
+  {
+   "role": "A CAPERS PRODUCTION",
+   "names": [
+    "The CAPERS team"
+   ]
+  }
+ ],
+ "credits": {
+  "max_photos": 16,
+  "photo_hold": 3.6,
+  "dev_hold": 6.0,
+  "empty_text": "No photos? Everyone was too busy having fun."
+ },
+ "endings": {
+  "cake": {
+   "name": "Cake",
+   "story": [
+    {
+     "kind": "title",
+     "title": "CAKE",
+     "text": "Every power is back where it belongs.",
+     "music": "party_waltz"
+    },
+    {
+     "kind": "text",
+     "text": "The laundromat closes early. Auntie Static cuts a cake shaped like a dryer."
+    },
+    {
+     "kind": "text",
+     "text": "Captain Okay makes a speech. It ends in 'probably'."
+    },
+    {
+     "kind": "text",
+     "text": "Somebody takes a photo. It goes in the Scrapbook, where it belongs.",
+     "photo": "latest",
+     "caption": "Evidence."
+    },
+    {
+     "kind": "text",
+     "text": "Tomorrow's front page: HEROES STEAL OWN POWERS, CITY UNSURE HOW TO FEEL."
+    },
+    {
+     "kind": "text",
+     "text": "Dryer six is still turning. In the lint trap: one black beret.",
+     "music": "sting_beret",
+     "hold": 5.0
+    }
+   ],
+   "credits_music": "theme_full_band",
+   "credits_silent": false,
+   "end": {
+    "kind": "end",
+    "title": "THE END",
+    "text": "Thanks for the heist, {crew}. The kettle's on."
+   }
+  },
+  "big_shush": {
+   "name": "The Big Shush",
+   "story": [
+    {
+     "kind": "title",
+     "title": "A WARM EVENING",
+     "text": "Same party. Same cake. Same dryer six.",
+     "music": "party_waltz"
+    },
+    {
+     "kind": "text",
+     "text": "Mid-song, the singing stops. Mouths are still moving.",
+     "music": "silence",
+     "silent": true
+    },
+    {
+     "kind": "text",
+     "text": "The Mime is standing by dryer six. He has been there the whole party.",
+     "silent": true
+    },
+    {
+     "kind": "text",
+     "text": "He lifts out five Centerpieces, clicks them together, and shakes the snow globe.",
+     "silent": true
+    },
+    {
+     "kind": "text",
+     "text": "Outside, Port Sunday goes silent. The traffic. The pigeons. A marching band.",
+     "silent": true
+    },
+    {
+     "kind": "text",
+     "text": "He bows, mimes opening a door in thin air, and leaves through it.",
+     "silent": true
+    },
+    {
+     "kind": "title",
+     "title": "AUNTIE STATIC",
+     "text": "WELL, THAT'S NEW.",
+     "silent": true,
+     "hold": 4.0
+    }
+   ],
+   "credits_music": "silence",
+   "credits_silent": true,
+   "end": {
+    "kind": "end",
+    "title": "SHHH.",
+    "text": "Nothing to hear here. Yet, {crew}. Yet.",
+    "silent": true
+   }
+  },
+  "thank_you": {
+   "name": "Thank You",
+   "story": [
+    {
+     "kind": "text",
+     "text": "The Big Shush cracks.",
+     "music": "silence",
+     "silent": true
+    },
+    {
+     "kind": "text",
+     "text": "The first sound back in Port Sunday is a single coin, landing in a hat.",
+     "music": "coin_clink"
+    },
+    {
+     "kind": "text",
+     "text": "He looks at the coin for a long time. Then he speaks, once.",
+     "hold": 4.5
+    },
+    {
+     "kind": "title",
+     "title": "THE MIME",
+     "text": "Thank you.",
+     "music": "theme_soft_piano",
+     "hold": 4.0
+    },
+    {
+     "kind": "text",
+     "text": "Every sound in the city comes back at once, very loudly. He winces. Then he shrugs.",
+     "music": "city_roar"
+    },
+    {
+     "kind": "text",
+     "text": "He takes a job as the laundromat's doorman. The noise complaints stop."
+    },
+    {
+     "kind": "text",
+     "text": "The front page is blank except for one small headline: QUIET MAN HEARD.",
+     "photo": "latest",
+     "caption": "Front page, if you can call it that."
+    },
+    {
+     "kind": "text",
+     "text": "'Thirty years I've run this place and that's the first tip anyone's left.' Auntie Static, quietly proud."
+    },
+    {
+     "kind": "title",
+     "title": "ENCORE",
+     "text": "The five other villains have each received a blank invitation.",
+     "music": "sting_encore"
+    }
+   ],
+   "credits_music": "theme_full_band",
+   "credits_silent": false,
+   "end": {
+    "kind": "end",
+    "title": "THE END",
+    "text": "Thank you for playing, {crew}. Mind the doorman. He counts."
+   }
+  },
+  "standing_ovation": {
+   "name": "Standing Ovation",
+   "story": [
+    {
+     "kind": "text",
+     "text": "He recognises you.",
+     "music": "coin_clink"
+    },
+    {
+     "kind": "text",
+     "text": "Five coins in his hat. Four heroes. He nods. You're square.",
+     "hold": 4.5
+    },
+    {
+     "kind": "title",
+     "title": "THE MIME",
+     "text": "Thank you.",
+     "music": "theme_soft_piano",
+     "hold": 4.0
+    },
+    {
+     "kind": "text",
+     "text": "Every sound in the city comes back at once, very loudly. He winces, then grins.",
+     "music": "city_roar"
+    },
+    {
+     "kind": "text",
+     "text": "He hands back the snow globe himself. Inside, the tiny city has a tiny laundromat.",
+     "photo": "latest",
+     "caption": "One tiny dryer six."
+    },
+    {
+     "kind": "text",
+     "text": "He takes a job on the door. The noise complaints stop. The front page reads: QUIET MAN HEARD, LOUDLY APPLAUDED."
+    },
+    {
+     "kind": "title",
+     "title": "STANDING OVATION",
+     "text": "And somewhere, very faintly, someone starts to clap.",
+     "music": "slow_clap",
+     "hold": 5.0
+    }
+   ],
+   "credits_music": "theme_full_band",
+   "credits_silent": false,
+   "end": {
+    "kind": "end",
+    "title": "THE END",
+    "text": "{runs} heists, five tipped hats, one best night. Thank you, {crew}."
+   }
+  }
+ }
+}

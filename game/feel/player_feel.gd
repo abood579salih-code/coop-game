@@ -259,4 +259,4 @@ static func surface_of(n: Node) -> StringName:
 			if cur.is_in_group(g):
 				return StringName(String(g).substr(8))
 		cur = cur.get_parent()
-	return &"concrete"
+	return AudioRooms.default_surface() # concrete, unless the room (Level 1 audio_rooms.json) says otherwise

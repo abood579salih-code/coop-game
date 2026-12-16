@@ -6,11 +6,13 @@ extends Control
 
 signal closed
 
+const AA_LABELS: Dictionary = {"": "Preset default", "none": "Off", "fxaa": "FXAA", "smaa": "SMAA", "taa": "TAA", "fsr2": "FSR 2 (upscaled TAA)", "msaa": "MSAA 2x"}
 const SCALE_CHOICES: Array[float] = [0.0, 0.5, 0.67, 0.75, 0.85, 1.0]
 
 var _preset: OptionButton
 var _fps: OptionButton
 var _scale: OptionButton
+var _aa: OptionButton
 var _vsync: CheckBox
 var _info: Label
 
@@ -80,6 +82,14 @@ func _ready() -> void:
 	_scale.item_selected.connect(func(_i: int) -> void: _commit())
 	box.add_child(_scale)
 
+	_label(box, "Anti-aliasing")
+	_aa = OptionButton.new()
+	for m: String in Gfx.AA_MODES:
+		_aa.add_item(AA_LABELS[m])
+	_aa.select(maxi(Gfx.AA_MODES.find(Gfx.aa_mode), 0))
+	_aa.item_selected.connect(func(_i: int) -> void: _commit())
+	box.add_child(_aa)
+
 	_label(box, "Max FPS")
 	_fps = OptionButton.new()
 	for f: int in Gfx.FPS_CHOICES:
@@ -118,6 +128,7 @@ func _commit() -> void:
 		"preset": Gfx.PRESET_NAMES[_preset.selected],
 		"render_scale": SCALE_CHOICES[_scale.selected],
 		"max_fps": Gfx.FPS_CHOICES[_fps.selected],
+		"aa_mode": Gfx.AA_MODES[_aa.selected],
 		"vsync": _vsync.button_pressed,
 	})
 	_refresh_info()
@@ -126,6 +137,8 @@ func _commit() -> void:
 func _refresh_info() -> void:
 	var d: Dictionary = Gfx.data()
 	var aa: String = "MSAA %dx" % (1 << int(d["msaa"])) if int(d["msaa"]) > 0 else ("TAA" if d["taa"] else ("FXAA" if d["fxaa"] else "no AA"))
+	if Gfx.aa_mode != "":
+		aa = String(AA_LABELS[Gfx.aa_mode])
 	var fx: Array[String] = []
 	for key: String in ["ssao", "ssil", "ssr", "glow", "vfog"]:
 		if _on(d[key]):
