@@ -110,12 +110,20 @@ func _resolve(a: Player, b: Player) -> void:
 		_blocked_until[b.peer_id] = until
 		a.knock_out(FAIL_KO)
 		b.knock_out(FAIL_KO)
+		var fail_stats: RunStats = RunStats.of(get_tree())
+		if fail_stats != null:
+			fail_stats.add(a.peer_id, &"fusions_failed")
+			fail_stats.add(b.peer_id, &"fusions_failed")
 		a.powers.rpc_fx.rpc(&"fusion_fail_vfx", (a.global_position + b.global_position) * 0.5 + Vector3.UP, Vector3.ZERO)
 		Log.event("fusion_failed", {"a": a.peer_id, "b": b.peer_id, "powers_a": a.power_slots.map(func(x: StringName) -> String: return String(x)), "powers_b": b.power_slots.map(func(x: StringName) -> String: return String(x))})
 		return
 	var d: FusionDef = m["def"] as FusionDef
 	Log.event("fusion", {"fusion": String(d.id), "a": a.peer_id, "b": b.peer_id})
 	Game.stat_add("fusions")
+	var ok_stats: RunStats = RunStats.of(get_tree())
+	if ok_stats != null:
+		ok_stats.add(a.peer_id, &"fusions_ok")
+		ok_stats.add(b.peer_id, &"fusions_ok")
 	a.powers.rpc_fx.rpc(&"fusion_vfx", (a.global_position + b.global_position) * 0.5 + Vector3.UP, Vector3(a.color_index, b.color_index, 0))
 	a.powers.fusion_begin.rpc(d.id, m["role_a"], b.peer_id, d.duration)
 	b.powers.fusion_begin.rpc(d.id, m["role_b"], a.peer_id, d.duration)

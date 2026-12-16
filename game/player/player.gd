@@ -784,6 +784,9 @@ func revive(by_peer: int = 0) -> void:
 	knocked_out = false
 	_grace_left = REVIVE_GRACE
 	Log.event("revived", {"id": peer_id, "by": by_peer})
+	var rev_stats: RunStats = RunStats.of(get_tree())
+	if rev_stats != null and by_peer != 0 and by_peer != peer_id:
+		rev_stats.add(by_peer, &"revives_given") # revive hold and jar smash both end here
 
 
 ## Host: a guard caught this hero. Drops the prize, teleports the hero into the cell and freezes them there until a teammate opens the bars.

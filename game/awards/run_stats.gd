@@ -13,7 +13,20 @@ const STAT_NAMES: Array[StringName] = [
 ]
 const MAX_REPORT_AMOUNT: float = 100.0 ## clamp for client reports so one bad client cannot swamp a stat
 
+const GROUP: StringName = &"run_stats"
+
 var _stats: Dictionary = {} ## peer_id (int) -> {StringName: float}
+
+
+func _ready() -> void:
+	add_to_group(GROUP)
+
+
+## The level's RunStats, or null when this scene has none (most labs). Lets Player / powers count a stat without a reference.
+static func of(tree: SceneTree) -> RunStats:
+	if tree == null:
+		return null
+	return tree.get_first_node_in_group(GROUP) as RunStats
 
 
 ## Host (or offline) only. Adds `amount` to `stat` for `peer_id`.

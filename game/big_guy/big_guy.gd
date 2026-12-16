@@ -156,6 +156,10 @@ func _apply_occupants(ids: PackedInt32Array, was_busted: bool) -> void:
 	if was_busted and not busted:
 		busted = true
 		_model.visible = false
+		var bg_stats: RunStats = RunStats.of(get_tree())
+		if bg_stats != null:
+			for oid: int in old:
+				bg_stats.add(oid, &"suit_collapses")
 		Log.event("big_guy_busted", {"occupants": Array(old)})
 	var role_log: Dictionary = {}
 	for id: Variant in roles:

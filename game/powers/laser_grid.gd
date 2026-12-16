@@ -48,4 +48,7 @@ func _on_body_entered(body: Node3D) -> void:
 	Sfx.play_at(&"laser_zap", p.global_position)
 	p.knock_out(KO_TIME)
 	if raises_alarm:
+		var laser_stats: RunStats = RunStats.of(get_tree())
+		if laser_stats != null:
+			laser_stats.add(p.peer_id, &"alarm_raised")
 		GuardSetup.raise_alarm(mini(Game.alarm_level + 1, max_alarm))
