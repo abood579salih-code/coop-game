@@ -9,17 +9,18 @@
 				52.4
 			],
 			"heading_deg": 180.0,
+			"drive_m": 12.0,
 			"notes": "Gala Street, west end beside the spawns (5..11, 53). Heroes on the south kerb, van drives in east along the north lane, museum front (z 41.5) behind the van.",
 			"keep_clear": [
 				{
 					"name": "van lane + parking spot (north lane, van slides +-1.9 m while braking)",
 					"center": [
-						6.6,
+						10.1,
 						1.9,
 						48.5
 					],
 					"size": [
-						25.2,
+						18.2,
 						3.0,
 						3.8
 					],

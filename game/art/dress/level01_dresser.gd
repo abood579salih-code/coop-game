@@ -101,15 +101,14 @@ static func _street(world: Node3D, root: Node3D) -> void:
 				(vm as MeshInstance3D).visible = false
 		var vp: Vector3 = (van as Node3D).global_position
 		batch.add("laundry_van", 0, Transform3D(Basis.IDENTITY, Vector3(vp.x, 0.0, vp.z)))
-	# the getaway truck's placeholder box (a marker's Proxy mesh, left in place) gets the ice-cream truck (4.5 x 2.2 m, true scale)
+	# the getaway truck's placeholder box (a marker's Proxy mesh) is hidden; GetawayCar draws the ice-cream truck
 	if DecorCollision.visuals:
 		for em: Node in world.get_tree().get_nodes_in_group("escape_plant"):
 			if em is Marker3D and world.is_ancestor_of(em) and String(em.get_meta("escape", "")) == "getaway_car":
 				var proxy: Node = em.get_node_or_null("Proxy")
 				if proxy is MeshInstance3D:
 					(proxy as MeshInstance3D).visible = false
-				var ep: Vector3 = (em as Marker3D).global_position
-				batch.add("laundry_van", 2, Transform3D(Basis.IDENTITY, Vector3(ep.x, ep.y, ep.z)))
+				# the real ice-cream truck is the GetawayCar gadget's body (always visible in Level 1), not a second static copy
 
 
 static func _facade(world: Node3D, root: Node3D) -> void:

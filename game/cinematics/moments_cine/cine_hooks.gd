@@ -29,6 +29,38 @@ func _ready() -> void:
 func play_van() -> void:
 	if Game.phase == Game.Phase.RIDE_IN:
 		_play(VAN)
+		var c: CineMoment = _current
+		if c != null and c.has_method(&"hero_spot"):
+			_hide_players()
+			c.finished.connect(func() -> void: hand_off(c, get_tree()))
+
+
+## The real heroes wait at the spawn points; the cinematic's actors stand elsewhere, so the spawn area is cleared out of
+## the frame while it plays (visual only: nothing moves, every peer does this to itself).
+func _hide_players() -> void:
+	for n: Node in get_tree().get_nodes_in_group(&"players"):
+		if n is Node3D:
+			(n as Node3D).visible = false
+
+
+## Cinematic over: the local hero (the one this peer owns) steps into the spot its actor ended on, facing the building,
+## on the real ground clear of the others (van_arrival nudges the four spots apart), then every hero shows again.
+## The camera hands back to the player camera, which looks the same way, so the cut is nearly invisible.
+static func hand_off(c: CineMoment, tree: SceneTree) -> void:
+	for n: Node in tree.get_nodes_in_group(&"players"):
+		var p: Player = n as Player
+		if p == null or not is_instance_valid(c):
+			continue
+		p.visible = true
+		if not p.is_multiplayer_authority():
+			continue
+		var spot: Dictionary = c.call(&"hero_spot", p.color_index)
+		p.global_position = (spot["pos"] as Vector3) + Vector3(0, 0.05, 0)
+		p.velocity = Vector3.ZERO
+		p.rotation.y = float(spot["yaw"])
+		p.look_yaw = float(spot["yaw"])
+		p.face_yaw_target = float(spot["yaw"])
+		p.announce_teleport()
 
 
 func _on_phase(p: Game.Phase) -> void:

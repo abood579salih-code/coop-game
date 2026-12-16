@@ -54,43 +54,13 @@ func _build_visual() -> void:
 	_body.name = "Truck"
 	_body.top_level = true
 	add_child(_body)
-	var white: StandardMaterial3D = GadgetFx.mat(Color("edf2f4"))
-	var pink: StandardMaterial3D = GadgetFx.mat(Color("ff8fab"))
-	GadgetFx.box(_body, Vector3(2.2, 1.6, 4.6), Vector3(0, 1.3, 0), white)
-	GadgetFx.box(_body, Vector3(2.24, 0.35, 4.64), Vector3(0, 1.0, 0), pink)
-	GadgetFx.box(_body, Vector3(2.0, 0.9, 1.3), Vector3(0, 1.0, -2.8), white) # cab
-	GadgetFx.box(_body, Vector3(1.8, 0.5, 0.05), Vector3(0, 1.25, -3.46), GadgetFx.mat(Color(0.4, 0.7, 0.9, 0.7))) # windscreen
-	GadgetFx.box(_body, Vector3(0.05, 0.8, 2.4), Vector3(1.13, 1.5, 0.3), GadgetFx.mat(Color("2b2d42"))) # serving hatch
-	var cone: MeshInstance3D = MeshInstance3D.new()
-	var cm: CylinderMesh = CylinderMesh.new()
-	cm.top_radius = 0.45
-	cm.bottom_radius = 0.02
-	cm.height = 1.0
-	cone.mesh = cm
-	cone.material_override = GadgetFx.mat(Color("e0a458"))
-	cone.position = Vector3(0, 2.6, 0.4)
-	_body.add_child(cone)
-	var scoop: MeshInstance3D = MeshInstance3D.new()
-	var sm: SphereMesh = SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	scoop.mesh = sm
-	scoop.material_override = GadgetFx.mat(Color("ff8fab"), 0.3)
-	scoop.position = Vector3(0, 3.25, 0.4)
-	_body.add_child(scoop)
-	var wm: CylinderMesh = CylinderMesh.new()
-	wm.top_radius = 0.42
-	wm.bottom_radius = 0.42
-	wm.height = 0.3
-	for z: float in [-2.6, 1.5]:
-		for x: float in [-1.1, 1.1]:
-			var w: MeshInstance3D = MeshInstance3D.new()
-			w.mesh = wm
-			w.material_override = GadgetFx.mat(Color("111111"))
-			w.position = Vector3(x, 0.42, z)
-			w.rotation.z = PI * 0.5
-			_body.add_child(w)
-			_wheels.append(w)
+	# The real ice-cream truck mesh the street dresser uses (VehicleFactory: forward +X, feet at the origin); the ride's
+	# forward is -Z, so the mesh is turned a quarter turn. No separate wheel nodes: the tyres are part of the mesh.
+	var truck: MeshInstance3D = MeshInstance3D.new()
+	truck.name = "TruckMesh"
+	truck.mesh = PropFactory.mesh("laundry_van", 2)
+	truck.rotation.y = PI * 0.5
+	_body.add_child(truck)
 	_label = Label3D.new()
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.pixel_size = 0.008
