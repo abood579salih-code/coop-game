@@ -77,6 +77,7 @@ func setup(player: Player) -> bool:
 	_refresh(true)
 	# Rim light in the player's colour on the hero body mesh only (extras are tiny and unshadowed).
 	PlayerReadability.apply(model, Mats.player_mat(actor.color_index).albedo_color)
+	CharacterQuality.apply(model, &"crew")
 	if DisplayServer.get_name() != "headless":
 		# Off-screen players do not need skeleton updates.
 		var vis := VisibleOnScreenNotifier3D.new()

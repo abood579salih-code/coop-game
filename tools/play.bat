@@ -1,5 +1,5 @@
 @echo off
-rem Double-click to play CAPERS. The menu lets you Host or Join and pick a level.
+rem Double-click to play CAPERS. Boots into the title screen, then Host or Join, lobby, and the heist.
 setlocal EnableDelayedExpansion
 set "ROOT=%~dp0.."
 call "%~dp0find_godot.bat" || (pause & exit /b 1)
