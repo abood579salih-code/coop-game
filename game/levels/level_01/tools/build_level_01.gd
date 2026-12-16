@@ -956,7 +956,7 @@ func _bake_nav(region: NavigationRegion3D) -> void:
 	nm.cell_height = 0.125
 	nm.agent_radius = 0.5
 	nm.agent_height = 2.0
-	nm.agent_max_climb = 0.25
+	nm.agent_max_climb = 0.375 # = the player step_height (0.35) rounded up to voxels
 	nm.agent_max_slope = 40.0
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_ROOT_NODE_CHILDREN
