@@ -10,6 +10,8 @@ signal alarm_level_changed(level: int)
 signal noise_emitted(pos: Vector3, radius: float)
 ## Every peer, once the run ended (WON or LOST): the stats dictionary built by the host (see build_summary).
 signal run_summary_ready(summary: Dictionary)
+## Every peer: the crew lobby (ui/lobby.gd) opened or closed. While true players are frozen and guards do not tick.
+signal lobby_hold_changed(hold: bool)
 
 var phase: Phase = Phase.RIDE_IN
 var planted_escape: String = ""
@@ -21,6 +23,7 @@ var alarm_floor: int = 0 ## host: the alarm never cools below this (a catch sets
 var max_alarm: int = 0 ## highest alarm level this run (every peer)
 var stats: Dictionary = {} ## host: run counters (spotted, caught, rescued, fusions, powers, exit, awards, traits, players)
 var run_summary: Dictionary = {} ## every peer: filled when the run ends
+var lobby_hold: bool = false ## true while the crew lobby waits for the host's Start
 var _run_start_msec: int = 0
 
 
@@ -138,8 +141,23 @@ func _host_only(fn: String) -> bool:
 	return true
 
 
+## Host only: hold everyone (true) while the crew lobby is open, release them (false) on Start. Reaches every peer.
+func set_lobby_hold(hold: bool) -> void:
+	if _host_only("set_lobby_hold"):
+		_apply_lobby_hold.rpc(hold)
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_lobby_hold(hold: bool) -> void:
+	lobby_hold = hold
+	GuardManager.hold = hold
+	lobby_hold_changed.emit(hold)
+
+
 func _on_player_joined(peer_id: int, _info: Dictionary) -> void:
 	if Net.is_host() and peer_id != 1:
+		if lobby_hold:
+			_apply_lobby_hold.rpc_id(peer_id, true)
 		_apply_all.rpc_id(peer_id, phase, planted_escape, collapse_time_left, alarm_level)
 
 

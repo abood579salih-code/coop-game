@@ -309,8 +309,8 @@ func _initialize() -> void:
 	game.free()
 	AudioDirector.force_enabled = false
 	if failures == 0:
-		print("AUDIO MUSIC LAYERS: all checks passed")
-		quit(0)
+		print("PASS test_audio_music_layers (all checks passed)")
+		call_deferred("quit", 0) # after the locals (streams) are released, so no leak ERROR at exit
 	else:
 		print("AUDIO MUSIC LAYERS: %d FAILED" % failures)
 		quit(1)

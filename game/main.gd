@@ -18,12 +18,19 @@ const LEVELS: Dictionary = {
 const SUMMARY_WAIT: float = 0.4 ## seconds to wait for Game.run_summary before the HQ report is sent
 const HUD_SCENE: PackedScene = preload("res://ui/hud.tscn")
 
+## Campaign run number (1 to 5) per level id, for the campaign hooks.
+const RUN_FOR_LEVEL: Dictionary = {"level_01": 1, "level_02": 2, "level_03": 3}
+
+var last_receipt: Array[Dictionary] = [] ## RunBeats.receipt lines for the run just played
 var _level: Node
 var _hud: Node
 var _menu: Menu
+var _lobby: Lobby
+var _fade: Fade = Fade.new()
 
 
 func _ready() -> void:
+	add_child(_fade)
 	add_child(ControlsLayer.new()) # prompts, pause menu, rebinding, ping and quick chat (game/input/README.md)
 	Net.local_name = Cli.get_value("name", "Player")
 	Game.level_name = Cli.get_value("level", "test_level")
@@ -75,18 +82,65 @@ func _submit_run(p: Game.Phase) -> void:
 	if s.get("exit") is String and s["exit"] != "":
 		report["escape"] = s["exit"]
 	Meta.submit_run(RunReport.sanitize(report))
+	_campaign_after_run(p == Game.Phase.WON)
 
 
-func _start_host(port: int) -> void:
+## Campaign hooks (game/campaign/README.md hook 3): the receipt for the run just played, then the ending if one is due.
+## The receipt lines are kept in `last_receipt` for whichever debrief screen shows them; an ending plays as cards.
+## Only the campaign levels (RUN_FOR_LEVEL) count as runs.
+func _campaign_after_run(won: bool) -> void:
+	var run: int = int(RUN_FOR_LEVEL.get(Game.level_name, 0))
+	if run <= 0:
+		return
+	var names: Array = []
+	for pl: Variant in Game.run_summary.get("players", []):
+		if pl is Dictionary:
+			names.append(str(pl.get("name", "")))
+	var rctx: Dictionary = CampaignState.context(Meta.profile(), run, names)
+	last_receipt = RunBeats.receipt(rctx, won, RunBeats.make_seed(Meta.profile(), run))
+	var ending: String = CampaignState.pending_ending(Meta.profile())
+	if ending == "":
+		return
+	var ec: EndingCards = EndingCards.new()
+	add_child(ec)
+	ec.finished.connect(func() -> void:
+		CampaignState.mark_ending_seen(Meta.profile(), ending)
+		Meta.save_profile())
+	ec.music_cue.connect(func(id: String) -> void:
+		var ad: AudioDirector = AudioDirector.get_instance()
+		if ad != null:
+			ad.play_cue(id))
+	ec.play(EndingSequence.cards(ending, Meta.profile(), names))
+
+
+func _start_host(port: int, with_lobby: bool = false) -> void:
 	_enter_level()
 	if Net.host(port) != OK:
 		_show_menu()
+	elif with_lobby:
+		Game.set_lobby_hold(true)
+		_open_lobby(true)
 
 
-func _start_join(ip: String, port: int) -> void:
+func _start_join(ip: String, port: int, with_lobby: bool = false) -> void:
 	_enter_level()
 	if Net.join(ip, port) != OK:
 		_show_menu()
+	elif with_lobby:
+		_open_lobby(false)
+
+
+## Crew lobby on top of the loaded level (menu launches only; --host / --join / bots skip it).
+func _open_lobby(hosting: bool) -> void:
+	if _lobby != null and is_instance_valid(_lobby):
+		_lobby.queue_free()
+	_lobby = Lobby.new()
+	_lobby.setup(hosting)
+	_lobby.leave_requested.connect(func() -> void:
+		await _fade.cover()
+		Game._apply_lobby_hold(false)
+		_show_menu())
+	add_child(_lobby)
 
 
 ## The level (with its player spawner) must exist before connecting so replicated spawns have a place to land.
@@ -111,13 +165,18 @@ func _show_menu() -> void:
 	_menu = Menu.new()
 	_menu.host_requested.connect(func(n: String, port: int) -> void:
 		Net.local_name = n
+		await _fade.cover()
 		_menu.queue_free()
-		_start_host(port))
+		_start_host(port, true)
+		_fade.reveal())
 	_menu.join_requested.connect(func(n: String, ip: String, port: int) -> void:
 		Net.local_name = n
+		await _fade.cover()
 		_menu.queue_free()
-		_start_join(ip, port))
+		_start_join(ip, port, true)
+		_fade.reveal())
 	add_child(_menu)
+	_fade.reveal()
 
 
 ## Pause menu: "Leave heist".
@@ -126,13 +185,15 @@ func leave_heist() -> void:
 
 
 func _clear() -> void:
-	for n: Node in [_level, _hud, _menu]:
+	Game._apply_lobby_hold(false)
+	for n: Node in [_level, _hud, _menu, _lobby]:
 		if n != null and is_instance_valid(n):
 			remove_child(n) # out of the tree now, so a new level with the same root name keeps its exact node path
 			n.queue_free()
 	_level = null
 	_hud = null
 	_menu = null
+	_lobby = null
 
 
 func _quit() -> void:

@@ -52,7 +52,7 @@ func _initialize() -> void:
 	_endings_data()
 	_ending_cards_smoke()
 	if _failures == 0:
-		print("test_campaign: all passed")
+		print("PASS test_campaign (all checks passed)")
 		quit(0)
 	else:
 		print("test_campaign: %d failures" % _failures)

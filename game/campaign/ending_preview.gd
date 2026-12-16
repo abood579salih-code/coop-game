@@ -32,7 +32,11 @@ func _ready() -> void:
 	print("ending ", ending, ": ", cards.size(), " cards")
 	_cards = EndingCards.new()
 	add_child(_cards)
-	_cards.music_cue.connect(func(id: String) -> void: print("  music cue: ", id))
+	_cards.music_cue.connect(func(id: String) -> void:
+		print("  music cue: ", id)
+		var ad: AudioDirector = AudioDirector.get_instance()
+		if ad != null:
+			ad.play_cue(id))
 	_cards.finished.connect(_on_finished)
 	if shots != "":
 		_cards.auto_advance = false

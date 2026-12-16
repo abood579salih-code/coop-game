@@ -2,7 +2,33 @@
 
 Standing rule from the person (2026-12-15): every Claude task keeps one line here while it runs, so GPT/Codex can stay in the loop. Before starting anything, GPT checks this file and avoids files a Claude task owns. Format: date · thread · what · owns · status.
 
-## Active
+## Owners (MECE split, 2026-12-16)
+One owner per area. Others hand code changes to the owner (a note, a PR comment or a message) instead of editing the owner's files. **Level 1 is the baseline: perfect it first**, then copy what works to the other levels. GPT/Codex does 3D assets, animations and second-opinion design reviews through `gpt-tasks/`.
+
+| Owner (thread) | Owns | Does not touch |
+|---|---|---|
+| Build CAPERS co-op game in Godot (integrator) | Core systems, networking, front-end wiring (boot, menu, lobby, fades), merging others' work, conflicts, `tools/run_tests.sh` | Art, audio content, level-specific tuning |
+| Guide CAPERS design as expert director | Direction docs only (`docs/design/DIRECTOR_PLAN.md`, `LEVEL_01_MOMENTS.md`) | Any code |
+| Review CAPERS levels and player flow | Level reviews (`docs/design/reviews/`), sends fixes to owners | Game files |
+| Craft CAPERS visual identity and big moments | Front-end screen designs: title, menus, lobby, win/loss, big-moment cards (`game/cinematics/`, `game/screens/`, `game/moments/`) | In-game HUD |
+| Make CAPERS memorable overnight | Meta and retention: awards, HQ keepsakes, campaign, story beats (`game/campaign/`, `game/awards/`, `game/meta/`, `game/hq/`, `game/jar/`, `game/monologue/`, `game/phone_booth/`, `game/traits/`) | Level layouts |
+| Redesign CAPERS HUD and captions | In-game HUD, prompts, captions (`game/ui/hud/`, `game/input/prompt_hud*`, `ping_chat`, `pause_menu`, `settings_menu`) | Title, lobby, results screens |
+| Rebuild CAPERS tutorial and first minutes | Tutorial logic, objectives, waypoints (`game/objectives/`, `game/levels/level_00/`, onboarding) | HUD widgets |
+| Make CAPERS movement feel smooth | Locomotion, animation blending, camera (`game/feel/`, `player_feel`, `player_camera`, `crew_visual`) | Power effects |
+| Make level 1 museum look stunning | Level 1 environment art | Lighting, props |
+| Light level 1 cinematically | Level 1 lighting and post (`game/render/`, light moods) | Geometry, props |
+| Dress level 1 with props and story | Level 1 props | Architecture, lights |
+| Make level 1 guards and stealth readable | Guard AI (`game/ai/`) | Level layout |
+| Make CAPERS powers feel amazing | Power feel and VFX wiring | Power rules |
+| Deepen co-op teamwork in level 1 | Co-op interactions and scaling | Guard AI |
+| Keep level 1 tested and above 100 FPS | Tests and performance | Feature code (reports to owners) |
+| Polish level 1 story and dialogue | Dialogue text | Code |
+| Make level 1 sound immersive | Level 1 audio (`game/audio/`, `docs/audio/`) | Music composition outside L1 |
+| Bring level 1 characters to life | Character shaders and import | Movement code |
+| Scout references and assets for CAPERS | Research (`docs/research/`) | Game files |
+| GPT / Codex | 3D assets, animations, second-opinion design reviews (`gpt-tasks/`) | Files a Claude owner holds |
+
+### Status log (previous Active rows, kept for history)
 | Date | Thread | What | Owns (files/folders) | Status |
 |---|---|---|---|---|
 | 2026-12-16 | main thread | HUD/onboarding/movement/graphics pass integrated: settings AA dropdown, guard eyes wired, suite regressions fixed, HUD screenshots in `docs/screenshots/hud/` | `game/ui/`, `game/input/`, `game/feel/`, `game/render/`, `game/art/`, `game/objectives/`, `tools/run_tests.sh` | integrated, full suite green (686 PASS lines, 0 FAIL) |
@@ -17,7 +43,6 @@ Standing rule from the person (2026-12-15): every Claude task keeps one line her
 | 2026-12-15 | Harden CAPERS online co-op | Rejoin, clear errors, version check, lag simulator | `game/net_extra/`, `game/tests/check_nq_logs.gd`, `docs/NETWORKING_QA.md` | PR #30, done |
 | 2026-12-16 | Finish CAPERS signature soundtrack | Full CAPERS OST: 16 cues + 12 stealth layers | `tools/audio/ost/`, `game/assets/audio/music/ost/` | PR #34 merged into main branch |
 | 2026-12-16 | HQ hub "The Daily Caper" + meta profile | Walkable HQ, Fame, trophies, scrapbook, newspaper | `game/hq/`, `game/meta/` | PR #33 merged into main branch |
-
 | 2026-12-15 | Finish CAPERS home base and keepsakes | HQ hub, trophy room, scrapbook, photo mode, records, cosmetics, save file | `game/meta/`, `game/hq/` | PR open from `claude/project-thread-pm7c2x` (see PR list) |
 | 2026-12-15 | Set up GPT overnight task queue | Wrote gpt-tasks 006-016 and standing loop instructions | `gpt-tasks/README.md`, `gpt-tasks/tasks/006-016*` | PR pending |
 | 2026-12-15 | Make CAPERS memorable overnight | Built Caper Awards, Monologue, display jar + pets, Phone Booth, villain traits + journal (PR #31). Wired into level 01 on 2026-12-16 (awards, jar, Monologue, traits; Phone Booth wired later the same day: atrium stair nook) | `game/campaign/`, `game/awards/`, `game/monologue/`, `game/jar/`, `game/phone_booth/`, `game/traits/` | Integrated on the main branch; rule in `docs/DECISIONS.md` |
