@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #37)
 
 # 003: Lair modular kit
 
