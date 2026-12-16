@@ -69,6 +69,8 @@ func setup(defs: Array, p_nav: GuardNav = null) -> void:
 			a.position = b.pos
 			a.rotation.y = b.yaw
 			add_child(a)
+			if a.has_method(&"set_config"):
+				a.call(&"set_config", config)
 			agents.append(a)
 
 func clear() -> void:
@@ -152,6 +154,8 @@ func _process(delta: float) -> void:
 			b.yaw = lerp_angle(b.yaw, _net_yaw[i], k)
 		a.position = b.pos
 		a.rotation.y = b.yaw
+		if a is GuardAgent:
+			(a as GuardAgent).set_suspicion(b.suspicion)
 		a.tick(delta)
 
 func _sense_lures(b: GuardBrain, i: int) -> void:
@@ -200,6 +204,8 @@ func _default_targets() -> Array:
 				t.flags |= GuardTarget.GROWN
 			if p.get("knocked_out") == true:
 				t.flags |= GuardTarget.DOWNED
+		if p.get("crouching") == true: # Player.crouching (player.gd:92)
+			t.flags |= GuardTarget.CROUCHED
 		t.refresh()
 		t.noise_mult *= BoothLoadout.noise_mult(get_tree(), t.id) # Phone Booth comfy_shoes
 		if t.flags & GuardTarget.DISGUISED:

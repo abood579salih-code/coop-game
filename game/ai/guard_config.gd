@@ -19,6 +19,7 @@ extends Resource
 @export var hear_sprint_radius: float = 9.0
 @export var walk_noise_speed: float = 1.0   ## slower than this is silent
 @export var sprint_noise_speed: float = 7.5 ## Player.WALK_SPEED is 6, SPRINT_SPEED is 9
+@export var crouch_noise_mult: float = 0.4  ## footstep radius multiplier while crouched
 @export var hear_rate: float = 0.9          ## suspicion per second from footsteps next to the guard
 @export var hear_cap: float = 0.7           ## sound alone never starts a chase
 
@@ -28,7 +29,7 @@ extends Resource
 @export var decay_rate: float = 0.18
 
 @export_group("Behaviour")
-@export var chase_speed: float = 6.6        ## faster than a walking hero, slower than a sprinting one
+@export var chase_speed: float = 5.76       ## x alarm_speed_mult 1.25 = 7.2 m/s at alarm 1+: still under sprint 8.0 (MovementTuning), above walk 5.0
 @export var investigate_speed_mult: float = 1.3
 @export var turn_rate: float = 8.0
 @export var catch_range: float = 1.3

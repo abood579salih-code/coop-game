@@ -709,6 +709,8 @@
       "behavior": "static",
       "look_sweep_deg": 70,
       "look_period_s": 6,
+      "sneeze_period_s": 30,
+      "sneeze_s": 2,
       "notes": "Turns away to sneeze every 30 s (2 s window)."
     },
     {
