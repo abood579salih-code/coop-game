@@ -424,8 +424,7 @@ func _kill_tweens() -> void:
 
 
 func _sfx(id: StringName, vol: float, pitch: float) -> void:
-	if Sfx.available() and ResourceLoader.exists(Sfx.BASE + String(Sfx.FILES.get(id, "none.ogg"))):
-		Sfx.play(id, vol, pitch)
+	Sfx.play(id, vol, pitch)
 
 
 # ---------------------------------------------------------------- backdrop pieces
