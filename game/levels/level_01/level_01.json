@@ -523,10 +523,10 @@
       "type": "keycard",
       "floor": "ground",
       "cell": [
-        31,
-        10
+        30,
+        11
       ],
-      "notes": "Staff keycard on the front desk, behind guard g2. Head chats, Arms grabs."
+      "notes": "Staff keycard on the front desk, behind guard g2. Head chats, Arms grabs. World (61, 23); Darlene looks away from it for about 3 s every 10 s."
     },
     {
       "id": "K1",
@@ -723,6 +723,8 @@
       ],
       "route": [],
       "behavior": "static",
+      "look_sweep_deg": 120,
+      "look_period_s": 10,
       "notes": "Talks to anyone at the desk. Answers the Big Guy's Head."
     },
     {
