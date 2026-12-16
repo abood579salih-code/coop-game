@@ -40,7 +40,7 @@ Each line is optional and independent. Paste it where described.
 | `powers/laser_grid.gd` `_on_body_entered()` when it trips | `Sfx.play_at(&"laser_zap", body.global_position)` |
 | `world/lever.gd` `interact()` | `Sfx.play_at(&"lever", global_position)` |
 | `world/vault_prize.gd` `interact()` on grab | `Sfx.play(&"prize_grab")` |
-| the vault door, when it opens | `Sfx.play_at(&"vault_open", global_position)` |
+| the vault door, when it opens | `Sfx.play_at(&"vault_open", global_position)` (the keypad already does this; it also drops the stealth music, `AudioDirector.vault_opened()` for any other door) |
 | `world/escape_car.gd` when the car starts | `Sfx.play_at(&"car_start", global_position)` then `Sfx.emitter(self, &"car_loop")` |
 | `world/escape_zipline.gd` when a rider starts / stops | `Sfx.emitter(rider, &"zipline_loop")` / `Sfx.remove_emitter(rider, &"zipline_loop")` |
 | `world/collapse.gd` where a section falls (replaces `Sfx.play(&"collapse")`) | `Sfx.play_at(&"collapse", section.global_position)` |

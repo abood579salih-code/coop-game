@@ -22,7 +22,8 @@ The Music-bus low-pass opens from 8 kHz to full with guard tension (was 5 kHz). 
 | From | Event | To | How |
 |---|---|---|---|
 | (any) | `Sfx.music(&"stealth")`, first time | stealth | all four stems start at bar one, base only |
-| stealth | alarm level 2 (lockdown) or phase GETAWAY | chase | stealth fades out over 1.2 s, chase fades in over 0.5 s and starts on the next beat of the stealth loop (at most 0.56 s later). Under 20 s on the collapse the chase runs at 1.06 |
+| stealth | alarm level 2 (lockdown) | chase |
+| stealth, chase | phase GETAWAY (the prize is lifted) | collapse | see "Vault-door drop, collapse loop and Collector sting" below. `ost_collapse` replaces the chase loop for the getaway | stealth fades out over 1.2 s, chase fades in over 0.5 s and starts on the next beat of the stealth loop (at most 0.56 s later). |
 | stealth | alarm level 1 | stealth | suspicion layer only. Alarm 1 no longer starts the chase track |
 | chase | `Sfx.music(&"stealth")` after a lockdown | chase, held | waits until no guard is suspicious or chasing (RETURN / PATROL) for 8 s in a row; any alert restarts the timer; a new chase cancels it |
 | chase (held) | 8 s calm | stealth | restart: all stems from bar one, base only, the other layers rejoin |
@@ -30,7 +31,7 @@ The Music-bus low-pass opens from 8 kHz to full with guard tension (was 5 kHz). 
 | stealth, menu, hq | other state and back | same | stems pause together and resume together |
 | any | WON or LOST (`Game._pick_music` sends `&""`) | silent | faded out in 0.6 s, then `win` (ost_victory) or `lose` (ost_busted) plays once from `Game.set_phase` |
 
-`Game._pick_music()` chooses chase for `alarm_level >= 2` or phase GETAWAY, stealth otherwise, silence on WON / LOST.
+`Game._pick_music()` asks for chase for `alarm_level >= 2` or phase GETAWAY, stealth otherwise, silence on WON / LOST. `AudioDirector.set_music` answers a chase request during GETAWAY with the collapse state.
 
 ### Layer inputs
 
@@ -40,9 +41,23 @@ The Music-bus low-pass opens from 8 kHz to full with guard tension (was 5 kHz). 
 
 `AudioDirector.play_cue(id)` stops the heist music and plays the mapped event from `AudioEvents.CUE_EVENTS`: party_waltz (ost_hq), sting_beret (ost_stinger_hero), coin_clink (prize_grab), theme_soft_piano (ost_briefing), city_roar (city_night), sting_encore (ost_stinger_collector), slow_clap (oops_banjo, placeholder), theme_full_band (ost_credits). `silence` plays nothing: The Big Shush credits stay silent on purpose. Connect with `ec.music_cue.connect(func(id: String) -> void: AudioDirector.get_instance().play_cue(id))`.
 
-### Not done
+### Vault-door drop, collapse loop and Collector sting (ladder rungs 5 and 6)
 
-Vault-door music drop, `ost_collapse` and the Collector sting at lockdown (LEVEL_01_MOMENTS rungs 5 to 6) are not wired.
+Code: `AudioMusic` (`vault_drop`, `duck_hold`, the `collapse` state), `AudioDirector` (`vault_opened`, `prize_taken`, `_on_alarm_level`). Events `music_collapse` and `sting_collector` in `audio_events.gd`. Test: `test_audio_music_layers.gd`.
+
+| Rung | Trigger | What happens |
+|---|---|---|
+| Vault door | the `vault_open` sound plays (`CodeKeypad._unlock` plays it on every peer), or `AudioDirector.vault_opened()` | In the stealth state only. The stems fall to -40 dB in 0.4 s while the Music-bus low-pass closes to 600 Hz, hold 5 s, creep back to -6 dB over 2 s, then rise to full over 4 s (11.4 s in all). All four stems keep playing, only the volume moves. A second call during the drop is ignored. |
+| Collector sting | `Game.alarm_level_changed` to 2 while phase is CAPER | `ost_stinger_collector` plays once (20 s cooldown) and the music ducks 6 dB, held 4 s, then releases at 6 dB per second. The chase track still starts as before. Not played once the prize is lifted. |
+| Collapse | `Game.phase_changed(GETAWAY)` (`VaultPrize.interact` sets it on the grab), or `AudioDirector.prize_taken()` | `AudioDirector.set_music` turns the chase request that `Game._pick_music` sends in GETAWAY into the `collapse` state. Stealth (or chase) fades out, the Music low-pass sits at 800 Hz for 0.5 s of quiet, then `ost_collapse` starts from bar one and fades in over 0.5 s. It runs at 1.0 speed, then 1.03 for the last 10 s of `collapse_time_left`. It cancels a vault drop that is still running. |
+
+No change to `Game.gd` is needed. Hook lines for the main build, only for a different door or a different centerpiece: `AudioDirector.get_instance().vault_opened()` when a vault door opens, `AudioDirector.get_instance().prize_taken()` when the centerpiece is lifted. The sting needs no hook.
+
+Not covered here: the muffle and hit-stop on the lift picture, the vault door bolt sounds, `ost_stinger_collector` under the BUSTED card, `ost_briefing` / `ost_credits` wiring. `ost_chase` between lockdown and the lift is unchanged.
+
+### Previews you can listen to
+
+`python3 tools/audio/render_level01_preview.py` (numpy and ffmpeg only) mixes the real assets offline into `/mnt/project-files/music/level_01/`: one 40 s clip for each of atrium, gallery, vault, street, dock and lobby, a 60 s heist arc (`heist_arc.ogg`: base, near, suspicion, spotted, lockdown handover, victory) and a 40 s `vault_lift.ogg` for the new rungs. Each room clip uses that room's beds, spots, footstep surface, a Schroeder reverb from its reverb params, its Ambience low-pass and the stealth stems at -12 dB. Clips are normalised to about -16 LUFS and kept under -1 dBFS. The folder README says what to listen for. Positions are static (listener at the room centre), so this checks the mix and the ladder, not the 3D feel.
 
 
 ## Rooms, ambience, spots, footsteps, alarm ducking
