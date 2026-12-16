@@ -45,7 +45,6 @@ func _process(_delta: float) -> void:
 		InputGate.clear()
 		return
 	upgrade_input(me)
-	_hide_old_power_line()
 
 
 ## Replace a plain PlayerInput with GatedPlayerInput (bots and already-gated inputs are left alone).
@@ -99,15 +98,3 @@ func _leave() -> void:
 		main.call(&"_show_menu") # until main.gd has a public leave_heist(); see game/input/README.md
 	else:
 		Net.shutdown()
-
-
-## The old HUD line "[1] Shrink READY   [2] empty" is replaced by the slot panels in PromptHud.
-func _hide_old_power_line() -> void:
-	var p: Node = get_parent()
-	if p == null:
-		return
-	for c: Node in p.get_children():
-		if c is Hud:
-			var line: CanvasItem = c.get_node_or_null("Powers") as CanvasItem
-			if line != null and line.visible:
-				line.visible = false
