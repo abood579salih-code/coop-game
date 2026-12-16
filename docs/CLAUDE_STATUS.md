@@ -35,5 +35,6 @@ Standing rule from the person (2026-12-15): every Claude task keeps one line her
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/002-big-guy-model` | 002 · Big Guy suit | DONE (PR #32) |
+| 2026-12-16 | Make level 1 guards and stealth readable | World-space vision cones, suspicion meter, GuardEyes wiring, first catch = alarm 1, chase speed 7.2, crouch noise | `game/ai/`, guard data in level_01.json, `game/tests/test_guard_tells.gd` | PR open |
 
 Main branch: `claude/project-thread-ruot4w`.
