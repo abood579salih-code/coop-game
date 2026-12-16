@@ -22,8 +22,8 @@ The Music-bus low-pass opens from 8 kHz to full with guard tension (was 5 kHz). 
 | From | Event | To | How |
 |---|---|---|---|
 | (any) | `Sfx.music(&"stealth")`, first time | stealth | all four stems start at bar one, base only |
-| stealth | alarm level 2 (lockdown) | chase |
-| stealth, chase | phase GETAWAY (the prize is lifted) | collapse | see "Vault-door drop, collapse loop and Collector sting" below. `ost_collapse` replaces the chase loop for the getaway | stealth fades out over 1.2 s, chase fades in over 0.5 s and starts on the next beat of the stealth loop (at most 0.56 s later). |
+| stealth | alarm level 2 (lockdown) | chase | stealth fades out over 1.2 s, chase fades in over 0.5 s and starts on the next beat of the stealth loop (at most 0.56 s later). The Collector sting plays over it |
+| stealth, chase | phase GETAWAY (the prize is lifted) | collapse | `ost_collapse` replaces the chase loop for the getaway. See "Vault-door drop, collapse loop and Collector sting" below |
 | stealth | alarm level 1 | stealth | suspicion layer only. Alarm 1 no longer starts the chase track |
 | chase | `Sfx.music(&"stealth")` after a lockdown | chase, held | waits until no guard is suspicious or chasing (RETURN / PATROL) for 8 s in a row; any alert restarts the timer; a new chase cancels it |
 | chase (held) | 8 s calm | stealth | restart: all stems from bar one, base only, the other layers rejoin |
