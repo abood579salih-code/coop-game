@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "moments": {
+    "fusion": {
+      "title": "SLAP!", "sub": "{a} + {b} = {fusion}",
+      "sub_new": "FIRST EVER! {a} + {b} discovered the {fusion}",
+      "hold": 1.7, "shake": 0.45, "flash": 0.55, "priority": 2, "color": "f5b800", "tilt": -3.0, "sfx": ""
+    },
+    "fusion_new": { "sfx": "fusion_discovered" },
+    "fusion_fail": {
+      "title": "OOPS!", "sub": "{a} and {b} high-fived. Nothing happened. Except the floor.",
+      "hold": 1.6, "shake": 0.25, "flash": 0.0, "priority": 1, "color": "8d99ae", "tilt": 3.0, "sfx": ""
+    },
+    "wobble": {
+      "title": "THE WOBBLE!", "sub": "{legs} was legs. Everybody saw.",
+      "hold": 2.2, "shake": 0.2, "flash": 0.0, "priority": 1, "color": "e63946", "tilt": 2.0, "sfx": "", "once": true
+    },
+    "vault": {
+      "title": "GOT IT!", "sub": "Now get out of here!",
+      "hold": 2.6, "shake": 0.6, "flash": 0.8, "priority": 3, "color": "f5b800", "tilt": -2.0, "sfx": "", "once": true
+    },
+    "planted": {
+      "title": "YOU PLANTED THIS!", "sub": "What you do on the way in decides how you get out.",
+      "hold": 2.8, "shake": 0.3, "flash": 0.5, "priority": 3, "color": "f5b800", "tilt": -2.0, "sfx": "", "once": true
+    }
+  },
+  "vault_by_level": {
+    "level_01": {"title": "THE SNOW GLOBE!", "sub": "A tiny model of the city. Why does he have this?"}
+  }
+}

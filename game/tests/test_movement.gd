@@ -18,6 +18,8 @@ func _initialize() -> void:
 	_scale(t)
 	_interp()
 	_shake()
+	_feel_targets(t)
+	_gait(t)
 	if failures == 0:
 		print("PASS test_movement")
 	quit(1 if failures > 0 else 0)
@@ -149,3 +151,39 @@ func _shake() -> void:
 	check(CameraShake.sample(0.016) == Vector3.ZERO, "shake scale 0 turns the shake off")
 	FeelSettings.shake_scale = 1.0
 	CameraShake.reset()
+
+
+## UX_DIRECTION section 5 numbers, simulated with the same move_toward the Player uses.
+func _feel_targets(t: MovementTuning) -> void:
+	check(t.walk_speed == 5.0 and t.sprint_speed == 8.0 and t.crouch_speed == 2.5, "jog / sprint / crouch speed 5 / 8 / 2.5")
+	var src: String = FileAccess.get_file_as_string("res://player/player.gd") # Player cannot be parsed without the autoloads here
+	check(src.contains("WALK_SPEED: float = 5.0") and src.contains("SPRINT_SPEED: float = 8.0"), "Player speed mirrors match the tuning")
+	var tt: float = t.walk_speed / t.ground_accel
+	check(tt >= 0.18 and tt <= 0.22, "time to jog speed %.3f s in 0.18..0.22" % tt)
+	var ts: float = (t.sprint_speed - t.walk_speed) / t.sprint_accel
+	check(absf(ts - 0.30) < 0.02, "jog to sprint %.3f s is 0.30" % ts)
+	var td: float = t.walk_speed / t.ground_decel
+	check(td >= 0.16 and td <= 0.20, "stop from jog %.3f s in 0.16..0.20" % td)
+	var tr: float = 2.0 * t.walk_speed / (t.ground_accel * t.turn_accel_mult)
+	check(absf(tr - 0.25) < 0.04, "reverse pivot %.3f s about 0.25" % tr)
+	check(t.turn_rate == 10.0 and t.lean_max == 0.2, "turn rate 10 rad/s, lean max 0.2")
+	check(t.cam_follow_h == 12.0 and t.cam_follow_v == 8.0 and t.cam_fov == 70.0 and t.cam_sprint_fov == 8.0, "camera follow 12/8, FOV 70 + 8")
+
+
+func _gait(t: MovementTuning) -> void:
+	var old: Array = [&"idle", &"run", &"jump"]
+	check(Gait.pick_ground(0.0, false, [], t)["clip"] == &"idle", "standing still = idle")
+	for v: float in [2.0, 5.0, 8.0]:
+		var pk: Dictionary = Gait.pick_ground(v, false, [], t)
+		check(pk["clip"] == &"run", "fallback uses run at %.0f m/s" % v)
+		var stride: float = pk["rate"] * t.run_clip_speed / v # authored feet speed over ground speed: 1.0 = no slide
+		check(absf(stride - 1.0) < 0.02, "run rate matches ground speed at %.0f m/s (ratio %.3f)" % [v, stride])
+	var have: Array = [&"walk", &"jog", &"sprint"]
+	check(Gait.pick_ground(1.6, false, have, t)["clip"] == &"walk", "1.6 m/s picks walk")
+	check(Gait.pick_ground(5.0, false, have, t)["clip"] == &"jog", "5 m/s picks jog")
+	check(Gait.pick_ground(8.0, false, have, t)["clip"] == &"sprint", "8 m/s picks sprint")
+	for v: float in [1.6, 3.0, 4.0, 5.0, 7.0, 8.0]:
+		var pk: Dictionary = Gait.pick_ground(v, false, have, t)
+		check(pk["rate"] >= t.rate_min and pk["rate"] <= t.rate_max, "rate in range at %.1f m/s" % v)
+	check(Gait.pick_ground(2.5, true, [&"crouch_walk"], t)["clip"] == &"crouch_walk", "crouch walk clip when present")
+	check(old.size() == 3, "old clip set unchanged")

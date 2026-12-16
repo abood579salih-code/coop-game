@@ -34,8 +34,10 @@ static func _walk(n: Node, out: Array[StaticBody3D]) -> void:
 			_walk(c, out)
 
 
-static func _style(key: String, mat: String, dado: String = "", crown: String = "") -> Dictionary:
-	return {"key": key, "mat": mat, "dado": dado, "crown": crown}
+static func _style(key: String, mat: String, dado: String = "", crown: String = "", extra: Dictionary = {}) -> Dictionary:
+	var d: Dictionary = {"key": key, "mat": mat, "dado": dado, "crown": crown}
+	d.merge(extra)
+	return d
 
 
 class BaseProfile extends RefCounted:
@@ -78,10 +80,12 @@ class Level01Profile extends BaseProfile:
 		"cells": {"mat": "concrete_dark", "dado": "", "crown": "", "floor": "concrete_dark", "ceil": "concrete_dark"},
 		"lobby": {"mat": "plaster", "dado": "wood", "crown": "plaster", "floor": "terrazzo", "ceil": "plaster"},
 		"security": {"mat": "plaster_dark", "dado": "", "crown": "", "floor": "carpet", "ceil": "plaster_dark"},
-		"anteroom": {"mat": "steel_dark", "dado": "", "crown": "", "floor": "steel_dark", "ceil": "steel_dark"},
+		"anteroom": {"mat": "steel_hall", "dado": "", "crown": "", "floor": "steel_floor", "ceil": "steel_dark"},
 		"mezzanine": {"mat": "wallpaper", "dado": "wood", "crown": "plaster", "floor": "carpet_red", "ceil": "plaster"},
-		"vault": {"mat": "steel", "dado": "", "crown": "", "floor": "steel_dark", "ceil": "steel_dark"},
+		"vault": {"mat": "steel_hall", "dado": "", "crown": "", "floor": "steel_floor", "ceil": "steel_dark"},
 	}
+	const ARCH: Dictionary = {"arch": true}
+	const BAYED: Array[String] = ["gallery", "atrium", "lobby", "mezzanine"]
 	var rooms: Array[Dictionary] = []
 
 	func _init(world: Node3D) -> void:
@@ -153,11 +157,11 @@ class Level01Profile extends BaseProfile:
 		return not BUILDING.has_point(Vector2(p.x, p.z))
 
 	func wall_style(probe: Vector3, n: Vector3, body: StaticBody3D, _y0: float) -> Dictionary:
-		var bn: String = String(body.name)
+		var bn: String = String(body.name) if body != null else ""
 		if bn.begins_with("RoofEdge"):
-			return DressProfiles._style("roofedge", "concrete")
+			return DressProfiles._style("roofedge", "concrete", "", "", ARCH)
 		if bn.begins_with("Parapet"):
-			return DressProfiles._style("ext", "brick")
+			return DressProfiles._style("ext", "brick", "", "", ARCH)
 		var r: Dictionary = room_at(probe)
 		var step: float = 0.7
 		while r.is_empty() and step < 3.0:
@@ -165,19 +169,20 @@ class Level01Profile extends BaseProfile:
 			step += 1.0
 		if r.is_empty():
 			if _outside(probe):
-				return DressProfiles._style("ext", "brick")
-			return DressProfiles._style("c", "concrete")
+				return DressProfiles._style("ext", "brick", "", "", ARCH)
+			return DressProfiles._style("c", "concrete", "", "", ARCH)
 		if r["outdoor"]:
-			return DressProfiles._style("ext", "brick")
+			return DressProfiles._style("ext", "brick", "", "", ARCH)
 		var s: Dictionary = INTERIOR.get(r["id"], INTERIOR["gallery"])
-		return DressProfiles._style(String(r["id"]), s["mat"], s["dado"], s["crown"])
+		var extra: Dictionary = {"arch": true, "pilasters": r["id"] in BAYED}
+		return DressProfiles._style(String(r["id"]), s["mat"], s["dado"], s["crown"], extra)
 
 	func top_mat(body: StaticBody3D, _probe: Vector3) -> String:
 		var n: String = String(body.name)
 		if n.begins_with("Floor_"):
 			var key: String = n.substr(6)
 			if key.begins_with("street"):
-				return "asphalt"
+				return "-" # the road surface is drawn by StreetDresser (cambered); the flat top face is skipped
 			if key.begins_with("back_alley"):
 				return "concrete_dark"
 			if key.begins_with("base"):
@@ -223,7 +228,7 @@ class SliceProfile extends BaseProfile:
 		return LAIR.has_point(p)
 
 	func wall_style(probe: Vector3, _n: Vector3, body: StaticBody3D, y0: float) -> Dictionary:
-		var bn: String = String(body.name)
+		var bn: String = String(body.name) if body != null else ""
 		if bn == "DoorLintel":
 			return DressProfiles._style("lintel", "brass")
 		if bn == "Basement":

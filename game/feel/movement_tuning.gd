@@ -5,12 +5,13 @@ extends Resource
 ## Everything that depends on body size goes through the *_for_scale helpers (a giant is heavy, a tiny hero is zippy).
 
 @export_group("Ground")
-@export var walk_speed: float = 6.0
-@export var sprint_speed: float = 9.0
-@export var crouch_speed: float = 3.0
-@export var ground_accel: float = 70.0 ## snappy start
-@export var ground_decel: float = 80.0 ## short skid when input is released
-@export var turn_accel_mult: float = 1.5 ## extra accel when the wish direction opposes the current velocity (sharp turns)
+@export var walk_speed: float = 5.0 ## the "jog": normal movement speed (UX_DIRECTION section 5: 5.0)
+@export var sprint_speed: float = 8.0
+@export var crouch_speed: float = 2.5
+@export var ground_accel: float = 26.0 ## 0 to jog in about 0.19 s (target 0.18 to 0.22)
+@export var ground_decel: float = 28.0 ## jog to stop in about 0.18 s (target 0.16 to 0.20)
+@export var sprint_accel: float = 10.0 ## acceleration above jog speed: jog to sprint in 0.30 s
+@export var turn_accel_mult: float = 1.5 ## extra accel when the wish direction opposes the current velocity: a reverse takes about 0.26 s
 
 @export_group("Air")
 @export var air_accel: float = 35.0
@@ -49,10 +50,41 @@ extends Resource
 @export var step_height: float = 0.35 ## small steps are walked over without jumping (scaled by body size)
 
 @export_group("Facing")
-@export var turn_rate: float = 14.0 ## rad/s smoothing toward the move direction
+@export var turn_rate: float = 10.0 ## rad/s smoothing toward the move direction
 @export var lean_amount: float = 0.18 ## radians of tilt per unit of lateral acceleration, visual only
-@export var lean_max: float = 0.28
+@export var lean_max: float = 0.2
+@export var lean_smooth: float = 0.15 ## seconds to ease the lean
+@export var sprint_pitch: float = 0.105 ## forward pitch at full sprint (6 degrees)
+@export var accel_pitch: float = 0.012 ## radians of pitch per m/s^2 of forward acceleration (leans into a start, back on a stop)
+@export var upper_body_lead: float = 0.55 ## share of the turn error the chest and head are already facing (turn-in-place lead)
+@export var upper_body_lead_max: float = 0.7 ## radians
 @export var land_squash_max: float = 0.22
+
+@export_group("Animation")
+## Authored ground speed of each locomotion clip (m/s). The playback rate is speed / authored so feet do not slide.
+## `run` is the clip that exists today; walk/jog/sprint are GPT task 019 and are used as soon as they are in the glb.
+@export var run_clip_speed: float = 5.5
+@export var walk_clip_speed: float = 1.6
+@export var jog_clip_speed: float = 4.0
+@export var sprint_clip_speed: float = 7.0
+@export var rate_min: float = 0.7
+@export var rate_max: float = 1.4
+@export var run_rate_max: float = 1.5 ## the fallback `run` stands in for walk (slow) and sprint (fast)
+@export var xfade_loco: float = 0.2
+@export var xfade_air: float = 0.1
+
+@export_group("Camera")
+@export var cam_follow_h: float = 12.0 ## /s horizontal follow
+@export var cam_follow_v: float = 8.0 ## /s vertical follow
+@export var cam_fov: float = 70.0
+@export var cam_sprint_fov: float = 8.0
+@export var cam_fov_in: float = 0.35 ## seconds to reach the sprint FOV
+@export var cam_fov_out: float = 0.5
+@export var cam_sprint_arm: float = 0.4 ## metres of extra camera distance at full sprint
+@export var cam_arm_time: float = 0.4
+@export var cam_bob_walk: float = 0.012 ## vertical head-bob amplitude, metres
+@export var cam_bob_sprint: float = 0.032
+@export var cam_bob_roll: float = 0.004 ## radians of roll sway at sprint
 
 
 ## Peak height reached by a jump that starts at `v` with constant gravity `g` (key held, no apex hang).

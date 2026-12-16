@@ -4,7 +4,7 @@ extends Node
 ## if some power of A and some power of B match a recipe (order-free) both get the fusion; otherwise both fall over.
 ## Created lazily on the host by FusionSystem.of(node).
 
-const WINDOW: float = 0.5
+const WINDOW: float = 0.6 ## a little wider so the "wants to high-five" cue is catchable
 const RANGE: float = 2.0
 const RANGE_SLACK: float = 0.3 ## owner-authoritative positions lag a little on the host
 const FAIL_KO: float = 1.0
@@ -91,6 +91,13 @@ func high_five(p: Player) -> void:
 			continue
 		_resolve(p, q)
 		return
+	# Nobody pressed yet: cue nearby teammates so they can answer inside the window.
+	for n: Node in get_tree().get_nodes_in_group(&"players"):
+		var q: Player = n as Player
+		if q == null or q == p or q.knocked_out or q.powers.fusion_def != null:
+			continue
+		if q.global_position.distance_to(p.global_position) <= RANGE * 2.0 * maxf(p.body_scale, q.body_scale):
+			q.powers.rpc_toast.rpc_id(q.peer_id, "%s wants to high-five (press %s)" % [Net.get_player_name(p.peer_id), Bindings.glyph(&"high_five")])
 
 
 func _resolve(a: Player, b: Player) -> void:
@@ -98,16 +105,27 @@ func _resolve(a: Player, b: Player) -> void:
 	_last_press.erase(b.peer_id)
 	var m: Dictionary = match_recipe(a.power_slots, b.power_slots, defs())
 	if m.is_empty():
-		var until: int = Time.get_ticks_msec() + int(RETRY_COOLDOWN * 1000.0)
-		_blocked_until[a.peer_id] = until
-		_blocked_until[b.peer_id] = until
-		a.knock_out(FAIL_KO)
-		b.knock_out(FAIL_KO)
+		var now_ms: int = Time.get_ticks_msec()
+		var ma: float = BoothLoadout.fusion_fail_mult(get_tree(), a.peer_id) # fusion_flair (Phone Booth): shorter recovery
+		var mb: float = BoothLoadout.fusion_fail_mult(get_tree(), b.peer_id)
+		_blocked_until[a.peer_id] = now_ms + int(RETRY_COOLDOWN * ma * 1000.0)
+		_blocked_until[b.peer_id] = now_ms + int(RETRY_COOLDOWN * mb * 1000.0)
+		a.knock_out(FAIL_KO * ma)
+		b.knock_out(FAIL_KO * mb)
+		var fail_stats: RunStats = RunStats.of(get_tree())
+		if fail_stats != null:
+			fail_stats.add(a.peer_id, &"fusions_failed")
+			fail_stats.add(b.peer_id, &"fusions_failed")
 		a.powers.rpc_fx.rpc(&"fusion_fail_vfx", (a.global_position + b.global_position) * 0.5 + Vector3.UP, Vector3.ZERO)
 		Log.event("fusion_failed", {"a": a.peer_id, "b": b.peer_id, "powers_a": a.power_slots.map(func(x: StringName) -> String: return String(x)), "powers_b": b.power_slots.map(func(x: StringName) -> String: return String(x))})
 		return
 	var d: FusionDef = m["def"] as FusionDef
 	Log.event("fusion", {"fusion": String(d.id), "a": a.peer_id, "b": b.peer_id})
+	Game.stat_add("fusions")
+	var ok_stats: RunStats = RunStats.of(get_tree())
+	if ok_stats != null:
+		ok_stats.add(a.peer_id, &"fusions_ok")
+		ok_stats.add(b.peer_id, &"fusions_ok")
 	a.powers.rpc_fx.rpc(&"fusion_vfx", (a.global_position + b.global_position) * 0.5 + Vector3.UP, Vector3(a.color_index, b.color_index, 0))
 	a.powers.fusion_begin.rpc(d.id, m["role_a"], b.peer_id, d.duration)
 	b.powers.fusion_begin.rpc(d.id, m["role_b"], a.peer_id, d.duration)

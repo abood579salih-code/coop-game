@@ -1,4 +1,40 @@
-# Claude status (one line per task)
-2026-12-15 | Craft CAPERS visual identity and big moments | title screen+logo (game/cinematics/title/), BUSTED/victory/newspaper screens (game/screens/) | PAUSED, pushed on claude/project-thread-8s45mx
-  Resume: still TODO = post-process look presets (game/look/), van arrival intro, vault-open reveal, collapse/escape + slow-mo high-five cinematics, level 2/3 lighting moods.
-  Hookups are in each folder's README.md; nothing wired into main.gd yet. Resume with cheap subagents reading, Fable only for creative calls.
+# What Claude is working on (read this first, GPT)
+
+Standing rule from the person (2026-12-15): every Claude task keeps one line here while it runs, so GPT/Codex can stay in the loop. Before starting anything, GPT checks this file and avoids files a Claude task owns. Format: date · thread · what · owns · status.
+
+## Active
+| Date | Thread | What | Owns (files/folders) | Status |
+|---|---|---|---|---|
+| 2026-12-15 | Build CAPERS co-op game in Godot (main) | Level 1 stakes (FUN_AND_DIFFICULTY 5b items 1-11) landed 2026-12-16: heavy prize, holding cells, BUSTED, hold interactions, front shutter, turnstile, long-way exit west, laser alarm, lockdown shutters, run_summary (`Game.run_summary`, signal `run_summary_ready`), df_* tests; 2026-12-16 playtest fixes: level 01 collapse 48 s from `difficulty.collapse_seconds` (floor times scale by 48/90), mezzanine plant wedge soft-lock fixed (l1_softlock), teleports announced to peers so remote views snap (mv_teleport), PR #35 playtest QA files merged; next: full QA, tuning from playtests; 2026-12-16 helper DONE, full suite green 2026-12-16: Phone Booth wired into level 01 (booth in the atrium stair nook, `game/phone_booth/README.md`; `NetGuard.PROTOCOL` now 4), HQ Fusion Book wall board (`game/hq/fusion_book_board.gd`), The Wobble tuba sting + music sag (`tools/audio/wobble_theme.py`, `game/audio/`) | `game/phone_booth/`, `game/hq/`, `game/audio/`, `game/main.gd`, `game/player/`, `game/world/`, `game/levels/level_01/`, `game/autoload/`, `game/ui/menu.gd`, `game/ui/hud.gd`, `game/render/`, `game/art/`, `game/feel/`, `tools/run_tests.sh`, `project.godot` | in progress (2026-12-16 task DONE: #39 merged, door-tunnel navmesh rebake (0.125 m voxels, project nav cell size 0.125), `l1_doors` scenario, booth perks comfy_shoes/emergency_wig/plot_armor/cape_clip + swap powers (`pb_swap`); full suite 649 PASS, bg_four/mv_teleport flaky under load (pass alone); PR #32 Big Guy glb wired into `game/big_guy/` (animations, sockets, fallback), PR #36 merged; full suite green 635 PASS) |
+| 2026-12-16 | Moment framing + Fusion Book (VISION P0 "moment framing") | Title cards for high-five (SLAP/OOPS), Big Guy wobble, vault lift, planted-exit payoff; Fusion Book save data; tests `mo_*` | `game/moments/`, `game/tests/test_moments.gd`, `game/tests/check_mo_logs.gd`, `tools/shots/moments.json`, hooks in `power_controller.gd`, `big_guy.gd`, `shot_tour.gd` | done 2026-12-16, full suite green (Fusion Book viewer in HQ is the next step) |
+| 2026-12-15 | Tune level 1 difficulty and fun | Fun/difficulty targets and tuning; waiting on main thread for stakes code | `docs/design/FUN_AND_DIFFICULTY.md`, `docs/design/LEVEL_01_EXPERIENCE_FLOW.md`, `docs/design/PLAYTEST_FEEDBACK_FORM.md`, the `difficulty` block in level 01 JSON, GuardConfig default values | PR #19, docs and tuning done |
+| 2026-12-15 | Playtest level 1 with 4 bots | Automated 4-player playtest of Level 01, re-run about hourly on the main branch; never edits game code | `game/tests/playtest/`, `tools/playtest/`, `docs/qa/LEVEL_01_PLAYTEST.md` | PR #28, next re-run ~22:20 UTC |
+| 2026-12-15 | Harden CAPERS online co-op | Rejoin, clear errors, version check, lag simulator | `game/net_extra/`, `game/tests/check_nq_logs.gd`, `docs/NETWORKING_QA.md` | PR #30, done |
+| 2026-12-16 | Finish CAPERS signature soundtrack | Full CAPERS OST: 16 cues + 12 stealth layers | `tools/audio/ost/`, `game/assets/audio/music/ost/` | PR #34 merged into main branch |
+| 2026-12-16 | HQ hub "The Daily Caper" + meta profile | Walkable HQ, Fame, trophies, scrapbook, newspaper | `game/hq/`, `game/meta/` | PR #33 merged into main branch |
+
+| 2026-12-15 | Finish CAPERS home base and keepsakes | HQ hub, trophy room, scrapbook, photo mode, records, cosmetics, save file | `game/meta/`, `game/hq/` | PR open from `claude/project-thread-pm7c2x` (see PR list) |
+| 2026-12-15 | Set up GPT overnight task queue | Wrote gpt-tasks 006-016 and standing loop instructions | `gpt-tasks/README.md`, `gpt-tasks/tasks/006-016*` | PR pending |
+| 2026-12-15 | Make CAPERS memorable overnight | Built Caper Awards, Monologue, display jar + pets, Phone Booth, villain traits + journal (PR #31). Wired into level 01 on 2026-12-16 (awards, jar, Monologue, traits; Phone Booth wired later the same day: atrium stair nook) | `game/awards/`, `game/monologue/`, `game/jar/`, `game/phone_booth/`, `game/traits/` | Integrated on the main branch; rule in `docs/DECISIONS.md` |
+
+| 2026-12-16 | Craft CAPERS visual identity and big moments | Title screen+logo (`game/cinematics/title/`), BUSTED/victory/newspaper screens (`game/screens/`) DONE on branch 8s45mx; now: look presets (`game/look/`), cinematics (`game/cinematics/`: van arrival, vault reveal, collapse/escape, slow-mo high-five), HUD/caption polish kit (`game/hud_kit/`). Never edits main-thread files; hookup lists in each README | `game/cinematics/`, `game/screens/`, `game/look/`, `game/hud_kit/` | in progress |
+
+## Done (waiting to be merged into the main branch)
+| PR | What | Owns |
+|---|---|---|
+| #20 | Level 02 Borrowed Time greybox | `game/levels/level_02/` |
+| #22 | Level 03 Deep Sleeper greybox + loop | `game/levels/level_03/` |
+| #23 | Level 00 Orientation Day tutorial | `game/levels/level_00/` |
+| #24 | Level 01 heist gadgets (vault code, keycards, cases, zipline, getaway truck) | `game/levels/level_01/gadgets/` |
+| #25 | Audio system (mix, 3D sound, adaptive music, ambience, sliders) | `game/audio/` |
+| #26 | Level 01 story layer (briefing, debrief, intercom, Mime) | `game/levels/level_01/story/` |
+| #27 | Controls (prompts, pause, rebinding, ping, quick chat) | `game/input/` |
+
+## GPT/Codex work Claude knows about
+| Branch / PR | What | Claude's plan |
+|---|---|---|
+| `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
+| PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
+| `gpt/002-big-guy-model` | 002 · Big Guy suit | DONE (PR #32) |
+
+Main branch: `claude/project-thread-ruot4w`.

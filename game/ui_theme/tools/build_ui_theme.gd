@@ -15,6 +15,7 @@ const SKY := Color("4cc9f0")
 const GREEN := Color("6bd968")
 const PURPLE := Color("9b5de5")
 const GRAY := Color("6c7391")
+const INK := Color("0a0f24")
 ## Same order as Mats.PLAYER_COLORS (red, gold, blue, green).
 const PLAYER_COLORS: Array[Color] = [RED, GOLD, SKY, GREEN]
 
@@ -24,6 +25,8 @@ var display: FontFile
 var body: FontFile
 var body_bold: FontVariation
 var body_black: FontVariation
+var label_font: FontVariation ## Barlow Condensed SemiBold, +tracking
+var label_bold: FontVariation ## Barlow Condensed Bold
 
 
 func _initialize() -> void:
@@ -31,6 +34,8 @@ func _initialize() -> void:
 	body = load(DIR + "fonts/Nunito-Variable.ttf")
 	body_bold = _weight(800)
 	body_black = _weight(900)
+	label_font = _tracked(load(DIR + "fonts/BarlowCondensed-SemiBold.ttf"))
+	label_bold = _tracked(load(DIR + "fonts/BarlowCondensed-Bold.ttf"))
 	theme = _build_theme()
 	var err: int = ResourceSaver.save(theme, DIR + "capers_theme.tres")
 	print("theme saved: ", err)
@@ -42,6 +47,13 @@ func _initialize() -> void:
 	_save(_pause(), "pause_menu")
 	_save(_results(), "results")
 	quit(0)
+
+
+func _tracked(f: Font) -> FontVariation:
+	var v := FontVariation.new()
+	v.base_font = f
+	v.spacing_glyph = 1 ## about +2% tracking at HUD sizes
+	return v
 
 
 func _weight(w: int) -> FontVariation:
@@ -68,6 +80,25 @@ func _box(bg: Color, border: Color = NAVY, bw: int = 4, radius: int = 10, shadow
 		s.shadow_size = 1
 		s.shadow_offset = Vector2(shadow, shadow)
 	s.anti_aliasing = true
+	return s
+
+
+## Hard-edged comic caption box: square corners, 4 px ink border, hard (no blur) offset shadow, opaque.
+func _comic_box(bg: Color, border: Color, shadow: int, pad: Vector2, skewed: bool) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(4)
+	s.set_corner_radius_all(0)
+	s.content_margin_left = pad.x
+	s.content_margin_right = pad.x
+	s.content_margin_top = pad.y
+	s.content_margin_bottom = pad.y
+	s.shadow_color = border
+	s.shadow_size = 0
+	s.shadow_offset = Vector2(shadow, shadow)
+	if skewed:
+		s.skew = Vector2(-0.08, 0.0)
 	return s
 
 
@@ -128,6 +159,46 @@ func _build_theme() -> Theme:
 	_label_var(t, &"PaperMasthead", display, 34, RED)
 	_label_var(t, &"KeyCap", body_black, 16, NAVY)
 	t.set_stylebox("normal", &"KeyCap", _box(CREAM, NAVY, 3, 6, 3, Vector2(8, 1)))
+
+	# --- Comic HUD kit (docs/UX_DIRECTION.md section 2). Every HUD size is one of these; no per-node font overrides.
+	_label_var(t, &"HudObjective", body_black, 30, GOLD)
+	_label_var(t, &"HudObjectiveOpt", body_bold, 22, CREAM)
+	_label_var(t, &"HudChip", label_bold, 24, CREAM)
+	_label_var(t, &"HudChipInk", label_bold, 24, INK)
+	_label_var(t, &"HudKey", label_bold, 24, INK)
+	_label_var(t, &"HudSlotKey", label_bold, 20, INK)
+	_label_var(t, &"HudCrewName", label_bold, 20, CREAM)
+	_label_var(t, &"HudNameplate", label_bold, 22, CREAM, 6, INK)
+	_label_var(t, &"HudDistance", label_bold, 22, GOLD, 6, INK)
+	_label_var(t, &"HudHint", label_bold, 24, CREAM)
+	_label_var(t, &"HudPromptVerb", label_bold, 28, CREAM, 6, INK)
+	_label_var(t, &"HudReason", label_bold, 22, CREAM)
+	_label_var(t, &"HudMinor", label_font, 18, CREAM, 5, INK)
+	_label_var(t, &"HudTimer", display, 72, CREAM, 10, INK)
+	_label_var(t, &"HudCooldown", display, 40, CREAM, 8, INK)
+	_label_var(t, &"HudBanner", display, 34, INK)
+	_label_var(t, &"CaptionText", body_bold, 32, CREAM)
+	_label_var(t, &"CaptionSpeaker", label_bold, 22, INK)
+	_label_var(t, &"MomentTitle", display, 96, INK)
+	_label_var(t, &"CardTitle", display, 64, CREAM, 10, INK)
+	for kind: Array in [[&"ComicNavy", NAVY, INK], [&"ComicCream", Color("fff4d6"), INK], [&"ComicChip", GOLD, INK], [&"ComicDanger", RED, INK]]:
+		t.add_type(kind[0])
+		t.set_type_variation(kind[0], &"PanelContainer")
+		t.set_stylebox("panel", kind[0], _comic_box(kind[1], kind[2], 6, Vector2(18, 10), kind[0] == &"ComicChip"))
+	t.add_type(&"PaperTab")
+	t.set_type_variation(&"PaperTab", &"Button")
+	t.set_font_size("font_size", &"PaperTab", 46)
+	_button_styles(t, &"PaperTab", Color("fff4d6"), Color("ffe9a8"), Color("f0d98a"), NAVY, INK)
+	for st: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var sb: StyleBox = t.get_stylebox(st, &"PaperTab")
+		if sb is StyleBoxFlat:
+			(sb as StyleBoxFlat).set_corner_radius_all(0)
+			(sb as StyleBoxFlat).shadow_color = INK
+			(sb as StyleBoxFlat).shadow_offset = Vector2(6, 6) if st != "pressed" and st != "hover_pressed" else Vector2(2, 2)
+			(sb as StyleBoxFlat).shadow_size = 0
+	t.add_type(&"ComicTight")
+	t.set_type_variation(&"ComicTight", &"PanelContainer")
+	t.set_stylebox("panel", &"ComicTight", _comic_box(NAVY, INK, 4, Vector2(10, 6), false))
 
 	# Buttons
 	t.set_font("font", "Button", display)

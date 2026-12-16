@@ -14,6 +14,7 @@ func host_activate(aim: Dictionary) -> void:
 	var t: Node3D = pick_target(player, aim, RANGE, &"stretchable")
 	if t == null:
 		Log.event("stretch_miss", {"by": player.peer_id})
+		player.powers.host_miss(&"stretch")
 		return
 	player.powers.rpc_fx.rpc(&"stretch_vfx", player.global_position + Vector3.UP * 1.2, t.global_position + Vector3.UP * 0.9)
 	var to_me: Vector3 = player.global_position - t.global_position
@@ -40,6 +41,9 @@ func host_tick(delta: float) -> void:
 		if qb == null or qb.host_time_left <= 0.0:
 			continue
 		if q.global_position.distance_to(player.global_position) <= TANGLE_DIST:
+			if BoothLoadout.consume_quirk_skip(player.get_tree(), player.peer_id):
+				host_time_left = 0.0 # quirk_polish (Phone Booth): the limbs miss each other this once
+				return
 			host_time_left = 0.0
 			qb.host_time_left = 0.0
 			player.powers.rpc_root.rpc_id(player.peer_id, TANGLE_ROOT)

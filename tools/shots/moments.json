@@ -1,0 +1,7 @@
+[
+  {"name": "moment_fusion", "player_view": true, "moment": {"id": "fusion", "vars": {"a": "Mabel", "b": "Dexter", "fusion": "ELEVATOR"}, "new": true}},
+  {"name": "moment_fail", "player_view": true, "moment": {"id": "fusion_fail", "vars": {"a": "Priya", "b": "Bart"}}},
+  {"name": "moment_vault", "player_view": true, "moment": {"id": "vault", "vars": {}}},
+  {"name": "moment_planted", "player_view": true, "moment": {"id": "planted", "vars": {}}},
+  {"name": "moment_wobble", "player_view": true, "moment": {"id": "wobble", "vars": {"legs": "Priya"}}}
+]

@@ -129,6 +129,8 @@ func _revive(logs: Array[Array]) -> void:
 	check(not rev.is_empty() and int(rev[0]["data"]["by"]) == 1, "teammate (host) revived the client (not the timeout)")
 	check(_named(client, "ko_state").any(func(e: Dictionary) -> bool: return e["data"]["down"] == false and int(e["data"]["id"]) == client_id and e["t"] > 2.0), "client saw itself get up again")
 	check(rev.size() == 1, "exactly one revive (no re-knock loop)")
+	var hs: Array = _named(host, "hold_start").filter(func(e: Dictionary) -> bool: return String(e["data"]["target"]) == "Revive")
+	check(not hs.is_empty() and not rev.is_empty() and float(rev[0]["t"]) - float(hs[0]["t"]) >= 1.9, "the revive was a 2 s hold, not a tap (%.2f s)" % (float(rev[0]["t"]) - float(hs[0]["t"]) if not hs.is_empty() and not rev.is_empty() else -1.0))
 
 
 # --- powers and fusions (power_lab) --------------------------------------------------

@@ -200,7 +200,11 @@ func _default_targets() -> Array:
 				t.flags |= GuardTarget.GROWN
 			if p.get("knocked_out") == true:
 				t.flags |= GuardTarget.DOWNED
-		out.append(t.refresh())
+		t.refresh()
+		t.noise_mult *= BoothLoadout.noise_mult(get_tree(), t.id) # Phone Booth comfy_shoes
+		if t.flags & GuardTarget.DISGUISED:
+			t.vis_mult *= BoothLoadout.disguise_vis_mult(get_tree(), t.id) # emergency_wig
+		out.append(t)
 	if _target_pool.size() > out.size() + 8: # players left; drop stale entries
 		_target_pool.clear()
 	return out
@@ -285,7 +289,7 @@ func _show_bark(i: int, bark_id: StringName, line_index: int) -> void:
 func _on_brain_bark(bark_id: StringName, i: int) -> void:
 	var line_index: int = randi() % maxi(1, GuardBarks.count(bark_id))
 	_show_bark(i, bark_id, line_index)
-	if multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+	if multiplayer.has_multiplayer_peer() and multiplayer.is_server() and not multiplayer.get_peers().is_empty():
 		_rpc_bark.rpc(i, bark_id, line_index)
 
 func _on_brain_state(new_state: int, i: int) -> void:

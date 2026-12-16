@@ -44,6 +44,7 @@ func interact(player: Node3D) -> void:
 @rpc("authority", "call_local", "reliable")
 func _set_state(v: bool) -> void:
 	is_on = v
+	Sfx.play_at(&"lever", global_position)
 	_show_state()
 	Log.event("lever_state", {"on": v})
 

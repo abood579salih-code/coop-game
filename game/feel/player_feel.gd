@@ -7,9 +7,12 @@ extends Node
 ## short ray under the visual. Footsteps are audio only: the Grow noise for guards stays in GrowBehavior.
 
 signal footstep(foot: int, surface: StringName, strength: float)
+## Sprint read-out for the HUD (speed lines, vignette): 0 = jogging or slower, 1 = full sprint. Emitted on the local
+## player only, when the value moved by more than 0.02, and once more with 0.0 when the sprint ends.
+signal sprint_intensity_changed(k: float)
 
-const STRIDE_WALK: float = 1.35 ## metres between footfalls at scale 1
-const STRIDE_RUN: float = 1.85
+const STRIDE_WALK: float = 1.1 ## metres between footfalls at scale 1 below jog speed
+const STRIDE_RUN: float = 1.95 ## = half the `run` clip's cycle (0.708 s) at its authored 5.5 m/s: the footstep follows the animated foot
 const HARD_LANDING: float = 12.0 ## fall speed (m/s) from which the camera shakes
 const MAX_AUDIBLE: float = 30.0
 const STOMP_SCALE: float = 1.5 ## body scale from which steps shake the local camera
@@ -29,6 +32,13 @@ var _prev_pos: Vector3 = Vector3.ZERO
 var _local: bool = false
 var _surface: StringName = &"concrete"
 var _dust_cd: float = 0.0
+var grounded: bool = true ## ground contact this tick (owner: is_on_floor, remote: short ray)
+var sprint_intensity: float = 0.0 ## smoothed 0..1, see sprint_intensity_changed
+var accel_fwd: float = 0.0 ## smoothed acceleration along the facing (m/s^2), drives the start/stop pitch
+var lead_yaw: float = 0.0 ## radians the chest and head are ahead of the hips (UpperBodyLead reads this)
+var _sent_intensity: float = 0.0
+var _prev_speed: float = 0.0
+var _prev_vel: Vector3 = Vector3.ZERO
 
 
 func setup(p: Player) -> void:
@@ -61,17 +71,18 @@ func _physics_process(delta: float) -> void:
 	_yaw_rate = lerpf(_yaw_rate, angle_difference(_prev_yaw, yaw) / maxf(delta, 0.0001), 0.35)
 	_prev_yaw = yaw
 	_dust_cd = maxf(_dust_cd - delta, 0.0)
-	var grounded: bool = _grounded()
+	grounded = _grounded()
 	if not _local:
 		_remote_landing(grounded)
 	var h: Vector2 = Vector2(player.velocity.x, player.velocity.z)
 	var speed: float = h.length()
+	_track_motion(h, speed, delta)
 	if player.mantling or player.knocked_out or player.suit != null:
 		_stride_acc = 0.0
 	elif grounded and speed > 1.0:
 		var sc: float = player.body_scale
-		var running: bool = speed > 7.2 * MovementTuning.speed_scale_for(sc)
-		var stride: float = (STRIDE_RUN if running else STRIDE_WALK) * pow(sc, 0.8)
+		var running: bool = speed > 6.4 * MovementTuning.speed_scale_for(sc)
+		var stride: float = (STRIDE_RUN if speed > 3.2 * MovementTuning.speed_scale_for(sc) else STRIDE_WALK) * pow(sc, 0.8)
 		if player.sliding:
 			stride = 99.0
 		_stride_acc += speed * delta
@@ -85,6 +96,39 @@ func _physics_process(delta: float) -> void:
 		_dust_cd = 0.12
 		DustFx.puff(get_tree(), player.global_position, 0.25, player.body_scale, -Vector3(player.velocity.x, 0, player.velocity.z))
 	_was_grounded = grounded
+
+
+## Sprint intensity, forward acceleration (start/stop pitch) and the upper-body lead, for every peer from the velocity.
+func _track_motion(h: Vector2, speed: float, delta: float) -> void:
+	var m: MovementTuning = player.tuning
+	var ss: float = MovementTuning.speed_scale_for(player.body_scale)
+	var lo: float = m.walk_speed * ss
+	var hi: float = m.sprint_speed * ss
+	var want_k: float = clampf((speed - lo) / maxf(hi - lo, 0.1), 0.0, 1.0) if grounded and not player.sliding else 0.0
+	var tc: float = m.cam_fov_in if want_k > sprint_intensity else m.cam_fov_out
+	sprint_intensity = lerpf(sprint_intensity, want_k, 1.0 - exp(-3.0 * delta / tc))
+	if sprint_intensity < 0.01:
+		sprint_intensity = 0.0
+	if _local and (absf(sprint_intensity - _sent_intensity) > 0.02 or (sprint_intensity == 0.0 and _sent_intensity != 0.0)):
+		_sent_intensity = sprint_intensity
+		sprint_intensity_changed.emit(sprint_intensity)
+	# Forward acceleration along the facing, smoothed over about 0.1 s.
+	var fwd: Vector3 = -player.global_basis.z
+	var dv: Vector3 = (player.velocity - _prev_vel) / maxf(delta, 0.0001)
+	_prev_vel = player.velocity
+	accel_fwd = lerpf(accel_fwd, clampf(dv.x * fwd.x + dv.z * fwd.z, -60.0, 60.0), 1.0 - exp(-14.0 * delta))
+	# Stop settle: a small dip when a jog or sprint ends on the ground.
+	if grounded and _prev_speed > 4.0 and speed < 1.0:
+		_squash_v += clampf(_prev_speed / 8.0, 0.4, 1.0) * 1.1
+		if _prev_speed > 6.5:
+			DustFx.puff(get_tree(), player.global_position, 0.35, player.body_scale, Vector3(player.velocity.x, 0, player.velocity.z) + fwd * -1.0)
+	_prev_speed = speed
+	# Upper body leads the turn: the chest already faces the heading while the hips catch up.
+	var want_lead: float = 0.0
+	if speed > 0.8 and grounded and not player.sliding and not player.mantling:
+		var heading: float = atan2(-h.x, -h.y)
+		want_lead = clampf(angle_difference(player.rotation.y, heading) * m.upper_body_lead, -m.upper_body_lead_max, m.upper_body_lead_max)
+	lead_yaw = lerpf(lead_yaw, want_lead, 1.0 - exp(-16.0 * delta))
 
 
 func _grounded() -> bool:
@@ -120,7 +164,9 @@ func _step(running: bool) -> void:
 	if player.crouching:
 		vol -= 6.0
 	var pitch: float = clampf(pow(sc, -0.4), 0.6, 1.5) * randf_range(0.95, 1.05)
-	Sfx.step(_surface, running, vol, pitch)
+	Sfx.step(_surface, running, vol + (0.0 if _local else dist * 0.55), pitch, null if _local else player) # teammates: 3D at their feet (audio hook; the director does the falloff)
+	if sprint_intensity > 0.5 and dist < 25.0:
+		DustFx.puff(get_tree(), player.global_position, 0.2 + 0.2 * sprint_intensity, sc, -Vector3(player.velocity.x, 0, player.velocity.z))
 	if sc >= STOMP_SCALE and dist < 25.0:
 		CameraShake.add(0.16 * (1.0 - dist / 25.0) * clampf(sc / 2.5, 0.0, 1.0))
 		DustFx.puff(get_tree(), player.global_position, 0.4, sc)
@@ -134,7 +180,7 @@ func _on_landed(fall_speed: float) -> void:
 	_surface = _surface_under()
 	var dist: float = _listener_distance()
 	if dist < MAX_AUDIBLE:
-		Sfx.land(_surface, -4.0 + 8.0 * k + 6.0 * log(maxf(sc, 0.2)) / log(2.0) - dist * 0.55, clampf(pow(sc, -0.4), 0.6, 1.5))
+		Sfx.land(_surface, -4.0 + 8.0 * k + 6.0 * log(maxf(sc, 0.2)) / log(2.0) - (dist * 0.55 if _local else 0.0), clampf(pow(sc, -0.4), 0.6, 1.5), null if _local else player)
 	if fall_speed > 5.0:
 		DustFx.puff(get_tree(), player.global_position, k, sc)
 	if _local:
@@ -170,14 +216,16 @@ func _process(delta: float) -> void:
 	# Lean: into turns (roll) and forward with speed (pitch); back when sliding.
 	var v: Vector3 = player.velocity
 	var speed: float = Vector2(v.x, v.z).length()
+	var jog_k: float = clampf(speed / maxf(m.walk_speed, 0.1), 0.0, 1.0)
 	var want_roll: float = clampf(_yaw_rate * 0.05 * clampf(speed / 6.0, 0.0, 1.5), -m.lean_max, m.lean_max)
-	var want_pitch: float = -clampf(speed / 9.0, 0.0, 1.0) * 0.1
+	var want_pitch: float = -(0.04 * jog_k + m.sprint_pitch * sprint_intensity) - clampf(accel_fwd * m.accel_pitch, -0.14, 0.14)
 	if player.sliding:
 		want_pitch = 0.45
 	elif player.mantling:
 		want_pitch = -0.25
-	_lean_roll = lerpf(_lean_roll, want_roll, 1.0 - exp(-9.0 * delta))
-	_lean_pitch = lerpf(_lean_pitch, want_pitch, 1.0 - exp(-9.0 * delta))
+	var k: float = 1.0 - exp(-3.0 * delta / maxf(m.lean_smooth, 0.02))
+	_lean_roll = lerpf(_lean_roll, want_roll, k)
+	_lean_pitch = lerpf(_lean_pitch, want_pitch, k)
 	crew.rotation = Vector3(_lean_pitch, 0.0, _lean_roll)
 
 

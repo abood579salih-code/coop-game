@@ -72,89 +72,89 @@ shadow_color = Color(0.05882353, 0.101960786, 0.22745098, 0.9)
 shadow_size = 1
 shadow_offset = Vector2(8, 8)
 
-[node name="Lobby" type="Control" unique_id=499405115]
+[node name="Lobby" type="Control" unique_id=1233631682]
 layout_mode = 3
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 theme = ExtResource("1_manbf")
 
-[node name="Background" type="ColorRect" parent="." unique_id=440857628]
+[node name="Background" type="ColorRect" parent="." unique_id=1538327638]
 material = SubResource("ShaderMaterial_ktqa0")
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 
-[node name="Center" type="CenterContainer" parent="." unique_id=1799037575]
+[node name="Center" type="CenterContainer" parent="." unique_id=1515671338]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 
-[node name="@VBoxContainer@19" type="VBoxContainer" parent="Center" unique_id=1390155579]
+[node name="@VBoxContainer@19" type="VBoxContainer" parent="Center" unique_id=1017868564]
 custom_minimum_size = Vector2(1120, 0)
 layout_mode = 2
 theme_override_constants/separation = 22
 
-[node name="Header" type="HBoxContainer" parent="Center/@VBoxContainer@19" unique_id=1365923319]
+[node name="Header" type="HBoxContainer" parent="Center/@VBoxContainer@19" unique_id=1234698402]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="CrewLabel" type="Label" parent="Center/@VBoxContainer@19/Header" unique_id=1340633422]
+[node name="CrewLabel" type="Label" parent="Center/@VBoxContainer@19/Header" unique_id=647204430]
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
 text = "THE CREW  3/4"
 
-[node name="@Control@20" type="Control" parent="Center/@VBoxContainer@19/Header" unique_id=1592172343]
+[node name="@Control@20" type="Control" parent="Center/@VBoxContainer@19/Header" unique_id=774719162]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Address" type="PanelContainer" parent="Center/@VBoxContainer@19/Header" unique_id=1711975153]
+[node name="Address" type="PanelContainer" parent="Center/@VBoxContainer@19/Header" unique_id=636077374]
 layout_mode = 2
 theme_type_variation = &"HudPanel"
 
-[node name="@Label@21" type="Label" parent="Center/@VBoxContainer@19/Header/Address" unique_id=1306973718]
+[node name="@Label@21" type="Label" parent="Center/@VBoxContainer@19/Header/Address" unique_id=66007992]
 layout_mode = 2
 theme_type_variation = &"HudLabel"
 text = "Hosting on 100.64.0.12 : 7777"
 
-[node name="Cards" type="HBoxContainer" parent="Center/@VBoxContainer@19" unique_id=1514902149]
+[node name="Cards" type="HBoxContainer" parent="Center/@VBoxContainer@19" unique_id=1013189611]
 layout_mode = 2
 theme_override_constants/separation = 22
 alignment = 1
 
-[node name="Player1" type="PanelContainer" parent="Center/@VBoxContainer@19/Cards" unique_id=585321162]
+[node name="Player1" type="PanelContainer" parent="Center/@VBoxContainer@19/Cards" unique_id=1956973652]
 custom_minimum_size = Vector2(250, 330)
 layout_mode = 2
 theme_type_variation = &"CardPanel"
 theme_override_styles/panel = SubResource("StyleBoxFlat_1a83q")
 
-[node name="@VBoxContainer@22" type="VBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player1" unique_id=1645163295]
+[node name="@VBoxContainer@22" type="VBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player1" unique_id=474424400]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="@HBoxContainer@23" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22" unique_id=2115271703]
+[node name="@HBoxContainer@23" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22" unique_id=1309455481]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="@Label@24" type="Label" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/@HBoxContainer@23" unique_id=1524195428]
+[node name="@Label@24" type="Label" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/@HBoxContainer@23" unique_id=1756729176]
 layout_mode = 2
 theme_type_variation = &"SubHeaderLabel"
 theme_override_colors/font_color = Color(0.9019608, 0.22352941, 0.27450982, 1)
 text = "P1"
 
-[node name="@Control@25" type="Control" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/@HBoxContainer@23" unique_id=1581319953]
+[node name="@Control@25" type="Control" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/@HBoxContainer@23" unique_id=9468880]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="HostCrown" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/@HBoxContainer@23" unique_id=451135524]
+[node name="HostCrown" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/@HBoxContainer@23" unique_id=1825790828]
 custom_minimum_size = Vector2(36, 36)
 layout_mode = 2
 texture = ExtResource("3_dwnea")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Portrait" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22" unique_id=629515350]
+[node name="Portrait" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22" unique_id=1427360112]
 modulate = Color(0.9019608, 0.22352941, 0.27450982, 1)
 custom_minimum_size = Vector2(110, 110)
 layout_mode = 2
@@ -163,75 +163,75 @@ texture = ExtResource("4_2yrpb")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="NameLabel" type="Label" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22" unique_id=1391707048]
+[node name="NameLabel" type="Label" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22" unique_id=494295370]
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
 theme_override_font_sizes/font_size = 36
 text = "Kiko"
 horizontal_alignment = 1
 
-[node name="Powers" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22" unique_id=1627787006]
+[node name="Powers" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22" unique_id=1854209101]
 layout_mode = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="@TextureRect@26" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/Powers" unique_id=1627829628]
+[node name="@TextureRect@26" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/Powers" unique_id=1347152819]
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 texture = ExtResource("5_2m6n2")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@TextureRect@27" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/Powers" unique_id=1759768410]
+[node name="@TextureRect@27" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/Powers" unique_id=425273108]
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 texture = ExtResource("5_2m6n2")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Status" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22" unique_id=31026926]
+[node name="Status" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22" unique_id=1245785957]
 layout_mode = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="@TextureRect@28" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/Status" unique_id=480866827]
+[node name="@TextureRect@28" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/Status" unique_id=566315828]
 custom_minimum_size = Vector2(30, 30)
 layout_mode = 2
 texture = ExtResource("6_1p3ux")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@29" type="Label" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/Status" unique_id=1662830529]
+[node name="@Label@29" type="Label" parent="Center/@VBoxContainer@19/Cards/Player1/@VBoxContainer@22/Status" unique_id=827090021]
 layout_mode = 2
 theme_type_variation = &"HudLabel"
 theme_override_colors/font_color = Color(0.41960785, 0.8509804, 0.40784314, 1)
 text = "READY!"
 
-[node name="Player2" type="PanelContainer" parent="Center/@VBoxContainer@19/Cards" unique_id=1863412896]
+[node name="Player2" type="PanelContainer" parent="Center/@VBoxContainer@19/Cards" unique_id=404747064]
 custom_minimum_size = Vector2(250, 330)
 layout_mode = 2
 theme_type_variation = &"CardPanel"
 theme_override_styles/panel = SubResource("StyleBoxFlat_5yyjf")
 
-[node name="@VBoxContainer@30" type="VBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player2" unique_id=1044098214]
+[node name="@VBoxContainer@30" type="VBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player2" unique_id=1237833650]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="@HBoxContainer@31" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30" unique_id=504730486]
+[node name="@HBoxContainer@31" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30" unique_id=2126243344]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="@Label@32" type="Label" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/@HBoxContainer@31" unique_id=2046580609]
+[node name="@Label@32" type="Label" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/@HBoxContainer@31" unique_id=2113753554]
 layout_mode = 2
 theme_type_variation = &"SubHeaderLabel"
 theme_override_colors/font_color = Color(0.9607843, 0.72156864, 0, 1)
 text = "P2"
 
-[node name="@Control@33" type="Control" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/@HBoxContainer@31" unique_id=1737554289]
+[node name="@Control@33" type="Control" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/@HBoxContainer@31" unique_id=962252475]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Portrait" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30" unique_id=1016359379]
+[node name="Portrait" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30" unique_id=427682394]
 modulate = Color(0.9607843, 0.72156864, 0, 1)
 custom_minimum_size = Vector2(110, 110)
 layout_mode = 2
@@ -240,75 +240,75 @@ texture = ExtResource("4_2yrpb")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="NameLabel" type="Label" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30" unique_id=1582330080]
+[node name="NameLabel" type="Label" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30" unique_id=1522087027]
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
 theme_override_font_sizes/font_size = 36
 text = "Moth"
 horizontal_alignment = 1
 
-[node name="Powers" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30" unique_id=358610553]
+[node name="Powers" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30" unique_id=215979084]
 layout_mode = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="@TextureRect@34" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/Powers" unique_id=798380492]
+[node name="@TextureRect@34" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/Powers" unique_id=11467676]
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 texture = ExtResource("5_2m6n2")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@TextureRect@35" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/Powers" unique_id=649222070]
+[node name="@TextureRect@35" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/Powers" unique_id=734925109]
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 texture = ExtResource("5_2m6n2")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Status" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30" unique_id=1274907315]
+[node name="Status" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30" unique_id=674389478]
 layout_mode = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="@TextureRect@36" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/Status" unique_id=924600856]
+[node name="@TextureRect@36" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/Status" unique_id=771862327]
 custom_minimum_size = Vector2(30, 30)
 layout_mode = 2
 texture = ExtResource("6_1p3ux")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@37" type="Label" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/Status" unique_id=317833697]
+[node name="@Label@37" type="Label" parent="Center/@VBoxContainer@19/Cards/Player2/@VBoxContainer@30/Status" unique_id=772567696]
 layout_mode = 2
 theme_type_variation = &"HudLabel"
 theme_override_colors/font_color = Color(0.41960785, 0.8509804, 0.40784314, 1)
 text = "READY!"
 
-[node name="Player3" type="PanelContainer" parent="Center/@VBoxContainer@19/Cards" unique_id=1597675577]
+[node name="Player3" type="PanelContainer" parent="Center/@VBoxContainer@19/Cards" unique_id=698409516]
 custom_minimum_size = Vector2(250, 330)
 layout_mode = 2
 theme_type_variation = &"CardPanel"
 theme_override_styles/panel = SubResource("StyleBoxFlat_n1jiu")
 
-[node name="@VBoxContainer@38" type="VBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player3" unique_id=21762037]
+[node name="@VBoxContainer@38" type="VBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player3" unique_id=1213713654]
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="@HBoxContainer@39" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38" unique_id=1446070899]
+[node name="@HBoxContainer@39" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38" unique_id=270332421]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="@Label@40" type="Label" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/@HBoxContainer@39" unique_id=35675316]
+[node name="@Label@40" type="Label" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/@HBoxContainer@39" unique_id=1428013566]
 layout_mode = 2
 theme_type_variation = &"SubHeaderLabel"
 theme_override_colors/font_color = Color(0.29803923, 0.7882353, 0.9411765, 1)
 text = "P3"
 
-[node name="@Control@41" type="Control" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/@HBoxContainer@39" unique_id=233022420]
+[node name="@Control@41" type="Control" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/@HBoxContainer@39" unique_id=248236392]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Portrait" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38" unique_id=1782044220]
+[node name="Portrait" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38" unique_id=1489418189]
 modulate = Color(0.29803923, 0.7882353, 0.9411765, 1)
 custom_minimum_size = Vector2(110, 110)
 layout_mode = 2
@@ -317,60 +317,60 @@ texture = ExtResource("4_2yrpb")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="NameLabel" type="Label" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38" unique_id=1143888974]
+[node name="NameLabel" type="Label" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38" unique_id=2042977743]
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
 theme_override_font_sizes/font_size = 36
 text = "Dr. Dee"
 horizontal_alignment = 1
 
-[node name="Powers" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38" unique_id=972225729]
+[node name="Powers" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38" unique_id=1581589304]
 layout_mode = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="@TextureRect@42" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/Powers" unique_id=1601910876]
+[node name="@TextureRect@42" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/Powers" unique_id=1289485881]
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 texture = ExtResource("5_2m6n2")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@TextureRect@43" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/Powers" unique_id=1796588703]
+[node name="@TextureRect@43" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/Powers" unique_id=818835086]
 custom_minimum_size = Vector2(40, 40)
 layout_mode = 2
 texture = ExtResource("5_2m6n2")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Status" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38" unique_id=1147471139]
+[node name="Status" type="HBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38" unique_id=952775395]
 layout_mode = 2
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="@TextureRect@44" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/Status" unique_id=551963983]
+[node name="@TextureRect@44" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/Status" unique_id=1886680055]
 custom_minimum_size = Vector2(30, 30)
 layout_mode = 2
 texture = ExtResource("7_kij81")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@45" type="Label" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/Status" unique_id=50207818]
+[node name="@Label@45" type="Label" parent="Center/@VBoxContainer@19/Cards/Player3/@VBoxContainer@38/Status" unique_id=2147037384]
 layout_mode = 2
 theme_type_variation = &"SubtleLabel"
 text = "Picking a cape..."
 
-[node name="Player4" type="PanelContainer" parent="Center/@VBoxContainer@19/Cards" unique_id=25451859]
+[node name="Player4" type="PanelContainer" parent="Center/@VBoxContainer@19/Cards" unique_id=1062188631]
 custom_minimum_size = Vector2(250, 330)
 layout_mode = 2
 theme_type_variation = &"EmptyCardPanel"
 
-[node name="@VBoxContainer@46" type="VBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player4" unique_id=2143059425]
+[node name="@VBoxContainer@46" type="VBoxContainer" parent="Center/@VBoxContainer@19/Cards/Player4" unique_id=353863172]
 layout_mode = 2
 theme_override_constants/separation = 10
 alignment = 1
 
-[node name="@TextureRect@47" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player4/@VBoxContainer@46" unique_id=515419415]
+[node name="@TextureRect@47" type="TextureRect" parent="Center/@VBoxContainer@19/Cards/Player4/@VBoxContainer@46" unique_id=1157067774]
 modulate = Color(1, 0.9647059, 0.8784314, 0.25)
 custom_minimum_size = Vector2(90, 90)
 layout_mode = 2
@@ -379,40 +379,40 @@ texture = ExtResource("4_2yrpb")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="@Label@48" type="Label" parent="Center/@VBoxContainer@19/Cards/Player4/@VBoxContainer@46" unique_id=1269408597]
+[node name="@Label@48" type="Label" parent="Center/@VBoxContainer@19/Cards/Player4/@VBoxContainer@46" unique_id=736714858]
 layout_mode = 2
 theme_type_variation = &"SubtleLabel"
 text = "Waiting for a hero..."
 horizontal_alignment = 1
 autowrap_mode = 2
 
-[node name="Hint" type="Label" parent="Center/@VBoxContainer@19" unique_id=837667646]
+[node name="Hint" type="Label" parent="Center/@VBoxContainer@19" unique_id=61607206]
 layout_mode = 2
 theme_type_variation = &"SubtleLabel"
 text = "Powers are stolen in the vault. Everyone starts with empty slots."
 horizontal_alignment = 1
 
-[node name="Bottom" type="HBoxContainer" parent="Center/@VBoxContainer@19" unique_id=426334595]
+[node name="Bottom" type="HBoxContainer" parent="Center/@VBoxContainer@19" unique_id=2086155823]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="LeaveButton" type="Button" parent="Center/@VBoxContainer@19/Bottom" unique_id=1917480576]
+[node name="LeaveButton" type="Button" parent="Center/@VBoxContainer@19/Bottom" unique_id=208659549]
 custom_minimum_size = Vector2(180, 64)
 layout_mode = 2
 theme_type_variation = &"GhostButton"
 text = "LEAVE"
 
-[node name="@Control@49" type="Control" parent="Center/@VBoxContainer@19/Bottom" unique_id=517470581]
+[node name="@Control@49" type="Control" parent="Center/@VBoxContainer@19/Bottom" unique_id=131559352]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="ReadyButton" type="Button" parent="Center/@VBoxContainer@19/Bottom" unique_id=35774643]
+[node name="ReadyButton" type="Button" parent="Center/@VBoxContainer@19/Bottom" unique_id=323212716]
 custom_minimum_size = Vector2(200, 64)
 layout_mode = 2
 theme_type_variation = &"GhostButton"
 text = "READY"
 
-[node name="StartButton" type="Button" parent="Center/@VBoxContainer@19/Bottom" unique_id=14436960]
+[node name="StartButton" type="Button" parent="Center/@VBoxContainer@19/Bottom" unique_id=761039424]
 custom_minimum_size = Vector2(320, 64)
 layout_mode = 2
 text = "START THE HEIST"

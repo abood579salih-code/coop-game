@@ -1,98 +1,90 @@
 class_name Hud
-extends CanvasLayer
-## Minimal HUD (CAPERS theme): player list (top left), phase + collapse timer + alarm (top center), FPS (top right),
-## your two power slots (bottom).
+extends ScaledLayer
+## The in-heist HUD (docs/UX_DIRECTION.md section 3). Builds every piece in code on a 1920x1080 design canvas:
+## objective tracker and hint chip (top left), world waypoint, alarm pips and collapse watch (top centre), crew strip (top right).
+## Power slots, prompts and toasts live in PromptHud (game/input/). Reads game state only.
 
-const REFRESH: float = 0.2
-
-@onready var _players: RichTextLabel = $Players
-@onready var _phase: Label = $Phase
-@onready var _fps: Label = $Fps
-@onready var _powers: Label = $Powers
-
-var _accum: float = 0.0
-var _local: Player
-var _timer: Label
+var tracker: ObjectiveTracker
+var waypoint: WaypointLayer
+var alarm: AlarmMeter
+var watch: WatchTimer
+var crew: CrewStrip
+var plates: NameplateLayer
+var vignette: ColorRect
+var eyes: GuardEyes
+var knock: KnockoutOverlay
+var _fps: Label
+var demo: Dictionary = {} ## HudDemo screenshots only
 
 
 func _ready() -> void:
-	_phase.theme_type_variation = &"HudLabel"
-	_fps.theme_type_variation = &"HudSmallLabel"
-	_powers.theme_type_variation = &"HudLabel"
-	_timer = Label.new()
-	_timer.theme_type_variation = &"BigNumberLabel"
-	_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_timer)
-	_timer.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_timer.position.y = 34.0
-	_timer.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_players.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_players.size = Vector2(300, 140)
-	_players.position = Vector2(12, 10)
-	_players.bbcode_enabled = true
-	_players.fit_content = true
-	_players.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_phase.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_phase.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_phase.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_fps.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_powers.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_powers.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_powers.position.y -= 24
-	Net.player_joined.connect(func(_id: int, _i: Dictionary) -> void: _refresh_players())
-	Net.player_left.connect(func(_id: int) -> void: _refresh_players())
-	Game.phase_changed.connect(func(_p: Game.Phase) -> void: _refresh_phase())
-	_refresh_players()
-	_refresh_phase()
+	layer = 4
+	HudSettings.ensure_loaded()
+	make_root()
+	vignette = ColorRect.new()
+	vignette.name = "AlarmVignette"
+	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vm: ShaderMaterial = ShaderMaterial.new()
+	vm.shader = preload("res://ui_theme/shaders/vignette.gdshader")
+	vignette.material = vm
+	root.add_child(vignette)
+	plates = NameplateLayer.new()
+	plates.name = "Nameplates"
+	plates.layer = self
+	root.add_child(plates)
+	knock = KnockoutOverlay.new()
+	knock.name = "Knockout"
+	add_child(knock)
+	eyes = GuardEyes.new()
+	eyes.name = "GuardEyes"
+	eyes.layer = self
+	root.add_child(eyes)
+	waypoint = WaypointLayer.new()
+	waypoint.name = "Waypoint"
+	waypoint.layer = self
+	root.add_child(waypoint)
+	tracker = ObjectiveTracker.new()
+	tracker.name = "Objectives"
+	root.add_child(tracker)
+	alarm = AlarmMeter.new()
+	alarm.name = "Alarm"
+	alarm.vignette = vignette
+	root.add_child(alarm)
+	watch = WatchTimer.new()
+	watch.name = "Watch"
+	root.add_child(watch)
+	crew = CrewStrip.new()
+	crew.name = "Crew"
+	root.add_child(crew)
+	_fps = Comic.label(root, "", &"HudMinor")
+	_fps.visible = false
+	_layout()
+	if Cli.has("hud-demo"):
+		var d: HudDemo = HudDemo.new()
+		d.hud = self
+		add_child(d)
 
 
-func _process(delta: float) -> void:
-	_accum += delta
-	if _accum < REFRESH:
-		return
-	_accum = 0.0
-	_fps.text = "%d FPS" % Engine.get_frames_per_second()
-	if _local == null or not is_instance_valid(_local):
-		_local = _find_local_player()
-	_powers.text = _power_text()
-	_refresh_phase()
+func _on_rescaled() -> void:
+	if tracker != null:
+		_layout()
 
 
-func _find_local_player() -> Player:
-	for n: Node in get_tree().get_nodes_in_group(&"players"):
-		var p: Player = n as Player
-		if p != null and p.is_multiplayer_authority():
-			return p
-	return null
+func _layout() -> void:
+	var r: Rect2 = safe_rect()
+	tracker.position = r.position
+	var cs: Vector2 = canvas_size()
+	watch.position = Vector2((cs.x - watch.custom_minimum_size.x) * 0.5, r.position.y)
+	alarm.position = Vector2((cs.x - 3.0 * 58.0) * 0.5, r.position.y + (WatchTimer.FACE + 10.0 if watch.visible else 0.0))
+	crew.position = Vector2(r.end.x - 280.0, r.position.y)
+	crew.size.x = 280.0
+	crew.custom_minimum_size.x = 280.0
+	_fps.position = Vector2(r.end.x - 90.0, r.end.y - 30.0)
 
 
-func _power_text() -> String:
-	if _local == null:
-		return ""
-	var parts: PackedStringArray = []
-	for i: int in Player.SLOT_COUNT:
-		parts.append("[%d] %s" % [i + 1, _local.powers.slot_status(i)])
-	var text: String = "   ".join(parts)
-	if _local.powers.fusion_def != null:
-		text = "FUSION %s %.0fs\n" % [_local.powers.fusion_def.display_name, _local.powers.fusion_left] + text
-	return "KNOCKED OUT - wait for a teammate\n" + text if _local.knocked_out else text
-
-
-func _refresh_players() -> void:
-	var text: String = ""
-	for id: int in Net.players:
-		var color: Color = Mats.PALETTE[Mats.PLAYER_COLORS[Net.get_color_index(id) % Mats.PLAYER_COLORS.size()]]
-		text += "[color=#%s]%s[/color]%s\n" % [color.to_html(false), Net.get_player_name(id), " (host)" if id == 1 else ""]
-	_players.text = text
-
-
-func _refresh_phase() -> void:
-	var text: String = Game.phase_name()
-	if Game.alarm_level > 0:
-		text += "  ALARM %d" % Game.alarm_level
-	if Game.planted_escape != "":
-		text += "  (escape: %s)" % Game.planted_escape
-	_phase.text = text
-	_timer.text = "%d" % int(ceilf(Game.collapse_time_left)) if Game.phase == Game.Phase.GETAWAY else ""
+func _process(_delta: float) -> void:
+	_layout() # cheap: a few position assignments; keeps the alarm pips under the watch when it appears
+	_fps.visible = HudSettings.show_fps
+	if _fps.visible:
+		_fps.text = "%d FPS" % Engine.get_frames_per_second()

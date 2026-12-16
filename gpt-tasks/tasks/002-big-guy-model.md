@@ -1,4 +1,4 @@
-Status: TODO
+Status: DONE (PR #32)
 
 # 002: The Big Guy henchman suit
 

@@ -6,13 +6,14 @@ extends Control
 
 signal closed
 
-const OCULUS_LINE: String = "\"Oculus Audio Pack 01\" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0. Some sounds were renamed or pitch-shifted."
+const OCULUS_LINE: String = "\"Oculus Audio Pack 01\" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0. Some sounds were renamed, trimmed, layered, filtered, or pitch-shifted."
 const KENNEY_LINE: String = "Sound effects by Kenney (www.kenney.nl), CC0."
 const OWN_AUDIO_LINE: String = "CAPERS music loops and alarm siren: original, synthesized for this game, CC0."
 const MUSIC_LINE: String = "Music: original CAPERS soundtrack, CC0, rendered with the FluidR3_GM soundfont by Frank Wen."
 const FONT_LINES: Array[String] = [
 	"Bangers by Vernon Adams, SIL Open Font License 1.1.",
 	"Nunito by Vernon Adams, Cyreal and Jacques Le Bailly, SIL Open Font License 1.1.",
+	"Barlow Condensed by The Barlow Project Authors, SIL Open Font License 1.1.",
 ]
 const ENGINE_LINE: String = "Made with Godot Engine (MIT license), godotengine.org."
 

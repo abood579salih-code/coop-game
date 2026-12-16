@@ -12,7 +12,9 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 Log="*res://autoload/Log.gd"
 Net="*res://autoload/Net.gd"
 Game="*res://autoload/Game.gd"
+NetGuard="*res://net_extra/net_guard.gd"
 Gfx="*res://render/graphics_settings.gd"
+Moments="*res://moments/moments.gd"
 
 [display]
 
@@ -99,6 +101,11 @@ quick_chat={
 "events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":0,"physical_keycode":84,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null), Object(InputEventJoypadButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"button_index":14,"pressure":0.0,"pressed":true,"script":null)]
 }
 
+[navigation]
+
+3d/default_cell_size=0.125
+3d/default_cell_height=0.125
+
 [physics]
 
 3d/physics_engine="Jolt Physics"
@@ -118,3 +125,6 @@ lights_and_shadows/positional_shadow/atlas_size=4096
 reflections/sky_reflections/roughness_layers=6
 reflections/reflection_atlas/reflection_size=256
 reflections/reflection_atlas/reflection_count=24
+lights_and_shadows/contact_shadow/enabled=true
+lights_and_shadows/multi_bounce_occlusion/enabled=true
+anti_aliasing/quality/use_debanding=true

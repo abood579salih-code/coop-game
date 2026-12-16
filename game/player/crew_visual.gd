@@ -24,6 +24,7 @@ var index: int
 var powered := false
 var fusion: StringName = &""
 var model: Node3D
+var lead: UpperBodyLead ## upper-body turn lead, fed from PlayerFeel.lead_yaw
 var _phased := false
 var _special_time := 0.0
 var _length: float
@@ -46,8 +47,12 @@ func setup(player: Player) -> bool:
 		return false
 	add_child(model)
 	skeleton = skeletons[0] as Skeleton3D
-	for clip: StringName in [&"idle", &"run"]:
-		animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	for clip: StringName in [&"idle", &"run", &"walk", &"jog", &"sprint", &"fall", &"crouch_idle", &"crouch_walk", &"knocked_out"]:
+		if animator.has_animation(clip):
+			animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	lead = UpperBodyLead.new()
+	lead.name = "UpperBodyLead"
+	skeleton.add_child(lead)
 	animator.play(&"idle")
 	var head := _mount(&"Head")
 	var chest := _mount(&"Chest")
@@ -133,6 +138,7 @@ func play_high_five() -> void:
 
 
 func _special(clip: StringName) -> void:
+	animator.speed_scale = 1.0
 	animator.play(clip, 0.08)
 	_special_time = animator.get_animation(clip).length - 0.09
 
@@ -146,19 +152,124 @@ func _process(delta: float) -> void:
 			_special(&"high_five")
 	if actor.knocked_out:
 		_special_time = 0
-		animator.pause()
+		_shot_left = 0.0
+		_was_down = true
+		if has_clip(&"knocked_out"):
+			animator.speed_scale = 1.0
+			if animator.assigned_animation != &"knocked_out":
+				animator.play(&"knocked_out", 0.2)
+		else:
+			animator.pause()
 		return
+	if _was_down:
+		_was_down = false
+		animator.speed_scale = 1.0
+		if has_clip(&"get_up"):
+			_start_shot(&"get_up", 0.1)
+		elif animator.assigned_animation != &"": 
+			animator.play()
 	if _special_time > 0:
 		_special_time -= delta
 		return
 	if not _on_screen or not actor.is_visible_in_tree():
 		return
-	var clip: StringName = &"idle"
-	if absf(actor.velocity.y) > 0.15 and not actor.is_on_floor():
-		clip = &"jump"
-	elif actor.velocity.length_squared() > 0.09:
-		clip = &"run"
+	_locomotion(delta)
+
+
+# --- locomotion ---------------------------------------------------------------
+# Clip names the system picks up when GPT's task 019 lands (all optional, each falls back to what exists today):
+# walk jog sprint start stop turn_180 jump_start fall land_soft land_hard crouch_idle crouch_walk slide mantle.
+# Today only idle/run/jump exist: `run` is played at speed / run_clip_speed so the feet match the ground, slower for a
+# walk and faster for a sprint; the body language (lean, start/stop pitch, upper-body lead, camera bob, dust) is procedural.
+const ONE_SHOT_MIN_SPEED := {&"stop": 5.0}
+var _loco: StringName = &"idle"
+var _grounded_prev := true
+var _air_time := 0.0
+var _shot_left := 0.0
+var _shot_clip: StringName = &""
+var _speed_prev := 0.0
+var _was_down := false
+
+
+func has_clip(clip: StringName) -> bool:
+	return animator != null and animator.has_animation(clip)
+
+
+func _locomotion(delta: float) -> void:
+	var m: MovementTuning = actor.tuning
+	var feel: PlayerFeel = actor.feel
+	var grounded: bool = feel.grounded if feel != null else actor.is_on_floor()
+	var speed: float = Vector2(actor.velocity.x, actor.velocity.z).length() / MovementTuning.speed_scale_for(actor.body_scale)
+	if lead != null:
+		lead.yaw = feel.lead_yaw if feel != null else 0.0
+	var have: Array = []
+	for c: StringName in [&"walk", &"jog", &"sprint", &"crouch_idle", &"crouch_walk"]:
+		if has_clip(c):
+			have.append(c)
+	# One-shots (stop, turn, land) finish, then locomotion resumes.
+	if _shot_left > 0.0:
+		_shot_left -= delta
+		if actor.mantling or actor.sliding or not grounded or speed > 2.5:
+			_shot_left = 0.0
+		else:
+			return
+	if grounded and not _grounded_prev and has_clip(&"land_soft") and speed < 3.0:
+		var hard: bool = _air_time > 0.75 and has_clip(&"land_hard")
+		_start_shot(&"land_hard" if hard else &"land_soft", 0.1)
+	elif grounded and _grounded_prev and speed < 1.0 and _speed_prev > ONE_SHOT_MIN_SPEED[&"stop"] and has_clip(&"stop"):
+		_start_shot(&"stop", 0.12)
+	elif grounded and speed < 1.0 and _speed_prev < 1.0 and has_clip(&"turn_180") and feel != null and not actor.crouching \
+			and absf(angle_difference(actor.rotation.y, actor.face_yaw_target)) > 2.2 and actor.is_multiplayer_authority():
+		_start_shot(&"turn_180", 0.1)
+	_grounded_prev = grounded
+	_air_time = 0.0 if grounded else _air_time + delta
+	_speed_prev = speed
+	if _shot_left > 0.0:
+		return
+	var clip: StringName
+	var rate: float = 1.0
+	if actor.mantling and has_clip(&"mantle"):
+		clip = &"mantle"
+	elif actor.sliding and has_clip(&"slide"):
+		clip = &"slide"
+	elif not grounded and absf(actor.velocity.y) > 0.15:
+		if has_clip(&"fall") and (actor.velocity.y < 1.0 or not has_clip(&"jump_start")):
+			clip = &"fall"
+		elif has_clip(&"jump_start") and actor.velocity.y >= 1.0:
+			clip = &"jump_start"
+		else:
+			clip = &"jump"
+	elif actor.sliding or actor.mantling:
+		clip = &"idle" # pose comes from PlayerFeel's pitch
+	else:
+		var pick: Dictionary = Gait.pick_ground(speed, actor.crouching, have, m, _loco)
+		clip = pick["clip"]
+		rate = pick["rate"]
+	var fade: float = m.xfade_air if clip in [&"jump", &"jump_start", &"fall", &"mantle"] else m.xfade_loco
 	if animator.assigned_animation != clip:
-		animator.play(clip, 0.1)
+		_play_loop(clip, fade)
 	elif not animator.is_playing() and clip != &"jump":
 		animator.play(clip)
+	animator.speed_scale = rate
+	_loco = clip
+
+
+func _start_shot(clip: StringName, fade: float) -> void:
+	_shot_clip = clip
+	var a: Animation = animator.get_animation(clip)
+	animator.speed_scale = 1.0
+	animator.play(clip, fade)
+	_shot_left = a.length
+	_loco = clip
+
+
+## Crossfade to a looping clip, carrying the gait phase between two cyclic clips so the feet do not restart.
+func _play_loop(clip: StringName, fade: float) -> void:
+	var cyc: Array = [&"run", &"walk", &"jog", &"sprint", &"crouch_walk"]
+	var phase: float = -1.0
+	var cur: StringName = animator.assigned_animation
+	if cur in cyc and clip in cyc and animator.current_animation_length > 0.0:
+		phase = animator.current_animation_position / animator.current_animation_length
+	animator.play(clip, fade)
+	if phase >= 0.0:
+		animator.seek(phase * animator.get_animation(clip).length, false)

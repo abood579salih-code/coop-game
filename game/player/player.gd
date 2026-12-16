@@ -8,10 +8,11 @@ signal knocked_out_changed(is_down: bool)
 signal landed(fall_speed: float) ## owner side: touched the floor after being airborne
 signal mantle_started(ledge_height: float)
 signal slide_started
+signal caged_changed(is_caged: bool)
 
 const TUNING: MovementTuning = preload("res://feel/movement_tuning.tres")
-const WALK_SPEED: float = 6.0 ## documentation mirrors of the tuning defaults (the Resource is the source of truth)
-const SPRINT_SPEED: float = 9.0
+const WALK_SPEED: float = 5.0 ## documentation mirrors of the tuning defaults (the Resource is the source of truth)
+const SPRINT_SPEED: float = 8.0
 const KNOCKOUT_TIME: float = 10.0
 const REVIVE_GRACE: float = 3.0
 const SLOT_COUNT: int = 2
@@ -58,6 +59,19 @@ var carried_id: StringName = &"": ## what this player is holding (host-authorita
 		if v != carried_id:
 			carried_id = v
 			Log.event("carried", {"id": peer_id, "what": String(v)})
+var caged: bool = false: ## in the holding cell (host-authoritative, PowerSync): frozen until a teammate opens the bars
+	set(v):
+		if v != caged:
+			caged = v
+			caged_changed.emit(v)
+			Log.event("caged_state", {"id": peer_id, "caged": v})
+var carry_mode: int = DifficultyRules.Carry.NONE: ## how heavy the prize is for this hero (host-authoritative, PowerSync), see DifficultyRules
+	set(v):
+		if v != carry_mode:
+			carry_mode = v
+			Log.event("carry_mode", {"id": peer_id, "mode": v})
+			if v == DifficultyRules.Carry.SOLO and is_multiplayer_authority():
+				_toast_once("TOO HEAVY! Get a teammate to grab on (or get Grown)")
 var speed_mult: float = 1.0 ## owner side
 var rooted_left: float = 0.0 ## owner side: cannot move (Stretch tangle)
 var launch_vel: Vector3 = Vector3.ZERO
@@ -74,6 +88,7 @@ var look_yaw: float = 0.0
 var look_pitch: float = -0.25
 
 var tuning: MovementTuning = TUNING
+var face_yaw_target: float = 0.0 ## yaw the body is turning toward (owner only; remote peers derive it from velocity)
 var crouching: bool = false ## owner side, drives the collider height and the crouch pose
 var sliding: bool = false
 var mantling: bool = false
@@ -99,8 +114,17 @@ var _last_pos: Vector3 = Vector3.ZERO
 var _true_log_accum: float = 0.0
 var _ko_left: float = 0.0
 var _grace_left: float = 0.0
+var guard_blind_left: float = 0.0 ## host only: guards cannot see this hero (cape_clip escape)
 var _pos_log_accum: float = POS_LOG_INTERVAL ## first sample is logged on the first tick
 var _camera: PlayerCamera
+var _hold_target: Interactable = null ## owner side: the hold-to-interact in progress
+var _hold_have: float = 0.0
+var _hold_need: float = 0.0
+var _host_hold: Interactable = null ## host side: the hold the owner asked for
+var _host_hold_t: float = 0.0
+var _host_hold_done: bool = false
+var _hud: PromptHud = null
+static var _told_heavy: bool = false
 
 @onready var _body: MeshInstance3D = $Body
 @onready var _power_sync: MultiplayerSynchronizer = $PowerSync
@@ -125,16 +149,20 @@ func _ready() -> void:
 	$Body/Nose.material_override = Mats.get_mat("white")
 	_setup_crew()
 	_make_name_label()
+	collision_mask |= 16 # also collide with layer 5 "decor" (set-dressing boxes, art/dress/decor_collision.gd); guard sight rays use mask 1 and ignore it
 	floor_snap_length = 0.35
 	feel = PlayerFeel.new()
 	feel.name = "Feel"
 	add_child(feel)
 	feel.setup(self)
+	var grab: CarryGrabInteractable = CarryGrabInteractable.new()
+	grab.name = "CarryGrab"
+	add_child(grab)
 	add_to_group(&"players")
 	power_slots_changed.connect(func() -> void: Log.event("power_slots", {"id": peer_id, "slots": power_slots.map(func(x: StringName) -> String: return String(x))}))
 	knocked_out_changed.connect(func(down: bool) -> void: Log.event("ko_state", {"id": peer_id, "down": down}))
 	if is_multiplayer_authority():
-		input_source = BotInput.from_file(Cli.resolve_path(Cli.get_value("bot"))) if Cli.has("bot") else PlayerInput.new()
+		input_source = BotInput.from_file(Cli.resolve_path(Cli.get_value("bot"))) if Cli.has("bot") else GatedPlayerInput.new()
 		add_child(input_source)
 		_camera = _camera_rig
 		_camera.setup(self)
@@ -153,6 +181,8 @@ func _ready() -> void:
 	_apply_body_scale()
 	if Cli.has("give") and is_multiplayer_authority():
 		_test_setup.rpc_id(1, Cli.get_value("give"), Cli.get_value("carry"))
+	if Cli.has("cage-at") and Log.enabled and is_multiplayer_authority(): # test helper: get "caught" N seconds after spawning
+		get_tree().create_timer(float(Cli.get_value("cage-at"))).timeout.connect(func() -> void: _test_cage.rpc_id(1))
 	Log.event("player_spawned", {"id": peer_id, "owner": is_multiplayer_authority(), "color_index": color_index})
 
 
@@ -170,7 +200,7 @@ func _physics_process(delta: float) -> void:
 		reset_physics_interpolation() # teleport (Swap, warp, respawn): do not smear the render over the gap
 	_update_look()
 	_move(delta)
-	_handle_actions()
+	_handle_actions(delta)
 	_camera.update_view(global_position, look_yaw, look_pitch, delta)
 	_last_pos = global_position
 
@@ -265,7 +295,7 @@ func _move(delta: float) -> void:
 		_ground_y = global_position.y
 	var sc: float = body_scale
 	rooted_left = maxf(rooted_left - delta, 0.0)
-	var frozen: bool = knocked_out or rooted_left > 0.0
+	var frozen: bool = knocked_out or caged or rooted_left > 0.0
 	var move_in: Vector2 = Vector2.ZERO if frozen else input_source.get_move()
 	var wish: Vector3 = Basis(Vector3.UP, look_yaw) * Vector3(move_in.x, 0.0, move_in.y)
 	var horiz: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
@@ -278,7 +308,7 @@ func _move(delta: float) -> void:
 		_set_crouch(true)
 	elif not want_crouch and crouching:
 		_set_crouch(false) # stays crouched while there is no headroom
-	if crouch_edge and on_floor and not sliding and input_source.is_pressed(&"sprint") and horiz.length() >= t.slide_min_speed * speed_mult:
+	if crouch_edge and on_floor and not sliding and not _carry_slowed() and input_source.is_pressed(&"sprint") and horiz.length() >= t.slide_min_speed * speed_mult:
 		_begin_slide(horiz)
 	if sliding and (not want_crouch or not crouching):
 		sliding = false
@@ -287,6 +317,8 @@ func _move(delta: float) -> void:
 	var accel_k: float = MovementTuning.accel_scale_for(sc)
 	var sprinting: bool = input_source.is_pressed(&"sprint") and not crouching
 	var top_speed: float = t.sprint_speed if sprinting else t.walk_speed
+	if carry_mode != DifficultyRules.Carry.NONE:
+		top_speed = DifficultyRules.carry_top_speed(carry_mode, sprinting, t.walk_speed, t.sprint_speed)
 	if crouching and on_floor:
 		top_speed = t.crouch_speed
 	var target: Vector3 = wish * top_speed * speed_mult * MovementTuning.speed_scale_for(sc)
@@ -299,6 +331,8 @@ func _move(delta: float) -> void:
 			rate = t.ground_decel if on_floor else t.air_decel
 		else:
 			rate = t.ground_accel if on_floor else t.air_accel
+			if on_floor and target.length() > t.walk_speed * speed_mult * 1.02 and horiz.length() > t.walk_speed * speed_mult * 0.95:
+				rate = minf(rate, t.sprint_accel) # jog to sprint ramps over about 0.3 s instead of snapping
 			if on_floor and not horiz.is_zero_approx():
 				# Reversing or turning hard: brake harder so direction changes feel crisp.
 				var align: float = horiz.normalized().dot(wish.normalized())
@@ -322,6 +356,7 @@ func _move(delta: float) -> void:
 		if sliding:
 			sliding = false
 			_set_crouch(false)
+		Sfx.play_at(&"jump", global_position, 0.0, 1.0, self)
 		if feel != null:
 			feel.on_jump()
 	var g: float = t.gravity
@@ -343,6 +378,7 @@ func _move(delta: float) -> void:
 	var face: Vector3 = _slide_dir if sliding else wish
 	if not face.is_zero_approx() and not knocked_out:
 		var want_yaw: float = atan2(-face.x, -face.z)
+		face_yaw_target = want_yaw # read by CrewVisual / PlayerFeel for the upper-body lead
 		rotation.y = lerp_angle(rotation.y, want_yaw, 1.0 - exp(-t.turn_rate * delta))
 	if on_floor and not sliding:
 		_try_step_up(delta)
@@ -478,13 +514,20 @@ func _tick_mantle(delta: float) -> void:
 
 # --- actions ---------------------------------------------------------------
 
-func _handle_actions() -> void:
-	if knocked_out:
+func _handle_actions(delta: float) -> void:
+	if knocked_out or caged:
+		_end_hold()
 		return
-	if input_source.just_pressed(&"interact"):
+	if _hold_target != null:
+		_update_hold(delta)
+	elif input_source.just_pressed(&"interact"):
 		var target: Interactable = _find_interactable()
 		if target != null:
-			_request_interact.rpc_id(1, target.get_path())
+			var need: float = _hold_need_for(target)
+			if need > 0.0:
+				_begin_hold(target, need)
+			else:
+				_request_interact.rpc_id(1, target.get_path())
 	if input_source.just_pressed(&"power_1"):
 		_on_power_pressed(0)
 	if input_source.just_pressed(&"power_2"):
@@ -495,6 +538,95 @@ func _handle_actions() -> void:
 		_request_high_five.rpc_id(1)
 
 
+## True while a carried heavy prize caps this hero's speed (no sliding then).
+func _carry_slowed() -> bool:
+	return carry_mode == DifficultyRules.Carry.SOLO or carry_mode == DifficultyRules.Carry.DUO
+
+
+# --- hold to interact (revive, cell bars, window smash) ----------------------------------
+
+## Seconds this hero must hold interact on `it`: the target's own time, shortened by the lucky_sock perk (Phone Booth).
+func _hold_need_for(it: Interactable) -> float:
+	var need: float = it.get_hold_time(self)
+	return need / BoothLoadout.interact_mult(get_tree(), peer_id) if need > 0.0 else need
+
+
+func _begin_hold(target: Interactable, need: float) -> void:
+	_hold_target = target
+	_hold_have = 0.0
+	_hold_need = need
+	_request_hold.rpc_id(1, target.get_path(), true)
+	_show_hold(0.0)
+
+
+## Owner side, every tick while holding: the same checks the host makes, so the bar vanishes when the hold would fail.
+func _update_hold(delta: float) -> void:
+	var t: Interactable = _hold_target
+	if not is_instance_valid(t) or not input_source.is_pressed(&"interact") or not t.can_interact(self) \
+			or not t.in_range(self, Interactable.RANGE_SLACK):
+		_end_hold()
+		return
+	_hold_have += delta
+	_show_hold(minf(_hold_have / maxf(_hold_need, 0.01), 1.0))
+
+
+func _end_hold() -> void:
+	if _hold_target == null:
+		return
+	_hold_target = null
+	_request_hold.rpc_id(1, NodePath(), false)
+	_show_hold(-1.0)
+
+
+func _prompt_hud() -> PromptHud:
+	if _hud == null or not is_instance_valid(_hud):
+		var layer: Node = get_tree().current_scene.get_node_or_null("Controls") if get_tree().current_scene != null else null
+		_hud = (layer as ControlsLayer).prompts if layer is ControlsLayer else null
+	return _hud
+
+
+func _show_hold(frac: float) -> void:
+	var hud: PromptHud = _prompt_hud()
+	if hud != null:
+		hud.set_hold_progress(frac, _hold_target.prompt if _hold_target != null and is_instance_valid(_hold_target) else "")
+
+
+func _toast_once(text: String) -> void:
+	if _told_heavy:
+		return
+	_told_heavy = true
+	var hud: PromptHud = _prompt_hud()
+	if hud != null:
+		hud.toast(text)
+
+
+## Owner asks the host to start (on) or stop (off) timing a hold. The host completes it; nothing the owner sends can skip the time.
+@rpc("any_peer", "call_local", "reliable")
+func _request_hold(target: NodePath, on: bool) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	if sender != peer_id:
+		return
+	_host_hold = null
+	_host_hold_t = 0.0
+	_host_hold_done = false
+	if not on or knocked_out or caged:
+		return
+	var it: Interactable = get_node_or_null(target) as Interactable
+	if it == null:
+		return
+	if it.get_hold_time(self) <= 0.0:
+		_do_interact(it)
+	elif it.can_interact(self) and it.in_range(self, Interactable.RANGE_SLACK):
+		_host_hold = it
+		Log.event("hold_start", {"by": peer_id, "target": String(it.name), "need": _hold_need_for(it)})
+	else:
+		_refuse(it)
+
+
 func _find_interactable() -> Interactable:
 	var best: Interactable = null
 	var best_d: float = INF
@@ -503,6 +635,8 @@ func _find_interactable() -> Interactable:
 		if it == null or not it.in_range(self) or not it.can_interact(self):
 			continue
 		var d: float = it.global_position.distance_squared_to(global_position)
+		if it is ReviveInteractable:
+			d -= 1000000.0 # a downed teammate always wins over a lever or pedestal that is also in range
 		if d < best_d:
 			best_d = d
 			best = it
@@ -516,13 +650,37 @@ func _request_interact(target: NodePath) -> void:
 	var sender: int = multiplayer.get_remote_sender_id()
 	if sender == 0:
 		sender = 1
-	if sender != peer_id or knocked_out:
+	if sender != peer_id or knocked_out or caged:
 		return
 	var it: Interactable = get_node_or_null(target) as Interactable
 	if it == null:
 		return
+	_do_interact(it)
+
+
+func _do_interact(it: Interactable) -> void:
 	var ok: bool = it.try_interact(self)
 	Log.event("interact", {"by": peer_id, "target": String(it.name), "ok": ok})
+	if not ok:
+		_refuse(it)
+
+
+func _refuse(it: Interactable) -> void:
+	var why: String = "Too far away" if not it.in_range(self, Interactable.RANGE_SLACK) else "Can't do that right now"
+	if peer_id == 1:
+		_interact_refused(why)
+	else:
+		_interact_refused.rpc_id(peer_id, why)
+
+
+## Host refused an interact: tell the owner why (shown as a toast by the controls layer).
+@rpc("any_peer", "call_remote", "reliable")
+func _interact_refused(reason: String) -> void:
+	if not is_multiplayer_authority() or (multiplayer.get_remote_sender_id() not in [0, 1]):
+		return
+	var layer: Node = get_tree().current_scene.get_node_or_null("Controls") if get_tree().current_scene != null else null
+	if layer is ControlsLayer and (layer as ControlsLayer).prompts != null:
+		(layer as ControlsLayer).prompts.toast(reason)
 
 
 ## Owner pressed power key `slot`; the PowerController does the rest.
@@ -586,6 +744,20 @@ func _test_setup(give: String, carry: String) -> void:
 		set_carried(StringName(carry))
 
 
+## Test helper (only on a logging host): put this hero in the holding cell as if a guard had caught them (`--cage-at=SECONDS`).
+@rpc("any_peer", "call_local", "reliable")
+func _test_cage() -> void:
+	if not multiplayer.is_server() or not Log.enabled or not HoldingCells.has_cells(get_tree()):
+		return
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	if sender != peer_id:
+		return
+	send_to_cell(HoldingCells.slot_position(get_tree()))
+	get_tree().call_group(HoldingCells.BARS_GROUP, &"close_bars")
+
+
 # --- host-only state -------------------------------------------------------
 
 func give_power(slot: int, id: StringName) -> void:
@@ -595,6 +767,7 @@ func give_power(slot: int, id: StringName) -> void:
 	var s: Array[StringName] = power_slots.duplicate()
 	s[slot] = id
 	power_slots = s
+	Game.stat_note_power(id)
 	Log.event("power_given", {"id": peer_id, "slot": slot, "power": String(id)})
 
 
@@ -609,7 +782,11 @@ func set_carried(id: StringName) -> void:
 
 
 func knock_out(duration: float = KNOCKOUT_TIME) -> void:
-	if not multiplayer.is_server() or knocked_out or _grace_left > 0.0:
+	if not multiplayer.is_server() or knocked_out or caged or _grace_left > 0.0:
+		return
+	if BoothLoadout.consume_floor_charge(get_tree(), peer_id, "plot_armor"): # Phone Booth: a dramatic stumble, no jar
+		_grace_left = REVIVE_GRACE
+		Log.event("plot_armor_saved", {"id": peer_id})
 		return
 	_ko_left = duration
 	knocked_out = true
@@ -622,10 +799,73 @@ func revive(by_peer: int = 0) -> void:
 	knocked_out = false
 	_grace_left = REVIVE_GRACE
 	Log.event("revived", {"id": peer_id, "by": by_peer})
+	var rev_stats: RunStats = RunStats.of(get_tree())
+	if rev_stats != null and by_peer != 0 and by_peer != peer_id:
+		rev_stats.add(by_peer, &"revives_given") # revive hold and jar smash both end here
+
+
+## Owner: tell every other peer this player just teleported (any distance) so their view snaps within one sync interval
+## instead of lerping across the gap (feel/net_interpolator.gd). Call right after setting global_position.
+func announce_teleport() -> void:
+	if not is_multiplayer_authority():
+		return
+	reset_physics_interpolation()
+	if multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+		_net_teleported.rpc(global_position)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _net_teleported(pos: Vector3) -> void:
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender != get_multiplayer_authority() or is_multiplayer_authority():
+		return
+	if net_interp != null:
+		net_interp.snap_to(pos)
+
+
+## Host: a guard caught this hero. Drops the prize, teleports the hero into the cell and freezes them there until a teammate opens the bars.
+func send_to_cell(pos: Vector3) -> void:
+	if not multiplayer.is_server() or caged or _grace_left > 0.0:
+		return
+	for n: Node in get_tree().get_nodes_in_group(VaultPrize.PRIZE_GROUP):
+		(n as VaultPrize).release_hero(peer_id)
+	if carried_id != &"":
+		set_carried(&"")
+	_host_hold = null
+	Game.alarm_floor = maxi(Game.alarm_floor, DifficultyRules.alarm_floor_after_catch) # a catch means the guards know: the alarm never cools below this
+	knocked_out = false
+	caged = true
+	powers.rpc_teleport.rpc_id(peer_id, pos)
+	Log.event("sent_to_cell", {"id": peer_id})
+
+
+## Host: the bars were opened (or the run reset): the hero walks free with a short grace period against being caught again.
+func free_from_cell(by_peer: int = 0) -> void:
+	if not multiplayer.is_server() or not caged:
+		return
+	caged = false
+	_grace_left = REVIVE_GRACE
+	Log.event("rescued", {"id": peer_id, "by": by_peer})
+	Game.stat_add("rescued")
+
+
+func set_carry_mode(mode: int) -> void:
+	if multiplayer.is_server():
+		carry_mode = mode
 
 
 func _tick_host(delta: float) -> void:
 	_grace_left = maxf(_grace_left - delta, 0.0)
+	guard_blind_left = maxf(guard_blind_left - delta, 0.0)
+	if _host_hold != null and not _host_hold_done:
+		var it: Interactable = _host_hold
+		if not is_instance_valid(it) or knocked_out or caged or not it.can_interact(self) or not it.in_range(self, Interactable.RANGE_SLACK):
+			_host_hold = null
+		else:
+			_host_hold_t += delta
+			if _host_hold_t >= _hold_need_for(it):
+				_host_hold_done = true
+				_do_interact(it)
 	if knocked_out:
 		_ko_left -= delta
 		if _ko_left <= 0.0:
@@ -645,8 +885,10 @@ func get_guard_flags() -> int:
 		f |= GuardTarget.PHASED
 	if disguised:
 		f |= GuardTarget.DISGUISED
-	if knocked_out:
+	if knocked_out or caged:
 		f |= GuardTarget.DOWNED
+	if guard_blind_left > 0.0:
+		f |= GuardTarget.HIDDEN
 	return f
 
 

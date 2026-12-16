@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://phone_booth/phone_booth_preview.gd" id="1"]
+
+[node name="PhoneBoothPreview" type="Node"]
+script = ExtResource("1")

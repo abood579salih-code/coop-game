@@ -9,29 +9,34 @@ const TEX_DIR: String = "res://art/textures/"
 
 ## name -> {tex, meters, tint, metallic, rough (multiplier), normal (scale), rim, emission...}
 const DEFS: Dictionary = {
-	"marble": {"tex": "marble_tile", "meters": 2.0, "rough": 1.0, "normal": 0.8},
-	"marble_white": {"tex": "marble_white", "meters": 3.0, "rough": 1.0, "normal": 0.4},
-	"marble_black": {"tex": "marble_black", "meters": 3.0, "rough": 1.0, "normal": 0.4},
+	"marble": {"tex": "marble_tile", "meters": 1.2, "rough": 1.0, "normal": 0.8},
+	"marble_white": {"tex": "marble_white", "meters": 2.4, "rough": 1.0, "normal": 0.4},
+	"marble_black": {"tex": "marble_black", "meters": 2.4, "rough": 1.0, "normal": 0.4},
 	"terrazzo": {"tex": "terrazzo", "meters": 1.2, "rough": 1.0, "normal": 0.5},
-	"wood": {"tex": "wood_panel", "meters": 1.0, "rough": 1.0, "normal": 1.0, "tint": Color(1.1, 1.0, 0.95)},
+	"wood": {"tex": "wood_panel", "meters": 1.7, "rough": 1.0, "normal": 1.0, "tint": Color(1.1, 1.0, 0.95)},
 	"wallpaper": {"tex": "wallpaper", "meters": 2.0, "rough": 1.0, "normal": 1.0},
 	"wallpaper_navy": {"tex": "wallpaper", "meters": 2.0, "rough": 1.0, "normal": 1.0, "tint": Color(0.45, 0.62, 1.15)},
 	"plaster": {"tex": "plaster", "meters": 3.0, "rough": 1.0, "normal": 0.6, "tint": Color(1.0, 0.94, 0.84)},
 	"plaster_dark": {"tex": "plaster", "meters": 3.0, "rough": 1.0, "normal": 0.6, "tint": Color(0.5, 0.5, 0.56)},
 	"concrete": {"tex": "concrete", "meters": 2.0, "rough": 1.0, "normal": 1.0},
 	"concrete_dark": {"tex": "concrete", "meters": 2.0, "rough": 1.0, "normal": 1.0, "tint": Color(0.55, 0.57, 0.62)},
-	"brick": {"tex": "brick", "meters": 2.0, "rough": 1.0, "normal": 1.2},
-	"brick_navy": {"tex": "brick", "meters": 2.0, "rough": 1.0, "normal": 1.2, "tint": Color(0.55, 0.62, 0.95)},
-	"asphalt": {"tex": "asphalt_wet", "meters": 8.0, "rough": 1.0, "normal": 1.0},
-	"sidewalk": {"tex": "sidewalk", "meters": 2.0, "rough": 1.0, "normal": 1.0},
+	"brick": {"tex": "brick", "meters": 1.5, "rough": 1.0, "normal": 1.2},
+	"brick_navy": {"tex": "brick", "meters": 1.5, "rough": 1.0, "normal": 1.2, "tint": Color(0.55, 0.62, 0.95)},
+	"limestone": {"tex": "limestone", "meters": 1.6, "rough": 1.0, "normal": 1.0},
+	"limestone_dark": {"tex": "limestone", "meters": 1.6, "rough": 1.0, "normal": 1.0, "tint": Color(0.62, 0.6, 0.58)},
+	"asphalt": {"tex": "asphalt_wet", "meters": 5.0, "rough": 1.0, "normal": 1.0},
+	"sidewalk": {"tex": "sidewalk", "meters": 1.8, "rough": 1.0, "normal": 1.0},
 	"kerb": {"tex": "kerb", "meters": 2.0, "rough": 1.0, "normal": 1.0},
-	"steel": {"tex": "steel", "meters": 2.0, "rough": 1.0, "normal": 1.0, "metallic": 0.9},
-	"steel_dark": {"tex": "steel", "meters": 2.0, "rough": 1.0, "normal": 1.0, "metallic": 0.9, "tint": Color(0.55, 0.6, 0.7)},
+	"steel": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.9},
+	"steel_dark": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.9, "tint": Color(0.55, 0.6, 0.7)},
+	"steel_hall": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.5, "tint": Color(0.82, 0.88, 1.0)},
+	"steel_floor": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.65, "tint": Color(0.6, 0.66, 0.78)},
 	"brass": {"tex": "brass", "meters": 0.5, "rough": 1.0, "normal": 0.6, "metallic": 1.0},
 	"velvet": {"tex": "velvet", "meters": 0.5, "rough": 1.0, "normal": 0.5, "rim": 0.8},
 	"carpet": {"tex": "carpet", "meters": 2.0, "rough": 1.0, "normal": 0.6},
 	"carpet_red": {"tex": "carpet", "meters": 2.0, "rough": 1.0, "normal": 0.6, "tint": Color(2.3, 0.35, 0.4)},
-	"gravel": {"tex": "gravel", "meters": 2.0, "rough": 1.0, "normal": 1.2},
+	"bark": {"tex": "gravel", "meters": 0.7, "rough": 1.0, "normal": 1.6, "tint": Color(0.30, 0.23, 0.20)},
+	"gravel": {"tex": "gravel", "meters": 1.5, "rough": 1.0, "normal": 1.2},
 	"painted_navy": {"tex": "painted_metal", "meters": 1.5, "rough": 1.0, "normal": 0.8, "tint": Color("1b2b5c"), "metallic": 0.35},
 	"painted_gold": {"tex": "painted_metal", "meters": 1.5, "rough": 1.0, "normal": 0.8, "tint": Color("e0a800"), "metallic": 0.4},
 	"painted_red": {"tex": "painted_metal", "meters": 1.5, "rough": 1.0, "normal": 0.8, "tint": Color("c93040"), "metallic": 0.4},
@@ -54,6 +59,14 @@ static func get_mat(mat_name: String) -> Material:
 	var m: Material
 	if DEFS.has(mat_name):
 		m = _build_textured(mat_name, DEFS[mat_name])
+	elif mat_name == "asphalt":
+		m = _wet_asphalt()
+	elif mat_name == "foliage":
+		m = ShaderMaterial.new()
+		(m as ShaderMaterial).shader = load("res://art/shaders/foliage.gdshader")
+		(m as ShaderMaterial).set_shader_parameter("leaf_tex", LeafTexture.get_tex())
+	elif mat_name == "window_pane" or mat_name == "window_shop":
+		m = _window_pane(mat_name == "window_shop")
 	else:
 		m = _special(mat_name)
 	m.resource_name = mat_name
@@ -63,7 +76,10 @@ static func get_mat(mat_name: String) -> Material:
 
 static func _tex(file: String) -> Texture2D:
 	if not _tex_cache.has(file):
-		_tex_cache[file] = load(TEX_DIR + file + ".png") as Texture2D
+		var path: String = TEX_DIR + file + ".jpg" # CC0 sets (see textures/CREDITS.md)
+		if not ResourceLoader.exists(path):
+			path = TEX_DIR + file + ".png" # generated by tools/art/gen_textures.py
+		_tex_cache[file] = load(path) as Texture2D
 	return _tex_cache[file]
 
 
@@ -111,6 +127,21 @@ static func _special(mat_name: String) -> StandardMaterial3D:
 			m.emission_enabled = true
 			m.emission = Color(1.0, 0.72, 0.4)
 			m.emission_energy_multiplier = 1.6
+		"light_strip": # recessed ceiling light strip: bright but under the glow threshold
+			m.albedo_color = Color(0.25, 0.2, 0.14)
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.76, 0.48)
+			m.emission_energy_multiplier = 0.55
+		"light_strip_cool":
+			m.albedo_color = Color(0.2, 0.24, 0.28)
+			m.emission_enabled = true
+			m.emission = Color(0.7, 0.85, 1.0)
+			m.emission_energy_multiplier = 0.7
+		"light_strip_red":
+			m.albedo_color = Color(1.0, 0.3, 0.25)
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.18, 0.14)
+			m.emission_energy_multiplier = 1.6
 		"lamp_warm":
 			m.albedo_color = Color(1.0, 0.8, 0.5)
 			m.emission_enabled = true
@@ -150,9 +181,6 @@ static func _special(mat_name: String) -> StandardMaterial3D:
 			m.rim_enabled = true
 			m.rim = 0.25
 			m.rim_tint = 0.6
-		"bark":
-			m.albedo_color = Color("3a2a22")
-			m.roughness = 0.95
 		"lamp_pole":
 			m.albedo_color = Color("20262f")
 			m.metallic = 0.6
@@ -162,6 +190,20 @@ static func _special(mat_name: String) -> StandardMaterial3D:
 			m.vertex_color_use_as_albedo = true
 			m.roughness = 0.6
 			m.metallic = 0.2
+		"prize_gold":
+			m.albedo_color = Color(0.95, 0.72, 0.18)
+			m.metallic = 0.9
+			m.roughness = 0.22
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.7, 0.2)
+			m.emission_energy_multiplier = 0.45
+		"light_shaft":
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.vertex_color_use_as_albedo = true
+			m.albedo_color = Color.WHITE
 		"ceramic":
 			m.albedo_color = Color("e8e3da")
 			m.roughness = 0.3
@@ -174,6 +216,34 @@ static func _special(mat_name: String) -> StandardMaterial3D:
 			m.roughness = 0.7
 		_:
 			m.albedo_color = Color.MAGENTA
+	return m
+
+
+## The wet street: puddles, damp sheen and rain ripples (shader). `rain` follows the Gfx preset via set_rain().
+static func _wet_asphalt() -> ShaderMaterial:
+	var d: Dictionary = DEFS["asphalt"]
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = load("res://art/shaders/wet_asphalt.gdshader")
+	m.set_shader_parameter("albedo_tex", _tex("asphalt_wet_a"))
+	m.set_shader_parameter("normal_tex", _tex("asphalt_wet_n"))
+	m.set_shader_parameter("rough_tex", _tex("asphalt_wet_r"))
+	m.set_shader_parameter("meters", float(d["meters"]))
+	m.set_shader_parameter("rain", 1.0 if int(Gfx.data().get("rain", 0)) > 0 else 0.0)
+	return m
+
+
+## Re-applies the preset's rain (ripples) to the street material, if it has been built.
+static func set_rain(on: bool) -> void:
+	if _cache.has("asphalt") and _cache["asphalt"] is ShaderMaterial:
+		(_cache["asphalt"] as ShaderMaterial).set_shader_parameter("rain", 1.0 if on else 0.0)
+
+
+## Interior-mapped window glass (shader). `shop` = every pane lit and a bit brighter.
+static func _window_pane(shop: bool) -> ShaderMaterial:
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = load("res://art/shaders/window_pane.gdshader")
+	m.set_shader_parameter("lit_ratio", 1.0 if shop else 0.62)
+	m.set_shader_parameter("exposure", 0.95 if shop else 0.8)
 	return m
 
 

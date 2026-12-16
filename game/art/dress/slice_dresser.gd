@@ -34,25 +34,28 @@ static func apply(world: Node3D) -> void:
 	st.batch_ns = Level01Dresser.batch_ns
 	st.build(root)
 	# lair front
-	var front: MeshInstance3D = PropFactory.instance("museum_front", 15, 0.0)
-	front.position = Vector3(0, 0, 0.0)
-	root.add_child(front)
-	var title: Label3D = Label3D.new()
-	title.text = "THE COLLECTOR"
-	title.font_size = 160
-	title.pixel_size = 0.0075
-	title.modulate = Color("f5b800")
-	title.outline_modulate = Color("5a3a00")
-	title.outline_size = 26
-	title.shaded = false
-	title.position = Vector3(0, 6.9, 0.05)
-	title.visibility_range_end = 120.0
-	root.add_child(title)
-	_windows(root)
+	if DecorCollision.visuals:
+		var front: MeshInstance3D = PropFactory.instance("museum_front", 15, 0.0)
+		front.position = Vector3(0, 0, 0.0)
+		root.add_child(front)
+		var title: Label3D = Label3D.new()
+		title.text = "THE COLLECTOR"
+		title.font_size = 160
+		title.pixel_size = 0.0075
+		title.modulate = Color("f5b800")
+		title.outline_modulate = Color("5a3a00")
+		title.outline_size = 26
+		title.shaded = false
+		title.position = Vector3(0, 6.9, 0.05)
+		title.visibility_range_end = 120.0
+		root.add_child(title)
+	if DecorCollision.visuals:
+		_windows(root)
 	_interior(root)
-	Backdrop.build_skyline(root, Rect2(-62, -80, 124, 190), 190.0, 33)
-	Backdrop.build_shop_row(root, Vector3(-22, 0, 2), Vector3.BACK, Vector3.LEFT, 58.0, 8)
-	Backdrop.build_shop_row(root, Vector3(22, 0, 2), Vector3.BACK, Vector3.RIGHT, 58.0, 12)
+	if DecorCollision.visuals:
+		Backdrop.build_skyline(root, Rect2(-62, -80, 124, 190), 190.0, 33)
+		Backdrop.build_shop_row(root, Vector3(-22, 0, 2), Vector3.BACK, Vector3.LEFT, 58.0, 8)
+		Backdrop.build_shop_row(root, Vector3(22, 0, 2), Vector3.BACK, Vector3.RIGHT, 58.0, 12)
 	Level01Dresser.end_batch(root)
 
 
@@ -64,7 +67,7 @@ static func _windows(root: Node3D) -> void:
 		for row: Array in [[1.2, 3.4], [6.3, 8.9]]:
 			var y0: float = row[0]
 			var y1: float = row[1]
-			k.box(1 if rng.randf() < 0.45 else 2, Vector3(x, (y0 + y1) * 0.5, 0.02), Vector3(1.8, y1 - y0, 0.05))
+			k.pane(1, Vector3(x, (y0 + y1) * 0.5, 0.05), Vector3.RIGHT, Vector3.BACK, 1.8, y1 - y0, rng.randf_range(0.5, 9.0))
 			k.box(0, Vector3(x, y1 + 0.08, 0.06), Vector3(2.2, 0.16, 0.14), 0.02)
 			k.box(0, Vector3(x, (y0 + y1) * 0.5, 0.06), Vector3(0.07, y1 - y0, 0.1), 0.01)
 			k.box(0, Vector3(x - 0.92, (y0 + y1) * 0.5, 0.06), Vector3(0.12, y1 - y0, 0.12), 0.02)
@@ -72,7 +75,7 @@ static func _windows(root: Node3D) -> void:
 			k.box(0, Vector3(x, y0 - 0.07, 0.12), Vector3(2.4, 0.14, 0.32), 0.03)
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.name = "FacadeWindows"
-	mi.mesh = k.build([ArtMats.get_mat("painted_dark"), ArtMats.get_mat("window_lit"), ArtMats.get_mat("window_dark")])
+	mi.mesh = k.build([ArtMats.get_mat("painted_dark"), ArtMats.get_mat("window_pane"), ArtMats.get_mat("window_dark")])
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 

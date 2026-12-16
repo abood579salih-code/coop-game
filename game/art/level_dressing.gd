@@ -8,16 +8,29 @@ extends RefCounted
 
 
 static func apply(world: Node3D, level_name: String) -> void:
-	if DisplayServer.get_name() == "headless" or Cli.has("no-art"):
-		return
+	var visuals: bool = not (DisplayServer.get_name() == "headless" or Cli.has("no-art"))
 	var t0: int = Time.get_ticks_msec()
 	var profile: RefCounted = DressProfiles.make(level_name, world)
-	var bodies: Array[StaticBody3D] = DressProfiles.collect_bodies(world, ["Geometry", "Props", "Gates"])
-	var sd: SurfaceDresser = SurfaceDresser.new(profile)
-	sd.run(bodies, world)
-	match level_name:
-		"level_01":
-			Level01Dresser.apply(world)
-		"slice":
-			SliceDresser.apply(world)
-	print("[art] dressed %s: %d bodies merged in %d ms" % [level_name, sd.merged_bodies, Time.get_ticks_msec() - t0])
+	var merged: int = 0
+	if visuals:
+		DecalKit.begin()
+		StreetDresser.reset_ground()
+		var sd: SurfaceDresser = SurfaceDresser.new(profile)
+		sd.run(DressProfiles.collect_bodies(world, ["Geometry", "Props", "Gates"]), world)
+		merged = sd.merged_bodies
+	# Footstep surface tags and the decor collision exist in every mode (every peer must agree on the physics world):
+	# the dressers run their placement code with `visuals` false when there is no art, recording props for DecorCollision.
+	if level_name == "level_01" or level_name == "slice":
+		SurfaceTags.apply(world, profile)
+		DecorCollision.begin(visuals)
+		match level_name:
+			"level_01":
+				Level01Dresser.apply(world)
+			"slice":
+				SliceDresser.apply(world)
+		DecorCollision.build(world)
+		DecorCollision.visuals = true
+		if visuals:
+			DecalKit.build(world)
+	if visuals:
+		print("[art] dressed %s: %d bodies merged in %d ms" % [level_name, merged, Time.get_ticks_msec() - t0])

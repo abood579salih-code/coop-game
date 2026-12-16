@@ -1,133 +1,105 @@
 class_name Sfx
 extends RefCounted
-## Fire-and-forget sound effects from the CC0 / CC BY 4.0 pack in assets/audio (see its CREDITS.md). Non-positional,
-## a pool of 8 players under one node on the scene root. Does nothing (and loads nothing) in a headless run, so tests
-## stay quick. Usage: Sfx.play(&"ui_click"), Sfx.power(&"shrink"), Sfx.loop(&"alarm", true).
-
-const BASE: String = "res://assets/audio/"
-const POOL: int = 12
-const FILES: Dictionary = {
-	&"ui_click": "ui/click.ogg", &"ui_hover": "ui/hover.ogg", &"ui_back": "ui/back.ogg", &"ui_confirm": "ui/confirm.ogg",
-	&"ui_error": "ui/error.ogg", &"pickup": "ui/loot.ogg", &"ui_open": "ui/open.ogg",
-	&"power_shrink": "powers/shrink.ogg", &"power_grow": "powers/grow.ogg", &"power_phase": "powers/phase_in.ogg",
-	&"power_stretch": "powers/stretch.ogg", &"power_swap": "powers/swap.ogg", &"power_doodle": "powers/doodle_pop.ogg",
-	&"power_ready": "powers/power_ready.ogg",
-	&"high_five": "fusion/high_five_slap.ogg", &"fusion": "fusion/fusion_burst.ogg", &"fusion_fail": "stingers/oops_banjo.ogg",
-	&"guard_alert": "guards/spotted_sting.ogg", &"guard_huh": "guards/guard_huh.ogg", &"guard_hey": "guards/guard_hey.ogg",
-	&"alarm": "alarms/alarm_hit.ogg", &"alarm_loop": "alarms/alarm_loop.ogg", &"collapse": "alarms/alarm_hit.ogg",
-	&"win": "music/victory_sting.ogg", &"lose": "music/fail_sting.ogg",
-	&"music_menu": "music/menu_theme.ogg", &"music_stealth": "music/stealth_loop.ogg", &"music_chase": "music/chase_loop.ogg",
-}
-const LOOPS: Array[StringName] = [&"alarm_loop", &"music_menu", &"music_stealth", &"music_chase"]
-const MUSIC: Array[StringName] = [&"music_menu", &"music_stealth", &"music_chase"]
-
-static var _streams: Dictionary = {}
-static var _host: Node
-static var _loops: Dictionary = {}
+## The game's sound API. Every call forwards to the AudioDirector in game/audio/ (buses, 3D pool, adaptive music,
+## ambience); the event ids and their files live in game/audio/audio_events.gd and credits in assets/audio/CREDITS.md.
+## Does nothing (and loads nothing) in a headless run, so tests stay quick. See game/audio/README.md for every hook.
+##   Sfx.play(&"ui_click")                     2D one-shot
+##   Sfx.play_at(&"door_open", global_position) 3D one-shot (teammates hear where it happened)
+##   Sfx.loop(&"alarm_loop", true)             2D loop on/off
+##   Sfx.emitter(node, &"amb_hvac")            3D loop attached to a node
+##   Sfx.music(&"chase") / Sfx.ambience("level_01")
 
 
 static func available() -> bool:
-	return DisplayServer.get_name() != "headless"
+	return AudioDirector.enabled()
+
+
+static func _d() -> AudioDirector:
+	return AudioDirector.get_instance() if AudioDirector.enabled() else null
 
 
 static func play(id: StringName, volume_db: float = 0.0, pitch: float = 1.0) -> void:
-	if not available():
-		return
-	var stream: AudioStream = _stream(id)
-	var host: Node = _get_host()
-	if stream == null or host == null or not host.is_inside_tree():
-		return
-	for p: Node in host.get_children():
-		var player: AudioStreamPlayer = p as AudioStreamPlayer
-		if player != null and not player.playing and not _loops.values().has(player):
-			player.stream = stream
-			player.volume_db = volume_db
-			player.pitch_scale = pitch
-			player.play()
-			return
+	var d: AudioDirector = _d()
+	if d != null:
+		d.play(id, volume_db, pitch)
+
+
+## 3D one-shot at `pos`; pass `follow` to keep it on a moving node (a teammate, a guard).
+static func play_at(id: StringName, pos: Vector3, volume_db: float = 0.0, pitch: float = 1.0, follow: Node3D = null) -> void:
+	var d: AudioDirector = _d()
+	if d != null:
+		d.play_at(id, pos, volume_db, pitch, follow)
 
 
 ## A footstep on `surface` (&"wood", &"metal", &"soft" or anything else = concrete). `volume_db` is relative to full scale.
-static func step(surface: StringName, running: bool, volume_db: float, pitch: float) -> void:
+## Pass `at` (the walker) to hear teammates' steps from where they are instead of the old distance-faded 2D step.
+static func step(surface: StringName, running: bool, volume_db: float, pitch: float, at: Node3D = null) -> void:
 	if not available():
 		return
+	var id: StringName
 	if surface == &"soft":
-		play(StringName("fs/step_soft_0%d" % randi_range(0, 4)), volume_db, pitch)
-		return
-	var kind: String = String(surface) if surface == &"wood" or surface == &"metal" else "concrete"
-	play(StringName("fs/%s_%s_0%d" % ["run" if running else "walk", kind, randi_range(1, 3)]), volume_db, pitch)
+		id = StringName("fs/step_soft_0%d" % randi_range(0, 4))
+	else:
+		var kind: String = String(surface) if surface == &"wood" or surface == &"metal" else "concrete"
+		id = StringName("fs/%s_%s_0%d" % ["run" if running else "walk", kind, randi_range(1, 3)])
+	if at != null and at.is_inside_tree():
+		play_at(id, at.global_position, volume_db, pitch)
+	else:
+		play(id, volume_db, pitch)
 
 
 ## A landing thud on `surface`.
-static func land(surface: StringName, volume_db: float, pitch: float) -> void:
+static func land(surface: StringName, volume_db: float, pitch: float, at: Node3D = null) -> void:
 	if not available():
 		return
 	var kind: String = String(surface) if surface == &"wood" or surface == &"metal" else "concrete"
-	play(StringName("fs/land_%s" % kind), volume_db, pitch)
+	var id: StringName = StringName("fs/land_%s" % kind)
+	if at != null and at.is_inside_tree():
+		play_at(id, at.global_position, volume_db, pitch)
+	else:
+		play(id, volume_db, pitch)
 
 
-## The power-activation sound for power id `power_id` (Shrink and Grow are pitched so they sound small and big).
-static func power(power_id: StringName) -> void:
-	play(StringName("power_%s" % power_id), 0.0, 1.0)
+## The power-activation sound for power id `power_id`; 3D when `at` is given.
+static func power(power_id: StringName, at: Node3D = null) -> void:
+	var id: StringName = StringName("power_%s" % power_id)
+	if at != null and at.is_inside_tree():
+		play_at(id, at.global_position, 0.0, 1.0, at)
+	else:
+		play(id)
 
 
-## Starts or stops a looping sound (the lockdown siren).
+## Starts or stops a 2D looping event (the lockdown siren).
 static func loop(id: StringName, on: bool) -> void:
-	if not available():
-		return
-	var host: Node = _get_host()
-	if host == null or not host.is_inside_tree():
-		return
-	var existing: AudioStreamPlayer = _loops.get(id) as AudioStreamPlayer
-	if not on:
-		if existing != null and is_instance_valid(existing):
-			existing.stop()
-		return
-	if existing != null and is_instance_valid(existing) and existing.playing:
-		return
-	var stream: AudioStream = _stream(id)
-	if stream == null:
-		return
-	if existing == null or not is_instance_valid(existing):
-		existing = AudioStreamPlayer.new()
-		existing.volume_db = -8.0
-		host.add_child(existing)
-		_loops[id] = existing
-	existing.stream = stream
-	existing.play()
+	var d: AudioDirector = _d()
+	if d != null:
+		d.set_loop(id, on)
 
 
-## Plays one of &"menu", &"stealth", &"chase" (cross-fade is left for later) or stops the music with &"".
+## Adaptive music state: &"menu", &"stealth", &"chase", or &"" for none. Cross-fades; going to the menu also stops
+## the level ambience.
 static func music(which: StringName) -> void:
-	for id: StringName in MUSIC:
-		loop(id, StringName("music_%s" % which) == id)
+	var d: AudioDirector = _d()
+	if d == null:
+		return
+	d.set_music(which)
 
 
-static func _stream(id: StringName) -> AudioStream:
-	if _streams.has(id):
-		return _streams[id]
-	var file: String = FILES.get(id, "")
-	if file == "" and String(id).begins_with("fs/"):
-		file = "footsteps/%s.ogg" % String(id).substr(3)
-	var stream: AudioStream = null
-	if file != "" and ResourceLoader.exists(BASE + file):
-		stream = load(BASE + file) as AudioStream
-		if stream is AudioStreamOggVorbis and LOOPS.has(id):
-			stream = (stream as AudioStreamOggVorbis).duplicate()
-			(stream as AudioStreamOggVorbis).loop = true
-	_streams[id] = stream
-	return stream
+## Level ambience beds by level name (see AudioEvents.LEVEL_AMBIENCE); "" fades out. Started automatically when the
+## heist phase begins, so this is only needed for menus or special rooms.
+static func ambience(level: String) -> void:
+	var d: AudioDirector = _d()
+	if d != null:
+		d.set_ambience(level)
 
 
-static func _get_host() -> Node:
-	if _host != null and is_instance_valid(_host):
-		return _host
-	var tree: SceneTree = Engine.get_main_loop() as SceneTree
-	if tree == null or tree.root == null:
-		return null
-	_host = Node.new()
-	_host.name = "Sfx"
-	for i: int in POOL:
-		_host.add_child(AudioStreamPlayer.new())
-	tree.root.add_child.call_deferred(_host)
-	return _host
+## Attaches a looping 3D sound to `node` (laser hum, HVAC, car engine, zipline). Returns null headless.
+static func emitter(node: Node3D, id: StringName, volume_db: float = 0.0) -> AudioStreamPlayer3D:
+	var d: AudioDirector = _d()
+	return d.emitter(node, id, volume_db) if d != null else null
+
+
+static func remove_emitter(node: Node3D, id: StringName) -> void:
+	var d: AudioDirector = _d()
+	if d != null:
+		d.remove_emitter(node, id)

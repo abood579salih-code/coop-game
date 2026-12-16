@@ -84,6 +84,17 @@ func configure(def: Dictionary) -> GuardBrain:
 			yaw = atan2(-look.x, -look.z)
 	return self
 
+## Stand guard at `at` (looking `facing_deg`, sweeping a little) instead of patrolling: the getaway posts of level 01.
+## A chasing guard finishes the chase first, then walks to the post.
+func assign_post(at: Vector3, facing_deg: float, sweep_deg: float = 50.0) -> void:
+	route = PackedVector3Array()
+	waits = PackedFloat32Array()
+	home_pos = at
+	home_yaw = deg_to_rad(facing_deg)
+	sweep_rad = deg_to_rad(sweep_deg)
+	if state != State.CHASE and state != State.STUNNED:
+		_enter(State.RETURN)
+
 func is_blind() -> bool:
 	return _blind_left > 0.0 or state == State.STUNNED
 

@@ -65,7 +65,7 @@ func _physics_process(delta: float) -> void:
 		_running = false
 		Game.set_collapse_time_left(0.0)
 		Log.event("collapse_expired")
-		Game.set_phase(Game.Phase.LOST)
+		Game.lose("collapsed")
 
 
 @rpc("authority", "call_local", "reliable")
@@ -74,7 +74,7 @@ func _fall(idx: int) -> void:
 		return
 	var sec: Dictionary = sections[idx]
 	Log.event("collapse_section", {"name": String(sec["name"]), "index": idx})
-	Sfx.play(&"collapse")
+	Sfx.play_at(&"collapse", (sec["nodes"][0] as Node3D).global_position if not (sec["nodes"] as Array).is_empty() and is_instance_valid(sec["nodes"][0]) else Vector3.ZERO)
 	for n: Node3D in sec["nodes"]:
 		if is_instance_valid(n):
 			var base_x: float = n.position.x

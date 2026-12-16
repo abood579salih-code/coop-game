@@ -2,43 +2,43 @@
 
 [ext_resource type="Theme" path="res://ui_theme/capers_theme.tres" id="1_gwpy0"]
 
-[node name="PauseMenu" type="Control" unique_id=1585584231]
+[node name="PauseMenu" type="Control" unique_id=973175225]
 layout_mode = 3
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 theme = ExtResource("1_gwpy0")
 
-[node name="Dim" type="ColorRect" parent="." unique_id=712222189]
+[node name="Dim" type="ColorRect" parent="." unique_id=2130262901]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 color = Color(0.05882353, 0.101960786, 0.22745098, 0.72)
 
-[node name="Center" type="CenterContainer" parent="." unique_id=1453942549]
+[node name="Center" type="CenterContainer" parent="." unique_id=364778055]
 layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 
-[node name="@VBoxContainer@79" type="VBoxContainer" parent="Center" unique_id=2143668891]
+[node name="@VBoxContainer@79" type="VBoxContainer" parent="Center" unique_id=2133622363]
 custom_minimum_size = Vector2(460, 0)
 layout_mode = 2
 
-[node name="Panel" type="PanelContainer" parent="Center/@VBoxContainer@79" unique_id=1583777272]
+[node name="Panel" type="PanelContainer" parent="Center/@VBoxContainer@79" unique_id=984255927]
 layout_mode = 2
 
-[node name="@VBoxContainer@80" type="VBoxContainer" parent="Center/@VBoxContainer@79/Panel" unique_id=282013434]
+[node name="@VBoxContainer@80" type="VBoxContainer" parent="Center/@VBoxContainer@79/Panel" unique_id=816486759]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="Header" type="Label" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=632892055]
+[node name="Header" type="Label" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=1652529853]
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
 theme_override_font_sizes/font_size = 64
 text = "PAUSED?"
 horizontal_alignment = 1
 
-[node name="Note" type="Label" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=876145369]
+[node name="Note" type="Label" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=1498627324]
 custom_minimum_size = Vector2(380, 0)
 layout_mode = 2
 theme_type_variation = &"SubtleLabel"
@@ -46,21 +46,21 @@ text = "Not really. It's online. The heist keeps going without you."
 horizontal_alignment = 1
 autowrap_mode = 2
 
-[node name="@HSeparator@81" type="HSeparator" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=1690846347]
+[node name="@HSeparator@81" type="HSeparator" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=1994236742]
 layout_mode = 2
 
-[node name="ResumeButton" type="Button" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=1086207261]
+[node name="ResumeButton" type="Button" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=1079962538]
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 text = "RESUME"
 
-[node name="SettingsButton" type="Button" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=1995535029]
+[node name="SettingsButton" type="Button" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=599143187]
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_type_variation = &"GhostButton"
 text = "SETTINGS"
 
-[node name="LeaveButton" type="Button" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=537150335]
+[node name="LeaveButton" type="Button" parent="Center/@VBoxContainer@79/Panel/@VBoxContainer@80" unique_id=1322625607]
 custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_type_variation = &"DangerButton"

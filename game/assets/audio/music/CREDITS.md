@@ -28,3 +28,13 @@ The three loops are cut on the exact bar line with the reverb tail of the last b
 bar, so they repeat without a gap or click. Turn looping on in the Import dock (Loop = on, then Reimport),
 or in code: `stream.loop = true` on the `AudioStreamOggVorbis`. All three loop from 0.0 s.
 The stealth and chase loops are in related keys, so a 0.5 s cross-fade between them works at any point.
+
+## ost/
+
+| File | Title | Use | Length | Key / tempo | Loops |
+|---|---|---|---|---|---|
+| `ost/` (16 cues + 12 stealth layers, see `ost/README.md`) | CAPERS OST | title, HQ, briefing, stealth, chase, collapse, victory, busted, credits, stings | 4.8 s to 106.7 s | D minor / D major, 54 to 168 BPM | mixed (loop cues and one-shots) |
+
+- **License**: original compositions, **CC0-1.0** (no credit required).
+- **Source**: scores in `tools/audio/ost/` (`cues_a.py`, `cues_b.py`). Rebuild with `python3 tools/audio/ost/cues_a.py` and `python3 tools/audio/ost/cues_b.py` (needs fluidsynth, scipy, ffmpeg).
+- **Rendering**: FluidSynth with the **MuseScore General "MS Basic" soundfont** (`MS Basic.sf3`), MIT license. The soundfont is not shipped in the game, only the rendered audio.

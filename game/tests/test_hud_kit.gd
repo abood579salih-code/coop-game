@@ -1,0 +1,45 @@
+extends SceneTree
+## HUD kit: pure helpers and the acceptance criteria that do not need a renderer. The look itself is checked by screenshots
+## (docs/screenshots/hud/). Run: godot --headless --path game -s res://tests/test_hud_kit.gd
+
+var failures: int = 0
+
+
+func check(ok: bool, msg: String) -> void:
+	if not ok:
+		failures += 1
+		print("  FAIL: ", msg)
+
+
+func _initialize() -> void:
+	# timer format M:SS
+	check(WatchTimer.format_time(74.0) == "1:14", "74 s is 1:14, got %s" % WatchTimer.format_time(74.0))
+	check(WatchTimer.format_time(9.2) == "0:10", "ceil to the next second")
+	check(WatchTimer.format_time(-3.0) == "0:00", "never negative")
+	# crew names cut to 12 characters
+	check(CrewStrip.short_name("Marigold-Longname").length() <= CrewStrip.MAX_NAME, "crew name is cut to 12")
+	check(CrewStrip.short_name("Pip") == "Pip", "short names stay")
+	# quick chat wedges: six, 12 o'clock is wedge 0, clockwise
+	check(QuickChatWheel.wedge_at(Vector2(0, -100), 6) == 0, "up is wedge 0")
+	check(QuickChatWheel.wedge_at(Vector2(100, -10), 6) == 1, "right-up is wedge 1")
+	check(QuickChatWheel.wedge_at(Vector2(0, 100), 6) == 3, "down is wedge 3")
+	check(QuickChatWheel.wedge_at(Vector2(-100, -10), 6) == 5, "left-up is wedge 5")
+	check(QuickChatWheel.wedge_at(Vector2(5, 5), 6) == -1, "dead zone picks nothing")
+	# captions: speaker colours
+	check(CaptionBox.speaker_color("Auntie Static") == Color("f5b800"), "Auntie Static is gold")
+	check(CaptionBox.speaker_color("The Collector") == Color("e63946"), "Collector is red")
+	# safe area: 64 px sides, 48 px top and bottom at 100%
+	var r: Rect2 = HudSettings.safe_rect(Vector2(1920, 1080))
+	check(is_equal_approx(r.position.x, 64.0) and is_equal_approx(r.position.y, 48.0), "safe margin 64/48, got %s" % r)
+	# theme: every HUD type variation exists and no per-file font size is needed
+	var theme: Theme = load("res://ui_theme/capers_theme.tres") as Theme
+	for v: StringName in [&"HudObjective", &"HudChip", &"HudKey", &"HudTimer", &"CaptionText", &"CaptionSpeaker", &"ComicNavy", &"ComicCream", &"PaperTab"]:
+		check(theme.get_type_variation_base(v) != &"", "theme variation %s" % v)
+	check(theme.get_font_size(&"font_size", &"CaptionText") == 32, "caption text is 32 px")
+	check(theme.get_font_size(&"font_size", &"HudTimer") == 72, "timer is 72 px")
+	# the objective tracker never shows phase text and the old debug labels are gone
+	var hud: Node = (load("res://ui/hud.tscn") as PackedScene).instantiate()
+	check(hud.get_node_or_null("Phase") == null and hud.get_node_or_null("Players") == null and hud.get_node_or_null("Fps") == null, "debug labels deleted")
+	hud.free()
+	print("PASS test_hud_kit" if failures == 0 else "FAIL test_hud_kit (%d)" % failures)
+	quit(1 if failures > 0 else 0)

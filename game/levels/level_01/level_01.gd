@@ -9,12 +9,15 @@ extends World
 ## Test helpers: --no-guards (every peer), --collapse-seconds=N, --warps=t:x,y,z;... (TestWarps, needs --test-log).
 
 const GATE_GROUP: StringName = &"gate"
+const FRONT_DOOR_GATE: String = "front_door" ## shutter in the lobby's south wall: drops at GETAWAY
 const DATA_PATH: String = "res://levels/level_01/level_01.json" ## copy of docs/levels/level_01_opening_night.json (test keeps them equal)
 const CANISTER_DROP: float = 1.15 ## PowerPedestal's canister floats this far above its origin
-const CROWN_REACH: float = 8.0 ## the Swap canister sits 10.5 m up the statue: grabbable from the mezzanine rail
+const CROWN_REACH: float = 9.0 ## the Swap canister sits 10.5 m up the statue: grabbable from the mezzanine rail (closest walkable point there is ~8.1 m away)
+const CROWN_MIN_FEET_Y: float = 5.0 ## ...but only from upstairs or higher: not by jumping onto the statue plinth (y 1.5)
+const BUSTED_GRACE: float = 2.0 ## every hero down this long (caged or knocked out) = BUSTED; shorter blips (a failed high five) do not count
 const FALL_Y: float = -8.0
 const TICK: float = 0.2
-const ALARM_COOLDOWN: float = 20.0
+const COLLAPSE_REF_SECONDS: float = 90.0 ## the authored scale of the floor-fall times (10, 25, 40, 50, 70, 80)
 const STRIP_GAP: float = 1.2 ## seconds between gallery strips falling (t=70 onward)
 const ESCAPE_KIND: Dictionary = {"getaway_car": "car", "zipline": "zipline"} ## JSON escape id -> Game.planted_escape
 
@@ -22,12 +25,25 @@ var data: Dictionary = {}
 var prize: VaultPrize
 var collapse: Collapse
 
+## The "memorable" modules (game/awards, jar, monologue, traits). All built on every peer in _build_memorable.
+const VILLAIN_ID: String = "collector" ## key into monologue_lines.json / jar pets.json / traits clues.json
+var run_stats: RunStats
+var jars: JarSystem
+var monologue: Monologue
+var journal: JournalState
+var awards_show: AwardsShow
+var villain_traits: Array[StringName] = [] ## host truth, rolled once at the first host tick
+
+var _guard_link: GuardSetup
+var _traits_rolled: bool = false
 var _gates_open: Dictionary = {}
 var _rooms: Array[Dictionary] = [] ## lair rooms (not outdoor): {rect: Rect2 (xz), y0, y1}
 var _exits: Array[Dictionary] = [] ## {escape: String, box: AABB, needs_plant: bool}
 var _canisters: Array[Node3D] = []
 var _lasers: Array[LaserGrid] = []
 var _alarm_idle: float = 0.0
+var _shutters: Array[LockdownShutter] = [] ## lockdown shutters on the atrium doors
+var _down_time: float = 0.0 ## how long every hero has been caged or knocked out
 var _tick_accum: float = 0.0
 var _rescued: Dictionary = {}
 
@@ -35,6 +51,7 @@ var _rescued: Dictionary = {}
 ## Local only. GateSwitch (host RPC) calls it on every peer; late joiners are synced by _sync_gates.
 func set_gate_open(gate_id: String, open: bool) -> int:
 	_gates_open[gate_id] = open
+	Log.event("gate_state", {"id": gate_id, "open": open})
 	var changed: int = 0
 	for g: Node in get_tree().get_nodes_in_group(GATE_GROUP):
 		if not is_ancestor_of(g) or String(g.get_meta("gate_id", "")) != gate_id:
@@ -64,6 +81,12 @@ func is_gate_open(gate_id: String) -> bool:
 
 func _build() -> void:
 	data = GuardData.load_json(DATA_PATH)
+	DifficultyRules.configure(data.get("difficulty", {})) # heavy prize, hold times, alarm cooldown: docs/design/FUN_AND_DIFFICULTY.md 5b
+	Game.begin_run()
+	_build_memorable()
+	_build_phone_booth()
+	if Log.enabled and Cli.has("alarm-cooldown"): # test helper: a short cooldown so scenarios can watch the alarm cool
+		DifficultyRules.alarm_cooldown_s = float(Cli.get_value("alarm-cooldown"))
 	_build_canisters()
 	_build_switches()
 	_build_plant_spots()
@@ -71,13 +94,109 @@ func _build() -> void:
 	_build_lasers()
 	_collect_zones()
 	_build_collapse()
+	_build_stakes()
 	if not Cli.has("no-guards"):
 		_build_guards()
-	Game.alarm_level_changed.connect(func(level: int) -> void: Log.event("alarm", {"level": level}))
+	Game.alarm_level_changed.connect(func(level: int) -> void:
+		_alarm_idle = 0.0 # the cooldown counts from the last time it went up
+		Log.event("alarm", {"level": level}))
 	Game.planted_escape_changed.connect(func(id: String) -> void: Log.event("escape_state", {"planted": id}))
 	Game.phase_changed.connect(_on_phase)
 	Net.player_joined.connect(_on_joined)
 	TestWarps.install(self)
+	Level01Gadgets.install(self) # heist gadgets: vault code, keycards, display cases, zipline + truck (gadgets/README.md)
+	for i: int in Level01Gadgets.TVS.size(): # free a hero from THE MONOLOGUE at the lair TVs (the villain's "console")
+		var rescue: MonologueRescueProp = MonologueRescueProp.new()
+		rescue.name = "MonologueRescue_%d" % i
+		rescue.monologue = monologue
+		rescue.position = Level01Gadgets.TVS[i] - Vector3(0.0, 1.5, 0.0)
+		add_child(rescue)
+	Level01Story.attach(self) # story layer: levels/level_01/story/README.md
+	CaperObjectives.attach(self) # objective line + waypoint target + hint chips (game/objectives/, UX_DIRECTION 4)
+
+
+## Awards, display jar, Monologue and Villain Traits (docs/design/HOOKS.md). Same node names on every peer, before Net.join.
+## Rule for downed heroes: a guard CATCH goes to the holding cell (after the Monologue); a KNOCKOUT (laser, fall,
+## failed high five) puts the hero in the display jar. Both count as down for BUSTED. See docs/DECISIONS.md.
+func _build_memorable() -> void:
+	run_stats = RunStats.new()
+	run_stats.name = "RunStats"
+	add_child(run_stats)
+	var watcher: RunStatsWatcher = RunStatsWatcher.new()
+	watcher.name = "RunStatsWatcher"
+	add_child(watcher)
+	watcher.attach(run_stats)
+	awards_show = AwardsShow.new()
+	awards_show.name = "AwardsShow"
+	add_child(awards_show)
+	jars = JarSystem.new()
+	jars.attach(self)
+	monologue = Monologue.new()
+	monologue.name = "Monologue"
+	add_child(monologue)
+	monologue.picked.connect(func(_kind: int, delta: float) -> void:
+		if delta > 0.0 and monologue.peer_id != 0:
+			run_stats.add(monologue.peer_id, &"monologue_saves")) # a flattery pick that bought him more time
+	monologue.started.connect(func(peer: int, villain: String) -> void: Log.event("monologue_started", {"id": peer, "villain": villain}))
+	monologue.ended.connect(func(peer: int, reason: String) -> void: Log.event("monologue_ended", {"id": peer, "reason": reason}))
+	journal = JournalState.new()
+	journal.name = "JournalState"
+	add_child(journal)
+	var journal_ui: VillainJournalUI = VillainJournalUI.new()
+	journal_ui.name = "VillainJournalUI"
+	add_child(journal_ui)
+	journal_ui.bind(journal)
+	var toast: TraitToast = TraitToast.new()
+	toast.name = "TraitToast"
+	add_child(toast)
+	toast.bind(journal)
+
+
+## The Phone Booth checkpoint (game/phone_booth/): hub on every peer (same node paths, before Net.join), one interactable per
+## `phone_booth` marker. The prop, collision and light come from the art dresser. See phone_booth/README.md.
+var booth: BoothHub
+
+func _build_phone_booth() -> void:
+	booth = BoothHub.attach(self)
+	for m: Marker3D in _markers(&"phone_booth"):
+		var site: PhoneBoothSite = PhoneBoothSite.new()
+		site.name = "PhoneBoothSite"
+		site.hub = booth
+		site.position = m.global_position
+		add_child(site)
+
+
+## Host, once: roll the villain's traits and give the journal its truth. Heat is 0 until a heat setting exists (--heat=N for tests).
+func _roll_traits() -> void:
+	_traits_rolled = true
+	var run_seed: int = Cli.get_int("run-seed", randi())
+	villain_traits = TraitRoller.roll(StringName(VILLAIN_ID), Cli.get_int("heat", 0), run_seed)
+	journal.setup(StringName(VILLAIN_ID), villain_traits)
+	if _guard_link != null:
+		_guard_link.villain_traits = villain_traits
+	Log.event("traits_rolled", {"traits": villain_traits.map(func(t: StringName) -> String: return String(t))})
+
+
+## Host, at WON/LOST (before Game.build_summary runs): the awards ceremony and the numbers the summary / HQ report carry.
+func _finish_memorable(p: Game.Phase) -> void:
+	if (p != Game.Phase.WON and p != Game.Phase.LOST) or not _is_host() or run_stats == null:
+		return
+	var snap: Dictionary = run_stats.snapshot()
+	awards_show.host_run(snap)
+	var awards: Array = []
+	awards.append_array(awards_show.get_results())
+	Game.stat_set("awards", awards)
+	Game.stat_set("traits", villain_traits.map(func(t: StringName) -> String: return String(t)))
+	var crew: Array = []
+	for peer: Variant in snap:
+		var raw: Dictionary = snap[peer]
+		var st: Dictionary = {}
+		for k: Variant in raw:
+			st[k] = raw[k]
+		st["busted"] = float(raw.get("times_caught", 0.0)) # HQ record names (game/meta/crew_records.gd)
+		st["revives"] = float(raw.get("revives_given", 0.0))
+		crew.append({"name": Net.get_player_name(int(peer)), "extracted": float(raw.get("extracted", 0.0)) > 0.0, "stats": st})
+	Game.stat_set("players", crew)
 
 
 func _markers(group: StringName) -> Array[Marker3D]:
@@ -113,6 +232,7 @@ func _build_canisters() -> void:
 		ped.position = m.global_position - Vector3(0.0, CANISTER_DROP, 0.0)
 		if power == &"swap":
 			ped.interact_range = CROWN_REACH
+			ped.min_feet_y = CROWN_MIN_FEET_Y
 		add_child(ped)
 		_canisters.append(ped)
 		var proxy: Node = m.get_node_or_null("Proxy")
@@ -166,6 +286,7 @@ func _build_lasers() -> void:
 			if c is CollisionShape3D and (c as CollisionShape3D).shape is BoxShape3D:
 				size = ((c as CollisionShape3D).shape as BoxShape3D).size
 		var grid: LaserGrid = LaserGrid.create("Laser_%s" % area.name, size)
+		grid.raises_alarm = true # walking through one is also noticed (+1 alarm, up to lockdown)
 		grid.position = area.global_position
 		add_child(grid)
 		_lasers.append(grid)
@@ -195,7 +316,12 @@ func _build_collapse() -> void:
 	collapse = Collapse.new()
 	collapse.name = "Collapse"
 	add_child(collapse)
-	var total: float = float(data.get("run_rules", {}).get("collapse_seconds", 90))
+	# Length comes from difficulty.collapse_seconds (falls back to run_rules); scripted times are authored against
+	# COLLAPSE_REF_SECONDS and scale proportionally. --collapse-seconds still wins for tests (Collapse reads it in _ready).
+	var length: float = float(data.get("difficulty", {}).get("collapse_seconds", data.get("run_rules", {}).get("collapse_seconds", COLLAPSE_REF_SECONDS)))
+	if not Cli.has("collapse-seconds"):
+		collapse.total = length
+	var total: float = COLLAPSE_REF_SECONDS
 	var secs: Array[Dictionary] = []
 	for t: int in [10, 25, 40, 50]:
 		var nodes: Array[Node] = get_collapse_floors(t)
@@ -218,7 +344,55 @@ func _build_collapse() -> void:
 
 func _build_guards() -> void:
 	var alert: Vector3 = prize.position if prize != null else Vector3.ZERO
-	GuardSetup.install(self, GuardData.defs_from_level(data), GuardNav.from_level(data), alert, 2)
+	var link: GuardSetup = GuardSetup.install(self, GuardData.defs_from_level(data), GuardNav.from_level(data), alert, 2)
+	_guard_link = link
+	if _is_host(): # the catch scene runs on the host only; every peer still has the Monologue node (see _build_memorable)
+		link.use_monologue(monologue, VILLAIN_ID, villain_traits)
+	var cell_m: float = float(data.get("units", {}).get("cell_m", 2.0))
+	var posts: Dictionary = data.get("difficulty", {}).get("getaway_guard_posts", {})
+	for id: String in posts: # on GETAWAY these two stand at their post instead of running to the vault
+		link.posts[StringName(id)] = GuardData.cell_to_world(posts[id], cell_m, 0.0)
+
+
+## The "stakes" pieces: holding-cell bars, the gift shop window, and the front door shutter that drops at GETAWAY.
+func _build_stakes() -> void:
+	var bars: CellBars = CellBars.new()
+	bars.name = "CellBars"
+	bars.position = _connection_pos("d_lob_cells")
+	add_child(bars)
+	var window: WindowSmash = WindowSmash.new()
+	window.name = "WindowSmash"
+	window.position = _connection_pos("giftshop_window") + Vector3(0.0, 0.2, 0.0)
+	add_child(window)
+	set_gate_open(FRONT_DOOR_GATE, true) # open until the prize is lifted
+	for id: String in ["d_gal_atr", "d_atr_lob"]: # lockdown (alarm 2): shutters across both atrium doors
+		var shutter: LockdownShutter = LockdownShutter.make(id, _connection_pos(id), PI * 0.5)
+		add_child(shutter)
+		_shutters.append(shutter)
+	Game.alarm_level_changed.connect(func(_level: int) -> void: _refresh_lockdown())
+	if Log.enabled and Cli.has("alarm-at"): # test helper: --alarm-at=SECONDS:LEVEL raises the alarm on the host
+		var bits: PackedStringArray = Cli.get_value("alarm-at").split(":")
+		get_tree().create_timer(float(bits[0])).timeout.connect(func() -> void:
+			if _is_host():
+				GuardSetup.raise_alarm(int(bits[1])))
+
+
+## Lockdown state from the replicated alarm level (also called on phase changes, which every late joiner receives).
+func _refresh_lockdown() -> void:
+	var on: bool = Game.alarm_level >= 2 and (Game.phase == Game.Phase.CAPER or Game.phase == Game.Phase.GETAWAY)
+	for s: LockdownShutter in _shutters:
+		s.set_down(on)
+
+
+func _connection_pos(id: String) -> Vector3:
+	for m: Marker3D in _markers(&"connection"):
+		if str(m.get_meta("id", "")) == id:
+			return m.global_position
+	return Vector3.ZERO
+
+
+func _exit_tree() -> void:
+	DifficultyRules.reset()
 
 
 # --- state sync -------------------------------------------------------------------
@@ -245,6 +419,10 @@ func _sync_gates(open_ids: Array[String]) -> void:
 
 
 func _on_phase(p: Game.Phase) -> void:
+	_finish_memorable(p)
+	_refresh_lockdown()
+	if p == Game.Phase.GETAWAY: # "shutter drops at collapse start": no walking out the front door (every peer, late joiners included)
+		set_gate_open(FRONT_DOOR_GATE, false)
 	if p == Game.Phase.GETAWAY: # "lasers switch off (they short out)"
 		for l: LaserGrid in _lasers:
 			l.visible = false
@@ -263,6 +441,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _host_tick() -> void:
+	if not _traits_rolled:
+		_roll_traits()
 	var players: Array[Player] = []
 	for n: Node in get_tree().get_nodes_in_group(&"players"):
 		var p: Player = n as Player
@@ -277,7 +457,7 @@ func _host_tick() -> void:
 					break
 		Game.Phase.CAPER:
 			_alarm_idle += TICK
-			if Game.alarm_level > 0 and _alarm_idle >= ALARM_COOLDOWN:
+			if Game.alarm_level > Game.alarm_floor and _alarm_idle >= DifficultyRules.alarm_cooldown_s:
 				_alarm_idle = 0.0
 				Game.set_alarm_level(Game.alarm_level - 1)
 		Game.Phase.GETAWAY:
@@ -287,8 +467,12 @@ func _host_tick() -> void:
 				var escape: String = _exit_reached(p.global_position)
 				if escape != "":
 					Log.event("extracted", {"by": p.peer_id, "escape": escape})
+					Game.stat_set("exit", escape)
 					Game.set_phase(Game.Phase.WON)
 					break
+	for p: Player in players:
+		run_stats.register_peer(p.peer_id) # everybody appears in the snapshot, so everybody gets an award
+	_check_busted(players)
 	var spawn: Node3D = _spawn_points.get_child(0) as Node3D
 	for p: Player in players:
 		if p.global_position.y < FALL_Y and Time.get_ticks_msec() - int(_rescued.get(p.peer_id, -10000)) > 3000:
@@ -296,6 +480,28 @@ func _host_tick() -> void:
 			Log.event("fell_out", {"id": p.peer_id})
 			p.powers.rpc_teleport.rpc_id(p.peer_id, spawn.global_position)
 			p.knock_out(5.0)
+
+
+## BUSTED: every hero in a cell or knocked out at the same time (for BUSTED_GRACE) during CAPER or GETAWAY ends the run.
+## A lone hero knocked out by a laser is not busted (nobody could ever have helped); only a cell closes the net there.
+func _check_busted(players: Array[Player]) -> void:
+	if (Game.phase != Game.Phase.CAPER and Game.phase != Game.Phase.GETAWAY) or players.is_empty():
+		_down_time = 0.0
+		return
+	var down: int = 0
+	var caged: int = 0
+	for p: Player in players:
+		if p.caged:
+			caged += 1
+		if p.caged or p.knocked_out:
+			down += 1
+	if down < players.size() or (players.size() == 1 and caged == 0):
+		_down_time = 0.0
+		return
+	_down_time += TICK
+	if _down_time >= BUSTED_GRACE:
+		Log.event("busted", {"caged": caged, "down": down, "heroes": players.size()})
+		Game.lose("busted")
 
 
 ## True when `pos` is inside a lair room (the street, terrace and roof do not count, so planting stays possible).

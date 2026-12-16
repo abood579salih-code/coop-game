@@ -40,6 +40,8 @@ func physics_tick(delta: float) -> void:
 
 
 func host_activate(_aim: Dictionary) -> void:
+	if player.carried_id != &"" and BoothLoadout.consume_quirk_skip(player.get_tree(), player.peer_id):
+		return # quirk_polish (Phone Booth): this time the hero keeps their grip
 	if player.carried_id != &"":
 		Log.event("dropped_carried", {"id": player.peer_id, "what": String(player.carried_id)})
 		player.set_carried(&"")

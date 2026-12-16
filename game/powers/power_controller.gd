@@ -60,7 +60,7 @@ func get_behavior(id: StringName) -> PowerBehavior:
 	b.name = String(id)
 	b.player = player
 	b.def = def
-	b.finished.connect(func() -> void: _cd[id] = def.cooldown)
+	b.finished.connect(func() -> void: _cd[id] = def.cooldown * BoothLoadout.cooldown_mult(get_tree(), player.peer_id, id))
 	add_child(b)
 	behaviors[id] = b
 	return b
@@ -86,6 +86,7 @@ func press(slot: int) -> void:
 		return
 	var id: StringName = player.power_slots[slot]
 	if id == &"":
+		Sfx.play(&"power_denied")
 		return
 	var b: PowerBehavior = get_behavior(id)
 	if b == null:
@@ -96,6 +97,7 @@ func press(slot: int) -> void:
 		return
 	if float(_cd.get(id, 0.0)) > 0.0 or not b.can_activate():
 		Log.event("power_blocked", {"id": player.peer_id, "power": String(id)})
+		Sfx.play(&"power_denied")
 		return
 	b.activate()
 	Log.event("power_activated", {"id": player.peer_id, "power": String(id), "slot": slot})
@@ -159,8 +161,12 @@ func request_activate(slot: int, aim: Dictionary) -> void:
 	if float(_host_cd.get(id, 0.0)) > 0.0:
 		Log.event("power_rejected", {"id": player.peer_id, "power": String(id)})
 		return
-	_host_cd[id] = maxf((b.def as PowerDef).cooldown + (b.def as PowerDef).duration - 0.4, 0.0)
-	Log.event("power_host", {"id": player.peer_id, "power": String(id)})
+	var cdm: float = BoothLoadout.cooldown_mult(get_tree(), player.peer_id, id)
+	_host_cd[id] = maxf((b.def as PowerDef).cooldown * cdm + (b.def as PowerDef).duration * BoothLoadout.duration_mult(get_tree(), player.peer_id, id) - 0.4, 0.0)
+	var cursed_noise: float = BoothLoadout.cursed_noise(get_tree(), player.peer_id, id) # Phone Booth cursed power: every use is loud
+	if cursed_noise > 0.0:
+		Game.report_noise(player.global_position, cursed_noise)
+	Log.event("power_host", {"id": player.peer_id, "power": String(id), "cd_mult": snappedf(cdm, 0.001), "noise": cursed_noise})
 	b.host_activate(clean)
 	rpc_fx.rpc(id, player.global_position, Vector3.ZERO)
 
@@ -190,7 +196,42 @@ func rpc_root(seconds: float) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func rpc_fx(kind: StringName, a: Vector3, b: Vector3) -> void:
 	if _from_host():
+		if kind == &"fusion_fail_vfx":
+			Moments.on_fusion_fail(a) ## the title card is not a VFX: it also runs headless
 		PowerFx.play(player, kind, a, b)
+
+
+## Host side: a power (or the fusion, `power_id` == &"") found no target. Give the cooldown back and tell the owner.
+func host_miss(power_id: StringName, text: String = "No target") -> void:
+	if not multiplayer.is_server():
+		return
+	if power_id != &"":
+		_host_cd[power_id] = 0.0
+	rpc_refund.rpc_id(player.peer_id, power_id, text)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_refund(power_id: StringName, text: String) -> void:
+	if not (_from_host() and player.is_multiplayer_authority()):
+		return
+	if power_id == &"":
+		_fusion_cd = 0.0
+	else:
+		var b: PowerBehavior = behaviors.get(power_id)
+		if b != null and b.active:
+			b.deactivate()
+		_cd[power_id] = 0.0
+	rpc_toast(text)
+
+
+## Host -> owner: a short message in the controls layer's toast line (also usable directly by the owner).
+@rpc("any_peer", "call_local", "reliable")
+func rpc_toast(text: String) -> void:
+	if not (_from_host() and player.is_multiplayer_authority()):
+		return
+	var layer: Node = get_tree().current_scene.get_node_or_null("Controls") if get_tree().current_scene != null else null
+	if layer is ControlsLayer and (layer as ControlsLayer).prompts != null:
+		(layer as ControlsLayer).prompts.toast(text)
 
 
 ## Position only: velocity is deliberately kept (Swap quirk: swap mid-fall and you keep falling).
@@ -198,6 +239,7 @@ func rpc_fx(kind: StringName, a: Vector3, b: Vector3) -> void:
 func rpc_teleport(pos: Vector3) -> void:
 	if _from_host() and player.is_multiplayer_authority():
 		player.global_position = pos
+		player.announce_teleport()
 		Log.event("teleported", {"id": player.peer_id, "x": snappedf(pos.x, 0.01), "y": snappedf(pos.y, 0.01), "z": snappedf(pos.z, 0.01), "vy": snappedf(player.velocity.y, 0.01)})
 
 
@@ -226,6 +268,8 @@ func fusion_begin(fusion_id: StringName, role: StringName, partner: int, duratio
 	if player.is_multiplayer_authority():
 		fusion_behavior.on_start()
 	Log.event("fusion_started", {"id": player.peer_id, "fusion": String(def.id), "role": String(role), "partner": partner})
+	if role != &"rider":
+		Moments.on_fusion(def.id, player.peer_id, partner)
 
 
 func _end_fusion() -> void:

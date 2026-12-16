@@ -32,6 +32,7 @@ func host_activate(aim: Dictionary) -> void:
 			partner = n as Player
 	if partner == null or partner.global_position.distance_to(player.global_position) > MAX_DIST or partner.powers.fusion_def == null:
 		Log.event("rocket_miss", {"by": player.peer_id})
+		player.powers.host_miss(&"", "No target: your partner is out of reach")
 		return
 	var dir: Vector3 = flat_dir(aim)
 	partner.laser_immune_until_msec = Time.get_ticks_msec() + IMMUNE_MS

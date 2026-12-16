@@ -9,6 +9,8 @@ const SETTLE_FRAMES: int = 6
 var out_dir: String = ""
 ## --perf-log: print draw calls, primitives and objects per viewpoint (see docs/PERFORMANCE.md).
 var perf_log: bool = Cli.has("perf-log")
+## The HUD is hidden for every shot except player_view (the real gameplay frame); --hide-hud hides it there too.
+var hide_hud_always: bool = Cli.has("hide-hud")
 
 
 func _ready() -> void:
@@ -30,6 +32,10 @@ func _run() -> void:
 	add_child(cam)
 	if Cli.has("shot-dummies"):
 		shots.append(_spawn_dummies())
+	if Cli.has("shot-run"):
+		shots = [_spawn_runners()] # --shot-run: a side-on line of heroes: stand, jog, sprint, crouch-walk (movement feel review)
+	if Cli.has("shot-run"):
+		await get_tree().create_timer(2.5).timeout # let the runners reach their steady gait
 	for s: Dictionary in shots:
 		if s.get("player_view", false):
 			var vp_cam: Camera3D = get_viewport().get_camera_3d()
@@ -42,6 +48,13 @@ func _run() -> void:
 			cam.position = Vector3(f[0], f[1], f[2])
 			cam.look_at(Vector3(a[0], a[1], a[2]))
 			cam.make_current()
+		_set_hud_visible(s.get("player_view", false) and not hide_hud_always and bool(s.get("hud", true)))
+		if s.has("moment"): # {"id": "fusion", "vars": {...}, "new": true}: a moment card over this view (game/moments)
+			for n: Node in get_tree().root.find_children("*", "CanvasLayer", true, false): # card over the bare world, no briefing overlays
+				(n as CanvasLayer).visible = n == Moments
+			Moments.still = true
+			Moments.shown_id = ""
+			Moments.play(StringName(s["moment"]["id"]), s["moment"].get("vars", {}), bool(s["moment"].get("new", false)))
 		for i: int in SETTLE_FRAMES:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -55,7 +68,14 @@ func _run() -> void:
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))])
-	get_tree().quit(0)
+	_set_hud_visible(true)
+	# The software Vulkan driver can deadlock while tearing down on a normal quit: all shots are on disk and printed, so end hard.
+	OS.kill(OS.get_process_id())
+
+
+func _set_hud_visible(on: bool) -> void:
+	for n: Node in get_tree().root.find_children("*", "CanvasLayer", true, false): # the Hud and a level's own overlay (slice)
+		(n as CanvasLayer).visible = on
 
 
 ## --shot-dummies: three extra visual-only crew models beside the host (colour_index 1..3, the last two with powers)
@@ -85,3 +105,50 @@ func _spawn_dummies() -> Dictionary:
 	var center: Vector3 = host.global_position - right * 1.35 * 1.5 + Vector3(0.0, 1.0, 0.0)
 	var from: Vector3 = center + fwd * 4.6 + Vector3(0.0, 0.5, 0.0)
 	return {"name": "crew_lineup", "from": [from.x, from.y, from.z], "at": [center.x, center.y + 0.1, center.z], "fov": 50}
+
+
+var _runners: Array[Player] = []
+var _runner_home: Array[Vector3] = []
+var _run_dir: Vector3 = Vector3.FORWARD
+
+
+## --shot-run: four heroes in a row along the run direction (host idle, then jog, sprint, crouch-walk), shot side-on.
+## The dummies are remote-style bodies: `_process` feeds each a steady velocity and the gait follows from it.
+func _spawn_runners() -> Dictionary:
+	var host: Player = null
+	for p: Node in get_tree().get_nodes_in_group(&"players"):
+		host = p as Player
+		break
+	if host == null:
+		return {"name": "run_line", "player_view": true}
+	var fwd: Vector3 = -host.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var right: Vector3 = fwd.cross(Vector3.UP)
+	_runners.append(host)
+	_runner_home.append(host.global_position)
+	for i: int in 3:
+		var d: Player = load("res://player/player.tscn").instantiate() as Player
+		d.name = str(9001 + i)
+		d.color_index = i + 1
+		d.display_name = "Run%d" % (i + 1)
+		d.position = host.global_position - fwd * 2.6 * (i + 1)
+		host.get_parent().add_child(d)
+		d.rotation.y = host.rotation.y
+		d.crouching = i == 2
+		d.crouch_amount = 1.0 if i == 2 else 0.0
+		_runners.append(d)
+		_runner_home.append(d.global_position)
+	_run_dir = fwd
+	set_process(true)
+	var center: Vector3 = host.global_position - fwd * 2.6 * 1.5 + Vector3(0.0, 0.95, 0.0)
+	var from: Vector3 = center - right * 8.0 + fwd * 1.0
+	return {"name": "run_line", "from": [from.x, from.y, from.z], "at": [center.x, center.y, center.z], "fov": 38}
+
+
+func _process(_delta: float) -> void:
+	var speeds: Array[float] = [0.0, 5.0, 8.0, 2.5] # idle host, jog, sprint, crouch-walk
+	for i: int in range(1, _runners.size()):
+		var d: Player = _runners[i]
+		if is_instance_valid(d):
+			d.velocity = _run_dir * speeds[i] # dummies are remote-style bodies: the gait comes from this velocity alone

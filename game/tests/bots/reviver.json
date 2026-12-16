@@ -1,1 +1,1 @@
-{"steps": [{"t": 6.5, "face_peer": -1, "move": [0, -1]}, {"t": 7.3, "move": [0, 0]}, {"t": 7.7, "press": ["interact"]}, {"t": 8.2, "press": ["interact"]}, {"t": 8.7, "press": ["interact"]}]}
+{"steps": [{"t": 6.5, "face_peer": -1, "move": [0, -1]}, {"t": 7.3, "move": [0, 0]}, {"t": 7.7, "press": ["interact"], "hold": ["interact"]}, {"t": 10.3, "hold": []}]}

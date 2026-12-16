@@ -1,0 +1,4 @@
+[
+ {"name": "hall_from_dock", "from": [0, 2.4, 4.6], "at": [0, 1.6, -3], "fov": 70},
+ {"name": "hall_corner", "from": [-6.4, 3.6, 4.0], "at": [2, 1.2, -2], "fov": 75}
+]

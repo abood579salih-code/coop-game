@@ -15,6 +15,13 @@ const GOLD: Color = Color(1.0, 0.80, 0.42)
 const STEEL: Color = Color(0.66, 0.78, 1.0)
 const RED: Color = Color(1.0, 0.14, 0.10)
 const CASE_GLOW: Color = Color(0.70, 0.92, 1.0)
+## Fixed manual exposure per zone (no auto-exposure): the rig blends between these by where the camera stands.
+const EXPOSURE_STREET: float = 1.25
+const EXPOSURE_INTERIOR: float = 1.12
+const EXPOSURE_VAULT: float = 1.0
+## AgX shoulder (research: white 6 to 8, contrast about 1.15). Tuned by eye in the shot tour.
+const AGX_WHITE: float = 7.0
+const AGX_CONTRAST: float = 1.15
 const ALARM_AMBIENT: Color = Color(0.55, 0.08, 0.10)
 
 var env: Environment
@@ -25,6 +32,9 @@ var vfog_density: float = 0.010
 var _lights: Array[Light3D] = []
 var _shadow_candidates: Array[Dictionary] = []
 var _probes: Array[ReflectionProbe] = []
+var _rain: RainFX
+var _shafts: Array[FogVolume] = []
+var _area_lights: Array[Light3D] = []
 var _beacons: Array[Node3D] = []
 var _beacon_mesh: Mesh
 var _beacon_mat: StandardMaterial3D
@@ -36,6 +46,10 @@ var _base_moon_energy: float
 var _base_sat: float = 1.08
 var _alarm: float = 0.0
 var _alarm_target: float = 0.0
+var _zones: Array[Dictionary] = [] ## [{box: AABB, exposure: float}], first match wins; no match = EXPOSURE_STREET
+var _exposure: float = EXPOSURE_STREET
+var _look: int = 0
+var _finish: ScreenFinish
 
 
 func _ready() -> void:
@@ -68,8 +82,10 @@ func setup_environment(moon_dir: Vector3, ambient: Color, ambient_energy: float)
 	env.ambient_light_energy = ambient_energy
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.3
+	env.tonemap_exposure = EXPOSURE_STREET
 	env.tonemap_white = 1.6
+	env.tonemap_agx_white = AGX_WHITE ## 4.6+: where scene white clips to display white; lower rolls highlights off sooner
+	env.tonemap_agx_contrast = AGX_CONTRAST
 	env.glow_intensity = 0.7
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.04
@@ -81,10 +97,11 @@ func setup_environment(moon_dir: Vector3, ambient: Color, ambient_energy: float)
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = _base_sat
-	env.fog_light_color = Color(0.07, 0.10, 0.19)
+	env.adjustment_color_correction = ColorGrade.get_lut(0)
+	env.fog_light_color = Color(0.10, 0.115, 0.15)
 	env.fog_light_energy = 1.0
 	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = 0.25
+	env.fog_aerial_perspective = 0.12
 	env.volumetric_fog_albedo = Color(0.80, 0.88, 1.0)
 	env.volumetric_fog_emission = Color(0, 0, 0)
 	env.volumetric_fog_length = 55.0
@@ -135,8 +152,8 @@ func omni(nm: String, pos: Vector3, color: Color, energy: float, light_range: fl
 	l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
 	l.light_specular = 0.5
 	l.light_volumetric_fog_energy = fog
-	l.shadow_bias = 0.05
-	l.shadow_normal_bias = 1.0
+	l.shadow_bias = 0.04
+	l.shadow_normal_bias = 0.55
 	add_child(l)
 	_register(l, shadow_priority)
 	return l
@@ -157,8 +174,8 @@ func spot(nm: String, pos: Vector3, target: Vector3, color: Color, energy: float
 	l.spot_angle_attenuation = 1.4
 	l.light_specular = 0.5
 	l.light_volumetric_fog_energy = fog
-	l.shadow_bias = 0.04
-	l.shadow_normal_bias = 1.0
+	l.shadow_bias = 0.03
+	l.shadow_normal_bias = 0.5
 	add_child(l)
 	_register(l, shadow_priority)
 	return l
@@ -172,7 +189,7 @@ func _register(l: Light3D, shadow_priority: int) -> void:
 
 ## A street lamp pool: a downward sodium spot.
 func street_lamp(nm: String, pos: Vector3, shadow_priority: int = 0, energy: float = 16.0) -> SpotLight3D:
-	return spot(nm, pos, pos + Vector3.DOWN, SODIUM, energy, 16.0, 64.0, shadow_priority, 1.2, 0.8)
+	return spot(nm, pos, pos + Vector3.DOWN, SODIUM, energy, 16.0, 64.0, shadow_priority, 1.2, 1.5)
 
 
 # ---- Reflection probes -----------------------------------------------------------------------------------------------
@@ -197,6 +214,72 @@ func probe(nm: String, center: Vector3, size: Vector3, interior: bool, ambient: 
 	add_child(p)
 	_probes.append(p)
 	return p
+
+
+## Drizzle that follows the camera outdoors (hidden inside the given interior boxes and below the High preset).
+func add_rain(interior: Array[AABB]) -> void:
+	_rain = RainFX.new()
+	_rain.interior = interior
+	add_child(_rain)
+
+
+# ---- Light shafts and area lights --------------------------------------------------------------------------------------
+
+## A soft cone of fog under a lamp head so the lamp's volumetric energy reads as a visible shaft. `pos` is the lamp head.
+## Volumetric fog only (High and up); the FogVolume is hidden at lower presets.
+func lamp_shaft(pos: Vector3, radius: float = 2.6, height: float = 6.5, color: Color = Color(1.0, 0.74, 0.46), density: float = 0.06) -> FogVolume:
+	var fv: FogVolume = FogVolume.new()
+	fv.name = "Shaft%d" % _shafts.size()
+	fv.shape = RenderingServer.FOG_VOLUME_SHAPE_CONE
+	fv.size = Vector3(radius * 2.0, height, radius * 2.0)
+	fv.position = pos + Vector3(0, -height * 0.5, 0)
+	var fm: FogMaterial = FogMaterial.new()
+	fm.density = density
+	fm.albedo = color
+	fm.emission = color * 0.004
+	fm.height_falloff = 0.0
+	fm.edge_fade = 0.6
+	fv.material = fm
+	add_child(fv)
+	_shafts.append(fv)
+	return fv
+
+
+## A box of fog (the atrium skylight shaft): the moon's volumetric energy makes the god ray inside it.
+func box_shaft(nm: String, center: Vector3, size: Vector3, color: Color, density: float) -> FogVolume:
+	var fv: FogVolume = FogVolume.new()
+	fv.name = nm
+	fv.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+	fv.size = size
+	fv.position = center
+	var fm: FogMaterial = FogMaterial.new()
+	fm.density = density
+	fm.albedo = color
+	fm.edge_fade = 0.5
+	fv.material = fm
+	add_child(fv)
+	_shafts.append(fv)
+	return fv
+
+
+## A rectangular ceiling panel (AreaLight3D, Godot 4.7+): soft wrap light and a visible rectangular highlight on marble.
+## Skipped silently where the class does not exist. `facing` is the direction the panel shines.
+func area_panel(nm: String, pos: Vector3, size: Vector2, color: Color, energy: float, light_range: float,
+		facing: Vector3 = Vector3.DOWN) -> Light3D:
+	if not ClassDB.class_exists("AreaLight3D"):
+		return null
+	var l: Light3D = ClassDB.instantiate("AreaLight3D") as Light3D
+	l.name = nm
+	var up: Vector3 = Vector3.FORWARD if absf(facing.dot(Vector3.UP)) > 0.95 else Vector3.UP
+	l.transform = Transform3D(Basis.looking_at(facing, up), pos)
+	l.light_color = color
+	l.light_energy = energy
+	l.set("area_size", size)
+	l.set("area_range", light_range)
+	l.light_specular = 0.6
+	add_child(l)
+	_area_lights.append(l)
+	return l
 
 
 # ---- Alarm beacons ---------------------------------------------------------------------------------------------------
@@ -254,14 +337,44 @@ func _refresh_alarm_target() -> void:
 	set_process(true)
 
 
+## Fixed exposure per zone: the first box containing the camera wins, otherwise the street value. Eased, never reactive
+## to scene brightness, so there is no auto-exposure pumping.
+func set_exposure_zones(zones: Array[Dictionary]) -> void:
+	_zones = zones
+	set_process(true)
+
+
+func _update_exposure(delta: float) -> void:
+	if env == null or _zones.is_empty():
+		return
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var target: float = EXPOSURE_STREET
+	var look: int = 0
+	for z: Dictionary in _zones:
+		if (z["box"] as AABB).has_point(cam.global_position):
+			target = float(z["exposure"])
+			look = int(z.get("look", 0))
+			break
+	_exposure = lerpf(_exposure, target, 1.0 - exp(-3.0 * delta))
+	env.tonemap_exposure = _exposure
+	if look != _look: # the LUT swaps at the door (a zone change is a cut, not a blend)
+		_look = look
+		env.adjustment_color_correction = ColorGrade.get_lut(look)
+
+
 func _process(delta: float) -> void:
+	_update_exposure(delta)
 	_alarm = move_toward(_alarm, _alarm_target, delta * 1.6)
 	if _alarm > 0.0:
 		var spin: float = delta * (3.2 + 2.2 * _alarm)
 		for b: Node3D in _beacons:
 			b.rotate_y(spin)
 	_apply_alarm_look()
-	if _alarm <= 0.0 and _alarm_target <= 0.0:
+	if _finish != null:
+		_finish.set_alarm(_alarm)
+	if _alarm <= 0.0 and _alarm_target <= 0.0 and _zones.is_empty():
 		set_process(false)
 
 
@@ -310,8 +423,20 @@ func _apply_quality() -> void:
 		l.distance_fade_length = 14.0
 	for p: ReflectionProbe in _probes:
 		p.visible = bool(d["probes"])
+	var shafts_on: bool = bool(d["shafts"]) and int(d["vfog"]) > 0
+	for fv: FogVolume in _shafts:
+		fv.visible = shafts_on
+	for al: Light3D in _area_lights:
+		al.visible = bool(d["area"])
+	if moon != null:
+		moon.shadow_contact_shadows_allow = bool(d["contact"]) # needs project setting lights_and_shadows/contact_shadow
+	ArtMats.set_rain(int(d["rain"]) > 0)
+	if _rain != null:
+		_rain.enabled_by_preset = int(d["rain"]) > 0
 
 
 ## Called by LevelLighting once the rig is built.
 func finish() -> void:
+	_finish = ScreenFinish.new()
+	add_child(_finish)
 	_apply_quality()

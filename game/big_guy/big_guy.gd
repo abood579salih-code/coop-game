@@ -27,16 +27,23 @@ const REARM_TIME: float = 8.0
 const EJECT_KNOCK: float = 1.5
 const CHAT_COMMIT: float = 1.2 ## idle time after the last quick_chat press before the highlighted line is said
 const CAMERA_HEIGHT: float = 2.4
+const MODEL_PATH: String = "res://assets/models/big_guy/big_guy.glb"
+const MODEL_SCALE: float = 1.2 ## glb is a 2.6 m uniform; the collision capsule is 3.2 m
+const LOOPED: Array[StringName] = [&"idle", &"walk", &"wobble"]
 const SOCKET_Y: Dictionary = {&"legs": 0.6, &"arms": 1.3, &"head": 2.0, &"hat": 2.7}
 
 var occupants: Array[int] = [] ## boarding order
 var roles: Dictionary = {} ## peer id -> Array of role names
 var suspicion: float = 0.0 ## 0..100, host-owned, replicated
+signal wobble_changed(on: bool) ## every peer, when the replicated `wobbling` flips (AudioDirector plays The Wobble from it)
 var wobbling: bool = false: ## replicated
 	set(v):
 		if v != wobbling:
 			wobbling = v
 			Log.event("big_guy_wobble", {"on": v})
+			wobble_changed.emit(v)
+			if v and is_inside_tree():
+				Moments.on_wobble(_legs_peer())
 var busted: bool = false
 var ping_pos: Vector3 = Vector3.ZERO
 var ping_left: float = 0.0
@@ -60,6 +67,13 @@ var _chat_source: Node
 var _saved: Dictionary = {} ## peer -> [collision_layer, collision_mask]
 var _marker: MeshInstance3D
 var _t: float = 0.0
+var _suit_model: Node3D ## the GPT glb (null = gray-box fallback)
+var _anim: AnimationPlayer
+var _sockets: Dictionary = {} ## role -> Node3D (socket_legs/arms/head/hat in the glb)
+var _prev_pos: Vector3 = Vector3.ZERO
+var _speed: float = 0.0
+var _one_shot_left: float = 0.0
+var _hide_left: float = -1.0
 
 @onready var _model: Node3D = $Model
 
@@ -71,6 +85,8 @@ static func find(node: Node) -> BigGuy:
 func _ready() -> void:
 	add_to_group(GROUP_SUIT)
 	add_to_group(GROUP_DISGUISED)
+	_prev_pos = global_position
+	_load_model()
 	var door: SuitDoor = SuitDoor.new()
 	door.name = "Door"
 	door.suit = self
@@ -85,6 +101,62 @@ func _ready() -> void:
 	var players: Node = get_node_or_null("../Players")
 	if players != null:
 		players.child_entered_tree.connect(func(_n: Node) -> void: _seat_all.call_deferred())
+
+
+## Swaps the gray-box boxes for the animated glb. Missing or broken glb: keeps the boxes (and the shake in _update_model).
+func _load_model() -> void:
+	if not ResourceLoader.exists(MODEL_PATH):
+		return
+	var ps: PackedScene = load(MODEL_PATH) as PackedScene
+	var inst: Node3D = ps.instantiate() as Node3D if ps != null else null
+	if inst == null:
+		return
+	_anim = inst.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if _anim == null:
+		inst.free()
+		return
+	for role: StringName in SOCKET_Y:
+		var sk: Node3D = inst.find_child("socket_%s" % role, true, false) as Node3D
+		if sk != null:
+			_sockets[role] = sk
+	for n: String in ["Legs", "Torso", "Head", "Hat"]:
+		var box: Node = _model.get_node_or_null(n)
+		if box != null:
+			box.queue_free()
+	inst.name = "Suit"
+	inst.scale = Vector3.ONE * MODEL_SCALE
+	inst.rotation.y = 0.0
+	_model.add_child(inst)
+	_suit_model = inst
+	for a: StringName in LOOPED:
+		if _anim.has_animation(a):
+			_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+	PlayerReadability.apply(inst, Color(0.95, 0.8, 0.45), 0.6)
+	_anim.play(&"idle")
+
+
+## World position where an occupant with `role` is parked: the glb socket, else the gray-box height.
+func socket_position(role: StringName) -> Vector3:
+	var sk: Node3D = _sockets.get(role) as Node3D
+	if sk != null and sk.is_inside_tree():
+		return sk.global_position
+	return global_position + Vector3(0.0, float(SOCKET_Y[role]), 0.0)
+
+
+func has_model() -> bool:
+	return _suit_model != null
+
+
+func current_animation() -> StringName:
+	return _anim.current_animation if _anim != null else &""
+
+
+## Peer id of whoever is the legs (0 when nobody).
+func _legs_peer() -> int:
+	for id: int in occupants:
+		if has_role(id, &"legs"):
+			return id
+	return 0
 
 
 func has_role(peer: int, role: StringName) -> bool:
@@ -155,7 +227,15 @@ func _apply_occupants(ids: PackedInt32Array, was_busted: bool) -> void:
 	_seat_all()
 	if was_busted and not busted:
 		busted = true
-		_model.visible = false
+		if _anim != null and _anim.has_animation(&"fall_apart"):
+			_anim.play(&"fall_apart")
+			_hide_left = _anim.get_animation(&"fall_apart").length
+		else:
+			_model.visible = false
+		var bg_stats: RunStats = RunStats.of(get_tree())
+		if bg_stats != null:
+			for oid: int in old:
+				bg_stats.add(oid, &"suit_collapses")
 		Log.event("big_guy_busted", {"occupants": Array(old)})
 	var role_log: Dictionary = {}
 	for id: Variant in roles:
@@ -202,9 +282,11 @@ func _release(id: int, index: int, tumble: bool) -> void:
 		var away: Vector3 = Vector3(sin(index * TAU / 4.0 + 0.7), 0.0, cos(index * TAU / 4.0 + 0.7))
 		if tumble:
 			p.global_position = global_position + away * 1.3 + Vector3.UP * 0.3
+			p.announce_teleport()
 			p.launch(away * 7.0, 0.35)
 		else:
 			p.global_position = global_position + global_transform.basis.z * 2.2 + global_transform.basis.x * (index - 1.5) * 0.9 + Vector3.UP * 0.2
+			p.announce_teleport()
 			p.velocity = Vector3.ZERO
 		_local_player = null
 		chat_sel = -1
@@ -234,7 +316,7 @@ func occupant_tick(player: Player, delta: float) -> void:
 		player.look_pitch = inp.get_look_pitch()
 	player.velocity = Vector3.ZERO
 	var socket: StringName = my[0] if not my.is_empty() else &"legs"
-	player.global_position = global_position + Vector3(0.0, float(SOCKET_Y[socket]), 0.0)
+	player.global_position = socket_position(socket)
 	var cam: PlayerCamera = player.get_node_or_null("CameraRig") as PlayerCamera
 	if cam != null:
 		cam.update_view(global_position + Vector3(0.0, CAMERA_HEIGHT, 0.0), player.look_yaw, player.look_pitch, delta)
@@ -388,6 +470,7 @@ func _bust() -> void:
 @rpc("authority", "call_local", "reliable")
 func _apply_rearm() -> void:
 	busted = false
+	_hide_left = -1.0
 	_model.visible = true
 	if multiplayer.is_server():
 		suspicion = 0.0
@@ -397,12 +480,47 @@ func _apply_rearm() -> void:
 func _update_model() -> void:
 	if _model == null:
 		return
+	if _suit_model != null:
+		_update_animation()
+		return
 	if wobbling:
 		var amp: float = 0.08 + 0.12 * clampf((suspicion - 50.0) / 50.0, 0.0, 1.0)
 		_model.rotation.z = sin(_t * 9.0) * amp
 		_model.rotation.x = cos(_t * 7.0) * amp * 0.5
 	else:
 		_model.rotation = _model.rotation.lerp(Vector3.ZERO, 0.2)
+
+
+## Picks the clip from suit state: fall_apart on bust, handshake while Arms shake, wobble while `wobbling`, else
+## walk/idle from the speed measured off the replicated position (velocity itself is host-only).
+func _update_animation() -> void:
+	var dt: float = get_physics_process_delta_time()
+	_speed = lerpf(_speed, (global_position - _prev_pos).length() / maxf(dt, 0.0001), 0.3)
+	_prev_pos = global_position
+	_one_shot_left = maxf(_one_shot_left - dt, 0.0)
+	if _hide_left >= 0.0:
+		_hide_left -= dt
+		if _hide_left < 0.0 and busted:
+			_model.visible = false
+		return
+	if busted:
+		return
+	var want: StringName = &"idle"
+	if _one_shot_left > 0.0:
+		want = &"handshake"
+	elif wobbling:
+		want = &"wobble"
+	elif _speed > MOVING_SPEED:
+		want = &"walk"
+	if want != _anim.current_animation or not _anim.is_playing():
+		_anim.play(want, 0.15)
+
+
+@rpc("authority", "call_local", "reliable")
+func _apply_handshake() -> void:
+	if _anim != null and _anim.has_animation(&"handshake"):
+		_one_shot_left = _anim.get_animation(&"handshake").length
+	Log.event("big_guy_handshake")
 
 
 # --- Hat: pings -----------------------------------------------------------------------
@@ -468,6 +586,8 @@ func request_arms() -> void:
 			best = it
 	if best != null:
 		Log.event("arms_interact", {"by": s, "target": String(best.name)})
+		if best is Greeter:
+			_apply_handshake.rpc()
 		best.interact(player)
 	else:
 		Log.event("arms_flail", {"by": s})

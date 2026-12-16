@@ -8,8 +8,14 @@ const LEVELS: Dictionary = {
 	"power_lab": "res://world/power_lab.tscn",
 	"big_guy_lab": "res://world/big_guy_lab.tscn",
 	"level_01": "res://levels/level_01/level_01.tscn",
+	"gadget_lab": "res://gadgets/gadget_lab.tscn",
 	"move_lab": "res://world/move_lab.tscn",
+	"level_00": "res://levels/level_00/level_00.tscn",
+	"level_02": "res://levels/level_02/level_02.tscn",
+	"level_03": "res://levels/level_03/level_03.tscn",
+	"hq": "res://hq/hq.tscn",
 }
+const SUMMARY_WAIT: float = 0.4 ## seconds to wait for Game.run_summary before the HQ report is sent
 const HUD_SCENE: PackedScene = preload("res://ui/hud.tscn")
 
 var _level: Node
@@ -18,10 +24,16 @@ var _menu: Menu
 
 
 func _ready() -> void:
+	add_child(ControlsLayer.new()) # prompts, pause menu, rebinding, ping and quick chat (game/input/README.md)
 	Net.local_name = Cli.get_value("name", "Player")
 	Game.level_name = Cli.get_value("level", "test_level")
 	Net.disconnected_from_host.connect(_show_menu)
+	Game.phase_changed.connect(_submit_run)
 	Net.connection_failed.connect(_show_menu)
+	NetGuard.level_required.connect(func(_l: String) -> void:
+		_enter_level()
+		NetGuard.level_ready())
+	NetGuard.rejoin_requested.connect(_start_join)
 	if Cli.has("quit-after"):
 		get_tree().create_timer(float(Cli.get_value("quit-after", "10"))).timeout.connect(_quit)
 	var port: int = Cli.get_int("port", Net.DEFAULT_PORT)
@@ -35,6 +47,34 @@ func _ready() -> void:
 		_start_join(Cli.get_value("join", "") if not Cli.get_value("join").is_empty() else "127.0.0.1", port)
 	else:
 		_show_menu()
+
+
+## Counts a finished heist for the HQ (Fame, trophies, scrapbook page). The numbers come from Game.run_summary (the host
+## builds it when the run ends and every peer receives it), so nothing is counted twice. The summary lands a moment after
+## the phase flips, so wait briefly for it; levels without run counters (labs) simply send the basics.
+func _submit_run(p: Game.Phase) -> void:
+	if (p != Game.Phase.WON and p != Game.Phase.LOST) or Game.level_name == "hq":
+		return
+	if Game.run_summary.is_empty():
+		await get_tree().create_timer(SUMMARY_WAIT).timeout
+	var s: Dictionary = Game.run_summary
+	var report: Dictionary = RunReport.make(p == Game.Phase.WON, "", Game.level_name)
+	report["stats"] = {
+		"alarms": float(s.get("max_alarm", Game.max_alarm)), "collapse_left_s": float(s.get("collapse_left_s", maxf(Game.collapse_time_left, 0.0))),
+		"duration_s": float(s.get("duration_s", 0.0)), "fusions": float(s.get("fusions", 0)),
+		"spotted": float(s.get("spotted", 0)), "caught": float(s.get("caught", 0)), "rescued": float(s.get("rescued", 0)),
+	}
+	if s.get("awards") is Array: # Caper Awards, best first; the newspaper quotes the first
+		var awards: Array = []
+		for a: Variant in s["awards"]:
+			if a is Dictionary:
+				awards.append({"title": str(a.get("title", "")), "who": str(a.get("name", ""))})
+		report["awards"] = awards
+	if s.get("players") is Array:
+		report["players"] = s["players"]
+	if s.get("exit") is String and s["exit"] != "":
+		report["escape"] = s["exit"]
+	Meta.submit_run(RunReport.sanitize(report))
 
 
 func _start_host(port: int) -> void:
@@ -58,9 +98,10 @@ func _enter_level() -> void:
 		path = LEVELS["test_level"]
 	_level = (load(path) as PackedScene).instantiate()
 	add_child(_level)
+	CaperObjectives.attach_default(_level) # objective line + waypoint for heist levels that have none (game/objectives/)
 	_hud = HUD_SCENE.instantiate()
 	add_child(_hud)
-	Sfx.music(&"stealth")
+	Sfx.music(&"hq" if Game.level_name == "hq" else &"stealth")
 
 
 func _show_menu() -> void:
@@ -79,9 +120,15 @@ func _show_menu() -> void:
 	add_child(_menu)
 
 
+## Pause menu: "Leave heist".
+func leave_heist() -> void:
+	_show_menu()
+
+
 func _clear() -> void:
 	for n: Node in [_level, _hud, _menu]:
 		if n != null and is_instance_valid(n):
+			remove_child(n) # out of the tree now, so a new level with the same root name keeps its exact node path
 			n.queue_free()
 	_level = null
 	_hud = null

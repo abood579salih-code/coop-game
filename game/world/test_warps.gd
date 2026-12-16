@@ -44,4 +44,5 @@ func _physics_process(delta: float) -> void:
 		var w: Dictionary = _warps.pop_front()
 		me.global_position = w["pos"]
 		me.velocity = Vector3.ZERO
+		me.announce_teleport()
 		Log.event("test_warp", {"id": me.peer_id, "x": w["pos"].x, "y": w["pos"].y, "z": w["pos"].z})
