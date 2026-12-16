@@ -28,7 +28,18 @@ func _ready() -> void:
 		if multiplayer.is_server():
 			multiplayer.peer_connected.connect(func(id: int) -> void: _apply_snapshot.rpc_id(id, snapshot()))
 		else:
-			_req_snapshot.rpc_id(1)
+			_request_snapshot_when_connected()
+
+
+## A client whose level is built while the join handshake is still finishing (NetGuard's level_required) has no peer 1 yet:
+## calling rpc_id(1) then is an engine error. Wait (bounded) until the host is in the peer list.
+func _request_snapshot_when_connected() -> void:
+	var frames: int = 0
+	while is_inside_tree() and not multiplayer.get_peers().has(1) and frames < 600:
+		frames += 1
+		await get_tree().process_frame
+	if is_inside_tree() and multiplayer.get_peers().has(1):
+		_req_snapshot.rpc_id(1)
 
 
 # --- host API -----------------------------------------------------------------------------------------------------
