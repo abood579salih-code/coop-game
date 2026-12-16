@@ -44,7 +44,7 @@ def cell(pos):
 
 def in_cell(pos):
     """Holding cells (lobby, east end): bots caught by guards sit there until someone rescues them."""
-    return pos is not None and 68.0 <= pos[0] <= 78.0 and 2.0 <= pos[2] <= 10.0 and pos[1] < 3.0
+    return pos is not None and 68.0 <= pos[0] <= 78.0 and 2.0 <= pos[2] <= 14.0 and pos[1] < 3.0
 
 
 def finding(sev, kind, run, text, **extra):

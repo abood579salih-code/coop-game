@@ -7,6 +7,15 @@ localhost, headless) driven by navmesh bots. Re-run with `tools/playtest/run_pla
 Last run: 2026-12-15, commit `efd178c` (branch `claude/project-thread-ruot4w`), 7 runs (route, route with guards x2,
 long way, random explore x3). Positions are world metres `[x, y, z]`; cells are `[col, row]` on the 2 m grid.
 
+## Re-run 5 (commit `f9be058`, 8 more game commits)
+
+Same numbers as re-run 4: planted route 78.3 s, carry 36.0 s, 12.0 s collapse left; long way carry 37.6 s, 10.5 s left;
+0 high findings, 0 engine errors, 31/31 route goals. Terrace soft-lock and the desync near spawn were not seen again.
+
+Open, low: explorers repeatedly stop at `[52.4, 0.0, 21.6]` (cell 26,10 ground, seen in 3 separate runs, the lobby side of the
+atrium door) and at `[27.6, 0.0, 13.3]` (cell 13,6, gallery to atrium door). Both free themselves after a few jumps, so these
+are snags, not traps. Check the door thresholds by hand.
+
 ## Re-run 4 (commit `141fd3c`, 29 more commits on the main branch)
 
 | run | result | exit | lair to exit s | prize carry s | collapse left s | max alarm | KOs | spotted | caught |
