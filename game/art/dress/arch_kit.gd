@@ -189,6 +189,23 @@ static func _opening(sd: SurfaceDresser, f: Dictionary, a: float, b: float) -> v
 	# head across the opening, overlapping the jambs
 	var ext: float = prof[prof.size() - 1].y
 	sweep(sd, mat, origin + up * head_y, n, up, t, a - ext, b + ext, prof)
+	_door_details(sd, origin, n, t, a, b, y0, head_y, dado != "", mat)
+
+
+## Joinery and wear for a plain doorway (no leaf, the gap stays walkable): plinth blocks at the casing feet, corner rosettes at
+## the head, a brass threshold saddle on the floor and a scuffed, traffic-worn patch in front. All baked into the chunk meshes
+## (existing wood / brass surfaces) and the decal batch, so it adds no draw calls.
+static func _door_details(sd: SurfaceDresser, origin: Vector3, n: Vector3, t: Vector3, a: float, b: float, y0: float, head_y: float, trim: bool, mat: String) -> void:
+	if trim:
+		sd._relief(mat, origin, n, t, a - 0.24, a + 0.0, y0, y0 + 0.24, 0.08, false) # plinth blocks
+		sd._relief(mat, origin, n, t, b, b + 0.24, y0, y0 + 0.24, 0.08, false)
+		sd._relief(mat, origin, n, t, a - 0.24, a + 0.04, head_y, head_y + 0.24, 0.08, true) # head corner blocks
+		sd._relief(mat, origin, n, t, b - 0.04, b + 0.24, head_y, head_y + 0.24, 0.08, true)
+		sd._relief("brass", origin, n, t, a - 0.17, a - 0.07, head_y + 0.07, head_y + 0.17, 0.088, true) # rosettes
+		sd._relief("brass", origin, n, t, b + 0.07, b + 0.17, head_y + 0.07, head_y + 0.17, 0.088, true)
+	sd._relief("brass" if trim else "steel_dark", origin, n, t, a, b, y0, y0 + 0.014, 0.22, false) # threshold saddle
+	var mid: Vector3 = origin + t * ((a + b) * 0.5) + n * 0.7 + Vector3(0, y0, 0)
+	DecalKit.stain(DecalKit.Tile.SCUFFS, mid, Vector2((b - a) + 0.8, 1.5), 0.0, Color(1, 1, 1, 0.8), 0.016)
 
 
 ## Segmental arch: archivolt band following a shallow arc (rise 0.5 m) with plaster-coloured spandrels and impost blocks.
