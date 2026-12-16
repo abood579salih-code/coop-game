@@ -41,6 +41,43 @@ func erase(target: GeometryInstance3D, duration: float = 0.6) -> void:
 	_crumbs(target.global_position, Color("f2a6b6"), false)
 
 
+## Many meshes at once (e.g. the cells of a doodled door): one shared crayon tween and ONE crumb burst at the centre.
+## `on_done` runs when the reveal finishes (use it to restore the original material).
+func draw_in_group(targets: Array, duration: float = 0.4, on_done: Callable = Callable()) -> void:
+	_group_fx(targets, duration, on_done, true)
+
+
+## Group version of erase(): speckled dissolve, then `on_done` (use it to hide the meshes).
+func erase_group(targets: Array, duration: float = 0.35, on_done: Callable = Callable()) -> void:
+	_group_fx(targets, duration, on_done, false)
+
+
+func _group_fx(targets: Array, duration: float, on_done: Callable, drawing: bool) -> void:
+	var mats: Array[ShaderMaterial] = []
+	var centre: Vector3 = Vector3.ZERO
+	for t: Variant in targets:
+		var g: GeometryInstance3D = t as GeometryInstance3D
+		if g == null or not is_instance_valid(g):
+			continue
+		var m: ShaderMaterial = make_material(Color("1b1b2e"), g is MeshInstance3D and (g as MeshInstance3D).mesh is BoxMesh)
+		m.set_shader_parameter("reveal", 0.0 if drawing else 1.0)
+		g.material_override = m
+		mats.append(m)
+		centre += g.global_position
+	if mats.is_empty():
+		if on_done.is_valid():
+			on_done.call()
+		return
+	_crumbs(centre / float(mats.size()), tint if drawing else Color("f2a6b6"), drawing)
+	var tw: Tween = create_tween()
+	tw.tween_method(func(v: float) -> void:
+		for m: ShaderMaterial in mats:
+			m.set_shader_parameter("reveal" if drawing else "dissolve", v)
+	, 0.0, 1.0, duration)
+	if on_done.is_valid():
+		tw.tween_callback(on_done)
+
+
 func _on_play() -> void:
 	_crumbs(global_position + Vector3(0, 1.0, 0), tint, true)
 

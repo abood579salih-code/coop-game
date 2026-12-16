@@ -43,10 +43,13 @@ func _on_play() -> void:
 ## One footstep while giant. Cheap: 8 particles + one ring.
 func stomp() -> void:
 	burst_ring(1.8, 0.35, Color(1, 1, 1, 0.6), 0.0)
-	_dust(8, 2.0, 0.4)
+	var d: GPUParticles3D = _dust(8, 2.0, 0.4)
+	get_tree().create_timer(1.2, false).timeout.connect(func() -> void: # stomp() can run for as long as the giant walks
+		if is_instance_valid(d):
+			d.queue_free())
 
 
-func _dust(amount: int, speed: float, size: float) -> void:
+func _dust(amount: int, speed: float, size: float) -> GPUParticles3D:
 	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
 	pm.emission_ring_axis = Vector3.UP
@@ -71,7 +74,7 @@ func _dust(amount: int, speed: float, size: float) -> void:
 	sct.curve = sc
 	pm.scale_curve = sct
 	pm.color = Color("d9cbb0")
-	burst(amount, 0.8, pm, size, false, Vector3(0, 0.15, 0))
+	return burst(amount, 0.8, pm, size, false, Vector3(0, 0.15, 0))
 
 
 func _on_active_changed(on: bool) -> void:
