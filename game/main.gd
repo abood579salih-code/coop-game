@@ -98,6 +98,7 @@ func _enter_level() -> void:
 		path = LEVELS["test_level"]
 	_level = (load(path) as PackedScene).instantiate()
 	add_child(_level)
+	CaperObjectives.attach_default(_level) # objective line + waypoint for heist levels that have none (game/objectives/)
 	_hud = HUD_SCENE.instantiate()
 	add_child(_hud)
 	Sfx.music(&"hq" if Game.level_name == "hq" else &"stealth")

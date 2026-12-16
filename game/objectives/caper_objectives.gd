@@ -51,6 +51,17 @@ static func attach(p_level: Node) -> CaperObjectives:
 	return d
 
 
+## Default for any other heist level (slice, 02, 03): the same table if the level has a prize or plant spots and no
+## Objectives of its own yet. One call from main.gd after the level is added (hubs and labs are left alone).
+static func attach_default(p_level: Node) -> void:
+	var tree: SceneTree = p_level.get_tree()
+	if tree == null or Objectives.of(tree) != null:
+		return
+	if tree.get_first_node_in_group(VaultPrize.PRIZE_GROUP) == null and tree.get_first_node_in_group(&"escape_plant") == null:
+		return
+	attach(p_level)
+
+
 func _ready() -> void:
 	if objectives == null:
 		objectives = Objectives.of(get_tree())
