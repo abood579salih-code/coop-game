@@ -16,6 +16,8 @@ const SPRINT_DONE_S: float = 0.6 ## of real sprinting for the chip to tick and t
 const RESCUE_NUDGE: float = 10.0 ## chip comes back, waypoint pulses
 const RESCUE_PLAIN: float = 25.0 ## one plain instruction line from Brenda
 const RESCUE_ROUTE: float = 45.0 ## a gold trail along the floor to the target, and the step helps (sprint is waived)
+const HELP_ROUTE_HOLD_S: float = 1.0 ## hold the help_route key (H) this long: the gold route trail shows (sprint is NOT waived)
+const HELP_ROUTE_SHOW_S: float = 15.0 ## ... and stays this long
 const PROGRESS_M: float = 3.0 ## getting this much closer to the waypoint counts as progress
 const SPRINT_STEP: int = 2
 const HINT_NEAR_BARRIER: float = 7.0
@@ -83,6 +85,10 @@ var _stuck: float = 0.0 ## seconds on this step without getting closer to the wa
 var _best_dist: float = -1.0
 var _rescue_tier: int = 0
 var _trail: MeshInstance3D = null
+var _sprint_goal_s: float = 0.0 ## seconds the sprint goal line has been on this screen (reported to the host once, for the boom gate)
+var _sprint_goal_sent: bool = false
+var _help_held_s: float = 0.0
+var _route_until: float = -1.0 ## _clock time the manual route trail hides again
 var _sprint_s: float = 0.0 ## seconds of real sprinting in a row during the sprint step
 var _sprinted: bool = false ## latched once _sprint_s reached SPRINT_DONE_S in the sprint step
 var _sprint_assist: bool = false ## rescue tier 3: the step counts without a sprint (nobody is stuck)
@@ -131,6 +137,42 @@ func _process(delta: float) -> void:
 		_enter_step()
 	_drive(me)
 	_rescue(me, delta)
+	_track_sprint_goal_seen(me, delta)
+	if feed_help_hold(InputMap.has_action(&"help_route") and Input.is_action_pressed(&"help_route"), delta):
+		_route_until = _clock + HELP_ROUTE_SHOW_S
+		_show_trail(me) # same gold trail as rescue tier 3, but nothing is waived
+		Log.event("help_route", {"peer": me.peer_id, "step": STEP_IDS[current] if current < STEP_IDS.size() else ""})
+	elif _route_until >= 0.0 and _clock >= _route_until and _rescue_tier < 3:
+		_route_until = -1.0
+		_clear_trail()
+
+
+## Hold-H bookkeeping: true once on the frame the key has been held HELP_ROUTE_HOLD_S (it must be released and held again for the next).
+func feed_help_hold(pressed: bool, delta: float) -> bool:
+	if not pressed:
+		_help_held_s = 0.0
+		return false
+	var before: float = _help_held_s
+	_help_held_s += delta
+	return before < HELP_ROUTE_HOLD_S and _help_held_s >= HELP_ROUTE_HOLD_S
+
+
+func help_route_active() -> bool:
+	return _route_until >= 0.0 and _clock < _route_until
+
+
+## While this hero's goal line is "sprint through the boom gate", count how long it has been on screen; after
+## SPRINT_GOAL_SEEN_S tell the host once (its boom gate waits for that before starting the open window).
+func _track_sprint_goal_seen(me: Player, delta: float) -> void:
+	if _sprint_goal_sent:
+		return
+	if current == SPRINT_STEP and not _through_gate(me.global_position):
+		_sprint_goal_s += delta
+		if _sprint_goal_s >= Level00.SPRINT_GOAL_SEEN_S:
+			_sprint_goal_sent = true
+			level.note_sprint_goal_seen.rpc_id(1, me.peer_id)
+	else:
+		_sprint_goal_s = 0.0
 
 
 # --- progress (local) ----------------------------------------------------------------
@@ -394,7 +436,7 @@ func _set_tier(tier: int) -> void:
 		var key: String = id
 		if id == "fusion" and not (level.solo() or level.flag("buddy_active")):
 			key = "fusion_team"
-		hud.aside("Brenda", String(PLAIN.get(key, ASIDES["nudge"][1])))
+		hud.aside("Brenda", String(PLAIN.get(key, ASIDES["nudge"][1])) + " Hold H any time to see the route.")
 	elif tier == 3:
 		if id == "sprint":
 			_sprint_assist = true # never block: the lane's gate is up for good by now; the step counts

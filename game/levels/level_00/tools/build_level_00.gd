@@ -589,8 +589,13 @@ func _build_world_base() -> void:
 	spawner.spawn_path = spawner.get_path_to(players)
 	var sp: Node3D = _group_node(_root, "SpawnPoints")
 	var cells: Array = _find_marker("spawn")["cells"]
+	# Heroes face the first waypoint (the jump barrier): without this they spawn looking north at the car park's wall.
+	var br: Rect2i = _rect(_find_marker("barrier")["rect"])
+	var bar_xz: Vector2 = Vector2(br.position.x * C + 0.4, br.position.y * C + 0.1)
 	for i: int in cells.size():
-		_marker(sp, "S%d" % i, _cell_center(_cell(cells[i]), 1.0), "spawn_point", {"index": i})
+		var at: Vector3 = _cell_center(_cell(cells[i]), 1.0)
+		var m: Marker3D = _marker(sp, "S%d" % i, at, "spawn_point", {"index": i})
+		m.rotation.y = atan2(-(bar_xz.x - at.x), -(bar_xz.y - at.z)) # Godot forward is -Z
 
 
 # --- markers -----------------------------------------------------------------
