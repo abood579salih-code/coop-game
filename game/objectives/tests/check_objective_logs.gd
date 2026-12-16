@@ -124,10 +124,28 @@ func _ob_l0(logs: Array[Array]) -> void:
 	check(not host.filter(func(e: Dictionary) -> bool: return e["name"] == "extracted").is_empty(), "left with the Mug")
 	check(host.filter(func(e: Dictionary) -> bool: return e["name"] == "boom_bonk").is_empty(), "a real sprint beats the boom gate first time (no bonks)")
 	check(host.any(func(e: Dictionary) -> bool: return e["name"] == "objective" and e["data"]["primary"] == "Sprint through the boom gate"), "the sprint goal line was shown")
+	_boom_waits_for_sprint_goal(host)
 	var hints: Array = host.filter(func(e: Dictionary) -> bool: return e["name"] == "objective_hint").map(func(e: Dictionary) -> String: return str(e["data"]["action"]))
 	for a: String in ["sprint", "jump", "interact", "crouch", "high_five"]:
 		check(hints.has(a), "a '%s' hint chip was shown" % a)
 	check(not hints.has("power_3"), "no more than the taught keys appear in chips")
+
+
+## The boom gate's open window starts only after the sprint goal has been on screen >= 2 s (host log).
+func _boom_waits_for_sprint_goal(host: Array) -> void:
+	var goal_t: float = -1.0
+	var seen_t: float = -1.0
+	var open_t: float = -1.0
+	for e: Dictionary in host:
+		if e["name"] == "objective" and e["data"].get("primary", "") == "Sprint through the boom gate" and goal_t < 0.0:
+			goal_t = float(e["t"])
+		elif e["name"] == "sprint_goal_seen" and seen_t < 0.0:
+			seen_t = float(e["t"])
+		elif e["name"] == "boom_open" and open_t < 0.0:
+			open_t = float(e["t"])
+	check(goal_t >= 0.0 and seen_t >= goal_t + 1.9, "the host heard 'sprint goal seen' >= 2 s after the goal appeared (%.1f -> %.1f)" % [goal_t, seen_t])
+	check(open_t >= seen_t and seen_t >= 0.0, "the boom gate opened only after that report (%.1f >= %.1f)" % [open_t, seen_t])
+	check(open_t >= goal_t + 1.9, "the gate window did not start until the goal had been up 2 s (%.1f s after)" % (open_t - goal_t))
 
 
 ## A hero who jogs (ignores the SPRINT chip) is bonked back by the boom gate, gets through on a later try (the gate never

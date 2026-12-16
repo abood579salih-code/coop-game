@@ -23,6 +23,7 @@ const ACTIONS: Array[Array] = [
 	[&"high_five", "High-five (fusion)", "Actions"],
 	[&"ping", "Ping", "Team"],
 	[&"quick_chat", "Quick chat", "Team"],
+	[&"help_route", "Hold: show the route (tutorial)", "Team"],
 ]
 
 ## Never bindable: Escape opens the pause menu, number keys pick quick-chat lines.
