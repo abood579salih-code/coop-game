@@ -16,6 +16,7 @@ static func apply(world: Node3D) -> void:
 	_ceiling_lights(root, rooms)
 	_floor_borders(rooms)
 	_contact_shadows(world)
+	TimeoutDresser.apply(world, root)
 
 
 static func _rooms(world: Node) -> Dictionary:
