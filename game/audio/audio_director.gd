@@ -42,6 +42,7 @@ var _cue_player: AudioStreamPlayer
 var _guard_state: Dictionary = {}   # "<mgr id>/<guard id>" -> state int
 var _guard_steps: Dictionary = {}   # agent instance id -> [last pos, distance walked]
 var _last_tick_second: int = -1
+var _alarm_seen: int = 0            ## last alarm level heard, so the lockdown sting plays once per rise
 
 
 static func enabled() -> bool:
@@ -87,6 +88,8 @@ func _ready() -> void:
 	var game: Node = get_node_or_null(game_path)
 	if game != null:
 		game.connect(&"phase_changed", _on_phase)
+		if game.has_signal(&"alarm_level_changed"):
+			game.connect(&"alarm_level_changed", _on_alarm_level)
 	# Anything already in the scene (the director can be created after the level loaded).
 	_scan(get_tree().root)
 	for call: Callable in _queued:
@@ -131,6 +134,8 @@ func play_at(id: StringName, pos: Vector3, volume_db: float = 0.0, pitch: float 
 	var stream: AudioStream = _pick_stream(id, def)
 	if stream == null:
 		return null
+	if id == &"vault_open":
+		vault_opened()
 	var p: AudioStreamPlayer3D = _grab_3d(id, int(def.get("max", 4)))
 	var rng: float = float(def.get("range", 30.0))
 	p.stream = stream
@@ -267,6 +272,8 @@ func set_music(which: StringName) -> void:
 	if not is_inside_tree():
 		_queued.append(set_music.bind(which))
 		return
+	if which == &"chase" and int(_game_value(&"phase", 1)) == 2:
+		which = &"collapse" # the getaway has its own loop (ost_collapse); Game._pick_music still asks for chase
 	music.set_state(which)
 	if which == &"menu":
 		set_ambience("")
@@ -284,6 +291,20 @@ func play_cue(cue_id: String) -> AudioStreamPlayer:
 		return null
 	_cue_player = play(ev)
 	return _cue_player
+
+
+## Hook for the vault door: the stealth stems duck to near silence behind a low-pass for about 11 s, then come back
+## (LEVEL_01_MOMENTS A2). Called automatically when the `vault_open` sound plays (CodeKeypad._unlock does that on every
+## peer); call it yourself from a different vault door.
+func vault_opened() -> void:
+	music.vault_drop()
+
+
+## Hook for the prize lift: starts the collapse loop (ost_collapse) after half a second of muffled silence. Called
+## automatically on Game.phase_changed(GETAWAY), which VaultPrize.interact() sets on the grab; public so a level that
+## lifts its centerpiece some other way can call it.
+func prize_taken() -> void:
+	music.set_state(&"collapse")
 
 
 ## Starts or stops a 2D loop event (the lockdown siren).
@@ -560,8 +581,21 @@ func nearest_guard_distance() -> float:
 	return best
 
 
+## Alarm level 2 (lockdown) while the heist is still quiet: the Collector sting plays once over the chase hand-over and
+## the music ducks 6 dB under it for 4 s (LEVEL_01_MOMENTS rung 5). Not once the prize is lifted: the collapse owns that.
+func _on_alarm_level(level: int) -> void:
+	if level >= 2 and _alarm_seen < 2 and int(_game_value(&"phase", 1)) == 1:
+		if play(&"sting_collector") != null:
+			music.duck_hold(6.0, 4.0)
+	_alarm_seen = level
+
+
 func _on_phase(p: int) -> void:
 	var game: Node = get_node_or_null(game_path)
+	if p == 2:
+		prize_taken()
+	elif p == 0 or p == 1:
+		_alarm_seen = 0
 	# Game.Phase: RIDE_IN, CAPER, GETAWAY, WON, LOST
 	if (p == 0 or p == 1) and game != null:
 		set_ambience(String(game.get(&"level_name")))

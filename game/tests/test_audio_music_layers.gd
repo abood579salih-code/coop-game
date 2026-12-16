@@ -7,6 +7,7 @@ var failures: int = 0
 
 const FAKE_GAME: String = """extends Node
 signal phase_changed(p: int)
+signal alarm_level_changed(level: int)
 var phase: int = 1
 var collapse_time_left: float = 999.0
 var level_name: String = "level_01"
@@ -191,6 +192,84 @@ func _initialize() -> void:
 	Sfx.music(&"")
 	_run(m, 0.7)
 	check(m.state == &"" and m.weight(&"chase") == 0.0 and m.weight(&"stealth") == 0.0, "music silenced within ~0.6 s for win / lose")
+
+	# Vault-door drop: stems to near silence + low-pass, hold, creep back (rung 5, LEVEL_01_MOMENTS A2).
+	check(is_equal_approx(AudioMusic.vault_drop_db(-1.0), 0.0) and is_equal_approx(AudioMusic.vault_drop_db(AudioMusic.VAULT_TOTAL_S), 0.0), "vault drop curve is 0 dB outside the drop")
+	check(AudioMusic.vault_drop_db(AudioMusic.VAULT_DOWN_S + 1.0) <= -39.0, "vault drop holds near silence (%.1f dB)" % AudioMusic.vault_drop_db(1.0))
+	check(is_equal_approx(AudioMusic.vault_drop_db(AudioMusic.VAULT_DOWN_S + AudioMusic.VAULT_HOLD_S + AudioMusic.VAULT_BACK_S), AudioMusic.VAULT_CREEP_DB), "vault drop creeps back at -6 dB")
+	Sfx.music(&"stealth")
+	m.set_layer_inputs(5.0, true, false, false)
+	_run(m, 3.0)
+	var calm_db: float = m.player(&"stealth").volume_db
+	check(m.vault_t < 0.0, "no vault drop before the door opens")
+	d.play_at(&"vault_open", Vector3.ZERO) # what CodeKeypad._unlock does on every peer
+	check(m.vault_t >= 0.0, "the vault_open sound starts the drop")
+	_run(m, 0.6)
+	check(m.player(&"stealth").volume_db < calm_db - 30.0, "base is near silent 0.6 s into the drop (%.1f dB vs %.1f)" % [m.player(&"stealth").volume_db, calm_db])
+	check(m.layer(&"near").volume_db < -30.0 and m.layer(&"suspicion").volume_db < -30.0, "near and suspicion ride the drop down")
+	var lpf: AudioEffectLowPassFilter = AudioBuses.music_filter()
+	check(lpf != null and lpf.cutoff_hz <= 800.0, "Music-bus low-pass closes for the hush (%.0f Hz)" % lpf.cutoff_hz)
+	check(L.player(&"base").playing and L.player(&"near").playing, "the stems keep playing (only the volume drops)")
+	_run(m, 4.0)
+	check(m.player(&"stealth").volume_db < calm_db - 30.0, "still hushed 4.6 s in")
+	_run(m, 3.0)
+	check(m.player(&"stealth").volume_db > calm_db - 12.0, "creeping back 7.6 s in (%.1f dB)" % m.player(&"stealth").volume_db)
+	d.vault_opened()
+	check(m.vault_t > 7.0, "a second vault_opened during the drop does not restart it")
+	_run(m, 5.0)
+	check(m.vault_t < 0.0 and absf(m.player(&"stealth").volume_db - calm_db) < 0.5, "drop over, level back (%.1f dB)" % m.player(&"stealth").volume_db)
+	check(lpf.cutoff_hz > 7000.0, "low-pass open again (%.0f Hz)" % lpf.cutoff_hz)
+
+	# Collector sting at lockdown (rung 5): once, ducks the music for a few seconds.
+	check(AudioEvents.has(&"sting_collector"), "sting_collector event exists")
+	AudioDirector.event_log.clear()
+	d._on_alarm_level(1)
+	check(not AudioDirector.event_log.has("sting_collector"), "alarm 1 has no Collector sting")
+	d._on_alarm_level(2)
+	check(AudioDirector.event_log.has("sting_collector"), "alarm 2 plays the Collector sting")
+	check(m.duck_db <= -5.9, "music ducked under the sting (%.1f dB)" % m.duck_db)
+	_run(m, 3.0)
+	check(m.duck_db <= -5.9, "duck held 3 s in (%.1f dB)" % m.duck_db)
+	_run(m, 4.0)
+	check(m.duck_db > -5.9, "duck released after the sting (%.1f dB)" % m.duck_db)
+	AudioDirector.event_log.clear()
+	d._on_alarm_level(2)
+	check(not AudioDirector.event_log.has("sting_collector"), "no second sting while the alarm stays at 2")
+	d._on_alarm_level(0)
+	game.set(&"phase", 2)
+	d._on_alarm_level(2)
+	check(not AudioDirector.event_log.has("sting_collector"), "no Collector sting once the prize is lifted")
+	game.set(&"phase", 1)
+	d._on_alarm_level(0)
+
+	# Prize lifted (rung 6): ost_collapse takes over after half a second of muffled quiet.
+	check(AudioEvents.has(&"music_collapse"), "music_collapse event exists")
+	check(is_equal_approx(AudioMusic.collapse_pitch(30.0), 1.0) and is_equal_approx(AudioMusic.collapse_pitch(10.0), 1.03) and is_equal_approx(AudioMusic.collapse_pitch(0.0), 1.0), "collapse speeds up 3% only in the last 10 s")
+	Sfx.music(&"stealth")
+	_run(m, 1.0)
+	d.vault_opened()
+	game.set(&"phase", 2)
+	Sfx.music(&"chase") # what Game._pick_music asks for on GETAWAY
+	await process_frame
+	check(m.state == &"collapse", "GETAWAY maps the chase request to the collapse state")
+	check(m.vault_t < 0.0, "the lift cancels the vault drop")
+	m.tick(0.1, 0.0, 2, 48.0)
+	check(not m.player(&"collapse").playing, "collapse loop waits for the lift's half second of quiet")
+	check(lpf.cutoff_hz <= 800.0, "muffled during the quiet (%.0f Hz)" % lpf.cutoff_hz)
+	_run(m, 0.6, 0.1, 2, 48.0)
+	check(m.player(&"collapse").playing and m.player(&"collapse").bus == &"Music", "ost_collapse playing on the Music bus")
+	check(m.weight(&"collapse") == 1.0, "collapse faded in")
+	check(is_equal_approx(m.player(&"collapse").pitch_scale, 1.0), "collapse at full speed early in the clock")
+	_run(m, 1.5, 0.1, 2, 47.0)
+	check(m.weight(&"stealth") == 0.0 and L.player(&"base").stream_paused, "stealth stems gone under the collapse")
+	check(lpf.cutoff_hz > 7000.0, "low-pass open again for the collapse (%.0f Hz)" % lpf.cutoff_hz)
+	_run(m, 0.2, 0.1, 2, 9.0)
+	check(is_equal_approx(m.player(&"collapse").pitch_scale, 1.03), "collapse 3% faster for the last 10 s")
+	d.prize_taken()
+	check(m.state == &"collapse", "prize_taken twice is harmless")
+	game.set(&"phase", 1)
+	Sfx.music(&"")
+	_run(m, 1.0)
 
 	# Menu <-> stealth resume keeps the stems paused and resumed together.
 	Sfx.music(&"stealth")
