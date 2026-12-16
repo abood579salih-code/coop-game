@@ -132,6 +132,7 @@ func _load_model() -> void:
 		if _anim.has_animation(a):
 			_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	PlayerReadability.apply(inst, Color(0.95, 0.8, 0.45), 0.6)
+	CharacterQuality.apply(inst, &"boss")
 	_anim.play(&"idle")
 
 
