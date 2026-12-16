@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #49)
 
 # 009: Villain model: Leviathan (Gerald)
 
