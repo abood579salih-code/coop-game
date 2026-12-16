@@ -59,3 +59,6 @@ Keep each session small: one task, one PR. Loop like this:
 | 031 | Character second opinion: pipeline review, skin/hair/cloth plan, guard models | `docs/CHARACTER_REVIEW_GPT.md`, `game/assets/models/guards/` |
 
 Suggested order if you have limited usage: 030, 018, 019, 021, 023, 024, 022, 025, 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).
+
+## Claiming a task number
+Claiming a task number: before creating a task, pull claude/project-thread-ruot4w and take the next number not used in gpt-tasks/tasks/ there; Claude threads push the task file to ruot4w at once.
