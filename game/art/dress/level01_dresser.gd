@@ -29,6 +29,7 @@ static func apply(world: Node3D) -> void:
 	var root: Node3D = Node3D.new()
 	root.name = "ArtDressing"
 	world.add_child(root)
+	Level01Boundary.apply(world)
 	_street(world, root)
 	if DecorCollision.visuals:
 		_facade(world, root)
@@ -94,7 +95,7 @@ static func _street(world: Node3D, root: Node3D) -> void:
 				(vm as MeshInstance3D).visible = false
 		var vp: Vector3 = (van as Node3D).global_position
 		batch.add("laundry_van", 0, Transform3D(Basis.IDENTITY, Vector3(vp.x, 0.0, vp.z)))
-	# the getaway van's placeholder box (a marker's Proxy mesh, left in place) gets a real navy van with gold stripes
+	# the getaway truck's placeholder box (a marker's Proxy mesh, left in place) gets the ice-cream truck (4.5 x 2.2 m, true scale)
 	if DecorCollision.visuals:
 		for em: Node in world.get_tree().get_nodes_in_group("escape_plant"):
 			if em is Marker3D and world.is_ancestor_of(em) and String(em.get_meta("escape", "")) == "getaway_car":
@@ -102,7 +103,7 @@ static func _street(world: Node3D, root: Node3D) -> void:
 				if proxy is MeshInstance3D:
 					(proxy as MeshInstance3D).visible = false
 				var ep: Vector3 = (em as Marker3D).global_position
-				batch.add("laundry_van", 1, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.9), Vector3(ep.x, ep.y, ep.z)))
+				batch.add("laundry_van", 2, Transform3D(Basis.IDENTITY, Vector3(ep.x, ep.y, ep.z)))
 
 
 static func _facade(world: Node3D, root: Node3D) -> void:

@@ -11,7 +11,7 @@ That's it. Run several Codex tasks at once if you like: each task file is indepe
 ## For GPT / Codex (read this fully)
 0. Read `docs/CLAUDE_STATUS.md` first: it lists what Claude is working on right now and which files each Claude task owns. Don't edit those files; if your task needs them, say so in your done note.
 1. Read `docs/MASTER_PROMPT.md` first. It is your brief and your quality bar.
-2. **Suggested order:** 030 first (do this next, highest priority: character design and Meshy reference images), then 018 (the person's top visual priority), then the lowest-numbered TODO. Pick the task the person names, otherwise follow that order. Skip tasks marked "Blocked by"; otherwise take the lowest-numbered file whose first line is `Status: TODO`. Change it to `Status: IN PROGRESS (codex)` in your first commit.
+2. **Suggested order:** 030 first (do this next, highest priority: character design and Meshy reference images), then 018 (the person's top visual priority), then 032 (TOP PRIORITY: street vehicles and trees), then the lowest-numbered TODO. Pick the task the person names, otherwise follow that order. Skip tasks marked "Blocked by"; otherwise take the lowest-numbered file whose first line is `Status: TODO`. Change it to `Status: IN PROGRESS (codex)` in your first commit.
 3. Do exactly what the task asks. Write only inside the output paths the task names. **Never edit anything under `game/` except the output paths listed**, because Claude is building the code there at the same time.
 4. Work on a branch named `gpt/<task-number>-<short-name>` and open a pull request into the default branch.
 5. When done, set the task's first line to `Status: DONE`, and add `gpt-tasks/done/<task-number>.md`: what you made, how you checked it, anything you'd change (under 15 lines).
@@ -58,8 +58,9 @@ Keep each session small: one task, one PR. Loop like this:
 | 030 | **Character design + Meshy reference images for every non-crew character (DO THIS NEXT; blocks new-character models)** | `game/assets/characters_ref/` |
 | 031 | Character second opinion: pipeline review, skin/hair/cloth plan, guard models | `docs/CHARACTER_REVIEW_GPT.md`, `game/assets/models/guards/` |
 | 026 | **Level 1 realistic props (stanchions, plinths, cases, benches, crates, banners, dock and vault props)** | `game/assets/models/env/` |
+| 032 | **Level 1 realistic vehicles and street trees (TOP PRIORITY, after 030 and 018: sedan, hatchback, vans, ice-cream truck, armoured transport, trees, hedges; wheels as separate nodes)** | `game/assets/models/env/` |
 
-Suggested order if you have limited usage: 030, 018, 019, 021, 023, 024, 022, 025, 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).
+Suggested order if you have limited usage: 030, 018, 032, 019, 021, 023, 024, 022, 025, 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).
 
 ## Claiming a task number
 Claiming a task number: before creating a task, pull claude/project-thread-ruot4w and take the next number not used in gpt-tasks/tasks/ there; Claude threads push the task file to ruot4w at once.

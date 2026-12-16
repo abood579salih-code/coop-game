@@ -13,6 +13,9 @@ const CHUNK: float = 24.0
 ## true when the dressers should build meshes (windowed, art on); false = placement only (collision still built)
 static var visuals: bool = true
 static var _notes: Array[Dictionary] = []
+## Test hook (tests/test_vehicle_overlap.gd): when true every note() call, collision or not, is kept in `recorded`.
+static var record: bool = false
+static var recorded: Array[Dictionary] = []
 
 ## kind -> {surface, boxes: Array[[center, size]]} in the prop's local space (origin at the feet). `car` and `statue` depend on variant.
 const SHAPES: Dictionary = {
@@ -41,6 +44,8 @@ static func begin(with_visuals: bool) -> void:
 
 ## Called for every placed prop (PropBatcher.add and the MultiMesh sites). Unknown kinds are ignored.
 static func note(kind: String, variant: int, xf: Transform3D) -> void:
+	if record:
+		recorded.append({"kind": kind, "variant": variant, "xf": xf})
 	var boxes: Array = []
 	var surface: String = "concrete"
 	var asset_boxes: Array = EnvAssets.collision(kind, variant)
@@ -49,9 +54,12 @@ static func note(kind: String, variant: int, xf: Transform3D) -> void:
 		surface = EnvAssets.footstep(kind, variant)
 	elif kind == "car":
 		var van: bool = variant >= 10
+		var delivery: bool = variant >= 20
 		surface = "metal"
 		# car forward is +X: length along X
 		boxes = [[Vector3(0, 0.75, 0), Vector3(4.9, 1.9, 1.95)]] if van else [[Vector3(0, 0.75, 0), Vector3(4.4, 1.5, 1.85)]]
+		if delivery:
+			boxes = [[Vector3(0, 1.2, 0), Vector3(5.4, 2.4, 2.0)]]
 	elif kind == "statue":
 		if variant != 0:
 			return # the 10.5 m atrium statue keeps its own gameplay collision

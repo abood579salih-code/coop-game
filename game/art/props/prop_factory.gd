@@ -27,8 +27,8 @@ static func mesh(kind: String, variant: int = 0) -> ArrayMesh:
 		"bollard": m = _build_bollard(variant)
 		"cone": m = _build_cone(variant)
 		"tree": m = _build_tree(variant)
-		"car": m = _build_car(variant)
-		"laundry_van": m = _build_laundry_van(variant)
+		"car": m = VehicleFactory.build("car", variant)
+		"laundry_van": m = VehicleFactory.build("laundry_van", variant)
 		"neon_frame": m = _build_neon_frame(variant)
 		"shopfront": m = _build_shopfront(variant)
 		"museum_front": m = _build_museum_front(variant)
@@ -142,26 +142,55 @@ static func _build_cone(_v: int) -> ArrayMesh:
 
 
 static func _build_tree(v: int) -> ArrayMesh:
-	# Street tree: dark tapered trunk with limbs, crown of foliage cards in clumps (smoothed spherical normals, wind in the
-	# shader). v 0 = deep green, v 1 = rust-coloured plane tree.
+	# Street tree: buttressed, tapering trunk that forks into leaning limbs with side twigs; the crown is 11 to 14 overlapping,
+	# irregular clumps (own colour per clump, lighter on top and outside, darker inside) instead of one ball. Foliage cards
+	# carry smoothed spherical normals and wind in the shader. v 0 = deep green, 1 = rust-coloured plane tree, 2 = lighter green.
 	var k: MeshKit = MeshKit.new(2)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 311 + v * 17
-	k.lathe(0, [Vector2(0, 0), Vector2(0.36, 0), Vector2(0.3, 0.12), Vector2(0.2, 0.5), Vector2(0.15, 1.4), Vector2(0.125, 2.6), Vector2(0.1, 3.3), Vector2(0, 3.4)], 9)
-	var lo: Color = Color(0.02, 0.07, 0.03)
-	var hi: Color = Color(0.17, 0.38, 0.08)
+	# trunk: root flare, slight lean, taper; two bark bulges for knots
+	var lean: Vector3 = Vector3(rng.randf_range(-0.12, 0.12), 0.0, rng.randf_range(-0.12, 0.12))
+	k.lathe(0, [Vector2(0, -0.05), Vector2(0.42, -0.05), Vector2(0.36, 0.1), Vector2(0.27, 0.35), Vector2(0.21, 0.9), Vector2(0.18, 1.7),
+		Vector2(0.15, 2.5), Vector2(0.12, 3.0), Vector2(0.0, 3.1)], 10)
+	for i: int in 4: # buttress roots
+		var ang: float = TAU * (float(i) + rng.randf() * 0.5) / 4.0
+		var dir: Vector3 = Vector3(cos(ang), 0, sin(ang))
+		k.limb(0, dir * 0.12 + Vector3(0, 0.55, 0), dir * 0.62 + Vector3(0, 0.0, 0), 0.1, 0.05, 6)
+	var lo_g: Color = Color(0.02, 0.07, 0.03)
+	var hi_g: Color = Color(0.17, 0.38, 0.08)
 	if v == 1:
-		lo = Color(0.06, 0.018, 0.012)
-		hi = Color(0.40, 0.15, 0.03)
-	var crown: Vector3 = Vector3(0, 4.5, 0)
-	var clumps: Array = [
-		[Vector3(0.0, 4.7, 0.0), 1.5], [Vector3(-1.25, 3.9, 0.5), 1.1], [Vector3(1.25, 4.0, -0.4), 1.15],
-		[Vector3(0.2, 5.8, 0.2), 1.0], [Vector3(-0.7, 5.0, -1.05), 0.95], [Vector3(0.8, 5.0, 1.05), 0.95], [Vector3(0.0, 3.5, 0.0), 0.8]]
-	for cl: Array in clumps:
-		var cc: Vector3 = cl[0]
-		var r: float = cl[1]
-		k.limb(0, Vector3(0, 2.4 + rng.randf() * 0.5, 0), cc - Vector3(0, r * 0.4, 0), 0.075, 0.03, 6)
-		_leaf_clump(k, 1, cc, r, int(15.0 * r * r) + 12, crown, 2.2, lo, hi, rng, 1.2, 2.5, 3.5)
+		lo_g = Color(0.06, 0.018, 0.012)
+		hi_g = Color(0.40, 0.15, 0.03)
+	elif v == 2:
+		lo_g = Color(0.04, 0.1, 0.03)
+		hi_g = Color(0.28, 0.5, 0.12)
+	var crown: Vector3 = Vector3(0, 4.7, 0) + lean * 3.0
+	var tops: Array[Vector3] = []
+	var limbs: int = 5
+	for i: int in limbs:
+		var ang: float = TAU * (float(i) + rng.randf_range(-0.2, 0.2)) / float(limbs)
+		var out: Vector3 = Vector3(cos(ang), 0, sin(ang))
+		var base: Vector3 = Vector3(0, 2.2 + rng.randf() * 0.7, 0) + lean * 2.0
+		var mid: Vector3 = base + out * rng.randf_range(0.45, 0.8) + Vector3(0, rng.randf_range(0.7, 1.0), 0)
+		var tip: Vector3 = mid + out * rng.randf_range(0.5, 0.9) + Vector3(0, rng.randf_range(0.7, 1.3), 0)
+		k.limb(0, base, mid, 0.11, 0.075, 6)
+		k.limb(0, mid, tip, 0.075, 0.03, 6)
+		var tw: Vector3 = mid + out.rotated(Vector3.UP, rng.randf_range(-1.0, 1.0)) * 0.7 + Vector3(0, 0.6, 0)
+		k.limb(0, mid, tw, 0.045, 0.02, 5)
+		tops.append(tip)
+		tops.append(tw)
+	k.limb(0, Vector3(0, 2.8, 0) + lean * 2.4, crown, 0.1, 0.04, 6)
+	tops.append(crown)
+	var n_clumps: int = 11 + rng.randi_range(0, 3)
+	for i: int in n_clumps:
+		var anchor: Vector3 = tops[i % tops.size()]
+		var cc: Vector3 = anchor + Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.2, 0.8), rng.randf_range(-0.5, 0.5))
+		var r: float = rng.randf_range(0.7, 1.25)
+		var tint: float = rng.randf_range(0.75, 1.3)
+		var shift: Color = Color(rng.randf_range(-0.03, 0.03), rng.randf_range(-0.04, 0.05), rng.randf_range(-0.02, 0.02), 0.0)
+		var lo: Color = (lo_g * tint + shift).clamp()
+		var hi: Color = (hi_g * tint + shift).clamp()
+		_leaf_clump(k, 1, cc, r, int(14.0 * r * r) + 10, crown, 2.6, lo, hi, rng, rng.randf_range(0.9, 1.3), 2.4, 4.2)
 	return k.build([ArtMats.get_mat("bark"), ArtMats.get_mat("foliage")])
 
 
@@ -187,65 +216,6 @@ static func _leaf_clump(k: MeshKit, slot: int, cc: Vector3, r: float, n: int, cr
 		var col: Color = lo.lerp(hi, t * (0.3 + 0.7 * inner)) * rng.randf_range(0.8, 1.25)
 		var sz: float = card_size * rng.randf_range(0.8, 1.12)
 		k.card(slot, pos, rr, uu, sz, sz, smooth_n, col, clampf((pos.y - y0) / span, 0.1, 1.0))
-
-
-static func _build_car(v: int) -> ArrayMesh:
-	# v: 0..5 sedan in CAR_COLORS[v]; 10..15 van/SUV in CAR_COLORS[v-10]. Forward is +X, length along X.
-	var van: bool = v >= 10
-	var color: Color = CAR_COLORS[(v - 10 if van else v) % CAR_COLORS.size()]
-	var k: MeshKit = MeshKit.new(6) # 0 paint, 1 glass, 2 rubber, 3 chrome, 4 headlight, 5 taillight
-	var L: float = 4.9 if van else 4.4
-	var W: float = 1.95 if van else 1.85
-	var hh: float = 0.4
-	k.box(0, Vector3(0, 0.62, 0), Vector3(L, 0.62, W), 0.14)
-	if van:
-		k.box(0, Vector3(-0.35, 1.0, 0), Vector3(L - 0.9, 1.35, W - 0.06), 0.2)
-		k.frustum(1, Vector3(-0.35, 1.05, 0), Vector2(L - 0.95, W - 0.14), Vector2(L - 1.4, W - 0.34), 1.0, 0.1)
-		k.box(0, Vector3(-0.4, 1.78, 0), Vector3(L - 1.3, 0.1, W - 0.3), 0.04)
-		hh = 0.5
-	else:
-		k.frustum(1, Vector3(-0.15, 0.92, 0), Vector2(2.5, W - 0.16), Vector2(1.55, W - 0.4), 0.62, -0.1)
-		k.box(0, Vector3(-0.25, 1.56, 0), Vector3(1.5, 0.06, W - 0.44), 0.03)
-		for sz: float in [-1.0, 1.0]:
-			k.box(0, Vector3(-0.25, 1.22, sz * (W * 0.5 - 0.1)), Vector3(0.1, 0.62, 0.05), 0.01)
-	# bumpers, lights, wheels
-	k.box(3, Vector3(L * 0.5, 0.38, 0), Vector3(0.12, 0.16, W - 0.15), 0.04)
-	k.box(3, Vector3(-L * 0.5, 0.38, 0), Vector3(0.12, 0.16, W - 0.15), 0.04)
-	for sz: float in [-1.0, 1.0]:
-		k.box(4, Vector3(L * 0.5 - 0.02, 0.7, sz * (W * 0.5 - 0.28)), Vector3(0.08, 0.14, 0.32), 0.02)
-		k.box(5, Vector3(-L * 0.5 + 0.02, 0.7, sz * (W * 0.5 - 0.28)), Vector3(0.08, 0.13, 0.32), 0.02)
-		for sx: float in [-1.0, 1.0]:
-			var wp: Vector3 = Vector3(sx * (L * 0.5 - 0.85), 0.36, sz * (W * 0.5 - 0.08))
-			var wx: Transform3D = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), wp + Vector3(0, 0, -0.14))
-			k.cyl(2, 0.36, 0.28, 16, Color.WHITE, wx, 0.05)
-			k.cyl(3, 0.22, 0.285, 12, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), wp + Vector3(0, 0, -0.142)))
-	return k.build([ArtMats.paint(color, 0.55, 0.28), ArtMats.get_mat("window_dark"), ArtMats.get_mat("rubber"),
-		ArtMats.get_mat("chrome"), ArtMats.get_mat("headlight"), ArtMats.get_mat("taillight")])
-
-
-static func _build_laundry_van(v: int) -> ArrayMesh:
-	# The gameplay LaundryVan box (5 x 2.6 x 2.4, origin at its feet-centre): a box van, cab towards +X. The box keeps the collision.
-	var k: MeshKit = MeshKit.new(8) # 0 white paint, 1 glass, 2 rubber, 3 chrome, 4 headlight, 5 taillight, 6 stripe blue, 7 chassis
-	k.box(0, Vector3(-0.6, 1.55, 0), Vector3(3.8, 2.1, 2.4), 0.14)
-	k.box(0, Vector3(1.85, 1.2, 0), Vector3(1.3, 1.4, 2.3), 0.16)
-	k.box(0, Vector3(1.55, 1.95, 0), Vector3(0.9, 0.12, 2.25), 0.04)
-	k.box(7, Vector3(0, 0.55, 0), Vector3(5.0, 0.4, 2.2), 0.08)
-	k.box(1, Vector3(2.5, 1.55, 0), Vector3(0.05, 0.75, 1.95), 0.01, Color.WHITE, Transform3D(Basis(Vector3.BACK, deg_to_rad(-14.0)), Vector3.ZERO))
-	for sz: float in [-1.0, 1.0]:
-		k.box(1, Vector3(1.95, 1.55, sz * 1.16), Vector3(0.9, 0.62, 0.04), 0.01)
-		k.box(6, Vector3(-0.6, 1.15, sz * 1.21), Vector3(3.7, 0.34, 0.03), 0.01)
-		k.box(6, Vector3(-0.6, 2.2, sz * 1.21), Vector3(3.7, 0.08, 0.03), 0.01)
-		k.box(4, Vector3(2.47, 0.95, sz * 0.8), Vector3(0.06, 0.16, 0.3), 0.02)
-		k.box(5, Vector3(-2.47, 0.95, sz * 0.9), Vector3(0.06, 0.4, 0.2), 0.02)
-		for wx: float in [-1.55, 1.5]:
-			k.cyl(2, 0.42, 0.3, 16, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(wx, 0.42, sz * 1.0 - 0.15)), 0.05)
-			k.cyl(3, 0.22, 0.31, 12, Color.WHITE, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(wx, 0.42, sz * 1.0 - 0.152)))
-	k.box(3, Vector3(2.52, 0.45, 0), Vector3(0.1, 0.16, 2.2), 0.04)
-	k.box(3, Vector3(-2.52, 0.45, 0), Vector3(0.1, 0.16, 2.2), 0.04)
-	var body: Color = Color("d8dde6") if v == 0 else Color("2a3f86") # 1 = the getaway van: navy with gold stripes
-	var stripe: Color = Color("2a62c8") if v == 0 else Color("f5b800")
-	return k.build([ArtMats.paint(body, 0.35, 0.35), ArtMats.get_mat("window_dark"), ArtMats.get_mat("rubber"), ArtMats.get_mat("chrome"),
-		ArtMats.get_mat("headlight"), ArtMats.get_mat("taillight"), ArtMats.paint(stripe, 0.2, 0.4), ArtMats.paint(Color("1a1d26"), 0.3, 0.6)])
 
 
 static func _build_neon_frame(v: int) -> ArrayMesh:
