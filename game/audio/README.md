@@ -67,3 +67,6 @@ The 3D sounds use inverse-distance falloff, about −24 dB at each event's range
 
 `godot --headless --path game -s res://tests/test_audio.gd` (it is also part of `tools/run_tests.sh`). To hear it, run the
 game and play `slice` or `level_01`. Sounds by the CC BY Oculus pack need the credits line, which `ui/credits.gd` shows.
+
+## The Wobble (Big Guy suit)
+When the Big Guy suit starts to wobble (`BigGuy.wobbling` flips on, replicated, so every peer) `AudioDirector._wire_big_guy` plays the event `big_guy_wobble` in 3D at the suit (an out-of-tune tuba sting, `stingers/wobble_tuba.ogg`, 3 s, `duck` 4 dB, 4 s cooldown) and calls `AudioMusic.wobble(3.0)`: the playing music sags up to 5% in pitch with a little waving (`AudioMusic.wobble_pitch`, pure) and recovers. The sting is synthesized offline by `tools/audio/wobble_theme.py` (numpy, no samples; needs ffmpeg for the .ogg). Test: `test_audio.gd` ("The Wobble" block).

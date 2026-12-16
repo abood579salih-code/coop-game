@@ -20,6 +20,9 @@ class B:
 var brains: Array = [B.new()]
 var agents: Array = []
 """
+const FAKE_BIG_GUY: String = """extends Node3D
+signal wobble_changed(on: bool)
+"""
 const FAKE_PLAYER: String = """extends Node3D
 signal knocked_out_changed(down: bool)
 signal mantle_started(h: float)
@@ -281,6 +284,34 @@ func _runtime() -> void:
 	pl.emit_signal(&"mantle_started", 1.0)
 	check(_count("knockout@3d") == 1 and _count("revive@3d") == 1, "knock-out and revive are 3D at the player")
 	check(_count("slide@3d") == 1 and _count("mantle@3d") == 1, "slide and mantle are 3D at the player")
+
+	# The Wobble: the suit starts wobbling = tuba sting at the suit + the music sags out of tune, then recovers.
+	check(AudioEvents.EVENTS.has(&"big_guy_wobble") and AudioEvents.all_files().has("stingers/wobble_tuba.ogg"), "The Wobble event maps the tuba sting")
+	check(AudioMusic.wobble_pitch(0.0, 3.0) == 1.0 and AudioMusic.wobble_pitch(3.0, 3.0) == 1.0, "no wobble at rest or at its very start")
+	var lowest: float = 1.0
+	var highest: float = 1.0
+	for i: int in 61:
+		var wp: float = AudioMusic.wobble_pitch(3.0 - 3.0 * float(i) / 60.0, 3.0)
+		lowest = minf(lowest, wp)
+		highest = maxf(highest, wp)
+	check(lowest < 0.96 and lowest > 0.92 and highest < 1.03, "the wobble sags the pitch 4 to 8 percent (min %.3f max %.3f)" % [lowest, highest])
+	var bg: Node3D = Node3D.new()
+	bg.set_script(_script(FAKE_BIG_GUY))
+	root.add_child(bg)
+	AudioDirector.event_log.clear()
+	d._wire_big_guy(bg)
+	bg.emit_signal(&"wobble_changed", false)
+	check(_count("big_guy_wobble@3d") == 0 and d.music.wobble_left == 0.0, "wobble ending plays nothing")
+	bg.emit_signal(&"wobble_changed", true)
+	check(_count("big_guy_wobble@3d") == 1, "wobbling plays the tuba sting in 3D at the suit")
+	check(d.music.wobble_left > 2.5 and _count("music:wobble") == 1, "the music starts to sag out of tune")
+	d.music.tick(1.5, 0.0, 1, 999.0)
+	check(d.music.wobble_left > 1.0 and d.music.wobble_left < 2.0, "the wobble runs down with time")
+	d.music.tick(3.0, 0.0, 1, 999.0)
+	check(d.music.wobble_left == 0.0, "and ends")
+	bg.queue_free()
+	var bg_src: String = FileAccess.get_file_as_string("res://big_guy/big_guy.gd") # BigGuy needs the autoloads, so check the hook in source
+	check(bg_src.contains("signal wobble_changed(on: bool)") and bg_src.contains("wobble_changed.emit(v)"), "BigGuy emits wobble_changed when `wobbling` flips")
 
 	# Collapse countdown: one tick per second in the last ten.
 	game.set(&"phase", 2)

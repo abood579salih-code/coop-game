@@ -375,6 +375,8 @@ func _on_node_added(n: Node) -> void:
 		_wire_player(n)
 	elif cls == &"GuardManager":
 		_wire_guards(n)
+	elif cls == &"BigGuy":
+		_wire_big_guy(n)
 	var auto: StringName = AudioEvents.AUTO_EMITTERS.get(cls, &"")
 	if n.has_meta(&"audio_loop"):
 		auto = n.get_meta(&"audio_loop")
@@ -390,6 +392,21 @@ static func _class_of(n: Node) -> StringName:
 			return g
 		s = s.get_base_script()
 	return &""
+
+
+## The Wobble: when the suit starts to wobble, an out-of-tune tuba sting at the suit (everyone hears where) and the stealth
+## music sags out of tune for a few seconds (AudioMusic.wobble).
+func _wire_big_guy(bg: Node) -> void:
+	if bg.has_meta(&"_audio_wired"):
+		return
+	bg.set_meta(&"_audio_wired", true)
+	var n3: Node3D = bg as Node3D
+	bg.connect(&"wobble_changed", func(on: bool) -> void:
+		if not on or not is_instance_valid(n3):
+			return
+		if n3.is_inside_tree():
+			play_at(&"big_guy_wobble", n3.global_position, 0.0, 1.0, n3)
+		music.wobble(AudioMusic.WOBBLE_SECONDS))
 
 
 func _wire_player(p: Node) -> void:
@@ -491,11 +508,11 @@ func _on_phase(p: int) -> void:
 func _process(delta: float) -> void:
 	_flush_pending()
 	for p: AudioStreamPlayer3D in _follow.keys():
-		var f: Node3D = _follow[p]
-		if not p.playing or not is_instance_valid(f) or not f.is_inside_tree():
+		var fv: Variant = _follow[p] # may be a freed node (a suit or hero that left): never assign it to a typed var
+		if not p.playing or not is_instance_valid(fv) or not (fv as Node3D).is_inside_tree():
 			_follow.erase(p)
 		else:
-			p.global_position = f.global_position
+			p.global_position = (fv as Node3D).global_position
 	_guard_footsteps()
 	_countdown()
 	# The heist music started before the director heard the phase change: start the level ambience now.

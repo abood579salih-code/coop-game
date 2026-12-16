@@ -32,11 +32,13 @@ const SOCKET_Y: Dictionary = {&"legs": 0.6, &"arms": 1.3, &"head": 2.0, &"hat": 
 var occupants: Array[int] = [] ## boarding order
 var roles: Dictionary = {} ## peer id -> Array of role names
 var suspicion: float = 0.0 ## 0..100, host-owned, replicated
+signal wobble_changed(on: bool) ## every peer, when the replicated `wobbling` flips (AudioDirector plays The Wobble from it)
 var wobbling: bool = false: ## replicated
 	set(v):
 		if v != wobbling:
 			wobbling = v
 			Log.event("big_guy_wobble", {"on": v})
+			wobble_changed.emit(v)
 			if v and is_inside_tree():
 				Moments.on_wobble(_legs_peer())
 var busted: bool = false

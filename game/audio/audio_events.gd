@@ -107,6 +107,7 @@ const EVENTS: Dictionary = {
 	&"heist_failed": {"files": ["stingers/heist_failed.ogg"], "bus": &"UI", "duck": 10.0},
 	&"level_up": {"files": ["stingers/level_up.ogg"], "bus": &"UI", "duck": 8.0},
 	&"oops": {"files": ["stingers/oops_banjo.ogg"], "duck": 5.0},
+	&"big_guy_wobble": {"files": ["stingers/wobble_tuba.ogg"], "db": -2.0, "range": 45.0, "cooldown": 4.0, "max": 1, "duck": 4.0}, ## The Wobble: out-of-tune tuba when the suit starts to wobble (AudioDirector wires BigGuy.wobble_changed)
 
 	# --- Music (driven by AudioMusic, not played directly) ----------------------------------------------------------
 	&"music_menu": {"files": ["music/ost/ost_title.ogg"], "bus": &"Music", "loop": true},
