@@ -32,6 +32,10 @@ func _run() -> void:
 	add_child(cam)
 	if Cli.has("shot-dummies"):
 		shots.append(_spawn_dummies())
+	if Cli.has("shot-run"):
+		shots = [_spawn_runners()] # --shot-run: a side-on line of heroes: stand, jog, sprint, crouch-walk (movement feel review)
+	if Cli.has("shot-run"):
+		await get_tree().create_timer(2.5).timeout # let the runners reach their steady gait
 	for s: Dictionary in shots:
 		if s.get("player_view", false):
 			var vp_cam: Camera3D = get_viewport().get_camera_3d()
@@ -101,3 +105,50 @@ func _spawn_dummies() -> Dictionary:
 	var center: Vector3 = host.global_position - right * 1.35 * 1.5 + Vector3(0.0, 1.0, 0.0)
 	var from: Vector3 = center + fwd * 4.6 + Vector3(0.0, 0.5, 0.0)
 	return {"name": "crew_lineup", "from": [from.x, from.y, from.z], "at": [center.x, center.y + 0.1, center.z], "fov": 50}
+
+
+var _runners: Array[Player] = []
+var _runner_home: Array[Vector3] = []
+var _run_dir: Vector3 = Vector3.FORWARD
+
+
+## --shot-run: four heroes in a row along the run direction (host idle, then jog, sprint, crouch-walk), shot side-on.
+## The dummies are remote-style bodies: `_process` feeds each a steady velocity and the gait follows from it.
+func _spawn_runners() -> Dictionary:
+	var host: Player = null
+	for p: Node in get_tree().get_nodes_in_group(&"players"):
+		host = p as Player
+		break
+	if host == null:
+		return {"name": "run_line", "player_view": true}
+	var fwd: Vector3 = -host.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var right: Vector3 = fwd.cross(Vector3.UP)
+	_runners.append(host)
+	_runner_home.append(host.global_position)
+	for i: int in 3:
+		var d: Player = load("res://player/player.tscn").instantiate() as Player
+		d.name = str(9001 + i)
+		d.color_index = i + 1
+		d.display_name = "Run%d" % (i + 1)
+		d.position = host.global_position - fwd * 2.6 * (i + 1)
+		host.get_parent().add_child(d)
+		d.rotation.y = host.rotation.y
+		d.crouching = i == 2
+		d.crouch_amount = 1.0 if i == 2 else 0.0
+		_runners.append(d)
+		_runner_home.append(d.global_position)
+	_run_dir = fwd
+	set_process(true)
+	var center: Vector3 = host.global_position - fwd * 2.6 * 1.5 + Vector3(0.0, 0.95, 0.0)
+	var from: Vector3 = center - right * 8.0 + fwd * 1.0
+	return {"name": "run_line", "from": [from.x, from.y, from.z], "at": [center.x, center.y, center.z], "fov": 38}
+
+
+func _process(_delta: float) -> void:
+	var speeds: Array[float] = [0.0, 5.0, 8.0, 2.5] # idle host, jog, sprint, crouch-walk
+	for i: int in range(1, _runners.size()):
+		var d: Player = _runners[i]
+		if is_instance_valid(d):
+			d.velocity = _run_dir * speeds[i] # dummies are remote-style bodies: the gait comes from this velocity alone
