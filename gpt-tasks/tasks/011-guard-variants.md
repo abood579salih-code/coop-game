@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #60)
 
 # 011: Guard model variants
 
