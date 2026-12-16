@@ -45,6 +45,14 @@ func _initialize() -> void:
 		if y < -0.5:
 			bad += 1
 			print("LOW %.2f under (%.1f, %.1f) %s" % [y, p.x, p.y, (hit["collider"] as Node).get_path()])
+	# The two bot fall-through points: a body dropped there must land at y~0 (or be sealed off by the boundary), never fall through.
+	for p: Vector2 in EXTRA:
+		var drop := PhysicsRayQueryParameters3D.create(Vector3(p.x, 2.0, p.y), Vector3(p.x, -30.0, p.y))
+		drop.collision_mask = 0xFFFFFFFF
+		var h: Dictionary = space.intersect_ray(drop)
+		print("drop at (%.1f, %.1f): %s" % [p.x, p.y, "no ground (sealed by wall)" if h.is_empty() else "lands y=%.2f" % (h["position"] as Vector3).y])
+		if not h.is_empty():
+			_check(absf((h["position"] as Vector3).y) < 0.3, "drop at (%.1f, %.1f) lands at y~0, got %.2f" % [p.x, p.y, (h["position"] as Vector3).y])
 	_check(bad == 0, "every probe point has ground at or above -0.5 (%d of %d bad)" % [bad, pts.size()])
 	# A capsule walking off each edge is stopped by the boundary before leaving the floor.
 	var shape := CapsuleShape3D.new()
