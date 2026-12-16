@@ -1,7 +1,8 @@
 class_name TutorialHud
 extends CanvasLayer
 ## Orientation Day overlay: Brenda's subtitle at the bottom (colour only), a short feed of one-off lines, and the
-## misspelled certificate at the end. The goal line, waypoint and hint chip come from Objectives (stream A draws them).
+## misspelled certificate at the end. The goal line, waypoint and hint chip come from Objectives (the chip is drawn by
+## objective_tracker.gd, not here).
 ## Fonts and colours come from the project theme (ui_theme/capers_theme.tres).
 
 const ASIDE_TIME: float = 5.0
@@ -11,7 +12,7 @@ const SAY_TIME: float = 6.0
 var _captions: CaptionBox
 var _line_text: String = ""
 var _feed: VBoxContainer
-var _cert: PanelContainer
+var _cert: Control
 var _say_gen: int = 0
 
 
@@ -29,33 +30,13 @@ func _ready() -> void:
 	_feed = VBoxContainer.new()
 	_feed.anchor_top = 1.0
 	_feed.anchor_bottom = 1.0
-	_feed.offset_left = 24
+	_feed.offset_left = 64 # safe margin; ends at y = 860, above the crew strip rows
 	_feed.offset_top = -440
-	_feed.offset_right = 520
-	_feed.offset_bottom = -270
+	_feed.offset_right = 560
+	_feed.offset_bottom = -220
+	_feed.add_theme_constant_override(&"separation", 10)
 	_feed.alignment = BoxContainer.ALIGNMENT_END
 	root_c.add_child(_feed)
-
-
-func _mk_label(font_size: int, color: Color) -> Label:
-	var l: Label = Label.new()
-	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	l.add_theme_constant_override("outline_size", 4)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return l
-
-
-func _box(c: Color) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = c
-	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	return sb
 
 
 ## Brenda's line for the new step, in the shared caption box: two lines at most, gone after SAY_TIME (instructions live
@@ -72,40 +53,44 @@ func say(speaker: String, text: String) -> void:
 
 ## A one-off line in the feed (fades after ASIDE_TIME).
 func aside(speaker: String, text: String) -> void:
-	var l: Label = _mk_label(18, Color.WHITE)
-	l.text = "%s: %s" % [speaker, text]
+	var plate: Control = Comic.plate(&"PlateInk", Comic.CREAM)
+	plate.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var l: Label = Comic.label(Comic.plate_content(plate), "%s: %s" % [speaker, text], &"TLabel")
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(480, 0)
-	_feed.add_child(l)
+	l.custom_minimum_size = Vector2(440, 0)
+	_feed.add_child(plate)
 	while _feed.get_child_count() > MAX_ASIDES:
 		_feed.get_child(0).free()
-	var tw: Tween = l.create_tween()
+	Comic.pop_in(plate)
+	var tw: Tween = plate.create_tween()
 	tw.tween_interval(ASIDE_TIME)
-	tw.tween_property(l, "modulate:a", 0.0, 0.6)
-	tw.tween_callback(l.queue_free)
+	tw.tween_callback(Comic.fade_out.bind(plate))
+	tw.tween_interval(0.4)
+	tw.tween_callback(plate.queue_free)
 
 
 func show_certificate(names: Array[String]) -> void:
 	if _cert != null:
 		return
-	_cert = PanelContainer.new()
-	_cert.add_theme_stylebox_override("panel", _box(Color("fff4d6")))
+	_cert = Comic.plate(&"PlateCream", Comic.GOLD)
 	_cert.anchor_left = 0.5
 	_cert.anchor_right = 0.5
 	_cert.anchor_top = 0.2
-	_cert.offset_left = -300
-	_cert.offset_right = 300
+	_cert.anchor_bottom = 0.2
+	_cert.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	add_child(_cert)
 	var col: VBoxContainer = VBoxContainer.new()
-	_cert.add_child(col)
-	var t: Label = _mk_label(26, Color("0b1026"))
-	t.text = "CERTIFICATE OF HENCHMAN ORIENTATION"
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Comic.plate_content(_cert).add_child(col)
+	var t: Label = Comic.label(col, "CERTIFICATE OF HENCHMAN ORIENTATION", &"THead")
+	t.add_theme_color_override(&"font_color", Comic.INK)
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.custom_minimum_size = Vector2(560, 0)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(t)
-	var body: Label = _mk_label(20, Color("2b2d42"))
-	body.text = "Awarded to\n%s\n\nMUG STOLEN FROM TRAINING ANNEX.\nBOSS 'FINE, ACTUALLY'." % "\n".join(names)
+	var body: Label = Comic.label(col, "Awarded to\n%s\n\nMUG STOLEN FROM TRAINING ANNEX.\nBOSS 'FINE, ACTUALLY'." % "\n".join(names), &"TLabel")
+	body.add_theme_color_override(&"font_color", Comic.INK)
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(body)
+	Comic.slam(_cert)
 
 
 ## For tests: the text currently shown.

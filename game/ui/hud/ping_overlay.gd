@@ -1,46 +1,40 @@
 class_name PingOverlay
 extends ScaledLayer
-## Everything PingChat shows on screen (UX_DIRECTION 3.8, 3.9): ping stickers pinned to world points (edge-clamped like waypoints,
-## a ring in the pinger's colour that drains over the ping's life), speech bubbles over speakers, the left-edge chat feed
-## (max 3 lines, 5 s each) and the quick-chat wheel. Pure presentation: PingChat owns the data and the networking.
+## Everything PingChat shows on screen (HUD_STYLE_V2 5.9, 5.7): ping diamonds pinned to world points (edge-clamped like waypoints,
+## filled with the pinger's colour, a ring that drains over the ping's life), speech bubbles over speakers, and the quick-chat wheel.
+## Chat lines go to the crew strip as a balloon on the speaker's row (the left-edge feed is gone). Pure presentation: PingChat
+## owns the data and the networking.
 
-const FEED_MAX: int = 3
-const FEED_TIME: float = 5.0
+const CHAT_TIME: float = 4.0
 const INSET: float = 64.0
 
 var chat: PingChat
 var wheel: QuickChatWheel
-var feed: VBoxContainer
 var _marker_nodes: Dictionary = {} ## peer -> PingMarker
 var _bubbles: Array[Dictionary] = [] ## {panel, peer, left}
+var _chat_ages: Array[float] = [] ## age of each recent quick-chat line, for feed_count()
 
 
 func _ready() -> void:
-	layer = 6
+	layer = 35 # above the caption box (30) so a ping label is never hidden under a caption
 	make_root()
-	feed = VBoxContainer.new()
-	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	feed.add_theme_constant_override("separation", 8)
-	root.add_child(feed)
 	wheel = QuickChatWheel.new()
 	root.add_child(wheel)
 	_layout()
 
 
 func _on_rescaled() -> void:
-	if feed != null:
+	if wheel != null:
 		_layout()
 
 
 func _layout() -> void:
-	var r: Rect2 = safe_rect()
-	feed.position = Vector2(r.position.x, canvas_size().y * 0.5 - 60.0)
 	wheel.position = canvas_size() * 0.5 - wheel.size * 0.5
 
 
 func _process(delta: float) -> void:
 	_sync_markers()
-	_tick_feed(delta)
+	_tick_chat(delta)
 	_tick_bubbles(delta)
 
 
@@ -58,7 +52,10 @@ func _sync_markers() -> void:
 	if cam == null:
 		return
 	var me: Player = PromptHud.find_local_player(get_tree())
-	for peer: Variant in data:
+	var placed: Array[Vector2] = []
+	var keys: Array = data.keys()
+	keys.sort()
+	for peer: Variant in keys:
 		var d: Dictionary = data[peer]
 		var m: PingMarker = _marker_nodes.get(peer)
 		if m == null:
@@ -81,51 +78,47 @@ func _sync_markers() -> void:
 			var rx: float = safe.size.x * 0.5 - INSET
 			var ry: float = safe.size.y * 0.5 - INSET
 			pos = c + dir * (1.0 / sqrt(pow(dir.x / rx, 2.0) + pow(dir.y / ry, 2.0)))
+		pos = _separate(pos, placed)
+		placed.append(pos)
 		m.setup(d, pos, me.global_position.distance_to(world) if me != null else 0.0)
 
 
-# --- chat feed and bubbles ------------------------------------------------------------------------------------------
+## Pushes a marker down (or up near the bottom edge) until its sticker + label box clears every marker already placed.
+func _separate(pos: Vector2, placed: Array[Vector2]) -> Vector2:
+	var step: float = PingMarker.SIZE + 40.0 # sticker + its distance label
+	var dir: float = -1.0 if pos.y > canvas_size().y - 260.0 else 1.0
+	for _i: int in 8:
+		var clash: bool = false
+		for o: Vector2 in placed:
+			if absf(o.x - pos.x) < 200.0 and absf(o.y - pos.y) < step:
+				clash = true
+				break
+		if not clash:
+			break
+		pos.y += dir * step
+	return pos
 
+
+# --- chat and bubbles ----------------------------------------------------------------------------------------------
+
+## A quick-chat line: a balloon on the speaker's row in the crew strip (CrewStrip.say).
 func add_feed_line(who: String, text: String, color: Color) -> void:
-	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 0)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.set_meta(&"age", 0.0)
-	var tail: Control = Control.new()
-	tail.custom_minimum_size = Vector2(16, 20)
-	tail.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	tail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tail.draw.connect(func() -> void:
-		var tri: PackedVector2Array = PackedVector2Array([Vector2(16, 6), Vector2(16, 26), Vector2(0, 26)])
-		tail.draw_colored_polygon(tri, Comic.INK)
-		tail.draw_colored_polygon(PackedVector2Array([Vector2(16, 10), Vector2(16, 22), Vector2(5, 22)]), color))
-	row.add_child(tail)
-	var panel: PanelContainer = Comic.panel(&"ComicCream")
-	row.add_child(panel)
-	var h: HBoxContainer = HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	panel.add_child(h)
-	var nm: Label = Comic.label(h, who.to_upper(), &"HudChipInk")
-	nm.add_theme_color_override(&"font_color", color.darkened(0.25))
-	Comic.label(h, text, &"HudChipInk")
-	feed.add_child(row)
-	Comic.pop_in(row)
-	while feed.get_child_count() > FEED_MAX:
-		feed.get_child(0).free()
+	_chat_ages.append(0.0)
+	var strip: CrewStrip = get_tree().get_first_node_in_group(&"crew_strip") as CrewStrip
+	if strip != null:
+		strip.say(who, text, color)
 
 
+## Lines still on screen (a balloon lasts CHAT_TIME seconds).
 func feed_count() -> int:
-	return feed.get_child_count()
+	return _chat_ages.size()
 
 
-func _tick_feed(delta: float) -> void:
-	for c: Node in feed.get_children():
-		var age: float = float(c.get_meta(&"age", 0.0)) + delta
-		c.set_meta(&"age", age)
-		if age >= FEED_TIME:
-			c.queue_free()
-		elif age > FEED_TIME - 0.6:
-			(c as CanvasItem).modulate.a = (FEED_TIME - age) / 0.6
+func _tick_chat(delta: float) -> void:
+	for i: int in range(_chat_ages.size() - 1, -1, -1):
+		_chat_ages[i] += delta
+		if _chat_ages[i] >= CHAT_TIME:
+			_chat_ages.remove_at(i)
 
 
 ## A speech bubble over a speaker's head for 3 s.
@@ -135,8 +128,8 @@ func add_bubble(peer: int, text: String, color: Color) -> void:
 			(b["panel"] as Node).queue_free()
 			_bubbles.erase(b)
 			break
-	var panel: PanelContainer = Comic.panel(&"ComicCream")
-	var l: Label = Comic.label(panel, text, &"HudChipInk")
+	var panel: Control = Comic.plate(&"PlateCream", color)
+	var l: Label = Comic.label(Comic.plate_content(panel), text.to_upper(), &"TLabel")
 	l.add_theme_color_override(&"font_color", Comic.INK)
 	root.add_child(panel)
 	Comic.pop_in(panel)
@@ -168,16 +161,44 @@ func _tick_bubbles(delta: float) -> void:
 ## One ping sticker on screen.
 class PingMarker extends Control:
 	const SIZE: float = 64.0
+	const R: float = 20.0 ## half-diagonal of the 36 px diamond
 	var kind: StringName = &"spot"
 	var color: Color = Comic.CREAM
 	var life: float = 1.0 ## 1 .. 0
 	var text: String = ""
 	var dist: float = 0.0
+	var _ring: ColorRect
+	var _ring_mat: ShaderMaterial
+	var _icon: TextureRect
+	var _plate: Control
+	var _label: Label
+	var _shown_text: String = ""
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		size = Vector2(SIZE, SIZE)
 		pivot_offset = size * 0.5
+		_ring = ColorRect.new()
+		_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ring.size = Vector2(SIZE + 12.0, SIZE + 12.0)
+		_ring.position = Vector2(-6, -6)
+		_ring_mat = Comic.hold_ring_material(color)
+		_ring.material = _ring_mat
+		add_child(_ring)
+		_icon = TextureRect.new()
+		_icon.size = Vector2(22, 22)
+		_icon.position = size * 0.5 - _icon.size * 0.5
+		_icon.self_modulate = Comic.INK
+		_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_icon)
+		_plate = Comic.plate(&"PlateInk", Comic.GOLD)
+		var c: MarginContainer = Comic.plate_content(_plate)
+		c.add_theme_constant_override(&"margin_top", 2)
+		c.add_theme_constant_override(&"margin_bottom", 4)
+		_label = Comic.label(c, "", &"TLabel")
+		add_child(_plate)
 
 	func setup(d: Dictionary, pos: Vector2, distance_m: float) -> void:
 		position = pos - size * 0.5
@@ -187,34 +208,23 @@ class PingMarker extends Control:
 		text = String(d["text"])
 		dist = distance_m
 		modulate.a = clampf(float(d["left"]), 0.0, 1.0)
+		_ring_mat.set_shader_parameter(&"progress", life)
+		_ring_mat.set_shader_parameter(&"fill_color", color)
+		_icon.texture = Comic.icon({&"guard": "eye", &"item": "diamond", &"mate": "player", &"spot": "ping"}.get(kind, "ping"))
+		var label: String = ("%s  %d M" % [text, roundi(dist)]).to_upper()
+		if label != _shown_text:
+			_shown_text = label
+			_label.text = label
+			_plate.size = Vector2.ZERO
+		Comic.plate_set_accent(_plate, color)
+		_plate.position = Vector2((SIZE - _plate.size.x) * 0.5, SIZE + 10.0)
 		queue_redraw()
 
+	## The same diamond as the waypoint at 36 px, filled with the pinger's colour: ink outline, cream keyline.
 	func _draw() -> void:
 		var c: Vector2 = size * 0.5
-		var body: Color = Comic.CREAM
-		var icon: Texture2D = null
-		match kind:
-			&"guard":
-				body = Comic.RED
-				icon = Comic.icon("eye")
-			&"item":
-				body = Comic.GOLD
-				icon = Comic.icon("diamond")
-			&"mate":
-				body = color
-		draw_circle(c + Vector2(3, 3), 28.0, Comic.INK)
-		draw_circle(c, 28.0, Comic.INK)
-		draw_circle(c, 24.0, body)
-		if icon != null:
-			draw_texture_rect(icon, Rect2(c - Vector2(20, 20), Vector2(40, 40)), false)
-		elif kind == &"spot":
-			draw_polyline(PackedVector2Array([c + Vector2(-10, 4), c + Vector2(0, -8), c + Vector2(10, 4)]), Comic.INK, 6.0)
-		else:
-			draw_circle(c, 9.0, Comic.INK)
-		# the pinger's colour ring drains clockwise over the ping's life
-		draw_arc(c, 31.0, -PI * 0.5, -PI * 0.5 + TAU * life, 40, color if kind != &"mate" else Comic.CREAM, 5.0)
-		var f: Font = get_theme_font(&"font", &"HudNameplate")
-		var label: String = "%s  %d m" % [text, roundi(dist)]
-		var ts: Vector2 = f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
-		draw_string_outline(f, Vector2(c.x - ts.x * 0.5, SIZE + 18.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 6, Comic.INK)
-		draw_string(f, Vector2(c.x - ts.x * 0.5, SIZE + 18.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Comic.CREAM)
+		var k: float = sqrt(2.0)
+		for i: int in 3:
+			var r: float = R + [5.0, 3.0, 0.0][i] * k
+			var col: Color = [Comic.CREAM, Comic.INK, color][i]
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), col)
