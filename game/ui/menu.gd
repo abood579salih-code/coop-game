@@ -8,7 +8,7 @@ signal join_requested(player_name: String, ip: String, port: int)
 const LEVEL_CHOICES: Array[Array] = [
 	["Level 01: Opening Night", "level_01"], ["Level 00: Orientation Day (tutorial)", "level_00"],
 	["Level 02: Borrowed Time", "level_02"], ["Level 03: Deep Sleeper", "level_03"], ["Slice (short heist)", "slice"],
-	["Power lab", "power_lab"], ["Big Guy lab", "big_guy_lab"],
+	["The Daily Caper (HQ)", "hq"], ["Power lab", "power_lab"], ["Big Guy lab", "big_guy_lab"],
 ]
 
 var _name: LineEdit

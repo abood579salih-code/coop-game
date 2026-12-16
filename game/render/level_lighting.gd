@@ -15,6 +15,7 @@ static func apply(world: Node3D, level_name: String) -> LightingRig:
 	match level_name:
 		"level_01": _level_01(rig, world)
 		"slice": _slice(rig, world)
+		"hq": _hq(rig, world)
 		_: _default(rig, world)
 	world.add_child(rig)
 	rig.finish()
@@ -205,6 +206,23 @@ static func _default(rig: LightingRig, world: Node3D) -> void:
 		i += 1
 	rig.probe("ProbeMain", c + Vector3(0, 3, 0), Vector3(box.size.x + 4, 8, box.size.z + 4), false)
 	rig.beacon(Vector3(c.x, h, c.z))
+
+
+## The Daily Caper hub: an interior, so a dim moon through the windows and warm room lamps over the scene bounds.
+static func _hq(rig: LightingRig, world: Node3D) -> void:
+	var moon_dir: Vector3 = Vector3(0.45, 0.78, 0.43)
+	rig.setup_environment(moon_dir, Color(0.34, 0.3, 0.34), 0.5)
+	rig.add_moon(moon_dir, 0.5)
+	rig.fog_density = 0.0
+	rig.vfog_density = 0.0
+	var box: AABB = _scene_bounds(world)
+	var c: Vector3 = box.get_center()
+	var r: float = clampf(maxf(box.size.x, box.size.z) * 0.5, 8.0, 40.0)
+	var i: int = 0
+	for off: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5), Vector2(0, 0)]:
+		rig.omni("Hq%d" % i, Vector3(c.x + off.x * r, 3.4, c.z + off.y * r), LightingRig.WARM, 2.2, r * 0.8, 4 - i if i < 2 else 0)
+		i += 1
+	rig.probe("ProbeMain", c + Vector3(0, 3, 0), Vector3(box.size.x + 4, 8, box.size.z + 4), true)
 
 
 static func _scene_bounds(world: Node3D) -> AABB:
