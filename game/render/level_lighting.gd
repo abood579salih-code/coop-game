@@ -90,9 +90,9 @@ static func _level_01(rig: LightingRig, world: Node3D) -> void:
 	rig.fog_density = 0.0010
 	rig.vfog_density = 0.004
 	rig.set_exposure_zones([
-		{"box": AABB(Vector3(54, 5.5, 1), Vector3(25, 8, 26)), "exposure": LightingRig.EXPOSURE_VAULT},
-		{"box": AABB(Vector3(28, 5.5, 1), Vector3(25, 8, 10)), "exposure": LightingRig.EXPOSURE_VAULT},
-		{"box": AABB(Vector3(0.2, -1, 0.2), Vector3(79.6, 14, 39.6)), "exposure": LightingRig.EXPOSURE_INTERIOR}])
+		{"box": AABB(Vector3(54, 5.5, 1), Vector3(25, 8, 26)), "exposure": LightingRig.EXPOSURE_VAULT, "look": 2},
+		{"box": AABB(Vector3(28, 5.5, 1), Vector3(25, 8, 10)), "exposure": LightingRig.EXPOSURE_VAULT, "look": 2},
+		{"box": AABB(Vector3(0.2, -1, 0.2), Vector3(79.6, 14, 39.6)), "exposure": LightingRig.EXPOSURE_INTERIOR, "look": 1}])
 
 	# Street lamps, chandeliers and neon signs get their lights from the art stream's LightHint_* markers (one light per prop).
 	_hint_lights(rig, world, [1, 5, 7, 8], func(p: Vector3) -> int: return 6 if p.x < 26.0 and p.z < 24.0 and p.y < 6.0 else 0)

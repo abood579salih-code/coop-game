@@ -19,6 +19,9 @@ const CASE_GLOW: Color = Color(0.70, 0.92, 1.0)
 const EXPOSURE_STREET: float = 1.25
 const EXPOSURE_INTERIOR: float = 1.12
 const EXPOSURE_VAULT: float = 1.0
+## AgX shoulder (research: white 6 to 8, contrast about 1.15). Tuned by eye in the shot tour.
+const AGX_WHITE: float = 7.0
+const AGX_CONTRAST: float = 1.15
 const ALARM_AMBIENT: Color = Color(0.55, 0.08, 0.10)
 
 var env: Environment
@@ -42,6 +45,8 @@ var _alarm: float = 0.0
 var _alarm_target: float = 0.0
 var _zones: Array[Dictionary] = [] ## [{box: AABB, exposure: float}], first match wins; no match = EXPOSURE_STREET
 var _exposure: float = EXPOSURE_STREET
+var _look: int = 0
+var _finish: ScreenFinish
 
 
 func _ready() -> void:
@@ -76,6 +81,8 @@ func setup_environment(moon_dir: Vector3, ambient: Color, ambient_energy: float)
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = EXPOSURE_STREET
 	env.tonemap_white = 1.6
+	env.tonemap_agx_white = AGX_WHITE ## 4.6+: where scene white clips to display white; lower rolls highlights off sooner
+	env.tonemap_agx_contrast = AGX_CONTRAST
 	env.glow_intensity = 0.7
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.04
@@ -87,6 +94,7 @@ func setup_environment(moon_dir: Vector3, ambient: Color, ambient_energy: float)
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = _base_sat
+	env.adjustment_color_correction = ColorGrade.get_lut(0)
 	env.fog_light_color = Color(0.10, 0.115, 0.15)
 	env.fog_light_energy = 1.0
 	env.fog_sky_affect = 0.0
@@ -274,12 +282,17 @@ func _update_exposure(delta: float) -> void:
 	if cam == null:
 		return
 	var target: float = EXPOSURE_STREET
+	var look: int = 0
 	for z: Dictionary in _zones:
 		if (z["box"] as AABB).has_point(cam.global_position):
 			target = float(z["exposure"])
+			look = int(z.get("look", 0))
 			break
 	_exposure = lerpf(_exposure, target, 1.0 - exp(-3.0 * delta))
 	env.tonemap_exposure = _exposure
+	if look != _look: # the LUT swaps at the door (a zone change is a cut, not a blend)
+		_look = look
+		env.adjustment_color_correction = ColorGrade.get_lut(look)
 
 
 func _process(delta: float) -> void:
@@ -290,6 +303,8 @@ func _process(delta: float) -> void:
 		for b: Node3D in _beacons:
 			b.rotate_y(spin)
 	_apply_alarm_look()
+	if _finish != null:
+		_finish.set_alarm(_alarm)
 	if _alarm <= 0.0 and _alarm_target <= 0.0 and _zones.is_empty():
 		set_process(false)
 
@@ -343,4 +358,6 @@ func _apply_quality() -> void:
 
 ## Called by LevelLighting once the rig is built.
 func finish() -> void:
+	_finish = ScreenFinish.new()
+	add_child(_finish)
 	_apply_quality()

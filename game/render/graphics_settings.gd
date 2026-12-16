@@ -12,33 +12,40 @@ const PRESET_NAMES: Array[String] = ["low", "medium", "high", "ultra"]
 const DEFAULT_PRESET: String = "high"
 const FPS_CHOICES: Array[int] = [0, 60, 120, 144, 165, 240]
 
-## msaa: 0 off, 1 2x, 2 4x, 3 8x. aa: 0 none, 1 FXAA. upscaler: 0 off (bilinear), 1 FSR1, 2 FSR2.
+## msaa: 0 off, 1 2x, 2 4x, 3 8x. fxaa / smaa: post AA (SMAA 1x is 4.5+). taa: temporal AA. upscaler: 0 off (bilinear), 1 FSR1,
+## 2 FSR2 (temporal, brings its own AA: keep taa on with it).
+## finish: ScreenFinish film pass, 0 off, 1 vignette + light grain, 2 + edge aberration. rain: wet-street ripples (0 off, 1 on).
+## contact: directional contact shadows on the moon (4.8). area: AreaLight3D ceiling panels (4.7+). shafts: lamp/skylight FogVolumes.
 ## shadow_lights: how many omni/spot lights may cast shadows. lod: mesh_lod_threshold (pixels; higher = coarser LODs).
 ## vfog: 0 off, 1 on. ssil: 0 off, 1 half res, 2 full res. ssao/ssr quality: 0 off.
 const PRESETS: Dictionary = {
 	"low": {
-		"msaa": 0, "fxaa": true, "taa": false, "upscaler": 1, "scale": 0.75,
+		"msaa": 0, "fxaa": true, "smaa": false, "taa": false, "upscaler": 1, "scale": 0.75,
 		"atlas": 2048, "dir_atlas": 2048, "soft_shadow": 0, "shadow_lights": 3, "dir_splits": 2, "dir_distance": 50.0,
 		"ssao": 0, "ssil": 0, "ssr": 0, "glow": true, "fog": true, "vfog": 0, "sdfgi": false,
 		"lod": 3.0, "probes": false, "light_fade": 0.6,
+		"finish": 0, "rain": 0, "contact": false, "area": false, "shafts": false,
 	},
 	"medium": {
-		"msaa": 0, "fxaa": false, "taa": true, "upscaler": 0, "scale": 1.0,
+		"msaa": 0, "fxaa": false, "smaa": true, "taa": false, "upscaler": 0, "scale": 1.0,
 		"atlas": 4096, "dir_atlas": 4096, "soft_shadow": 1, "shadow_lights": 5, "dir_splits": 2, "dir_distance": 70.0,
 		"ssao": 1, "ssil": 0, "ssr": 0, "glow": true, "fog": true, "vfog": 0, "sdfgi": false,
 		"lod": 2.0, "probes": true, "light_fade": 0.8,
+		"finish": 1, "rain": 0, "contact": false, "area": false, "shafts": false,
 	},
 	"high": {
-		"msaa": 1, "fxaa": false, "taa": false, "upscaler": 0, "scale": 1.0,
+		"msaa": 0, "fxaa": false, "smaa": false, "taa": true, "upscaler": 2, "scale": 0.77,
 		"atlas": 4096, "dir_atlas": 4096, "soft_shadow": 2, "shadow_lights": 8, "dir_splits": 2, "dir_distance": 90.0,
 		"ssao": 2, "ssil": 1, "ssr": 1, "glow": true, "fog": true, "vfog": 1, "sdfgi": false,
 		"lod": 1.0, "probes": true, "light_fade": 1.0,
+		"finish": 2, "rain": 1, "contact": true, "area": true, "shafts": true,
 	},
 	"ultra": {
-		"msaa": 2, "fxaa": false, "taa": true, "upscaler": 0, "scale": 1.0,
+		"msaa": 2, "fxaa": false, "smaa": false, "taa": true, "upscaler": 0, "scale": 1.0,
 		"atlas": 8192, "dir_atlas": 8192, "soft_shadow": 3, "shadow_lights": 12, "dir_splits": 4, "dir_distance": 120.0,
 		"ssao": 3, "ssil": 2, "ssr": 2, "glow": true, "fog": true, "vfog": 1, "sdfgi": true,
 		"lod": 0.5, "probes": true, "light_fade": 1.4,
+		"finish": 2, "rain": 1, "contact": true, "area": true, "shafts": true,
 	},
 }
 
@@ -112,10 +119,16 @@ func apply() -> void:
 	if is_headless():
 		changed.emit()
 		return
-	var d: Dictionary = data()
+	var d: Dictionary = data().duplicate()
+	_apply_aa_override(d)
 	var vp: Viewport = get_tree().root
 	vp.msaa_3d = int(d["msaa"]) as Viewport.MSAA
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if d["fxaa"] else Viewport.SCREEN_SPACE_AA_DISABLED
+	if d["smaa"]:
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
+	elif d["fxaa"]:
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	else:
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.use_taa = bool(d["taa"])
 	var s: float = effective_scale()
 	match int(d["upscaler"]):
@@ -140,6 +153,19 @@ func apply() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = max_fps
 	changed.emit()
+
+
+## `--aa=smaa|taa|fsr2|msaa|fxaa|none` overrides the preset's anti-aliasing for one run (testing and comparison).
+func _apply_aa_override(d: Dictionary) -> void:
+	var m: String = Cli.get_value("aa", "").to_lower()
+	if m.is_empty():
+		return
+	d["fxaa"] = m == "fxaa"
+	d["smaa"] = m == "smaa"
+	d["taa"] = m == "taa" or m == "fsr2"
+	d["msaa"] = 1 if m == "msaa" else int(d["msaa"]) if m == "" else 0
+	d["upscaler"] = 2 if m == "fsr2" else 0
+	d["scale"] = 0.77 if m == "fsr2" else 1.0
 
 
 static func _soft_quality(i: int) -> RenderingServer.ShadowQuality:
