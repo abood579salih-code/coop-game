@@ -163,6 +163,9 @@ run_scenario st_guard 46 15 12.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0
 
 # Movement (mv_*, ports +50..+59), level move_lab: kerb step-up, 2 m ledge mantle, and the remote player's interpolated visual vs truth.
 run_scenario mv_mantle 50 14 11.5 "mv_host.json:--level=move_lab" "mv_client.json:--level=move_lab"
+# mv_teleport: both peers warp (8.4 m near the street spawn [23, 0, 53.8], 2.5 m, back); the other peer's visual must snap within 0.3 s.
+run_scenario mv_teleport 51 12 9.5 "idle.json:$L1 --no-guards --warps=1.5:23,0.5,53.8;3.5:31.4,0.5,53.8;5.5:33.9,0.5,53.8;7.5:25,0.5,53.8" \
+	"idle.json:$L1 --no-guards --warps=1.5:23,0.5,50;3.5:31.4,0.5,50;5.5:33.9,0.5,50;7.5:25,0.5,50"
 
 # Network QA (nq_*, ports +60..+69), see docs/NETWORKING_QA.md. Join handshake, friendly endings, rejoin, lag.
 # nq_rejoin and nq_lag_four run through game/net_extra/lag_proxy.gd (LAG=... for just that scenario).

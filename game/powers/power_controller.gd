@@ -233,6 +233,7 @@ func rpc_toast(text: String) -> void:
 func rpc_teleport(pos: Vector3) -> void:
 	if _from_host() and player.is_multiplayer_authority():
 		player.global_position = pos
+		player.announce_teleport()
 		Log.event("teleported", {"id": player.peer_id, "x": snappedf(pos.x, 0.01), "y": snappedf(pos.y, 0.01), "z": snappedf(pos.z, 0.01), "vy": snappedf(player.velocity.y, 0.01)})
 
 

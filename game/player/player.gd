@@ -789,6 +789,25 @@ func revive(by_peer: int = 0) -> void:
 		rev_stats.add(by_peer, &"revives_given") # revive hold and jar smash both end here
 
 
+## Owner: tell every other peer this player just teleported (any distance) so their view snaps within one sync interval
+## instead of lerping across the gap (feel/net_interpolator.gd). Call right after setting global_position.
+func announce_teleport() -> void:
+	if not is_multiplayer_authority():
+		return
+	reset_physics_interpolation()
+	if multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+		_net_teleported.rpc(global_position)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _net_teleported(pos: Vector3) -> void:
+	var sender: int = multiplayer.get_remote_sender_id()
+	if sender != get_multiplayer_authority() or is_multiplayer_authority():
+		return
+	if net_interp != null:
+		net_interp.snap_to(pos)
+
+
 ## Host: a guard caught this hero. Drops the prize, teleports the hero into the cell and freezes them there until a teammate opens the bars.
 func send_to_cell(pos: Vector3) -> void:
 	if not multiplayer.is_server() or caged or _grace_left > 0.0:

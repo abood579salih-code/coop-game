@@ -16,7 +16,10 @@ func _initialize() -> void:
 	scenario = args[0]
 	var host: Array = _load(args[1])
 	var client: Array = _load(args[2])
-	_mantle(host, client)
+	if scenario == "mv_teleport":
+		_teleport(host, client)
+	else:
+		_mantle(host, client)
 	quit(1 if failures > 0 else 0)
 
 
@@ -90,3 +93,35 @@ func _truth_at(truth: Array, t: float) -> Variant:
 			var k: float = (t - ta) / (tb - ta)
 			return Vector3(float(a["x"]), float(a["y"]), float(a["z"])).lerp(Vector3(float(b["x"]), float(b["y"]), float(b["z"])), k)
 	return null
+
+
+## mv_teleport: each peer warps (8.4 m, 2.5 m, 8.4 m back); the OTHER peer's interpolated visual of the warper (net_vis) must be at the
+## destination within SNAP_MAX of the warper's own arrival (one sync interval 0.033 s plus the 10 Hz log sampling), and never
+## show the warper somewhere between the two spots for longer than that.
+const SNAP_MAX: float = 0.3
+
+
+func _teleport(host: Array, client: Array) -> void:
+	_snap_check("host", host, client)
+	_snap_check("client", client, host)
+
+
+func _snap_check(who: String, own: Array, other: Array) -> void:
+	var warps: Array = _named(own, "test_warp")
+	check(warps.size() >= 3, "%s warped %d times" % [who, warps.size()])
+	var id: int = int(warps[0]["data"]["id"]) if not warps.is_empty() else -1
+	var truth: Array = _named(own, "net_true", id)
+	var vis: Array = _named(other, "net_vis", id)
+	for w: Dictionary in warps:
+		var d: Vector3 = Vector3(float(w["data"]["x"]), float(w["data"]["y"]), float(w["data"]["z"]))
+		var arrived: float = -1.0
+		for e: Dictionary in truth:
+			if Vector3(float(e["data"]["x"]), float(e["data"]["y"]), float(e["data"]["z"])).distance_to(d) < 0.6:
+				arrived = float(e["data"]["t"])
+				break
+		var seen: float = -1.0
+		for e: Dictionary in vis:
+			if arrived > 0.0 and float(e["data"]["t"]) >= arrived - 0.2 and Vector3(float(e["data"]["x"]), float(e["data"]["y"]), float(e["data"]["z"])).distance_to(d) < 0.8:
+				seen = float(e["data"]["t"])
+				break
+		check(arrived > 0.0 and seen > 0.0 and seen - arrived <= SNAP_MAX, "%s warp to %s shows on the other peer within %.1f s (arrived %.3f, seen %.3f, delay %.2f s)" % [who, str(d), SNAP_MAX, arrived, seen, seen - arrived])

@@ -206,9 +206,11 @@ func _release(id: int, index: int, tumble: bool) -> void:
 		var away: Vector3 = Vector3(sin(index * TAU / 4.0 + 0.7), 0.0, cos(index * TAU / 4.0 + 0.7))
 		if tumble:
 			p.global_position = global_position + away * 1.3 + Vector3.UP * 0.3
+			p.announce_teleport()
 			p.launch(away * 7.0, 0.35)
 		else:
 			p.global_position = global_position + global_transform.basis.z * 2.2 + global_transform.basis.x * (index - 1.5) * 0.9 + Vector3.UP * 0.2
+			p.announce_teleport()
 			p.velocity = Vector3.ZERO
 		_local_player = null
 		chat_sel = -1

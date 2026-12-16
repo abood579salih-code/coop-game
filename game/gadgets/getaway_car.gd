@@ -257,8 +257,11 @@ func _pin_local() -> void:
 	var seat: int = occupant_seat(me.peer_id)
 	if seat == -1:
 		return
+	var jumped: bool = me.global_position.distance_to(seat_position(seat)) > 1.5 # boarding: a teleport onto the seat
 	me.global_position = seat_position(seat)
 	me.velocity = Vector3.ZERO
+	if jumped:
+		me.announce_teleport()
 
 
 ## Host: a hero who disconnected or got knocked out before the truck left loses the seat.
@@ -319,6 +322,7 @@ func _finish() -> void:
 		if seat != -1: # hop out to the side
 			me.global_position = _body.global_transform * Vector3(2.0 + float(seat % 2), 0.3, SEATS[seat].z)
 			me.velocity = Vector3.ZERO
+			me.announce_teleport()
 			me.launch(_body.global_basis.x * 3.0 + Vector3.UP * 3.0, 0.2)
 	state = State.GONE
 	seats.assign([0, 0, 0, 0])
