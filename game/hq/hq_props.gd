@@ -298,6 +298,13 @@ static func _morgue() -> void:
 	var st: HqStation = HqStation.make("lectern", Vector3(-10.5, 0.0, 0.0), 2.2)
 	b.root.add_child(st)
 	(b.refs["stations"] as Dictionary)["lectern"] = st
+	# the Fusion Book: a framed wall board of every recipe, found or "???" (west wall, above the newsprint bundles)
+	var fb: FusionBookBoard = FusionBookBoard.new()
+	fb.name = "FusionBookBoard"
+	fb.position = Vector3(-13.29, 2.05, 0.0)
+	fb.rotation_degrees.y = 90.0
+	b.root.add_child(fb)
+	b.refs["fusion_board"] = fb
 	# oak filing cabinets (3 x 4 drawers) along the north wall, bound volumes on the south wall shelving
 	for i: int in 4:
 		var fx: float = -12.5 + i * 0.95

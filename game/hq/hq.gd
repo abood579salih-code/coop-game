@@ -143,6 +143,7 @@ func apply_state(st: Dictionary) -> void:
 func refresh_local() -> void:
 	var prof: Dictionary = Meta.profile()
 	scrapbook.set_pages(Meta.scrapbook())
+	(refs["fusion_board"] as FusionBookBoard).set_profile(prof)
 	var rows: Array = Meta.record_board()
 	var lines: PackedStringArray = PackedStringArray(["CREW RECORDS", ""])
 	for r: Dictionary in rows.slice(0, 5):

@@ -38,11 +38,14 @@ Photo mode: P toggle, WASD + R/F move (6 m radius), hold right mouse to look, wh
 | `hq_station.gd`, `hq_door.gd` | interactable stations, vault sliding door |
 | `trophy_room.gd`, `parts_model.gd` | vault placement by rarity, plaques, tags, reveal |
 | `scrapbook.gd`, `page_art.gd`, `drying_line.gd` | ledger with page turning, page rendering, drying line |
+| `fusion_book_board.gd` (`FusionBookBoard`) | the Fusion Book wall board on the Morgue west wall: one card per recipe in `fusions/defs`, found ones show name / powers / "Discovered by" / date / uses (profile key `fusion_book`, `game/moments/fusion_book.gd`), the rest are "???" silhouettes. Local view, redrawn by `Hq.refresh_local`. Screenshot: `hq/tools/screenshot_fusion_book.gd`. Test `test_hq_fusion_book.gd`. |
 | `photo_mode.gd`, `photo_filter.gdshader` | photo mode |
 | `hq_panels.gd`, `hq_state.gd`, `delighters.gd` | local panels, host display state, the five delighters |
 | `tools/screenshot_hq.gd` | the 4 shots in `docs/screenshots/hq/` |
 
-Tests: `game/tests/test_hq_scene.gd`, `test_hq_trophy.gd`, `test_hq_photo.gd`, `test_hq_scrapbook.gd`.
+![fusion book](../../docs/screenshots/features/hq_fusion_book_wall.jpg)
+
+Tests: `game/tests/test_hq_fusion_book.gd`, `game/tests/test_hq_scene.gd`, `test_hq_trophy.gd`, `test_hq_photo.gd`, `test_hq_scrapbook.gd`.
 Screenshots: `xvfb-run -a godot --path game --rendering-driver opengl3 --resolution 1600x900 -s res://hq/tools/screenshot_hq.gd -- /abs/out`.
 
 ## Placeholder / not done
