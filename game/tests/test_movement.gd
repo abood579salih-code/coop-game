@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_shake()
 	_feel_targets(t)
 	_gait(t)
+	_clips(t)
 	_pose(t)
 	if failures == 0:
 		print("PASS test_movement")
@@ -180,11 +181,56 @@ func _gait(t: MovementTuning) -> void:
 	check(Gait.pick_ground(8.0, false, have, t)["clip"] == &"sprint", "8 m/s picks sprint")
 	for v: float in [1.6, 3.0, 4.0, 5.0, 7.0, 8.0]:
 		var pk: Dictionary = Gait.pick_ground(v, false, have, t)
-		check(pk["rate"] >= t.rate_min and pk["rate"] <= t.rate_max, "rate in range at %.1f m/s" % v)
-	check(Gait.pick_ground(2.5, true, [&"crouch_walk"], t)["clip"] == &"crouch_walk", "crouch walk clip when present")
+		var hi: float = t.walk_rate_max if pk["clip"] == &"walk" else t.rate_max
+		check(pk["rate"] >= t.rate_min and pk["rate"] <= hi, "rate in range at %.1f m/s" % v)
+	check(Gait.pick_ground(0.8, true, [&"crouch_walk"], t)["clip"] == &"crouch_walk", "crouch walk clip when present")
+	check(Gait.pick_ground(2.5, true, [&"crouch_walk"], t)["clip"] == &"run", "fast crouch (2.5 m/s) keeps run + procedural crouch")
 	var psrc: String = FileAccess.get_file_as_string("res://player/player.gd")
 	check(psrc.contains("signal sprint_blocked(reason: StringName)") and psrc.contains("static func sprint_block_text"), "Player exposes sprint_blocked and sprint_block_text")
 	check(old.size() == 3, "old clip set unchanged")
+
+
+## Clip selection with the Quaternius UAL libraries (assets/anims) and their measured authored speeds.
+func _clips(t: MovementTuning) -> void:
+	var have: Array = [&"walk", &"jog", &"sprint", &"crouch_idle", &"crouch_walk"]
+	var au: Dictionary = {&"walk": 0.83, &"jog": 5.1, &"sprint": 7.14, &"crouch_walk": 0.46}
+	check(t.idle_speed == 0.3, "idle below 0.3 m/s")
+	check(Gait.pick_ground(0.29, false, have, t, &"", au)["clip"] == &"idle", "0.29 m/s idle")
+	check(Gait.pick_ground(0.31, false, have, t, &"", au)["clip"] == &"walk", "0.31 m/s walk")
+	check(Gait.pick_ground(0.1, true, have, t, &"", au)["clip"] == &"crouch_idle", "crouched and still = crouch_idle")
+	check(Gait.pick_ground(0.6, true, have, t, &"", au)["clip"] == &"crouch_walk", "crouched 0.6 m/s = crouch_walk")
+	var cw: Dictionary = Gait.pick_ground(0.6, true, have, t, &"", au)
+	check(absf(cw["rate"] * 0.46 / 0.6 - 1.0) < 0.01, "crouch_walk rate matches its stride (%.2f)" % cw["rate"])
+	check(Gait.pick_ground(5.0, false, have, t, &"", au)["clip"] == &"jog" and absf(Gait.pick_ground(5.0, false, have, t, &"", au)["rate"] - 5.0 / 5.1) < 0.001, "5 m/s jog at 5.0 / 5.1")
+	check(Gait.pick_ground(8.0, false, have, t, &"", au)["clip"] == &"sprint" and absf(Gait.pick_ground(8.0, false, have, t, &"", au)["rate"] - 8.0 / 7.14) < 0.001, "8 m/s sprint at 8 / 7.14")
+	var wj: float = sqrt(0.83 * 5.1)
+	check(Gait.pick_ground(wj + 0.1, false, have, t, &"walk", au)["clip"] == &"walk", "hysteresis keeps walk just above the split")
+	check(Gait.pick_ground(wj + 0.1, false, have, t, &"jog", au)["clip"] == &"jog", "hysteresis keeps jog just above the split")
+	check(Gait.pick_ground(wj - 0.1, false, have, t, &"jog", au)["clip"] == &"jog", "hysteresis keeps jog just below the split")
+	# Per-hero speeds change the bands: a slower jog moves the split.
+	check(Gait.pick_ground(5.0, false, have, t, &"", {&"walk": 0.75, &"jog": 4.44, &"sprint": 4.6})["clip"] == &"sprint", "per-hero authored speeds are used")
+	check(Gait.pick_ground(1.0, false, have, t)["clip"] == &"walk", "tuning defaults when no authored speeds")
+	check(Gait.pick_ground(5.0, false, [], t, &"", au)["clip"] == &"run", "no library: run fallback")
+	for c: StringName in [&"walk", &"jog", &"sprint", &"crouch_walk", &"fall", &"jump_start", &"land_hard", &"slide"]:
+		check(c in Gait.REAL_CLIPS, "%s is a real clip" % c)
+	check(not (&"run" in Gait.REAL_CLIPS) and not (&"idle" in Gait.REAL_CLIPS), "glb run/idle keep the procedural run layers")
+	# The libraries: every hero has every clip, loops set, authored speeds measured.
+	for hero: String in ["showoff", "heavy", "menace", "professional"]:
+		var lib: AnimationLibrary = load("res://assets/anims/crew_locomotion_%s.res" % hero) as AnimationLibrary
+		check(lib != null, "%s locomotion library loads" % hero)
+		if lib == null:
+			continue
+		for c: StringName in Gait.REAL_CLIPS:
+			check(lib.has_animation(c), "%s has %s" % [hero, c])
+		for c: StringName in [&"walk", &"jog", &"sprint", &"crouch_walk"]:
+			var a: Animation = lib.get_animation(c)
+			var v: float = float(a.get_meta(&"authored_speed", 0.0))
+			check(a.loop_mode == Animation.LOOP_LINEAR and v > 0.2 and v < 9.0, "%s %s loops, authored %.2f m/s" % [hero, c, v])
+		check(lib.get_animation(&"jump_start").loop_mode == Animation.LOOP_NONE and lib.get_animation(&"land_hard").loop_mode == Animation.LOOP_NONE, "%s one-shots do not loop" % hero)
+		var w: float = float(lib.get_animation(&"walk").get_meta(&"authored_speed"))
+		var j: float = float(lib.get_animation(&"jog").get_meta(&"authored_speed"))
+		var sp: float = float(lib.get_animation(&"sprint").get_meta(&"authored_speed"))
+		check(w < j and j < sp, "%s walk < jog < sprint (%.2f %.2f %.2f)" % [hero, w, j, sp])
 
 
 ## Procedural pose math (feel/gait.gd, CrewPose inputs) and the jump gravity rule.

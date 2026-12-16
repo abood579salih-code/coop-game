@@ -9,25 +9,43 @@ static func stride_rate(speed: float, authored: float, lo: float, hi: float) -> 
 
 
 ## Which locomotion clip and rate to use at this ground speed. Pure, so tests can check the mapping.
-## `have` = names of the available clips. Returns {clip, rate}.
-static func pick_ground(speed: float, crouching: bool, have: Array, m: MovementTuning, current: StringName = &"") -> Dictionary:
-	if speed < 0.35:
+## `have` = names of the available clips; `authored` = clip -> authored ground speed (m/s, measured per hero by
+## tools/anim/retarget_ual.gd), falling back to the MovementTuning values. Returns {clip, rate}.
+## Bands: idle below `idle_speed`; walk up to where walk and jog would run at the same rate ratio (geometric mean of
+## their authored speeds); jog; sprint above the jog/sprint geometric mean; 0.3 m/s hysteresis on each split.
+## Crouched: crouch_idle, crouch_walk while its stride can keep up (rate <= crouch_rate_max), otherwise the old
+## `run` clip with the procedural crouch (PlayerFeel hips drop + CrewPose stride shortening), as before.
+static func pick_ground(speed: float, crouching: bool, have: Array, m: MovementTuning, current: StringName = &"", authored: Dictionary = {}) -> Dictionary:
+	var sp: Dictionary = {
+		&"walk": float(authored.get(&"walk", m.walk_clip_speed)),
+		&"jog": float(authored.get(&"jog", m.jog_clip_speed)),
+		&"sprint": float(authored.get(&"sprint", m.sprint_clip_speed)),
+		&"crouch_walk": float(authored.get(&"crouch_walk", m.crouch_walk_clip_speed)),
+	}
+	var h: float = 0.3
+	if speed < m.idle_speed:
 		return {"clip": &"crouch_idle" if crouching and &"crouch_idle" in have else &"idle", "rate": 1.0}
-	if crouching and &"crouch_walk" in have:
-		return {"clip": &"crouch_walk", "rate": stride_rate(speed, 1.5, m.rate_min, m.rate_max)}
+	if crouching:
+		var cw_top: float = sp[&"crouch_walk"] * m.crouch_rate_max + (h if current == &"crouch_walk" else 0.0)
+		if &"crouch_walk" in have and speed <= cw_top:
+			return {"clip": &"crouch_walk", "rate": stride_rate(speed, sp[&"crouch_walk"], m.rate_min, m.crouch_rate_max)}
+		return {"clip": &"run", "rate": stride_rate(speed, m.run_clip_speed, m.run_rate_min, m.run_rate_max)}
 	if &"jog" in have and (&"walk" in have or &"sprint" in have):
-		# Bands split where two neighbouring clips would run at the same rate ratio (geometric mean), with 0.3 m/s hysteresis.
-		var wj: float = sqrt(m.walk_clip_speed * m.jog_clip_speed)
-		var js: float = sqrt(m.jog_clip_speed * m.sprint_clip_speed)
-		var h: float = 0.3
+		var wj: float = sqrt(sp[&"walk"] * sp[&"jog"])
+		var js: float = sqrt(sp[&"jog"] * sp[&"sprint"])
 		var clip: StringName = &"jog"
 		if &"walk" in have and speed < wj + (h if current == &"walk" else -h):
 			clip = &"walk"
 		elif &"sprint" in have and speed > js + (-h if current == &"sprint" else h):
 			clip = &"sprint"
-		var authored: float = {&"walk": m.walk_clip_speed, &"jog": m.jog_clip_speed, &"sprint": m.sprint_clip_speed}[clip]
-		return {"clip": clip, "rate": stride_rate(speed, authored, m.rate_min, m.rate_max)}
+		var hi: float = m.walk_rate_max if clip == &"walk" else m.rate_max
+		return {"clip": clip, "rate": stride_rate(speed, sp[clip], m.rate_min, hi)}
 	return {"clip": &"run", "rate": stride_rate(speed, m.run_clip_speed, m.run_rate_min, m.run_rate_max)}
+
+
+## Clips that come from real motion capture-style libraries (tools/anim/retarget_ual.gd): CrewPose leaves their
+## limbs alone (no stride shortening, arm tuck, elbow pump, run bob or pelvis sway; those fix the old `run` clip).
+const REAL_CLIPS: Array[StringName] = [&"walk", &"jog", &"sprint", &"crouch_idle", &"crouch_walk", &"jump_start", &"fall", &"land_hard", &"slide"]
 
 
 ## Stride amplitude for the one `run` clip below its slowest playback rate: the clip cannot play slower than

@@ -97,7 +97,7 @@ var look_pitch: float = -0.25
 
 var tuning: MovementTuning = TUNING
 var face_yaw_target: float = 0.0 ## yaw the body is turning toward (owner only; remote peers derive it from velocity)
-var crouching: bool = false ## owner side, drives the collider height and the crouch pose
+var crouching: bool = false ## owner side, drives the collider height and the crouch pose; replicated (move_cfg) for the crouch clips
 var sliding: bool = false
 var mantling: bool = false
 var crouch_amount: float = 0.0 ## 0 standing .. 1 fully crouched (smoothed), read by the camera and the pose

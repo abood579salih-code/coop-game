@@ -79,17 +79,24 @@ extends Resource
 
 @export_group("Animation")
 ## Authored ground speed of each locomotion clip (m/s). The playback rate is speed / authored so feet do not slide.
-## `run` is the clip that exists today; walk/jog/sprint are GPT task 019 and are used as soon as they are in the glb.
+## `run` is the crew glbs' own clip (fallback, and the fast crouch). walk/jog/sprint/crouch_walk come from the
+## Quaternius UAL libraries (game/assets/anims); each clip carries its measured speed per hero as metadata
+## `authored_speed`, so these are only the defaults (showoff's measured values).
 @export var run_clip_speed: float = 5.5
-@export var walk_clip_speed: float = 1.6
-@export var jog_clip_speed: float = 4.0
-@export var sprint_clip_speed: float = 7.0
+@export var walk_clip_speed: float = 0.83
+@export var jog_clip_speed: float = 5.1
+@export var sprint_clip_speed: float = 7.14
+@export var crouch_walk_clip_speed: float = 0.46
+@export var idle_speed: float = 0.3 ## below this ground speed the idle clip plays
 @export var rate_min: float = 0.7
 @export var rate_max: float = 1.4
+@export var walk_rate_max: float = 1.8 ## the UAL walk is slow (0.83 m/s): allow a brisker walk before the jog takes over
+@export var crouch_rate_max: float = 2.2 ## crouch_walk up to about 1 m/s; faster crouching uses `run` + procedural crouch
 @export var run_rate_min: float = 0.6 ## the fallback `run` stands in for walk (slow) and sprint (fast): speed / run_clip_speed clamped to 0.6..1.4
 @export var run_rate_max: float = 1.4
 @export var xfade_loco: float = 0.2
 @export var xfade_air: float = 0.1
+@export var land_clip_air_time: float = 0.75 ## air time (s) after which a landing plays `land_hard` (UAL Jump_Land) instead of only the procedural knee bend
 
 @export_group("Camera")
 @export var cam_follow_h: float = 12.0 ## /s horizontal follow

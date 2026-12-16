@@ -14,6 +14,13 @@ const MODELS: Array[PackedScene] = [
 	preload("res://assets/models/crew/professional.glb"),
 ]
 const RADII := [0.071, 0.113, 0.076, 0.061]
+## Quaternius UAL locomotion clips retargeted per hero (tools/anim/retarget_ual.gd); optional, same order as MODELS.
+const LOCO_LIBS: Array[String] = [
+	"res://assets/anims/crew_locomotion_showoff.res",
+	"res://assets/anims/crew_locomotion_heavy.res",
+	"res://assets/anims/crew_locomotion_menace.res",
+	"res://assets/anims/crew_locomotion_professional.res",
+]
 var actor: Player
 var animator: AnimationPlayer
 var skeleton: Skeleton3D
@@ -48,6 +55,10 @@ func setup(player: Player) -> bool:
 		return false
 	add_child(model)
 	skeleton = skeletons[0] as Skeleton3D
+	CrewVisual.add_locomotion_clips(animator, LOCO_LIBS[index])
+	for c: StringName in Gait.REAL_CLIPS:
+		if has_clip(c):
+			_authored[c] = float(animator.get_animation(c).get_meta(&"authored_speed", 0.0))
 	for clip: StringName in [&"idle", &"run", &"walk", &"jog", &"sprint", &"fall", &"crouch_idle", &"crouch_walk", &"knocked_out"]:
 		if animator.has_animation(clip):
 			animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
@@ -187,10 +198,11 @@ func _process(delta: float) -> void:
 
 
 # --- locomotion ---------------------------------------------------------------
-# Clip names the system picks up when GPT's task 019 lands (all optional, each falls back to what exists today):
-# walk jog sprint start stop turn_180 jump_start fall land_soft land_hard crouch_idle crouch_walk slide mantle.
-# Today only idle/run/jump exist: `run` is played at speed / run_clip_speed so the feet match the ground, slower for a
-# walk and faster for a sprint; the body language (lean, start/stop pitch, upper-body lead, camera bob, dust) is procedural.
+# Clip names the system picks up (all optional, each falls back to what exists): walk jog sprint start stop turn_180
+# jump_start fall land_soft land_hard crouch_idle crouch_walk slide mantle. walk/jog/sprint/crouch_idle/crouch_walk/
+# jump_start/fall/land_hard/slide come from the Quaternius UAL libraries in assets/anims (add_locomotion_clips); the
+# glbs' own `run` stays the fallback and the fast-crouch clip. Each ground clip plays at speed / its measured authored
+# speed so the feet match the ground; lean, upper-body lead, landing knee bend and IK stay procedural (CrewPose).
 const ONE_SHOT_MIN_SPEED := {&"stop": 5.0}
 var _loco: StringName = &"idle"
 var _grounded_prev := true
@@ -202,6 +214,26 @@ var _was_down := false
 var _air_pos := 0.12 ## normalised time shown in the jump clip (follows Gait.air_clip_pos)
 var _run_w := 0.0 ## smoothed run-layer weight for CrewPose
 var _amp := 1.0 ## smoothed stride amplitude for CrewPose
+var _authored: Dictionary = {} ## clip -> measured authored ground speed (m/s) from the library metadata
+var crouch_clip_w := 0.0 ## 0..1 smoothed: a real crouch clip is playing, so PlayerFeel's procedural crouch is faded out
+
+
+## Add the hero's retargeted locomotion clips to the model's default animation library (the imported library is
+## shared by every instance of the glb, so this runs once per model). Clips the glb already has are kept.
+## Returns the names added.
+static func add_locomotion_clips(ap: AnimationPlayer, path: String) -> Array[StringName]:
+	var added: Array[StringName] = []
+	if ap == null or path == "" or not ResourceLoader.exists(path) or not ap.has_animation_library(&""):
+		return added
+	var lib: AnimationLibrary = load(path) as AnimationLibrary
+	var dst: AnimationLibrary = ap.get_animation_library(&"")
+	if lib == null:
+		return added
+	for n: StringName in lib.get_animation_list():
+		if not dst.has_animation(n):
+			dst.add_animation(n, lib.get_animation(n))
+			added.append(n)
+	return added
 
 
 func has_clip(clip: StringName) -> bool:
@@ -223,10 +255,11 @@ func _locomotion(delta: float) -> void:
 		if actor.mantling or actor.sliding or not grounded or speed > 2.5:
 			_shot_left = 0.0
 		else:
+			_feed_pose(_shot_clip, speed, delta)
 			return
-	if grounded and not _grounded_prev and has_clip(&"land_soft") and speed < 3.0:
-		var hard: bool = _air_time > 0.75 and has_clip(&"land_hard")
-		_start_shot(&"land_hard" if hard else &"land_soft", 0.1)
+	var hard_land: bool = _air_time > m.land_clip_air_time and has_clip(&"land_hard")
+	if grounded and not _grounded_prev and (hard_land or has_clip(&"land_soft")) and speed < 3.0:
+		_start_shot(&"land_hard" if hard_land else &"land_soft", 0.1)
 	elif grounded and _grounded_prev and speed < 1.0 and _speed_prev > ONE_SHOT_MIN_SPEED[&"stop"] and has_clip(&"stop"):
 		_start_shot(&"stop", 0.12)
 	elif grounded and speed < 1.0 and _speed_prev < 1.0 and has_clip(&"turn_180") and feel != null and not actor.crouching \
@@ -236,6 +269,7 @@ func _locomotion(delta: float) -> void:
 	_air_time = 0.0 if grounded else _air_time + delta
 	_speed_prev = speed
 	if _shot_left > 0.0:
+		_feed_pose(_shot_clip, speed, delta)
 		return
 	var clip: StringName
 	var rate: float = 1.0
@@ -253,7 +287,7 @@ func _locomotion(delta: float) -> void:
 	elif actor.sliding or actor.mantling:
 		clip = &"idle" # pose comes from PlayerFeel's pitch
 	else:
-		var pick: Dictionary = Gait.pick_ground(speed, actor.crouching, have, m, _loco)
+		var pick: Dictionary = Gait.pick_ground(speed, actor.crouching, have, m, _loco, _authored)
 		clip = pick["clip"]
 		rate = pick["rate"]
 	var fade: float = m.xfade_air if clip in [&"jump", &"jump_start", &"fall", &"mantle"] else m.xfade_loco
@@ -280,6 +314,8 @@ func _feed_pose(clip: StringName, speed: float, delta: float) -> void:
 	var m: MovementTuning = actor.tuning
 	var feel: PlayerFeel = actor.feel
 	var running: bool = clip == &"run"
+	var real: bool = clip in Gait.REAL_CLIPS
+	crouch_clip_w = move_toward(crouch_clip_w, 1.0 if clip in [&"crouch_idle", &"crouch_walk"] else 0.0, delta / maxf(m.xfade_loco, 0.01))
 	_run_w = lerpf(_run_w, 1.0 if running else 0.0, 1.0 - exp(-12.0 * delta))
 	if running and animator.current_animation_length > 0.0:
 		pose.phase = animator.current_animation_position / animator.current_animation_length
@@ -290,14 +326,18 @@ func _feed_pose(clip: StringName, speed: float, delta: float) -> void:
 	pose.run_weight = _run_w
 	pose.speed = speed
 	# Carrying or turning hard: the arms swing less (they hold the load / balance the turn).
-	var swing: float = 0.62
+	# Real clips keep most of their own arm swing; the cap still guards the shoulder cap (no clavicle weights).
+	var swing: float = 0.85 if real else 0.62
+	pose.arm_swing_max = deg_to_rad(45.0 if real else 34.0)
 	if actor.carried_id != &"":
 		swing = 0.3
 	if feel != null:
 		swing *= clampf(1.0 - absf(feel.lead_yaw) * 0.6, 0.55, 1.0)
 		pose.lead_yaw = feel.lead_yaw
-		pose.hips_drop = feel.hips_drop
-		pose.torso_pitch = feel.torso_pitch
+		# The real crouch clips already crouch, and land_hard already absorbs the landing: drop those procedural parts.
+		var land_k: float = 1.0 if clip == &"land_hard" else 0.0
+		pose.hips_drop = maxf(feel.hips_drop - feel.crouch_drop_part * crouch_clip_w - feel.land_drop_part * land_k, 0.0)
+		pose.torso_pitch = feel.torso_pitch - feel.crouch_torso_part * crouch_clip_w - feel.land_torso_part * land_k
 		pose.head_counter = feel.body_lean
 		pose.arm_raise = feel.arm_raise
 	pose.arm_swing = swing

@@ -40,6 +40,12 @@ var accel_fwd: float = 0.0 ## smoothed acceleration along the facing (m/s^2), dr
 var lead_yaw: float = 0.0 ## radians the chest and head are ahead of the hips (CrewPose reads this)
 var hips_drop: float = 0.0 ## metres (model scale) CrewPose lowers the hips with the feet planted
 var torso_pitch: float = 0.0 ## radians of forward lean from the hips (CrewPose)
+## Parts of hips_drop / torso_pitch that come from the landing spring and the crouch, so CrewVisual can remove them
+## while a real clip (land_hard, crouch_idle, crouch_walk) already does that motion.
+var land_drop_part: float = 0.0
+var land_torso_part: float = 0.0
+var crouch_drop_part: float = 0.0
+var crouch_torso_part: float = 0.0
 var arm_raise: float = 0.0 ## radians the arms open out when falling (CrewPose)
 var body_lean: Vector2 = Vector2.ZERO ## (forward pitch, roll) of the whole model, for the head counter in CrewPose
 var _sent_intensity: float = 0.0
@@ -230,7 +236,9 @@ func _process(delta: float) -> void:
 	_push = maxf(_push - delta, 0.0)
 	var push_k: float = _push / maxf(m.jump_push_time, 0.001)
 	var crouch_k: float = player.crouch_amount if not player.sliding else 0.0
-	hips_drop = maxf(_comp.x, 0.0) * m.land_drop + push_k * push_k * m.jump_push_drop + crouch_k * m.crouch_drop
+	land_drop_part = maxf(_comp.x, 0.0) * m.land_drop
+	crouch_drop_part = crouch_k * m.crouch_drop
+	hips_drop = land_drop_part + push_k * push_k * m.jump_push_drop + crouch_drop_part
 	# Step-up: the body snapped up a stair, the model catches up over about 0.1 s.
 	_step_off = move_toward(_step_off * exp(-m.step_smooth_rate * delta), 0.0, 0.2 * delta)
 	crew.scale = Vector3.ONE
@@ -246,7 +254,7 @@ func _process(delta: float) -> void:
 		want_pitch *= 0.4
 	var whole: float = m.lean_whole_body
 	if player.sliding:
-		want_pitch = 0.45
+		want_pitch = 0.0 if crew.has_clip(&"slide") else 0.45 # the UAL slide clip already lies back
 		whole = 1.0
 	elif player.mantling:
 		want_pitch = -0.25
@@ -257,7 +265,9 @@ func _process(delta: float) -> void:
 	crew.rotation = Vector3(_lean_pitch * whole, 0.0, _lean_roll)
 	body_lean = Vector2(-_lean_pitch * whole, _lean_roll)
 	# Torso: the rest of the lean, plus absorbing a landing and the push-off and the crouch bend.
-	torso_pitch = -_lean_pitch * (1.0 - whole) + maxf(_comp.x, 0.0) * m.land_torso + push_k * 0.12 + crouch_k * m.crouch_torso
+	land_torso_part = maxf(_comp.x, 0.0) * m.land_torso
+	crouch_torso_part = crouch_k * m.crouch_torso
+	torso_pitch = -_lean_pitch * (1.0 - whole) + land_torso_part + push_k * 0.12 + crouch_torso_part
 	# In the air: lean into the take-off while rising, open the arms for balance when falling.
 	arm_raise = 0.0
 	if not grounded and not player.mantling:

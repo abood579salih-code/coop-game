@@ -89,6 +89,11 @@ func _initialize() -> void:
 		actor.set_body_scale(1.0)
 		crew.play_high_five()
 		check(crew.animator.current_animation == &"high_five", "high five hook")
+		# Quaternius UAL locomotion clips are merged into every hero's animator with their measured speeds.
+		for clip: StringName in Gait.REAL_CLIPS:
+			check(crew.has_clip(clip), "%s has locomotion clip %s" % [crew.model.name, clip])
+		check(float(crew._authored.get(&"jog", 0.0)) > 3.0 and float(crew._authored.get(&"walk", 0.0)) > 0.3, "authored speeds read from the library")
+		check(crew.animator.has_animation(&"run") and crew.animator.has_animation(&"idle"), "glb clips kept")
 	var again: Node = scene.instantiate()
 	again.name = "9"
 	again.color_index = 0
