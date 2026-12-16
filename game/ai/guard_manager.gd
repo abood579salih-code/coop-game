@@ -82,6 +82,10 @@ func setup(defs: Array, p_nav: GuardNav = null) -> void:
 			add_child(a)
 			if a.has_method(&"set_config"):
 				a.call(&"set_config", config)
+			if a.has_method(&"set_show_cone"):
+				a.call(&"set_show_cone", bool(defs[i].get("show_cone", true)))
+			if a.has_method(&"set_los_mask"):
+				a.call(&"set_los_mask", los_mask)
 			agents.append(a)
 
 func clear() -> void:

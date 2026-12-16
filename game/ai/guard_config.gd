@@ -5,6 +5,7 @@ extends Resource
 @export_group("Vision")
 @export var view_range: float = 14.0        ## metres, at alarm 0, for a normal-sized hero
 @export var fov_deg: float = 100.0          ## full cone angle
+@export var cone_draw_range: float = 9.0    ## drawn cone length cap in metres (detection still uses view_range)
 @export var close_range: float = 2.0        ## noticed at any angle inside this (bumping into a guard)
 @export var eye_height: float = 1.6
 @export var max_height_diff: float = 3.5    ## other floors are never seen or heard

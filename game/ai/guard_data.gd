@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## Per guard: id, name, floor, start [col,row], route [[col,row]...] (looped), wait_s {"col,row": seconds},
 ## speed_mps, look_sweep_deg, look_period_s. Optional extras this module understands:
-## facing_deg (0 = -Z/north, 180 = south, default 180), sneeze_period_s + sneeze_s (blind window), likes ["snack"].
+## facing_deg (0 = -Z/north, 180 = south, default 180), sneeze_period_s + sneeze_s (blind window), likes ["snack"], show_cone (bool, default true; false hides the floor wedge, meter and marks stay).
 
 static func load_json(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -45,5 +45,6 @@ static func defs_from_level(level: Dictionary) -> Array:
 			"blind_period": float(g.get("sneeze_period_s", 0.0)),
 			"blind_time": float(g.get("sneeze_s", 0.0)),
 			"likes": likes,
+			"show_cone": bool(g.get("show_cone", true)),
 		})
 	return defs

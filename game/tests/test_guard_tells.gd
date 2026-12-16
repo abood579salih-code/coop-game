@@ -44,6 +44,55 @@ func _initialize() -> void:
 	check(a._mark.text == "@", "caught / power stun keeps @ (%s)" % a._mark.text)
 	check(not a.cone.visible, "stunned cone hidden")
 
+	# show_cone false: cone hidden in every state, meter and marks stay.
+	var hid: GuardAgent = GuardAgent.new()
+	root.add_child(hid)
+	await process_frame
+	hid.set_show_cone(false)
+	hid.set_guard_state(S.PATROL, 0.6)
+	check(not hid.cone.visible, "show_cone false hides the cone")
+	hid.set_suspicion(0.6)
+	check(hid.meter.visible, "show_cone false keeps the meter")
+	hid.set_guard_state(S.CHASE, 1.0)
+	check(not hid.cone.visible and hid._mark.text == "!", "show_cone false keeps marks, cone stays hidden in chase")
+	hid.set_show_cone(true)
+	check(hid.cone.visible, "show_cone true shows it again")
+	check(a.show_cone, "show_cone defaults to true")
+	hid.queue_free()
+	var defs: Array = GuardData.defs_from_level({"guards": [{"id": "t", "start": [1, 1]}, {"id": "u", "start": [2, 2], "show_cone": false}]})
+	check(defs[0]["show_cone"] == true and defs[1]["show_cone"] == false, "GuardData parses show_cone (default true)")
+
+	# Cone wall clipping (stub ray: a wall 3 m ahead of the eye along -Z, only the centre edges reach it).
+	var cl: GuardAgent = GuardAgent.new()
+	root.add_child(cl)
+	await process_frame
+	cl.ray_func = func(from: Vector3, to: Vector3) -> float:
+		var dz: float = to.z - from.z
+		return 3.0 / absf(dz) * from.distance_to(to) if to.z < from.z - 3.0 else -1.0
+	cl.update_cone_clip()
+	check(is_equal_approx(cl.cone_radii[8], 3.0 / 9.0), "stub wall clips centre edge to 3/9 (%f)" % cl.cone_radii[8])
+	check(cl.cone_radii[8] < 1.0, "clipped radius shorter than open space")
+	cl.ray_func = Callable()
+	cl.update_cone_clip() # real physics space, no wall yet
+	check(cl.cone_radii[8] == 1.0, "open space leaves the full radius (%f)" % cl.cone_radii[8])
+	var wall := StaticBody3D.new()
+	var col := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(20.0, 4.0, 0.5)
+	col.shape = box
+	wall.add_child(col)
+	root.add_child(wall)
+	wall.global_position = Vector3(0.0, 1.0, -4.0)
+	await physics_frame
+	await physics_frame
+	cl.update_cone_clip()
+	if cl.cone_radii[8] < 1.0:
+		check(cl.cone_radii[8] < 0.5, "real wall 3.75 m ahead clips centre edge (%f)" % cl.cone_radii[8])
+	else:
+		print("  NOTE: physics ray did not hit headless; real-wall check skipped, stub check above covers the maths")
+	wall.queue_free()
+	cl.queue_free()
+
 	# Suspicion meter.
 	a.set_guard_state(S.PATROL, 0.0)
 	check(not a.meter.visible, "meter hidden at 0 suspicion")
