@@ -9,7 +9,7 @@ const CONE_SEGMENTS: int = 16
 const CONE_Y: float = 0.06
 const REACTION_SUSPICION: float = 0.5 ## STUNNED with at least this suspicion is the "!" reaction beat (spot sets 1.0, a catch sets 0.0)
 const METER_RED_AT: float = 0.7
-const METER_SIZE: Vector2 = Vector2(0.9, 0.12)
+const METER_SIZE: Vector2 = Vector2(1.2, 0.2) # chunky enough to read at 8 m (was 0.9 x 0.12, about 8 px tall at 720p)
 const COL_CALM: Color = Color(1.0, 0.97, 0.75, 0.12)
 const COL_AMBER: Color = Color(1.0, 0.7, 0.15, 0.2)
 const COL_SEARCH: Color = Color(1.0, 0.45, 0.08, 0.24)
@@ -24,7 +24,8 @@ void vertex() {
 void fragment() {
 	bool on = UV.x <= fill;
 	ALBEDO = on ? fill_color.rgb : vec3(0.05);
-	ALPHA = on ? 0.95 : 0.55;
+	ALPHA = on ? 1.0 : 0.7;
+	if (UV.y < 0.12 || UV.y > 0.88 || UV.x < 0.02 || UV.x > 0.98) { ALBEDO = vec3(0.0); ALPHA = 0.9; } // dark outline so it reads on any floor
 }
 """
 
@@ -198,7 +199,7 @@ func _build_meter() -> void:
 	meter = MeshInstance3D.new()
 	meter.name = "SuspicionMeter"
 	meter.mesh = _meter_mesh
-	meter.position.y = 2.05
+	meter.position.y = 1.95
 	meter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_meter_mat = ShaderMaterial.new()
 	_meter_mat.shader = _meter_shader
