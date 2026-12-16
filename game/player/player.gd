@@ -11,8 +11,8 @@ signal slide_started
 signal caged_changed(is_caged: bool)
 
 const TUNING: MovementTuning = preload("res://feel/movement_tuning.tres")
-const WALK_SPEED: float = 6.0 ## documentation mirrors of the tuning defaults (the Resource is the source of truth)
-const SPRINT_SPEED: float = 9.0
+const WALK_SPEED: float = 5.0 ## documentation mirrors of the tuning defaults (the Resource is the source of truth)
+const SPRINT_SPEED: float = 8.0
 const KNOCKOUT_TIME: float = 10.0
 const REVIVE_GRACE: float = 3.0
 const SLOT_COUNT: int = 2
@@ -88,6 +88,7 @@ var look_yaw: float = 0.0
 var look_pitch: float = -0.25
 
 var tuning: MovementTuning = TUNING
+var face_yaw_target: float = 0.0 ## yaw the body is turning toward (owner only; remote peers derive it from velocity)
 var crouching: bool = false ## owner side, drives the collider height and the crouch pose
 var sliding: bool = false
 var mantling: bool = false
@@ -330,6 +331,8 @@ func _move(delta: float) -> void:
 			rate = t.ground_decel if on_floor else t.air_decel
 		else:
 			rate = t.ground_accel if on_floor else t.air_accel
+			if on_floor and target.length() > t.walk_speed * speed_mult * 1.02 and horiz.length() > t.walk_speed * speed_mult * 0.95:
+				rate = minf(rate, t.sprint_accel) # jog to sprint ramps over about 0.3 s instead of snapping
 			if on_floor and not horiz.is_zero_approx():
 				# Reversing or turning hard: brake harder so direction changes feel crisp.
 				var align: float = horiz.normalized().dot(wish.normalized())
@@ -375,6 +378,7 @@ func _move(delta: float) -> void:
 	var face: Vector3 = _slide_dir if sliding else wish
 	if not face.is_zero_approx() and not knocked_out:
 		var want_yaw: float = atan2(-face.x, -face.z)
+		face_yaw_target = want_yaw # read by CrewVisual / PlayerFeel for the upper-body lead
 		rotation.y = lerp_angle(rotation.y, want_yaw, 1.0 - exp(-t.turn_rate * delta))
 	if on_floor and not sliding:
 		_try_step_up(delta)

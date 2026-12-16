@@ -7,10 +7,8 @@ extends Node3D
 ## sprint FOV kick, landing dip, crouch lowering, and CameraShake (trauma based, global intensity in FeelSettings).
 
 const HEIGHT: float = 1.6
-const FOLLOW_RATE: float = 18.0 ## horizontal follow (slight lag)
-const FOLLOW_RATE_Y: float = 11.0 ## vertical follow: a softer rise and fall
-const BASE_FOV: float = 72.0
-const FOV_KICK: float = 7.0
+## Follow rates, FOV, sprint distance and head bob live in MovementTuning (group "Camera"), read from the target Player.
+const BASE_FOV: float = 70.0 ## used before a target exists
 const SNAP_DIST: float = 6.0 ## farther than this (teleport, boarding the suit) the pivot snaps instead of gliding
 const WALL_MARGIN: float = 0.15
 
@@ -27,6 +25,10 @@ var _dip_v: float = 0.0
 var _crouch_drop: float = 0.0
 var _smoothed: Vector3 = Vector3.ZERO
 var _have_smoothed: bool = false
+var _arm_extra: float = 0.0 ## metres added to the spring arm while sprinting
+var _bob_phase: float = 0.0
+var _bob_amp: float = 0.0
+var _bob_roll: float = 0.0
 
 
 func _ready() -> void:
@@ -64,10 +66,14 @@ func update_view(target_pos: Vector3, yaw: float, pitch: float, delta: float) ->
 		_smoothed = want
 		_have_smoothed = true
 	else:
-		_smoothed.x = lerpf(_smoothed.x, want.x, 1.0 - exp(-FOLLOW_RATE * delta))
-		_smoothed.z = lerpf(_smoothed.z, want.z, 1.0 - exp(-FOLLOW_RATE * delta))
-		_smoothed.y = lerpf(_smoothed.y, want.y, 1.0 - exp(-FOLLOW_RATE_Y * delta))
-	var pivot: Vector3 = _smoothed + Vector3.UP * _dip
+		var t: MovementTuning = p.tuning if p != null else null
+		var rh: float = t.cam_follow_h if t != null else 12.0
+		var rv: float = t.cam_follow_v if t != null else 8.0
+		_smoothed.x = lerpf(_smoothed.x, want.x, 1.0 - exp(-rh * delta))
+		_smoothed.z = lerpf(_smoothed.z, want.z, 1.0 - exp(-rh * delta))
+		_smoothed.y = lerpf(_smoothed.y, want.y, 1.0 - exp(-rv * delta))
+	var bob: Vector2 = _head_bob(p, delta)
+	var pivot: Vector3 = _smoothed + Vector3.UP * (_dip + bob.x)
 	# The lagging pivot must stay on the player's side of any wall between it and the head.
 	if p != null and p.suit == null:
 		var head: Vector3 = target_pos + Vector3.UP * (HEIGHT * zoom * 0.8)
@@ -77,17 +83,35 @@ func update_view(target_pos: Vector3, yaw: float, pitch: float, delta: float) ->
 			pivot = (hit["position"] as Vector3) + (head - pivot).normalized() * WALL_MARGIN
 	global_position = pivot
 	var shake: Vector3 = CameraShake.sample(delta)
-	rotation = Vector3(pitch + shake.x, yaw + shake.y, shake.z)
-	_arm.spring_length = _base_length * zoom
-	_cam.h_offset = shoulder * zoom
-	# Sprint FOV kick from horizontal speed, eased.
-	var speed: float = 0.0
-	if p != null:
-		speed = Vector2(p.velocity.x, p.velocity.z).length()
-	var walk: float = Player.WALK_SPEED
-	var kick: float = clampf((speed - walk) / (Player.SPRINT_SPEED - walk), 0.0, 1.0) * FOV_KICK * FeelSettings.fov_kick
-	_fov = lerpf(_fov, BASE_FOV + kick, 1.0 - exp(-6.0 * delta))
+	rotation = Vector3(pitch + shake.x, yaw + shake.y, shake.z + bob.y)
+	# Sprint: FOV widens and the arm pulls back a little (both follow the eased sprint intensity).
+	var t2: MovementTuning = p.tuning if p != null else null
+	var k: float = p.feel.sprint_intensity if p != null and p.feel != null else 0.0
+	var base_fov: float = t2.cam_fov if t2 != null else BASE_FOV
+	var kick: float = k * (t2.cam_sprint_fov if t2 != null else 8.0) * FeelSettings.fov_kick
+	_fov = base_fov + kick # PlayerFeel.sprint_intensity is already eased over cam_fov_in / cam_fov_out
 	_cam.fov = _fov
+	_arm_extra = k * (t2.cam_sprint_arm if t2 != null else 0.4)
+	_arm.spring_length = (_base_length + _arm_extra) * zoom
+	_cam.h_offset = shoulder * zoom
+
+
+## Head bob: a vertical sway locked to the footfalls (two per stride cycle) and a faint roll at sprint. Returns
+## (vertical offset in metres, roll in radians). Fades out in the air, while crouch-sliding and when standing still.
+func _head_bob(p: Player, delta: float) -> Vector2:
+	if p == null or p.feel == null:
+		return Vector2.ZERO
+	var t: MovementTuning = p.tuning
+	var speed: float = Vector2(p.velocity.x, p.velocity.z).length()
+	var live: bool = p.feel.grounded and not p.sliding and not p.mantling and speed > 1.0
+	var k: float = p.feel.sprint_intensity
+	var amp_goal: float = lerpf(t.cam_bob_walk, t.cam_bob_sprint, k) * clampf(speed / t.walk_speed, 0.0, 1.0) if live else 0.0
+	_bob_amp = lerpf(_bob_amp, amp_goal, 1.0 - exp(-8.0 * delta))
+	_bob_roll = lerpf(_bob_roll, t.cam_bob_roll * k if live else 0.0, 1.0 - exp(-8.0 * delta))
+	if live:
+		_bob_phase += speed * delta / PlayerFeel.STRIDE_RUN * PI # one half-wave per footfall
+
+	return Vector2(-absf(sin(_bob_phase)) * _bob_amp * FeelSettings.shake_scale, sin(_bob_phase) * _bob_roll * FeelSettings.shake_scale)
 
 
 # --- shake triggers from game events -------------------------------------------
