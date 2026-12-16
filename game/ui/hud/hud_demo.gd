@@ -2,7 +2,7 @@ class_name HudDemo
 extends Node
 ## Screenshot aid (`--hud-demo=<state>` on the command line, for tools/shots.sh): pushes fake state into the HUD pieces so every
 ## acceptance criterion can be photographed without playing to that moment. Never active in a normal run.
-## States: tracker, getaway, alarm, prompt, hold, blocked, slots, fusion, ko, caption, pings, chat, crew (comma-separated allowed).
+## States: plates (HUD_STYLE_V2 plate preview), tracker, getaway, alarm, prompt, hold, blocked, slots, fusion, ko, caption, pings, chat, crew (comma-separated allowed).
 
 var hud: Hud
 var prompts: PromptHud
@@ -21,6 +21,8 @@ func has(s: String) -> bool:
 
 func apply() -> void:
 	var me: Player = PromptHud.find_local_player(get_tree())
+	if has("plates"):
+		get_tree().root.add_child(PlateDemo.new())
 	if hud == null:
 		return
 	if has("tracker") or has("getaway"):

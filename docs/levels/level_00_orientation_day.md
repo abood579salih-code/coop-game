@@ -105,7 +105,7 @@ A step is done for the whole team when any one hero does it, so four players nev
 
 ## Room by room
 
-Brenda's line for each step is in the JSON under `tutorial_steps[].brenda`. A few are quoted here.
+Brenda's line for each step is in `tutorial_director.gd` (BRENDA). A few are quoted here.
 
 ### 1. Staff Car Park
 Heroes spawn at the east end, right next to the fire exit `X` and a lonely traffic cone `C`.
@@ -227,7 +227,7 @@ The loud use of each tool (pillar 2) is left for Level 01 on purpose. The tutori
 
 ## Building it (notes for the code thread)
 - Geometry fits `LevelBuilder`: 10 room rects, 2 m cells, 6 m walls, gym ceiling at 12 m. About 60 boxes plus props.
-- `tutorial_steps[]` is new in this level's JSON: ordered steps with `teaches`, `input`, `complete_when`, the narrator line, and a `solo` note where the step changes alone. A small TutorialDirector on the host can walk the list and replicate the current step.
+- `tutorial_steps[]` was removed from the JSON (never read at runtime); step text lives in `tutorial_director.gd`.
 - Needs beyond the current code: refilling dispensers (`refills`), lever bank with a rotating live lever, intercom that listens for quick-chat, timed boom gate, hold-to-lift shutter, cage with a Swap-target dummy, BUDDY (a scripted high-five partner), ping tagging on guards, and the no-sprint carry flag on the prize. Guards, holding cell, fusion spots and the collapse script are shared with Level 01.
 - Speeds used for the timings: walk 6 m/s, sprint 9 m/s (from `player.gd`).
 

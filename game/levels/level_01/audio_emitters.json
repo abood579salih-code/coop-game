@@ -1,0 +1,317 @@
+{
+ "version": 1,
+ "notes": "Spot emitters for Level 1. pos is world metres (x=col*2+1, z=row*2+1, y = floor + height) and lies inside the room's rect on its floor. event ids are in AudioEvents (spot_*). max_distance / unit_size / db are optional overrides of the event's range.",
+ "emitters": [
+  {
+   "id": "street_neon",
+   "room": "street",
+   "event": "spot_neon",
+   "pos": [
+    60.8,
+    3.6,
+    40.32
+   ],
+   "max_distance": 14,
+   "unit_size": 2.0
+  },
+  {
+   "id": "street_rain_w",
+   "room": "street",
+   "event": "spot_rain",
+   "pos": [
+    16.0,
+    4.0,
+    44.8
+   ],
+   "max_distance": 22
+  },
+  {
+   "id": "street_rain_c",
+   "room": "street",
+   "event": "spot_rain",
+   "pos": [
+    40.0,
+    4.0,
+    44.8
+   ],
+   "max_distance": 22
+  },
+  {
+   "id": "street_rain_e",
+   "room": "street",
+   "event": "spot_rain",
+   "pos": [
+    64.0,
+    4.0,
+    44.8
+   ],
+   "max_distance": 22
+  },
+  {
+   "id": "street_drip_awning",
+   "room": "street",
+   "event": "spot_drip",
+   "pos": [
+    11.2,
+    2.2,
+    41.6
+   ],
+   "max_distance": 9
+  },
+  {
+   "id": "street_drip_gutter",
+   "room": "street",
+   "event": "spot_drip",
+   "pos": [
+    51.2,
+    2.6,
+    41.28
+   ],
+   "max_distance": 9
+  },
+  {
+   "id": "gallery_vent_a",
+   "room": "gallery",
+   "event": "spot_hvac",
+   "pos": [
+    8.0,
+    5.0,
+    13.0
+   ]
+  },
+  {
+   "id": "gallery_vent_b",
+   "room": "gallery",
+   "event": "spot_hvac",
+   "pos": [
+    20.0,
+    5.0,
+    13.0
+   ]
+  },
+  {
+   "id": "gallery_clock",
+   "room": "gallery",
+   "event": "spot_clock",
+   "pos": [
+    14.0,
+    3.2,
+    2.66
+   ],
+   "max_distance": 8,
+   "unit_size": 1.0
+  },
+  {
+   "id": "gallery_case_a",
+   "room": "gallery",
+   "event": "spot_case",
+   "pos": [
+    9.2,
+    1.0,
+    15.64
+   ],
+   "max_distance": 6,
+   "unit_size": 0.8
+  },
+  {
+   "id": "gallery_case_b",
+   "room": "gallery",
+   "event": "spot_case",
+   "pos": [
+    19.28,
+    1.0,
+    15.64
+   ],
+   "max_distance": 6,
+   "unit_size": 0.8
+  },
+  {
+   "id": "dock_vent",
+   "room": "dock",
+   "event": "spot_hvac",
+   "pos": [
+    14.0,
+    5.0,
+    32.0
+   ]
+  },
+  {
+   "id": "dock_machinery_a",
+   "room": "dock",
+   "event": "spot_machinery",
+   "pos": [
+    6.8,
+    1.2,
+    31.4
+   ]
+  },
+  {
+   "id": "dock_machinery_b",
+   "room": "dock",
+   "event": "spot_machinery",
+   "pos": [
+    21.68,
+    1.2,
+    32.6
+   ],
+   "db": -4.0
+  },
+  {
+   "id": "dock_drip",
+   "room": "dock",
+   "event": "spot_drip",
+   "pos": [
+    16.4,
+    2.5,
+    36.8
+   ],
+   "max_distance": 9
+  },
+  {
+   "id": "atrium_vent",
+   "room": "atrium",
+   "event": "spot_hvac",
+   "pos": [
+    40.0,
+    5.0,
+    4.88
+   ],
+   "max_distance": 14
+  },
+  {
+   "id": "mezz_vent",
+   "room": "mezzanine",
+   "event": "spot_hvac",
+   "pos": [
+    40.0,
+    11.0,
+    35.4
+   ],
+   "max_distance": 14
+  },
+  {
+   "id": "giftshop_neon",
+   "room": "giftshop",
+   "event": "spot_neon",
+   "pos": [
+    60.0,
+    3.2,
+    2.4
+   ],
+   "max_distance": 12,
+   "unit_size": 1.8
+  },
+  {
+   "id": "giftshop_freezer",
+   "room": "giftshop",
+   "event": "spot_freezer",
+   "pos": [
+    64.2,
+    1.0,
+    6.8
+   ],
+   "max_distance": 9,
+   "unit_size": 1.2
+  },
+  {
+   "id": "lobby_vent",
+   "room": "lobby",
+   "event": "spot_hvac",
+   "pos": [
+    66.0,
+    5.0,
+    25.0
+   ]
+  },
+  {
+   "id": "lobby_clock",
+   "room": "lobby",
+   "event": "spot_clock",
+   "pos": [
+    66.0,
+    3.4,
+    13.04
+   ],
+   "max_distance": 9,
+   "unit_size": 1.0
+  },
+  {
+   "id": "security_vent",
+   "room": "security",
+   "event": "spot_hvac",
+   "pos": [
+    15.2,
+    11.0,
+    11.6
+   ]
+  },
+  {
+   "id": "security_clock",
+   "room": "security",
+   "event": "spot_clock",
+   "pos": [
+    25.28,
+    9.2,
+    10.0
+   ],
+   "max_distance": 8,
+   "unit_size": 1.0
+  },
+  {
+   "id": "security_monitors",
+   "room": "security",
+   "event": "spot_case",
+   "pos": [
+    10.88,
+    7.4,
+    2.96
+   ],
+   "max_distance": 7,
+   "unit_size": 0.9
+  },
+  {
+   "id": "cells_drip",
+   "room": "cells",
+   "event": "spot_drip",
+   "pos": [
+    73.0,
+    2.6,
+    6.0
+   ],
+   "max_distance": 8
+  },
+  {
+   "id": "terrace_wind",
+   "room": "terrace",
+   "event": "spot_wind",
+   "pos": [
+    75.6,
+    9.0,
+    32.0
+   ],
+   "max_distance": 28
+  },
+  {
+   "id": "roof_wind_w",
+   "room": "roof",
+   "event": "spot_wind",
+   "pos": [
+    20.0,
+    14.0,
+    20.0
+   ],
+   "max_distance": 30
+  },
+  {
+   "id": "roof_wind_e",
+   "room": "roof",
+   "event": "spot_wind",
+   "pos": [
+    60.0,
+    14.0,
+    20.0
+   ],
+   "max_distance": 30
+  }
+ ]
+}

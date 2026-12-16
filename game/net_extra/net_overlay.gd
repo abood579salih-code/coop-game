@@ -12,13 +12,13 @@ func _ready() -> void:
 	layer = 90
 	visible = false
 	_label = Label.new()
+	_label.theme_type_variation = &"HudNetDebug" # 18 px, dim; the font colour is only tinted when the link is bad
 	_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_label.offset_left = -330.0
-	_label.offset_top = 8.0
-	_label.offset_right = -8.0
+	_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN # long text grows leftwards, never off the right edge
+	_label.offset_left = -16.0
+	_label.offset_right = -16.0
+	_label.offset_top = 16.0
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_label.add_theme_constant_override("outline_size", 4)
 	add_child(_label)
 
 
@@ -39,7 +39,7 @@ func _process(delta: float) -> void:
 		_label.text = "Offline"
 		return
 	var ping: int = s["ping_ms"]
-	var color: Color = Color.LIGHT_GREEN if ping < 90 else (Color.YELLOW if ping < 180 else Color.ORANGE_RED)
+	var color: Color = Color(0.7, 0.9, 0.7, 0.75) if ping < 90 else (Color(1, 0.9, 0.4, 0.85) if ping < 180 else Color(1, 0.5, 0.35, 0.9))
 	_label.add_theme_color_override("font_color", color)
 	_label.text = "%s · ping %d ms · loss %.1f%% · %d peer(s)" % ["HOST" if Net.is_host() else "CLIENT", ping, s["loss_pct"], s["peers"]]
 	_accum = 0.0

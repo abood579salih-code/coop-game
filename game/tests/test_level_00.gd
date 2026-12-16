@@ -66,6 +66,14 @@ func _initialize() -> void:
 		for i: int in n:
 			_reach(path.curve.get_point_position(i), path.curve.get_point_position((i + 1) % n), "%s leg %d" % [path.get_parent().name, i])
 
+	# Heroes spawn facing the first waypoint (the jump barrier), not the car park's north wall.
+	var bar_pos: Vector3 = (_level.get_node("Nav/Props/Barrier_0") as Node3D).global_position
+	for sp: Node3D in _level.get_node("SpawnPoints").get_children():
+		var fwd: Vector3 = -sp.global_transform.basis.z
+		var to_bar: Vector3 = Vector3(bar_pos.x - sp.global_position.x, 0.0, bar_pos.z - sp.global_position.z).normalized()
+		_check(Vector3(fwd.x, 0.0, fwd.z).normalized().dot(to_bar) > 0.99, "%s spawn faces the first waypoint (dot %.3f)" % [sp.name, fwd.dot(to_bar)])
+		_check(sp.rotation.y != 0.0 and fwd.dot(Vector3.FORWARD) < 0.6, "%s spawn does not face the north wall" % sp.name)
+
 	var gate_ids: Dictionary = {}
 	for g: Node in _in_group("gate"):
 		gate_ids[g.get_meta("gate_id")] = int(gate_ids.get(g.get_meta("gate_id"), 0)) + 1

@@ -259,6 +259,10 @@ static func _wet_street(mat_name: String) -> ShaderMaterial:
 	m.set_shader_parameter("damp_rough", float(w["damp"]))
 	m.set_shader_parameter("wet_dark", float(w["dark"]))
 	m.set_shader_parameter("gutter_bias", float(w["gutter"]))
+	# Looked up at run time: static scripts used by `-s` tests (no autoloads) must not name the Gfx autoload.
+	var gfx: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Gfx") if Engine.get_main_loop() is SceneTree else null
+	var rain_on: bool = gfx != null and int(gfx.call("data").get("rain", 0)) > 0
+	m.set_shader_parameter("rain", 1.0 if rain_on else 0.0)
 	return m
 
 

@@ -1,6 +1,6 @@
 class_name QuickChatWheel
 extends Control
-## Radial quick-chat wheel (UX_DIRECTION 3.9): six wedges around the screen centre, numbered 1 to 6, drawn in ink and cream.
+## Radial quick-chat wheel (UX_DIRECTION 3.9): six wedges around the screen centre, numbered 1 to 6, ink wedges with a cream plate printed out of register behind them; the chosen wedge turns gold.
 ## Hold T, nudge the mouse toward a wedge, release to say it; number keys still work. The cursor is virtual (the mouse stays captured).
 
 const RADIUS: float = 210.0
@@ -73,32 +73,41 @@ func _draw() -> void:
 	if n == 0:
 		return
 	var step: float = TAU / float(n)
-	draw_circle(c + Vector2(6, 6), RADIUS + 4.0, Comic.INK)
-	var f: Font = get_theme_font(&"font", &"HudChip")
-	var num: Font = get_theme_font(&"font", &"HudCooldown")
+	var f: Font = get_theme_font(&"font", &"TLabel")
+	var num: Font = get_theme_font(&"font", &"TNumeral40")
+	var polys: Array[PackedVector2Array] = []
 	for i: int in n:
 		var a0: float = float(i) * step - step * 0.5
-		var a1: float = a0 + step
-		var poly: PackedVector2Array = _arc_poly(c, HUB, RADIUS, a0 + 0.012, a1 - 0.012)
+		polys.append(_arc_poly(c, HUB, RADIUS, a0 + 0.012, a0 + step - 0.012))
+	# the out-of-register plate first, then the faces
+	for poly: PackedVector2Array in polys:
+		var shifted: PackedVector2Array = PackedVector2Array()
+		for pt: Vector2 in poly:
+			shifted.append(pt + Comic.PLATE_OFFSET)
+		draw_colored_polygon(shifted, Comic.CREAM)
+	for i: int in n:
+		var poly: PackedVector2Array = polys[i]
 		var on: bool = i == selected
-		draw_colored_polygon(poly, Comic.GOLD if on else Comic.CREAM)
+		draw_colored_polygon(poly, Comic.GOLD if on else Comic.INK)
 		var closed: PackedVector2Array = poly.duplicate()
 		closed.append(poly[0])
 		draw_polyline(closed, Comic.INK, 4.0)
-		var mid: float = (a0 + a1) * 0.5 - PI * 0.5
+		var mid: float = (float(i) * step) - PI * 0.5
 		var p: Vector2 = c + Vector2(cos(mid), sin(mid)) * (RADIUS * 0.66)
-		draw_string(num, p + Vector2(-12, -12), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 40, Comic.RED if not on else Comic.INK)
-		var words: PackedStringArray = _wrap(lines[i])
+		var ink: Color = Comic.INK if on else Comic.CREAM
+		draw_string(num, p + Vector2(-12, -12), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, Comic.T_HEAD, ink)
+		var words: PackedStringArray = _wrap(lines[i].to_upper())
 		for w: int in words.size():
-			var ts: Vector2 = f.get_string_size(words[w], HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
-			draw_string(f, p + Vector2(-ts.x * 0.5, 22.0 + 24.0 * w), words[w], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Comic.INK)
+			var ts: Vector2 = f.get_string_size(words[w], HORIZONTAL_ALIGNMENT_LEFT, -1, Comic.T_LABEL)
+			draw_string(f, p + Vector2(-ts.x * 0.5, 22.0 + 24.0 * w), words[w], HORIZONTAL_ALIGNMENT_LEFT, -1, Comic.T_LABEL, ink)
+	draw_circle(c + Comic.PLATE_OFFSET, HUB, Comic.CREAM)
 	draw_circle(c, HUB, Comic.INK)
-	draw_circle(c, HUB - 5.0, Comic.NAVY)
-	var ks: Vector2 = f.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28)
-	draw_string(f, c + Vector2(-ks.x * 0.5, 9.0), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Comic.CREAM)
+	draw_arc(c, HUB - 4.0, 0.0, TAU, 32, Comic.CREAM, 3.0)
+	var ks: Vector2 = f.get_string_size(key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, Comic.T_PROMPT)
+	draw_string(f, c + Vector2(-ks.x * 0.5, 9.0), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, Comic.T_PROMPT, Comic.CREAM)
 	if cursor.length() > 1.0:
-		draw_circle(c + cursor, 7.0, Comic.INK)
-		draw_circle(c + cursor, 4.0, Comic.RED)
+		draw_circle(c + cursor, 8.0, Comic.INK)
+		draw_circle(c + cursor, 5.0, Comic.GOLD)
 
 
 func _wrap(s: String) -> PackedStringArray:

@@ -9,6 +9,7 @@ const PHASED: int = 8      ## ghost-like while Phase is active (and usually behi
 const DISGUISED: int = 16  ## inside the Big Guy suit
 const DOWNED: int = 32
 const HIDDEN: int = 64     ## any "cannot be seen at all" case (inside a prop, cutscene, ...)
+const CROUCHED: int = 128  ## quieter footsteps (GuardConfig.crouch_noise_mult)
 
 var id: int = 0            ## peer id
 var pos: Vector3           ## feet

@@ -60,6 +60,17 @@ if [ -z "${ONLY:-}" ]; then
 	fi
 fi
 
+# PowerFx glue test (needs the autoloads, so it loads Player at runtime) prints its own verdict line.
+if [ -z "${ONLY:-}" ]; then
+	timeout 60 "$GODOT" --headless --path "$GAME" -s res://vfx/test_power_fx.gd >"$OUT/test_power_fx.out" 2>&1
+	rc=$?
+	if [ $rc -eq 0 ] && grep -q "POWER FX TEST: ALL PASSED" "$OUT/test_power_fx.out" && scan_errors "$OUT/test_power_fx.out" "test_power_fx"; then
+		echo "PASS test_power_fx"
+	else
+		echo "FAIL test_power_fx (exit $rc)"; cat "$OUT/test_power_fx.out"; fail
+	fi
+fi
+
 # --- multiplayer scenarios ---------------------------------------------------
 # run_scenario NAME PORT_OFFSET HOST_QUIT CLIENT_QUIT HOST_BOT CLIENT_BOT...   (clients are launched 0.3 s apart)
 # A bot spec is "file.json" or "file.json:--extra=arg --more" (extra process arguments, e.g. --give=shrink --carry=crate).
@@ -138,7 +149,7 @@ SL="--level=slice --no-guards"
 run_scenario sl_zip 30 22 19 "sl_zip_host.json:$SL --warps=8.2:0,5.2,-16.5;10.8:-6,10.4,-2.5" "sl_zip_planter.json:$SL --warps=0.3:14,6.1,16;2.0:0,0.5,-4"
 run_scenario sl_timeout 31 17 14.5 "sl_grab_host.json:$SL --collapse-seconds=6 --warps=4.5:0,0.5,-4;5.4:0,5.2,-16.5" "idle.json:$SL --collapse-seconds=6"
 run_scenario sl_guard 32 12 9.5 "idle.json:--level=slice" "idle.json:--level=slice --warps=0.3:-6,0.3,-15"
-run_scenario sl_car 33 24 21 "idle.json:$SL" "sl_car_walker.json:$SL --warps=9.4:0,5.2,-16.5;11.8:-8,0.3,6.5"
+run_scenario sl_car 33 26 23 "idle.json:$SL" "sl_car_walker.json:$SL --warps=10.7:0,5.2,-16.5;13.1:-8,0.3,6.5"
 
 # Level 01 (l1_*, ports +40..+49): 2 peers. l1_full warps through the whole loop (vault door via keypad, Grow, prize, planted car exit);
 # l1_guard keeps the guards on and parks the client in front of Doorman Dale.

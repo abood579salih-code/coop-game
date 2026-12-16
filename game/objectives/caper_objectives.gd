@@ -20,6 +20,7 @@ const POWER_HINTS: Dictionary = {
 	&"phase": "PHASE: WALK THROUGH WALLS",
 }
 const POWER_COUNT: int = 6
+const VERTICAL_M: float = 3.0 ## target this far above or below the hero: route to a stair instead
 
 var level: Node
 var objectives: Objectives
@@ -95,24 +96,44 @@ func _think() -> void:
 			if _ride_start < 0.0:
 				_ride_start = _clock
 			if Game.planted_escape == "":
-				objectives.set_primary("Plant your getaway", _nearest(&"escape_plant", me))
+				_prim("Plant your getaway", _nearest(&"escape_plant", me))
 			else:
-				objectives.set_primary("Find a way inside", _connection("front_door", me))
+				_ride_in_entry(me)
 		Game.Phase.CAPER:
 			_caper(me, down)
 		Game.Phase.GETAWAY:
 			objectives.clear_optionals()
 			if down != null:
-				objectives.set_primary("Revive %s" % down.display_name, down)
+				_prim("Revive %s" % down.display_name, down)
 			else:
 				_getaway(me)
 		Game.Phase.WON:
 			objectives.clear_optionals()
-			objectives.set_primary("Caper complete!", null)
+			_prim("Caper complete!", null)
 		Game.Phase.LOST:
 			objectives.clear_optionals()
-			objectives.set_primary("Busted! Regroup", null)
+			_prim("Busted! Regroup", null)
 	_hint_think(me)
+
+
+## Level 01's first walk: with a Big Guy suit in the level and nobody inside it yet, point at the suit ("Find a disguise") and
+## not at the doorman's door; once someone has boarded, the door. Another way in already open drops the line.
+func _ride_in_entry(me: Player) -> void:
+	var suit_spot: Node3D = _nearest(&"big_guy_suit", me)
+	var suits: Array[Node] = get_tree().get_nodes_in_group(&"big_guy")
+	if suit_spot == null or suits.is_empty() or _gate_open("front_door"):
+		_prim("Find a way inside", _connection("front_door", me))
+		return
+	var boarded: bool = false
+	for b: Node in suits:
+		if "occupants" in b and not (b.get("occupants") as Array).is_empty():
+			boarded = true
+	if boarded:
+		_prim("Walk in like you own the place", _connection("front_door", me))
+	else:
+		var suit_node: Node3D = _nearest(&"big_guy", me)
+		_prim("Find a disguise", suit_node if suit_node != null else suit_spot)
+		_show_once("suit", &"interact", "CLIMB IN: FOUR HEROES, ONE COAT")
 
 
 func _caper(me: Player, down: Player) -> void:
@@ -120,20 +141,20 @@ func _caper(me: Player, down: Player) -> void:
 	var vault_open: bool = _gate_open("vault_door")
 	var prize: VaultPrize = _prize()
 	if down != null:
-		objectives.set_primary("Revive %s" % down.display_name, down)
+		_prim("Revive %s" % down.display_name, down)
 	elif prize != null and prize.carrier != 0 and vault_open:
-		objectives.set_primary("Get the prize to the exit", prize)
+		_prim("Get the prize to the exit", prize)
 	elif vault_open:
-		objectives.set_primary("Steal the Centerpiece", prize)
+		_prim("Steal the Centerpiece", prize)
 	elif not holding and _powers_seen.is_empty():
-		objectives.set_primary("Take back a power", _free_canister(me))
+		_prim("Take back a power", _free_canister(me))
 	else:
 		var pad: Node3D = _target_switch(&"keypad", "vault_door", me)
 		var near_pad: bool = pad != null and me != null and pad.global_position.distance_to(me.global_position) < 7.0
 		if CodeMonitor.known_code("vault") == "" and not near_pad:
-			objectives.set_primary("Find the vault code", _nearest(&"code_display", me))
+			_prim("Find the vault code", _nearest(&"code_display", me))
 		else:
-			objectives.set_primary("Open the vault", pad)
+			_prim("Open the vault", pad)
 	_caper_optionals(me)
 
 
@@ -175,11 +196,11 @@ func _getaway(me: Player) -> void:
 	var prize: VaultPrize = _prize()
 	if prize != null and prize.carrier != 0 and (me == null or prize.carrier != me.peer_id):
 		var carrier: Player = _player_by_peer(prize.carrier)
-		objectives.set_primary("Get out before the lair comes down", carrier if carrier != null else prize)
+		_prim("Get out before the lair comes down", carrier if carrier != null else prize)
 	elif prize != null and prize.carrier == 0:
-		objectives.set_primary("Grab the prize and run", prize)
+		_prim("Grab the prize and run", prize)
 	else:
-		objectives.set_primary("Get out before the lair comes down", _exit_zone(me))
+		_prim("Get out before the lair comes down", _exit_zone(me))
 
 
 # --- target lookup (all from replicated nodes / groups) -----------------------------------
@@ -321,6 +342,30 @@ func _hint_think(me: Player) -> void:
 		if not _hinted.has("lever") and m.global_position.distance_to(me.global_position) < LEVER_HINT_RANGE:
 			_show_hint("lever", &"interact", "USE THE SWITCH")
 			return
+
+
+## One-line chip shown once per topic (a no-op while another chip is up).
+func _show_once(topic: String, action: StringName, words: String) -> void:
+	if _hinted.has(topic) or _hint_topic != "":
+		return
+	_show_hint(topic, action, words)
+
+
+## Sets the primary line. A target more than VERTICAL_M above or below the local hero is swapped for the nearest stair or
+## ladder (the waypoint would point through the ceiling) and the waypoint gets an UPSTAIRS / DOWNSTAIRS note.
+func _prim(text: String, target: Node3D) -> void:
+	var me: Player = local_player()
+	var routed: Node3D = target
+	var note: String = ""
+	if me != null and target != null and is_instance_valid(target):
+		var dy: float = target.global_position.y - me.global_position.y
+		if absf(dy) > VERTICAL_M:
+			var stair: Node3D = _nearest(&"connection", me, func(n: Node3D) -> bool: return str(n.get_meta("type", "")) in ["stairs", "ladder"])
+			if stair != null:
+				routed = stair
+				note = "UPSTAIRS" if dy > 0.0 else "DOWNSTAIRS"
+	objectives.set_primary(text, routed)
+	objectives.set_note(note)
 
 
 func _show_hint(topic: String, action: StringName, words: String) -> void:

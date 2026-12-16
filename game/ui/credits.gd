@@ -2,7 +2,7 @@ class_name Credits
 extends Control
 ## Credits screen (reached from the main menu). The attribution text below is REQUIRED by the licenses:
 ## the Oculus line by CC BY 4.0, the font notices by the SIL OFL. Keep it in sync with assets/audio/CREDITS.md and
-## ui_theme/CREDITS.md (tests/test_credits.gd checks the Oculus line against the file).
+## ui_theme/CREDITS.md and assets/anims/CREDITS.md (tests/test_credits.gd checks the Oculus line against the file).
 
 signal closed
 
@@ -15,6 +15,7 @@ const FONT_LINES: Array[String] = [
 	"Nunito by Vernon Adams, Cyreal and Jacques Le Bailly, SIL Open Font License 1.1.",
 	"Barlow Condensed by The Barlow Project Authors, SIL Open Font License 1.1.",
 ]
+const ANIM_LINE: String = "Hero locomotion animations: Universal Animation Library 1 and 2 by Quaternius (quaternius.com), CC0."
 const ENGINE_LINE: String = "Made with Godot Engine (MIT license), godotengine.org."
 
 
@@ -22,6 +23,7 @@ const ENGINE_LINE: String = "Made with Godot Engine (MIT license), godotengine.o
 static func lines() -> Array[String]:
 	var out: Array[String] = ["SOUND", OCULUS_LINE, KENNEY_LINE, MUSIC_LINE, OWN_AUDIO_LINE, "FONTS"]
 	out.append_array(FONT_LINES)
+	out.append_array(["ANIMATION", ANIM_LINE])
 	out.append_array(["ENGINE", ENGINE_LINE])
 	return out
 

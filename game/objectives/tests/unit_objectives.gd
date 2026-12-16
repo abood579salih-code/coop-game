@@ -10,6 +10,7 @@ func _ready() -> void:
 	_contract()
 	_tutorial_text()
 	_first_launch_card()
+	_help_route_and_alarm()
 	print("PASS unit_objectives" if _failures == 0 else "FAIL unit_objectives (%d)" % _failures)
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -50,6 +51,10 @@ func _contract() -> void:
 	_check(o.hint_is_done, "hint ticks green")
 	o.clear_hint()
 	_check(o.hint_action == &"" and not o.hint_is_done, "hint cleared")
+	o.set_note("UPSTAIRS")
+	_check(o.primary_note == "UPSTAIRS", "waypoint note stored")
+	o.set_rescue_tier(2)
+	_check(o.rescue_tier == 2, "rescue tier stored")
 	o.queue_free()
 	target.queue_free()
 
@@ -57,6 +62,12 @@ func _contract() -> void:
 func _tutorial_text() -> void:
 	_check(TutorialDirector.STEP_IDS.size() == 8, "Orientation Day has 8 steps")
 	_check(TutorialDirector.BRENDA.size() == 8, "one Brenda line per step")
+	_check(is_equal_approx(TutorialDirector.WALK_DONE_M, 10.0), "the walk step is 10 m (as designed)")
+	_check(TutorialDirector.SPRINT_SPEED_MIN > 5.5 and TutorialDirector.SPRINT_SPEED_MIN < 8.0, "sprint threshold sits between a jog (5) and a sprint (8)")
+	_check(TutorialDirector.RESCUE_NUDGE == 10.0 and TutorialDirector.RESCUE_PLAIN == 25.0 and TutorialDirector.RESCUE_ROUTE == 45.0, "rescue ladder is 10 / 25 / 45 s")
+	for id: String in TutorialDirector.STEP_IDS:
+		_check(TutorialDirector.PLAIN.has(id), "plain rescue line for step %s" % id)
+	_check(Level00.BOOM_OPEN > 3.1 and Level00.BOOM_OPEN < 4.2, "the boom gate window beats a sprint but not a jog (%.1f s)" % Level00.BOOM_OPEN)
 	for line: String in TutorialDirector.BRENDA:
 		var low: String = line.to_lower()
 		for banned: String in ["shift", "space", "press", "hold", "do not sprint", "henchmen do not"]:
@@ -79,6 +90,41 @@ func _first_launch_card() -> void:
 	_check(found.any(func(b: Button) -> bool: return b.text.begins_with("Orientation Day")), "first launch offers Orientation Day")
 	_check(found.any(func(b: Button) -> bool: return b.text.begins_with("Skip to the heist")), "first launch offers Skip to the heist")
 	m.queue_free()
+
+
+## Hold H (help_route): bound, listed on the Controls screen, shows the route after 1 s and again only after a release;
+## alarm level 1 does not make Trevor faster or longer-sighted in Level 00.
+func _help_route_and_alarm() -> void:
+	_check(InputMap.has_action(&"help_route"), "help_route action exists")
+	var key_h: bool = false
+	for ev: InputEvent in InputMap.action_get_events(&"help_route"):
+		key_h = key_h or (ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_H)
+	_check(key_h, "help_route is bound to H")
+	_check(Bindings.ACTIONS.any(func(a: Array) -> bool: return a[0] == &"help_route"), "help_route is on the Controls list")
+	var d: TutorialDirector = TutorialDirector.new()
+	var fired: int = 0
+	for i: int in 9: # 0.9 s: not yet
+		fired += 1 if d.feed_help_hold(true, 0.1) else 0
+	_check(fired == 0, "holding H for 0.9 s shows nothing")
+	for i: int in 5:
+		fired += 1 if d.feed_help_hold(true, 0.1) else 0
+	_check(fired == 1, "holding H for 1.4 s fires the route exactly once (%d)" % fired)
+	d.feed_help_hold(false, 0.1)
+	var again: bool = false
+	for i: int in 11:
+		again = d.feed_help_hold(true, 0.1) or again
+	_check(again, "release and hold again fires again")
+	d.free()
+	_check(is_equal_approx(Level00.boom_window(47.0, 26.0, 47.0), Level00.BOOM_OPEN), "boom window is the full BOOM_OPEN at the lane start")
+	_check(Level00.boom_window(36.0, 26.0, 47.0) < Level00.BOOM_OPEN and Level00.boom_window(26.5, 26.0, 47.0) >= 0.3 * Level00.BOOM_OPEN - 0.001, "boom window shrinks part way down the lane, never below 30%")
+	# sprint (8 m/s) and jog (5 m/s) from 36 m: the sprint makes it, the jog does not
+	var left: float = 36.0 - 26.0 + 1.0
+	_check(left / 8.0 < Level00.boom_window(36.0, 26.0, 47.0) and left / 5.0 > Level00.boom_window(36.0, 26.0, 47.0), "part way down the lane a sprint still makes the gate and a jog still misses")
+	var brain: GuardBrain = GuardBrain.new()
+	_check(brain.cfg.alarm_range_mult > 1.0 and brain.cfg.alarm_speed_mult > 1.0, "default guards are boosted by alarm 1")
+	Level00.make_alarm_cosmetic([brain])
+	_check(is_equal_approx(brain.cfg.alarm_range_mult, 1.0) and is_equal_approx(brain.cfg.alarm_speed_mult, 1.0), "Level 00 alarm 1 is cosmetic (multipliers 1.0)")
+	_check(not GuardPerception.sees_point(brain.cfg, Vector3.ZERO, 0.0, Vector3(0, 0, -15.0), 1), "alarm 1 does not stretch Trevor's view range past 14 m")
 
 
 func _collect(n: Node, out: Array) -> void:

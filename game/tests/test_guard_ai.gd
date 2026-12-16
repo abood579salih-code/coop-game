@@ -300,6 +300,26 @@ func test_real_level() -> void:
 	var defs: Array = GuardData.defs_from_level(lvl)
 	var nav: GuardNav = GuardNav.from_level(lvl)
 	check(defs.size() == 6, "level 01 has six guards")
+	# Darlene (g2) must look away from the keycard for >= 2 s in one stretch so it can be grabbed unseen.
+	var card := Vector3.ZERO
+	for it: Dictionary in lvl.get("markers", []):
+		if it.get("type", "") == "keycard":
+			card = GuardData.cell_to_world(it["cell"], 2.0, 0.0)
+	check(card.distance_to(Vector3(61.0, 0.0, 22.5)) < 1.0, "keycard is near world (61, 22.5): %s" % card)
+	for def: Dictionary in defs:
+		if def["id"] == &"g2":
+			var dar: GuardBrain = GuardBrain.new().configure(def)
+			var cfg := GuardConfig.new()
+			var best: float = 0.0
+			var cur: float = 0.0
+			for i: int in 60 * 40:
+				dar.move(DT, 0, Callable())
+				if GuardPerception.sees_point(cfg, dar.pos, dar.yaw, card, 0):
+					cur = 0.0
+				else:
+					cur += DT
+					best = maxf(best, cur)
+			check(best >= 2.0, "Darlene's cone leaves the keycard for >= 2 s (best %.2f s)" % best)
 	for def: Dictionary in defs:
 		var b: GuardBrain = GuardBrain.new().configure(def)
 		var route: PackedVector3Array = def["route"]

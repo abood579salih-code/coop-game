@@ -10,11 +10,11 @@ extends Resource
 @export var crouch_speed: float = 2.5
 @export var ground_accel: float = 26.0 ## 0 to jog in about 0.19 s (target 0.18 to 0.22)
 @export var ground_decel: float = 28.0 ## jog to stop in about 0.18 s (target 0.16 to 0.20)
-@export var sprint_accel: float = 10.0 ## acceleration above jog speed: jog to sprint in 0.30 s
+@export var sprint_accel: float = 16.0 ## acceleration above jog speed: jog to sprint in about 0.19 s (director plan 1.3)
 @export var turn_accel_mult: float = 1.5 ## extra accel when the wish direction opposes the current velocity: a reverse takes about 0.26 s
 
 @export_group("Air")
-@export var air_accel: float = 35.0
+@export var air_accel: float = 16.0 ## was 35: less snap in the air, momentum kept
 @export var air_decel: float = 6.0 ## keep momentum in the air
 @export var air_turn_rate: float = 1.0
 
@@ -24,9 +24,9 @@ extends Resource
 @export var fall_gravity_mult: float = 1.4
 @export var cut_jump_mult: float = 2.2 ## extra gravity while rising with the key released (variable height)
 @export var apex_speed: float = 1.8 ## |vy| below this counts as the apex
-@export var apex_gravity_mult: float = 0.65 ## lighter gravity around the apex (hang time)
+@export var apex_gravity_mult: float = 0.65 ## lighter gravity around the apex of a jump, on both sides of the peak (hang time)
 @export var terminal_velocity: float = 38.0
-@export var coyote_time: float = 0.12
+@export var coyote_time: float = 0.08 ## about 5 frames at 60 Hz
 @export var jump_buffer: float = 0.12
 
 @export_group("Crouch and slide")
@@ -58,32 +58,57 @@ extends Resource
 @export var accel_pitch: float = 0.012 ## radians of pitch per m/s^2 of forward acceleration (leans into a start, back on a stop)
 @export var upper_body_lead: float = 0.55 ## share of the turn error the chest and head are already facing (turn-in-place lead)
 @export var upper_body_lead_max: float = 0.7 ## radians
-@export var land_squash_max: float = 0.22
+
+@export_group("Pose")
+## Procedural body language on the crew skeleton (feel/crew_pose.gd), all visual only. Distances in metres at scale 1.
+@export var lean_whole_body: float = 0.35 ## share of the forward lean that tilts the whole model (the rest bends at the hips)
+@export var jump_push_time: float = 0.07 ## take-off: the legs extend out of a crouch over this long (the jump itself is not delayed)
+@export var jump_push_drop: float = 0.13 ## hip drop at the start of the push-off
+@export var land_spring_freq: float = 13.0 ## rad/s of the leg-compression spring (landing, stop, mantle)
+@export var land_spring_damping: float = 0.8 ## 1 = no rebound
+@export var land_impulse_soft: float = 6.0 ## spring kick for a 2 m/s landing (peak compression about 0.2)
+@export var land_impulse_hard: float = 27.0 ## spring kick for a 24 m/s landing (peak compression about 0.85)
+@export var land_drop: float = 0.20 ## hip drop at full compression
+@export var land_torso: float = 0.45 ## radians of forward bend at full compression
+@export var crouch_drop: float = 0.30 ## hip drop when fully crouched
+@export var crouch_torso: float = 0.35 ## radians of forward bend when fully crouched
+@export var fall_arm_raise: float = 0.35 ## radians the arms open out when falling at 10 m/s or faster
+@export var step_smooth_rate: float = 22.0 ## /s the model catches up after a step-up snap
+@export var hard_land_speed: float = 14.0 ## fall speed (m/s) from which a landing briefly slows the run
+@export var hard_land_slow: float = 0.8 ## horizontal speed kept after the hardest landing (24 m/s fall)
 
 @export_group("Animation")
 ## Authored ground speed of each locomotion clip (m/s). The playback rate is speed / authored so feet do not slide.
-## `run` is the clip that exists today; walk/jog/sprint are GPT task 019 and are used as soon as they are in the glb.
+## `run` is the crew glbs' own clip (fallback, and the fast crouch). walk/jog/sprint/crouch_walk come from the
+## Quaternius UAL libraries (game/assets/anims); each clip carries its measured speed per hero as metadata
+## `authored_speed`, so these are only the defaults (showoff's measured values).
 @export var run_clip_speed: float = 5.5
-@export var walk_clip_speed: float = 1.6
-@export var jog_clip_speed: float = 4.0
-@export var sprint_clip_speed: float = 7.0
+@export var walk_clip_speed: float = 0.83
+@export var jog_clip_speed: float = 5.1
+@export var sprint_clip_speed: float = 7.14
+@export var crouch_walk_clip_speed: float = 0.46
+@export var idle_speed: float = 0.3 ## below this ground speed the idle clip plays
 @export var rate_min: float = 0.7
 @export var rate_max: float = 1.4
-@export var run_rate_max: float = 1.5 ## the fallback `run` stands in for walk (slow) and sprint (fast)
+@export var walk_rate_max: float = 1.8 ## the UAL walk is slow (0.83 m/s): allow a brisker walk before the jog takes over
+@export var crouch_rate_max: float = 2.2 ## crouch_walk up to about 1 m/s; faster crouching uses `run` + procedural crouch
+@export var run_rate_min: float = 0.6 ## the fallback `run` stands in for walk (slow) and sprint (fast): speed / run_clip_speed clamped to 0.6..1.4
+@export var run_rate_max: float = 1.4
 @export var xfade_loco: float = 0.2
 @export var xfade_air: float = 0.1
+@export var land_clip_air_time: float = 0.75 ## air time (s) after which a landing plays `land_hard` (UAL Jump_Land) instead of only the procedural knee bend
 
 @export_group("Camera")
 @export var cam_follow_h: float = 12.0 ## /s horizontal follow
 @export var cam_follow_v: float = 8.0 ## /s vertical follow
 @export var cam_fov: float = 70.0
-@export var cam_sprint_fov: float = 8.0
-@export var cam_fov_in: float = 0.35 ## seconds to reach the sprint FOV
-@export var cam_fov_out: float = 0.5
+@export var cam_sprint_fov: float = 10.0
+@export var cam_fov_in: float = 0.18 ## seconds to reach the sprint FOV
+@export var cam_fov_out: float = 0.40
 @export var cam_sprint_arm: float = 0.4 ## metres of extra camera distance at full sprint
 @export var cam_arm_time: float = 0.4
-@export var cam_bob_walk: float = 0.012 ## vertical head-bob amplitude, metres
-@export var cam_bob_sprint: float = 0.032
+@export var cam_bob_walk: float = 0.004 ## vertical head-bob amplitude, metres
+@export var cam_bob_sprint: float = 0.0107
 @export var cam_bob_roll: float = 0.004 ## radians of roll sway at sprint
 
 
@@ -120,3 +145,15 @@ static func speed_scale_for(body_scale: float) -> float:
 ## True while a buffered jump press and the coyote window overlap (a jump fires this tick).
 static func jump_fires(buffer_left: float, coyote_left: float) -> bool:
 	return buffer_left > 0.0 and coyote_left > 0.0
+
+
+## Gravity for this tick (Player._move): heavier falling, heavier rising with the key released (variable height),
+## and lighter within apex_speed of the peak of a jump on BOTH sides of it (the hang; walking off a ledge gets none).
+static func gravity_for(m: MovementTuning, vy: float, jump_held: bool, from_jump: bool) -> float:
+	if from_jump and absf(vy) < m.apex_speed and (jump_held or vy <= 0.0):
+		return m.gravity * m.apex_gravity_mult
+	if vy < 0.0:
+		return m.gravity * m.fall_gravity_mult
+	if vy > 0.0 and not jump_held:
+		return m.gravity * m.cut_jump_mult
+	return m.gravity

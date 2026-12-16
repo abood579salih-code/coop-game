@@ -1,23 +1,42 @@
 class_name PowerTile
 extends Control
-## One tilted sticker tile for a power slot (UX_DIRECTION 3.4): 96 px, icon fills it, mouse-glyph tab on the corner,
-## radial cooldown wipe with seconds in Bangers, dashed outline with a faint plus when empty, gold border while active.
+## One power slot sticker (HUD_STYLE_V2 5.5): 104 px cream tile rotated a few degrees, gold offset plate behind it, 76 px icon,
+## slot_wipe shader over it (radial cooldown with gold sweep hand, ready sheen), whole seconds in Bowlby One, 40 px mouse-glyph
+## key cap overlapping the top-left corner. Empty slots are a plain INK_2 tile. No permanent name label: a new power is
+## announced through `picked_up` (PromptHud turns it into a toast).
 
-const SIZE: float = 96.0
-const WIPE: Shader = preload("res://ui_theme/shaders/wipe.gdshader")
+signal picked_up(power_name: String)
+
+const SIZE: float = 104.0
+const ICON: float = 76.0
+const REST_OFFSET: Vector2 = Vector2(6, 6)
+const ACTIVE_OFFSET: Vector2 = Vector2(10, 12)
+const LIFT: float = 6.0
 
 var icon: TextureRect
 var wipe: ColorRect
 var cd_label: Label
-var name_label: Label
 var cap: KeyCap
 var empty: bool = true
 var active: bool = false
 var fused: bool = false
+var _body: Control
+var _offset: Panel
+var _face: Panel
+var _face_style: StyleBoxFlat
+var _offset_style: StyleBoxFlat
 var _wipe_mat: ShaderMaterial
-var _name_left: float = 0.0
 var _last_id: StringName = &"-"
 var _was_cooling: bool = false
+var _was_active: bool = false
+var _cooling: bool = false
+var _lift: float = 0.0
+var _sep: Vector2 = REST_OFFSET
+var _flash: Color = Color.TRANSPARENT ## temporary offset-plate colour (ready flash, denied press)
+var _flash_left: float = 0.0
+var _jitter_t: float = 0.0
+var _sheen_tween: Tween
+var _shake_tween: Tween
 
 
 static func make(action: StringName, tilt_deg: float) -> PowerTile:
@@ -32,39 +51,58 @@ static func make(action: StringName, tilt_deg: float) -> PowerTile:
 
 
 func _build(action: StringName) -> void:
+	_offset_style = StyleBoxFlat.new()
+	_offset_style.bg_color = Comic.GOLD
+	_offset_style.set_corner_radius_all(10)
+	_offset_style.anti_aliasing = true
+	_offset = Panel.new()
+	_offset.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_offset.add_theme_stylebox_override(&"panel", _offset_style)
+	_offset.size = Vector2(SIZE, SIZE)
+	add_child(_offset)
+	_body = Control.new()
+	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.size = Vector2(SIZE, SIZE)
+	add_child(_body)
+	_face_style = StyleBoxFlat.new()
+	_face_style.bg_color = Comic.CREAM
+	_face_style.set_border_width_all(4)
+	_face_style.border_color = Comic.INK
+	_face_style.set_corner_radius_all(10)
+	_face_style.anti_aliasing = true
+	_face = Panel.new()
+	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_face.add_theme_stylebox_override(&"panel", _face_style)
+	_face.size = Vector2(SIZE, SIZE)
+	_body.add_child(_face)
 	icon = TextureRect.new()
-	icon.position = Vector2(8, 8)
-	icon.size = Vector2(SIZE - 20, SIZE - 20)
+	icon.position = Vector2((SIZE - ICON) * 0.5, (SIZE - ICON) * 0.5)
+	icon.size = Vector2(ICON, ICON)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(icon)
+	_body.add_child(icon)
 	wipe = ColorRect.new()
 	wipe.position = Vector2(4, 4)
-	wipe.size = Vector2(SIZE - 11, SIZE - 11)
+	wipe.size = Vector2(SIZE - 8, SIZE - 8)
 	wipe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_wipe_mat = ShaderMaterial.new()
-	_wipe_mat.shader = WIPE
+	_wipe_mat = Comic.slot_wipe_material()
 	wipe.material = _wipe_mat
 	wipe.visible = false
-	add_child(wipe)
-	cd_label = Comic.label(self, "", &"HudCooldown")
+	_body.add_child(wipe)
+	cd_label = Comic.label(_body, "", &"TNumeral40")
 	cd_label.size = Vector2(SIZE, SIZE)
 	cd_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cd_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	cd_label.visible = false
 	cap = KeyCap.make(action, 20)
-	cap.position = Vector2(-10, -16)
+	cap.position = Vector2(-12, -12)
 	add_child(cap)
-	name_label = Comic.label(self, "", &"HudNameplate")
-	name_label.position = Vector2(0, SIZE + 4)
-	name_label.size = Vector2(SIZE, 28)
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.visible = false
+	_apply_state()
 
 
 ## data: {id, cd (s left), cd_total, active, active_left, fusion_name ("" if not a fusion tile), icon (override name)}
-func set_data(data: Dictionary, action: StringName, delta: float) -> void:
+func set_data(data: Dictionary, action: StringName, _delta: float) -> void:
 	cap.set_action(action)
 	var id: StringName = StringName(data.get("id", &""))
 	fused = String(data.get("fusion_name", "")) != ""
@@ -73,65 +111,105 @@ func set_data(data: Dictionary, action: StringName, delta: float) -> void:
 	active = bool(data.get("active", false))
 	if shown_id != _last_id:
 		if not empty and _last_id != &"-":
-			_name_left = 3.0
 			Comic.punch(self)
+			picked_up.emit(String(data.get("name", "")))
 		_last_id = shown_id
 		var icon_name: String = String(data.get("icon", "fusion" if fused else String(id)))
 		icon.texture = Comic.icon("power_" + icon_name) if not fused and icon_name != "fusion" else Comic.icon("fusion")
-		name_label.text = String(data.get("name", "")).to_upper()
-		queue_redraw()
 	icon.visible = not empty
-	icon.modulate = Color.WHITE
 	var cd: float = float(data.get("cd", 0.0))
 	var total: float = maxf(float(data.get("cd_total", cd)), 0.01)
 	var cooling: bool = cd > 0.0 and not empty
-	wipe.visible = cooling
-	cd_label.visible = cooling or (active and float(data.get("active_left", 0.0)) > 0.0)
+	var left: float = float(data.get("active_left", 0.0))
+	cd_label.visible = cooling or (active and left > 0.0)
 	if cooling:
-		_wipe_mat.set_shader_parameter(&"remaining", clampf(cd / total, 0.0, 1.0))
-		cd_label.text = "%d" % ceili(cd) if cd >= 10.0 else "%.1f" % cd
-		cd_label.modulate = Color.WHITE
+		_wipe_mat.set_shader_parameter(&"charge", clampf(1.0 - cd / total, 0.0, 1.0))
+		cd_label.text = "%d" % ceili(cd) if cd >= 3.0 else "%.1f" % cd
+		cd_label.add_theme_color_override(&"font_color", Comic.CREAM)
 	elif active:
-		cd_label.text = "%d" % ceili(float(data.get("active_left", 0.0)))
-		cd_label.modulate = Comic.GOLD
+		cd_label.text = "%d" % ceili(left)
+		cd_label.add_theme_color_override(&"font_color", Comic.INK)
+	if not cooling and not (_sheen_tween != null and _sheen_tween.is_valid()):
+		_wipe_mat.set_shader_parameter(&"charge", 1.0)
 	if _was_cooling and not cooling and not empty:
-		Comic.punch(self)
-		Sfx.play(&"power_ready", -8.0)
+		_become_ready()
 	_was_cooling = cooling
-	if _name_left > 0.0:
-		_name_left -= delta
-	name_label.visible = _name_left > 0.0 and not empty
-	queue_redraw()
+	wipe.visible = cooling or (_sheen_tween != null and _sheen_tween.is_valid())
+	if active != _was_active:
+		_was_active = active
+		_set_lift(LIFT if active else 0.0)
+	_cooling = cooling
+	_apply_state()
 
 
-func _draw() -> void:
-	var r: Rect2 = Rect2(Vector2.ZERO, Vector2(SIZE, SIZE) - Vector2(6, 6))
-	draw_rect(Rect2(r.position + Vector2(6, 6), r.size), Comic.INK)
-	if empty:
-		draw_rect(r, Color(Comic.NAVY, 0.55))
-		_dashed_rect(r.grow(-3.0), Color(Comic.CREAM, 0.55))
-		var c: Vector2 = r.size * 0.5
-		draw_line(c - Vector2(14, 0), c + Vector2(14, 0), Color(Comic.CREAM, 0.4), 5.0)
-		draw_line(c - Vector2(0, 14), c + Vector2(0, 14), Color(Comic.CREAM, 0.4), 5.0)
+func _become_ready() -> void:
+	Comic.punch(self)
+	Sfx.play(&"power_ready", -8.0)
+	flash_offset(Comic.CREAM, 0.08)
+	if Comic.reduce_motion():
 		return
-	draw_rect(r, Comic.INK)
-	var frame: Color = Comic.GOLD if (active or fused) else Comic.CREAM
-	draw_rect(r.grow(-4.0), frame)
-	draw_rect(r.grow(-8.0), Comic.NAVY if not fused else Color("2b3f7a"))
-	draw_line(Vector2(12, 12), Vector2(r.size.x - 14, 12), Color(1, 1, 1, 0.3), 2.0)
+	if _sheen_tween != null and _sheen_tween.is_valid():
+		_sheen_tween.kill()
+	wipe.visible = true
+	_wipe_mat.set_shader_parameter(&"sheen", 0.0)
+	_sheen_tween = create_tween()
+	_sheen_tween.tween_method(func(v: float) -> void: _wipe_mat.set_shader_parameter(&"sheen", v), 0.0, 1.0, 0.24)
+	_sheen_tween.tween_callback(func() -> void: wipe.visible = false)
 
 
-func _dashed_rect(r: Rect2, col: Color) -> void:
-	var step: float = 12.0
-	var x: float = r.position.x
-	while x < r.end.x:
-		var x2: float = minf(x + step * 0.55, r.end.x)
-		draw_line(Vector2(x, r.position.y), Vector2(x2, r.position.y), col, 3.0)
-		draw_line(Vector2(x, r.end.y), Vector2(x2, r.end.y), col, 3.0)
-		x += step
-	var y: float = r.position.y
-	while y < r.end.y:
-		var y2: float = minf(y + step * 0.55, r.end.y)
-		draw_line(Vector2(r.position.x, y), Vector2(r.position.x, y2), col, 3.0)
-		draw_line(Vector2(r.end.x, y), Vector2(r.end.x, y2), col, 3.0)
-		y += step
+## Denied press (5.5): 6 px horizontal shake, 3 cycles in 180 ms, offset plate red for 180 ms.
+func deny() -> void:
+	flash_offset(Comic.RED, 0.18)
+	if Comic.reduce_motion():
+		return
+	if _shake_tween != null and _shake_tween.is_valid():
+		_shake_tween.kill()
+	var x0: float = position.x
+	_shake_tween = create_tween()
+	for i: int in 3:
+		_shake_tween.tween_property(self, "position:x", x0 + 6.0, 0.03)
+		_shake_tween.tween_property(self, "position:x", x0 - 6.0, 0.03)
+	_shake_tween.tween_property(self, "position:x", x0, 0.0)
+
+
+func flash_offset(c: Color, secs: float) -> void:
+	_flash = c
+	_flash_left = secs
+	_apply_state()
+
+
+func _set_lift(target: float) -> void:
+	if Comic.reduce_motion():
+		_lift = target
+		return
+	var tw: Tween = create_tween()
+	tw.tween_method(func(v: float) -> void: _lift = v, _lift, target, 0.08)
+
+
+func _process(delta: float) -> void:
+	var want: Vector2 = ACTIVE_OFFSET if active else REST_OFFSET
+	if fused and not empty and not Comic.reduce_motion():
+		_jitter_t += delta
+		want = [REST_OFFSET, Vector2(9, 4), Vector2(4, 8)][int(_jitter_t / 0.08) % 3]
+	_sep = want
+	if _flash_left > 0.0:
+		_flash_left -= delta
+		if _flash_left <= 0.0:
+			_flash = Color.TRANSPARENT
+			_apply_state()
+	_body.position = Vector2(0, -_lift)
+	_offset.position = _body.position + _sep
+
+
+func _apply_state() -> void:
+	if _offset == null:
+		return
+	_offset.visible = not empty
+	_face_style.bg_color = Comic.INK_2 if empty else Comic.CREAM
+	_face_style.set_border_width_all(3 if empty else 4)
+	var col: Color = Comic.GOLD
+	if _cooling:
+		col = Comic.INK_2
+	if _flash_left > 0.0:
+		col = _flash
+	_offset_style.bg_color = col

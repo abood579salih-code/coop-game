@@ -29,6 +29,29 @@ static func spawn(scene: PackedScene, parent: Node, world_pos: Vector3) -> Power
 	return fx
 
 
+## Anticipation flash (about 0.12 s): a quick white ring plus a few converging sparks, then it frees itself.
+## Reuse before an impact effect; pure cosmetic, nothing waits for it.
+static func windup(parent: Node, world_pos: Vector3, color: Color, radius: float = 1.4, time: float = 0.12) -> PowerVFX:
+	var fx: PowerVFX = PowerVFX.new()
+	parent.add_child(fx)
+	fx.global_position = world_pos
+	fx.burst_ring(radius, time, Color(1, 1, 1, 0.9), 0.0, 0.08)
+	fx.burst_ring(radius * 0.6, time, color, 12.0, 0.1)
+	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = radius * 0.8
+	pm.direction = Vector3.UP
+	pm.spread = 180.0
+	pm.radial_accel_min = -12.0
+	pm.radial_accel_max = -8.0
+	pm.gravity = Vector3.ZERO
+	pm.color = color
+	pm.color_ramp = fade_ramp(Color(1, 1, 1, 1))
+	fx.burst(6, time + 0.05, pm, 0.12, true, Vector3(0, 0.6, 0))
+	fx._free_after(time + 0.35)
+	return fx
+
+
 ## Fire the one-shot part of the effect, then queue_free after lifetime.
 func play(color: Color = Color(0, 0, 0, 0)) -> void:
 	if color.a > 0.0:
@@ -108,7 +131,7 @@ static func fade_ramp(c: Color, c_end: Color = Color(1, 1, 1, 0)) -> GradientTex
 
 ## Shared helper: flat ground ring that expands from 0 to `radius` over `time`.
 ## Each call makes its own material because progress is animated per instance.
-func burst_ring(radius: float, time: float, color: Color, segments: float = 0.0, y: float = 0.05) -> void:
+func burst_ring(radius: float, time: float, color: Color, segments: float = 0.0, y: float = 0.05, thickness: float = 0.12, fade_start: float = 0.0, gain: float = 2.0, trans: Tween.TransitionType = Tween.TRANS_CUBIC) -> void:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	var plane: PlaneMesh = PlaneMesh.new()
 	plane.size = Vector2(radius * 2.0, radius * 2.0)
@@ -118,11 +141,14 @@ func burst_ring(radius: float, time: float, color: Color, segments: float = 0.0,
 	m.shader = preload("res://vfx/shaders/ring.gdshader")
 	m.set_shader_parameter("tint", color)
 	m.set_shader_parameter("segments", segments)
+	m.set_shader_parameter("thickness", thickness)
+	m.set_shader_parameter("fade_start", fade_start)
+	m.set_shader_parameter("gain", gain)
 	mi.material_override = m
 	mi.position.y = y
 	add_child(mi)
 	var tw: Tween = create_tween()
-	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, time).set_ease(Tween.EASE_OUT).set_trans(trans)
 	tw.tween_callback(mi.queue_free)
 
 

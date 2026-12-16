@@ -1,0 +1,83 @@
+--- a/game/main.gd
++++ b/game/main.gd
+@@ -20,7 +20,7 @@
+ 
+ var _level: Node
+ var _hud: Node
+-var _menu: Menu
++var _flow: FrontEndFlow ## title, host/join, lobby, loading card, results (game/frontend/, docs/FRONTEND_FLOW.md)
+ 
+ 
+ func _ready() -> void:
+@@ -30,8 +30,17 @@
+ 	Net.disconnected_from_host.connect(_show_menu)
+ 	Game.phase_changed.connect(_submit_run)
+ 	Net.connection_failed.connect(_show_menu)
++	_flow = FrontEndFlow.new()
++	add_child(_flow)
++	_flow.host_requested.connect(_flow_host)
++	_flow.join_requested.connect(_flow_join)
++	_flow.start_level_requested.connect(func(_id: String) -> void: _enter_level()) # Game.level_name is already set
++	_flow.level_exit_requested.connect(_clear)
++	_flow.lobby_left.connect(_show_menu)
++	_flow.quit_requested.connect(_quit)
+ 	NetGuard.level_required.connect(func(_l: String) -> void:
+-		_enter_level()
++		if not _flow.is_front_active(): # in the lobby the host's START brings us into the level
++			_enter_level()
+ 		NetGuard.level_ready())
+ 	NetGuard.rejoin_requested.connect(_start_join)
+ 	if Cli.has("quit-after"):
+@@ -102,22 +111,27 @@
+ 	_hud = HUD_SCENE.instantiate()
+ 	add_child(_hud)
+ 	Sfx.music(&"hq" if Game.level_name == "hq" else &"stealth")
++	_flow.on_level_ready()
+ 
+ 
+ func _show_menu() -> void:
+ 	_clear()
+ 	Net.shutdown()
+ 	Sfx.music(&"menu")
+-	_menu = Menu.new()
+-	_menu.host_requested.connect(func(n: String, port: int) -> void:
+-		Net.local_name = n
+-		_menu.queue_free()
+-		_start_host(port))
+-	_menu.join_requested.connect(func(n: String, ip: String, port: int) -> void:
+-		Net.local_name = n
+-		_menu.queue_free()
+-		_start_join(ip, port))
+-	add_child(_menu)
++	_flow.show_front() # title the first time, host/join afterwards; --fe=lobby|loading|results_win... for testing
++
++
++## Front end asked to host / join: the lobby is already showing, the level loads when the host presses START.
++func _flow_host(player_name: String, port: int) -> void:
++	Net.local_name = player_name
++	if Net.host(port) != OK:
++		_flow.show_menu("Could not open port %d. Is another CAPERS already hosting?" % port)
++
++
++func _flow_join(player_name: String, ip: String, port: int) -> void:
++	Net.local_name = player_name
++	if Net.join(ip, port) != OK:
++		_flow.show_menu(NetGuard.last_message)
+ 
+ 
+ ## Pause menu: "Leave heist".
+@@ -126,13 +140,12 @@
+ 
+ 
+ func _clear() -> void:
+-	for n: Node in [_level, _hud, _menu]:
++	for n: Node in [_level, _hud]:
+ 		if n != null and is_instance_valid(n):
+ 			remove_child(n) # out of the tree now, so a new level with the same root name keeps its exact node path
+ 			n.queue_free()
+ 	_level = null
+ 	_hud = null
+-	_menu = null
+ 
+ 
+ func _quit() -> void:

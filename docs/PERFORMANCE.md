@@ -38,6 +38,8 @@ Add after the command, for example `tools\run_perf.bat --duration=60 --fullscree
 
 `--duration=30` `--warmup=3` `--frames=N` `--target=100` `--guards=60` `--props=400` `--res=1920x1080` `--fullscreen` `--no-vfx` `--preset=recommended|project` `--out-dir=<folder>`
 
+**Level 1 mode:** `tools\run_perf.bat --level=level_01` loads the real Level 1 (its own lighting, dressing and props) and flies a camera through street, gallery, atrium, lobby, upper floor and vault, instead of the synthetic arena. Run it on the laptop for the real number (the container only has software rendering).
+
 `--preset=project` runs with whatever `project.godot` says, so you can compare against the recommended settings below.
 
 ### Reading the report

@@ -10,10 +10,18 @@ const HEIGHT: float = 1.6
 ## Follow rates, FOV, sprint distance and head bob live in MovementTuning (group "Camera"), read from the target Player.
 const BASE_FOV: float = 70.0 ## used before a target exists
 const SNAP_DIST: float = 6.0 ## farther than this (teleport, boarding the suit) the pivot snaps instead of gliding
-const WALL_MARGIN: float = 0.15
+const WALL_MARGIN: float = 0.3 ## SpringArm3D margin (arm sphere radius is 0.35 in player.tscn)
+const CAM_NEAR: float = 0.1
+const HEAD_CLEARANCE: float = 0.25 ## the camera stops this far in front of a wall hit by the head -> camera ray
+const CEIL_RAY: float = 0.5 ## how far above the pivot we look for a ceiling
+const CEIL_MARGIN: float = 0.3 ## pivot stays this far below a ceiling
+const MIN_ARM: float = 0.3
+const PULL_IN_RATE: float = 30.0 ## fast: never show the wall
+const RELEASE_RATE: float = 4.0 ## slow: never pop back out
+const HEAD_FRAC: float = 0.875 ## head height as a fraction of HEIGHT (1.4 m)
 
 @export var zoom: float = 1.0 ## Grow > 1, Shrink < 1
-@export var shoulder: float = 0.7 ## camera h_offset: how far the player sits left of screen centre
+@export var shoulder: float = 0.55 ## camera h_offset: how far the player sits left of screen centre
 
 @onready var _arm: SpringArm3D = $Arm
 @onready var _cam: Camera3D = $Arm/Camera
@@ -29,20 +37,25 @@ var _arm_extra: float = 0.0 ## metres added to the spring arm while sprinting
 var _bob_phase: float = 0.0
 var _bob_amp: float = 0.0
 var _bob_roll: float = 0.0
+var _limit: float = INF ## smoothed arm length cap from the head -> camera ray
+var _ceil_drop: float = 0.0 ## smoothed metres the pivot is lowered under a ceiling
+var _fade: float = 0.0 ## current model transparency from camera proximity (0 visible .. 1 hidden)
+var _excluded_ids: Array[int] = []
+var _excluded_rids: Array[RID] = []
 
 
 func _ready() -> void:
 	top_level = true
 	_base_length = _arm.spring_length
 	_arm.margin = WALL_MARGIN
-	_cam.near = 0.08
+	_cam.near = CAM_NEAR
 	FeelSettings.ensure_loaded()
 	_connect_shake_events()
 
 
 func setup(target: PhysicsBody3D) -> void:
 	_target = target
-	_arm.add_excluded_object(target.get_rid())
+	_refresh_excluded()
 	_cam.current = true
 	global_position = target.global_position + Vector3.UP * HEIGHT
 	_smoothed = global_position
@@ -55,6 +68,7 @@ func add_dip(amount: float) -> void:
 
 
 func update_view(target_pos: Vector3, yaw: float, pitch: float, delta: float) -> void:
+	_refresh_excluded()
 	var p: Player = _target as Player
 	var crouch: float = p.crouch_amount if p != null else 0.0
 	_crouch_drop = lerpf(_crouch_drop, crouch * 0.45, 1.0 - exp(-12.0 * delta))
@@ -77,10 +91,11 @@ func update_view(target_pos: Vector3, yaw: float, pitch: float, delta: float) ->
 	# The lagging pivot must stay on the player's side of any wall between it and the head.
 	if p != null and p.suit == null:
 		var head: Vector3 = target_pos + Vector3.UP * (HEIGHT * zoom * 0.8)
-		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(head, pivot, 1, [p.get_rid()])
+		var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(head, pivot, 1, _excluded_rids)
 		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
 		if not hit.is_empty():
 			pivot = (hit["position"] as Vector3) + (head - pivot).normalized() * WALL_MARGIN
+	pivot = _ceiling_adjust(pivot, delta)
 	global_position = pivot
 	var shake: Vector3 = CameraShake.sample(delta)
 	rotation = Vector3(pitch + shake.x, yaw + shake.y, shake.z + bob.y)
@@ -92,8 +107,70 @@ func update_view(target_pos: Vector3, yaw: float, pitch: float, delta: float) ->
 	_fov = base_fov + kick # PlayerFeel.sprint_intensity is already eased over cam_fov_in / cam_fov_out
 	_cam.fov = _fov
 	_arm_extra = k * (t2.cam_sprint_arm if t2 != null else 0.4)
-	_arm.spring_length = (_base_length + _arm_extra) * zoom
+	var desired: float = (_base_length + _arm_extra) * zoom
+	_arm.spring_length = minf(desired, _clear_arm(target_pos, desired, delta))
 	_cam.h_offset = shoulder * zoom
+	_update_fade(p, target_pos, delta)
+
+
+## Keep the arm in sync with who is a teammate: other players never push the camera.
+func _refresh_excluded() -> void:
+	var ids: Array[int] = []
+	var rids: Array[RID] = []
+	for n: Node in get_tree().get_nodes_in_group(&"players"):
+		var b: CollisionObject3D = n as CollisionObject3D
+		if b != null:
+			ids.append(b.get_instance_id())
+			rids.append(b.get_rid())
+	if _target != null and not rids.has(_target.get_rid()):
+		ids.append(_target.get_instance_id())
+		rids.append(_target.get_rid())
+	if ids == _excluded_ids:
+		return
+	_excluded_ids = ids
+	_excluded_rids = rids
+	_arm.clear_excluded_objects()
+	for r: RID in rids:
+		_arm.add_excluded_object(r)
+
+
+## Lower the pivot so it stays CEIL_MARGIN under a ceiling within CEIL_RAY above it (smoothed, fast in / slow out).
+func _ceiling_adjust(pivot: Vector3, delta: float) -> Vector3:
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(pivot, pivot + Vector3.UP * CEIL_RAY, 1, _excluded_rids)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	var want: float = 0.0
+	if not hit.is_empty():
+		want = CameraClip.ceiling_drop(pivot.y, (hit["position"] as Vector3).y, CEIL_MARGIN)
+	_ceil_drop = CameraClip.smooth_asym(_ceil_drop, want, PULL_IN_RATE, RELEASE_RATE, delta, true)
+	pivot.y -= _ceil_drop
+	return pivot
+
+
+## Cast head -> where the arm put the camera; if a wall is between, shorten the arm so the camera stays in front of it.
+func _clear_arm(target_pos: Vector3, desired: float, delta: float) -> float:
+	var head: Vector3 = target_pos + Vector3.UP * (HEIGHT * HEAD_FRAC)
+	var hit_len: float = minf(_arm.get_hit_length(), desired)
+	var cam_pos: Vector3 = global_position + global_basis.z * hit_len
+	var q: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(head, cam_pos, 1, _excluded_rids)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	var goal: float = desired
+	if not hit.is_empty():
+		var total: float = head.distance_to(cam_pos)
+		var h: float = head.distance_to(hit["position"] as Vector3)
+		goal = CameraClip.arm_length_after_pull(hit_len, total, h, HEAD_CLEARANCE, MIN_ARM)
+	if _limit == INF:
+		_limit = desired
+	_limit = CameraClip.smooth_asym(_limit, goal, PULL_IN_RATE, RELEASE_RATE, delta, false)
+	return _limit
+
+
+func _update_fade(p: Player, target_pos: Vector3, delta: float) -> void:
+	if p == null:
+		return
+	var head: Vector3 = target_pos + Vector3.UP * (HEIGHT * HEAD_FRAC)
+	var goal: float = 1.0 - CameraClip.fade_alpha(_cam.global_position.distance_to(head))
+	_fade = lerpf(_fade, goal, 1.0 - exp(-14.0 * delta))
+	p.set_view_fade(snappedf(_fade, 0.02))
 
 
 ## Head bob: a vertical sway locked to the footfalls (two per stride cycle) and a faint roll at sprint. Returns

@@ -59,7 +59,9 @@ Also: `guards.stun_guard(id, seconds)`, `guards.nav.set_cell_solid(floor_y, cell
 - Static guards (empty `route`) sweep their head by `look_sweep_deg` over `look_period_s`.
 
 ## Level data
-Uses the `guards` array as written in `docs/levels/README.md`. Optional extra keys per guard: `facing_deg` (0 = north / -Z, default 180), `sneeze_period_s` + `sneeze_s` (a blind window, e.g. Doorman Dale: 30 and 2), `likes` (e.g. Monitor Mo: `["snack"]`). Guards stay on their own floor and walk through `door`, `front_door`, `turnstile`, `vault_door` and `stairs` cells only.
+Uses the `guards` array as written in `docs/levels/README.md`. Optional extra keys per guard: `facing_deg` (0 = north / -Z, default 180), `sneeze_period_s` + `sneeze_s` (a blind window, e.g. Doorman Dale: 30 and 2), `likes` (e.g. Monitor Mo: `["snack"]`), `show_cone` (bool, default `true`; `false` hides that guard's floor wedge while the suspicion meter and `?` / `!` marks stay, e.g. for the tutorial guard).
+
+**Vision cone drawing.** The wedge is clipped against walls: 17 rays from the eye along the fan edges, same `los_mask` (layer 1) as perception LOS, at 5 Hz per guard, staggered, only while the cone is visible; radii go to a shader array uniform, so no mesh is rebuilt. Heroes (`CharacterBody3D`) do not clip it. The drawn length is `min(view_range, GuardConfig.cone_draw_range)`, default 9, so the default `view_range` of 14 is drawn shorter than the real detect range. Set `cone_draw_range` to 14 for an exact match. Guards stay on their own floor and walk through `door`, `front_door`, `turnstile`, `vault_door` and `stairs` cells only.
 
 ## Networking
 Only the host runs brains. Clients receive one unreliable RPC at 10 Hz with 6 bytes per guard (x, z, yaw, state + suspicion), skipped while nothing changes, plus a reliable RPC per bark. Clients interpolate. Six guards cost about 0.4 kB/s per client.

@@ -15,6 +15,8 @@ var color_name: String = "gray"
 var _shapes: Array[CollisionShape3D] = []
 var _meshes: Array[MeshInstance3D] = []
 var _open_count: PackedInt32Array = PackedInt32Array()
+var _orig_mat: Array[Material] = [] ## cosmetic: the cell material to restore after the crayon effect
+var _dfx: DoodleVFX ## cosmetic only (vfx/doodle_vfx.gd); null in headless runs
 
 
 static func create(wall_name: String, wall_cols: int, wall_rows: int, wall_thickness: float, color: String) -> DoodleWall:
@@ -34,6 +36,9 @@ func _ready() -> void:
 	var mesh: BoxMesh = BoxMesh.new()
 	mesh.size = box.size
 	_open_count.resize(cols * rows)
+	if PowerFx.active():
+		_dfx = (load("res://vfx/doodle_vfx.tscn") as PackedScene).instantiate() as DoodleVFX
+		add_child(_dfx)
 	for r: int in rows:
 		for c: int in cols:
 			var p: Vector3 = Vector3((c + 0.5) * CELL - cols * CELL * 0.5, (r + 0.5) * CELL, 0.0)
@@ -49,6 +54,7 @@ func _ready() -> void:
 			mi.material_override = Mats.get_mat(color_name if (r + c) % 2 == 0 else "dark")
 			add_child(mi)
 			_meshes.append(mi)
+			_orig_mat.append(mi.material_override)
 
 
 ## Host only. Opens a `w` x `h` cell rectangle (anchored at the floor) around the hit point for `duration` seconds.
@@ -73,7 +79,17 @@ func _apply_open(cells: PackedInt32Array, duration: float, center: Vector3, w: i
 	for i: int in cells:
 		_open_count[i] += 1
 		_shapes[i].set_deferred("disabled", true)
-		_meshes[i].visible = false
+		if _dfx == null:
+			_meshes[i].visible = false
+	if _dfx != null: # cosmetic: the wall cells scribble away instead of vanishing
+		var gone: Array = []
+		for i: int in cells:
+			gone.append(_meshes[i])
+		_dfx.erase_group(gone, 0.35, func() -> void:
+			for i: int in cells:
+				if _open_count[i] > 0:
+					_meshes[i].visible = false
+				_meshes[i].material_override = _orig_mat[i])
 	var marker: Node3D = Node3D.new()
 	marker.name = "Opening"
 	marker.position = center
@@ -87,11 +103,18 @@ func _apply_open(cells: PackedInt32Array, duration: float, center: Vector3, w: i
 
 
 func _close(cells: PackedInt32Array, marker: Node3D) -> void:
+	var back: Array = []
 	for i: int in cells:
 		_open_count[i] = maxi(_open_count[i] - 1, 0)
 		if _open_count[i] == 0:
 			_shapes[i].set_deferred("disabled", false)
 			_meshes[i].visible = true
+			back.append(_meshes[i])
+	if _dfx != null and not back.is_empty(): # cosmetic: the wall is drawn back in
+		_dfx.draw_in_group(back, 0.4, func() -> void:
+			for i: int in cells:
+				if _open_count[i] == 0:
+					_meshes[i].material_override = _orig_mat[i])
 	if is_instance_valid(marker):
 		marker.queue_free()
 	Log.event("doodle_closed", {"wall": String(name), "cells": cells.size()})
@@ -112,6 +135,11 @@ func _apply_ladder(local_pos: Vector3, duration: float) -> void:
 	l.height = float(rows) * CELL
 	l.thickness = thickness
 	add_child(l)
+	if _dfx != null and l.sketch != null: # cosmetic: the ladder is drawn in, and erased 0.6 s before it goes
+		_dfx.draw_in(l.sketch)
+		get_tree().create_timer(maxf(duration - 0.6, 0.0)).timeout.connect(func() -> void:
+			if is_instance_valid(l) and is_instance_valid(_dfx):
+				_dfx.erase(l.sketch))
 	Log.event("ladder_opened", {"wall": String(name), "height": l.height})
 	get_tree().create_timer(duration).timeout.connect(func() -> void:
 		if is_instance_valid(l):
@@ -123,6 +151,7 @@ class DoodleLadder extends Area3D:
 	var height: float = 5.0
 	var thickness: float = 0.5
 	var _inside: Array[Player] = []
+	var sketch: MeshInstance3D ## the visible ladder mesh (cosmetic hooks)
 
 	func _ready() -> void:
 		add_to_group(&"doodle_openings")
@@ -141,6 +170,7 @@ class DoodleLadder extends Area3D:
 		mi.position = Vector3(0, height * 0.5, thickness * 0.5 + 0.1)
 		mi.material_override = Mats.get_mat("gold")
 		add_child(mi)
+		sketch = mi
 		body_entered.connect(func(b: Node3D) -> void:
 			var p: Player = b as Player
 			if p != null and not _inside.has(p):

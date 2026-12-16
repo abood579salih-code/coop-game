@@ -21,6 +21,7 @@ var villain_id: String = ""
 var villain_traits: Array = []
 
 var _log_accum: float = 0.0
+var _catches: int = 0
 
 
 ## Builds the manager as a child of `level` (same path "GuardAI" everywhere) and a GuardSetup child "GuardLink".
@@ -98,7 +99,11 @@ func _on_caught(guard_id: StringName, peer_id: int) -> void:
 			monologue.start(peer_id, villain_id, villain_traits) # refused / busy runs _catch_outcome at once
 		else:
 			_catch_outcome(peer_id, "caught")
-	raise_alarm(mini(maxi(Game.alarm_level + 1, 2), max_alarm))
+	_catches += 1
+	if _catches == 1:
+		raise_alarm(1) # the first catch is alarm 1 only (the spot usually raised it already); never lockdown on a first mistake
+	else:
+		raise_alarm(mini(maxi(Game.alarm_level + 1, 2), max_alarm))
 
 
 ## What a catch finally costs the hero: the holding cell when the level has one (the jar is for knockouts, not catches),
