@@ -45,6 +45,12 @@ func _run() -> void:
 			cam.look_at(Vector3(a[0], a[1], a[2]))
 			cam.make_current()
 		_set_hud_visible(s.get("player_view", false) and not hide_hud_always and bool(s.get("hud", true)))
+		if s.has("moment"): # {"id": "fusion", "vars": {...}, "new": true}: a moment card over this view (game/moments)
+			for n: Node in get_tree().root.find_children("*", "CanvasLayer", true, false): # card over the bare world, no briefing overlays
+				(n as CanvasLayer).visible = n == Moments
+			Moments.still = true
+			Moments.shown_id = ""
+			Moments.play(StringName(s["moment"]["id"]), s["moment"].get("vars", {}), bool(s["moment"].get("new", false)))
 		for i: int in SETTLE_FRAMES:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw

@@ -14,6 +14,7 @@ Net="*res://autoload/Net.gd"
 Game="*res://autoload/Game.gd"
 NetGuard="*res://net_extra/net_guard.gd"
 Gfx="*res://render/graphics_settings.gd"
+Moments="*res://moments/moments.gd"
 
 [display]
 

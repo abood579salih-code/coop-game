@@ -37,6 +37,8 @@ var wobbling: bool = false: ## replicated
 		if v != wobbling:
 			wobbling = v
 			Log.event("big_guy_wobble", {"on": v})
+			if v and is_inside_tree():
+				Moments.on_wobble(_legs_peer())
 var busted: bool = false
 var ping_pos: Vector3 = Vector3.ZERO
 var ping_left: float = 0.0
@@ -85,6 +87,14 @@ func _ready() -> void:
 	var players: Node = get_node_or_null("../Players")
 	if players != null:
 		players.child_entered_tree.connect(func(_n: Node) -> void: _seat_all.call_deferred())
+
+
+## Peer id of whoever is the legs (0 when nobody).
+func _legs_peer() -> int:
+	for id: int in occupants:
+		if has_role(id, &"legs"):
+			return id
+	return 0
 
 
 func has_role(peer: int, role: StringName) -> bool:

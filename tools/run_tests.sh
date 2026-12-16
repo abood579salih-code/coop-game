@@ -103,7 +103,7 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd; [[ "$name" == st_* ]] && checker=check_story_logs.gd; [[ "$name" == df_* ]] && checker=check_df_logs.gd; [[ "$name" == jar_* ]] && checker=check_jar_logs.gd
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd; [[ "$name" == st_* ]] && checker=check_story_logs.gd; [[ "$name" == df_* ]] && checker=check_df_logs.gd; [[ "$name" == jar_* ]] && checker=check_jar_logs.gd; [[ "$name" == mo_* ]] && checker=check_mo_logs.gd
 	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
@@ -218,6 +218,13 @@ run_scenario gd_four 70 28 25 "gd_host.json:$GD --vault-code=472 --pad-entry=999
 
 # Display jar (jar_*, port +70), scene jar/jar_net_lab.tscn: the host knocks out the client, the client steers the cat, the host smashes the jar.
 SCENE=res://jar/jar_net_lab.tscn run_scenario jar_rescue 70 16 13 "jar_smasher.json:--jar-ko-after=2" "jar_downed.json"
+
+# Moment framing (mo_*, ports 19700..19709; see game/moments/README.md): every peer shows the same title card.
+# mo_fusion: Grow + Phase high-five (SLAP card, both names, both peers). mo_fail: Grow + Grow (OOPS card). mo_level: level 01 loop (vault card, then the planted-car payoff).
+run_scenario mo_fusion 19700 14 11 "pl_hf_late.json:--level=power_lab --give=grow" "pl_hf_idle.json:--level=power_lab --give=phase"
+run_scenario mo_fail 19701 12 9 "pl_hf_late.json:--level=power_lab --give=grow" "pl_hf_idle.json:--level=power_lab --give=grow"
+run_scenario mo_level 19702 22 19.5 "l1_host.json:$L1 --no-guards --vault-code=472 --pad-entry=472 --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,44" \
+	"l1_client.json:$L1 --no-guards --warps=0.5:24,0.5,52;1.6:9,0.3,44.5"
 
 # Levels 00 (tutorial) and 03: their own bot scenarios (ports are random per script; see each README).
 if [ -z "${ONLY:-}" ] || [[ "levels_extra" =~ $ONLY ]]; then

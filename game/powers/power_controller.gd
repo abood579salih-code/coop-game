@@ -192,6 +192,8 @@ func rpc_root(seconds: float) -> void:
 @rpc("any_peer", "call_local", "reliable")
 func rpc_fx(kind: StringName, a: Vector3, b: Vector3) -> void:
 	if _from_host():
+		if kind == &"fusion_fail_vfx":
+			Moments.on_fusion_fail(a) ## the title card is not a VFX: it also runs headless
 		PowerFx.play(player, kind, a, b)
 
 
@@ -262,6 +264,8 @@ func fusion_begin(fusion_id: StringName, role: StringName, partner: int, duratio
 	if player.is_multiplayer_authority():
 		fusion_behavior.on_start()
 	Log.event("fusion_started", {"id": player.peer_id, "fusion": String(def.id), "role": String(role), "partner": partner})
+	if role != &"rider":
+		Moments.on_fusion(def.id, player.peer_id, partner)
 
 
 func _end_fusion() -> void:
