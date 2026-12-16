@@ -16,7 +16,7 @@ Standing rule from the person (2026-12-15): every Claude task keeps one line her
 
 | 2026-12-15 | Finish CAPERS home base and keepsakes | HQ hub, trophy room, scrapbook, photo mode, records, cosmetics, save file | `game/meta/`, `game/hq/` | PR open from `claude/project-thread-pm7c2x` (see PR list) |
 | 2026-12-15 | Set up GPT overnight task queue | Wrote gpt-tasks 006-016 and standing loop instructions | `gpt-tasks/README.md`, `gpt-tasks/tasks/006-016*` | PR pending |
-| 2026-12-15 | Make CAPERS memorable overnight | Built Caper Awards, Monologue, display jar + pets, Phone Booth, villain traits + journal (PR #31). Wired into level 01 on 2026-12-16 (awards, jar, Monologue, traits; Phone Booth wired later the same day: atrium stair nook) | `game/awards/`, `game/monologue/`, `game/jar/`, `game/phone_booth/`, `game/traits/` | Integrated on the main branch; rule in `docs/DECISIONS.md` |
+| 2026-12-15 | Make CAPERS memorable overnight | Built Caper Awards, Monologue, display jar + pets, Phone Booth, villain traits + journal (PR #31). Wired into level 01 on 2026-12-16 (awards, jar, Monologue, traits; Phone Booth wired later the same day: atrium stair nook) | `game/campaign/`, `game/awards/`, `game/monologue/`, `game/jar/`, `game/phone_booth/`, `game/traits/` | Integrated on the main branch; rule in `docs/DECISIONS.md` |
 
 ## Done (waiting to be merged into the main branch)
 | PR | What | Owns |
