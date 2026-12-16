@@ -32,6 +32,14 @@ Every effect also emits `finished` when a one-shot ends.
 - Shared billboard materials are cached (`PowerVFX.spark_material`), so effects batch well. Only rings, the starburst and the phase shell get their own material (they animate a uniform).
 - Stress check: `godot --path game vfx/vfx_gallery.tscn -- --stress` runs 4 players' worth of effects every 0.25 s and prints FPS. Run it on the real laptop; it couldn't be measured here (the build machine has no GPU).
 
+## Power glue (power_fx.gd), all peers, cosmetic only
+- Grow: 0.12 s wind-up flash (`PowerVFX.windup`), then shockwave + `stomp()` + `CameraShake.add_near` (full inside 6 m, zero past 20 m). While giant a `GrowStomp` timer child stomps dust every 0.45 s while moving (all peers) and shakes only the giant's own peer. Return to normal: smaller shake.
+- Stretch: the arm stays for 0.65 s, hand shoots out in 0.12 s then follows the grabbed target (nearest player/`stretchable` to the end point) and the caster each frame, then `set_active(false)`.
+- Swap: arc + poofs via `SwapVFX.play_swap`, light shake near either end. Shrink: sparkle trail child (+12 particles) while small. Phase: whoosh on enter and exit.
+- Doodle: `DoodleWall` cells scribble away (`erase_group`) and are drawn back (`draw_in_group`); ladders draw in and erase 0.6 s before expiry.
+- Fusion: wind-up ring at the midpoint, then POW + shake 0.15 s later; fail gets a small shake.
+- Budget additions: windup 6 particles + 2 rings, stomp 8 (freed after 1.2 s), group crumbs one burst per door. Test: `godot --headless --path game -s res://vfx/test_power_fx.gd`.
+
 ## Files
 - `vfx_base.gd` (`PowerVFX`): shared spawn/play/set_active API and helpers (ring, burst, particle factory).
 - `*_vfx.gd` / `*_vfx.tscn`: one per effect.

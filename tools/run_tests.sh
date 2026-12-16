@@ -60,6 +60,17 @@ if [ -z "${ONLY:-}" ]; then
 	fi
 fi
 
+# PowerFx glue test (needs the autoloads, so it loads Player at runtime) prints its own verdict line.
+if [ -z "${ONLY:-}" ]; then
+	timeout 60 "$GODOT" --headless --path "$GAME" -s res://vfx/test_power_fx.gd >"$OUT/test_power_fx.out" 2>&1
+	rc=$?
+	if [ $rc -eq 0 ] && grep -q "POWER FX TEST: ALL PASSED" "$OUT/test_power_fx.out" && scan_errors "$OUT/test_power_fx.out" "test_power_fx"; then
+		echo "PASS test_power_fx"
+	else
+		echo "FAIL test_power_fx (exit $rc)"; cat "$OUT/test_power_fx.out"; fail
+	fi
+fi
+
 # --- multiplayer scenarios ---------------------------------------------------
 # run_scenario NAME PORT_OFFSET HOST_QUIT CLIENT_QUIT HOST_BOT CLIENT_BOT...   (clients are launched 0.3 s apart)
 # A bot spec is "file.json" or "file.json:--extra=arg --more" (extra process arguments, e.g. --give=shrink --carry=crate).
