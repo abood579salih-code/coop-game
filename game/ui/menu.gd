@@ -119,7 +119,9 @@ func _first_launch_card(full_panel: PanelContainer) -> PanelContainer:
 		Onboarding.mark_chosen()
 		card.visible = false
 		full_panel.visible = true)
-	orient.call_deferred("grab_focus")
+	(func() -> void:
+		if is_instance_valid(orient) and orient.is_inside_tree():
+			orient.grab_focus()).call_deferred()
 	return card
 
 
