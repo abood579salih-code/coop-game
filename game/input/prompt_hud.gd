@@ -221,6 +221,8 @@ func _process(delta: float) -> void:
 	_accum = 0.0
 	if _local == null or not is_instance_valid(_local):
 		_local = find_local_player(get_tree())
+		if _local != null and not _local.sprint_blocked.is_connected(show_sprint_blocked):
+			_local.sprint_blocked.connect(show_sprint_blocked)
 	refresh()
 
 
@@ -780,13 +782,14 @@ func _show_toast(t: Dictionary) -> void:
 ## One red-strip line for a refused sprint. reason: &"carrying" | &"crouching" | &"big_guy_suit" | &"tutorial_gate".
 ## Rate-limited to one show per SPRINT_TOAST_GAP. No Player signal exists yet; the movement thread will emit `sprint_blocked(reason)` and connect it here.
 func show_sprint_blocked(reason: StringName) -> void:
-	if not SPRINT_BLOCKED_TEXT.has(reason):
+	var text: String = Player.sprint_block_text(reason)
+	if text == "":
 		return
 	var now: float = Time.get_ticks_msec() / 1000.0
 	if now - _last_sprint_toast < SPRINT_TOAST_GAP:
 		return
 	_last_sprint_toast = now
-	toast(String(SPRINT_BLOCKED_TEXT[reason]), true)
+	toast(text, true)
 
 
 # --- input feedback ----------------------------------------------------------------------
