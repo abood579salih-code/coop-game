@@ -84,6 +84,9 @@ func poll(delta: float) -> void:
 		_press(&"power_1", "unshrink", 2.0)
 		_press(&"power_2", "unshrink2", 2.0)
 		_last_press["unshrink"] = _clock
+	# the goal line is an instruction too: "Sprint ..." means hold sprint, and keep holding it (the chip ticks and leaves early)
+	if objectives.primary_text.begins_with("Sprint") and not Cli.has("bot-no-sprint"):
+		_held[&"sprint"] = true
 	# the hint chip is the instruction
 	match action:
 		&"sprint":

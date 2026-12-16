@@ -50,6 +50,10 @@ func _contract() -> void:
 	_check(o.hint_is_done, "hint ticks green")
 	o.clear_hint()
 	_check(o.hint_action == &"" and not o.hint_is_done, "hint cleared")
+	o.set_note("UPSTAIRS")
+	_check(o.primary_note == "UPSTAIRS", "waypoint note stored")
+	o.set_rescue_tier(2)
+	_check(o.rescue_tier == 2, "rescue tier stored")
 	o.queue_free()
 	target.queue_free()
 
@@ -57,6 +61,12 @@ func _contract() -> void:
 func _tutorial_text() -> void:
 	_check(TutorialDirector.STEP_IDS.size() == 8, "Orientation Day has 8 steps")
 	_check(TutorialDirector.BRENDA.size() == 8, "one Brenda line per step")
+	_check(is_equal_approx(TutorialDirector.WALK_DONE_M, 10.0), "the walk step is 10 m (as designed)")
+	_check(TutorialDirector.SPRINT_SPEED_MIN > 5.5 and TutorialDirector.SPRINT_SPEED_MIN < 8.0, "sprint threshold sits between a jog (5) and a sprint (8)")
+	_check(TutorialDirector.RESCUE_NUDGE == 10.0 and TutorialDirector.RESCUE_PLAIN == 25.0 and TutorialDirector.RESCUE_ROUTE == 45.0, "rescue ladder is 10 / 25 / 45 s")
+	for id: String in TutorialDirector.STEP_IDS:
+		_check(TutorialDirector.PLAIN.has(id), "plain rescue line for step %s" % id)
+	_check(Level00.BOOM_OPEN > 3.1 and Level00.BOOM_OPEN < 4.2, "the boom gate window beats a sprint but not a jog (%.1f s)" % Level00.BOOM_OPEN)
 	for line: String in TutorialDirector.BRENDA:
 		var low: String = line.to_lower()
 		for banned: String in ["shift", "space", "press", "hold", "do not sprint", "henchmen do not"]:
