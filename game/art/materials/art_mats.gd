@@ -228,7 +228,10 @@ static func _wet_asphalt() -> ShaderMaterial:
 	m.set_shader_parameter("normal_tex", _tex("asphalt_wet_n"))
 	m.set_shader_parameter("rough_tex", _tex("asphalt_wet_r"))
 	m.set_shader_parameter("meters", float(d["meters"]))
-	m.set_shader_parameter("rain", 1.0 if int(Gfx.data().get("rain", 0)) > 0 else 0.0)
+	# Looked up at run time: static scripts used by `-s` tests (no autoloads) must not name the Gfx autoload.
+	var gfx: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Gfx") if Engine.get_main_loop() is SceneTree else null
+	var rain_on: bool = gfx != null and int(gfx.call("data").get("rain", 0)) > 0
+	m.set_shader_parameter("rain", 1.0 if rain_on else 0.0)
 	return m
 
 

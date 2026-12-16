@@ -418,6 +418,8 @@ func _rpc_mime_tip(peer_id: int, first: bool) -> void:
 	captions.say_lines(md.get("tip" if first else "tip_again", []), 1)
 	if first:
 		StoryMime.save_tipped("level_01")
+		CampaignState.set_mime_tipped(Meta.profile(), 1)
+		Meta.save_profile()
 	Log.event("story_mime", {"by": peer_id, "first": first})
 
 

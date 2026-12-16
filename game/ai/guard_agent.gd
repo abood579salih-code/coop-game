@@ -16,8 +16,11 @@ var _mark: Label3D
 var _speech: Label3D
 var _speech_left: float = 0.0
 var _last_state: int = -1
+## 0..1 suspicion, read by the HUD (ui/hud/guard_eyes.gd) through the `guard_agents` group.
+var suspicion_view: float = 0.0
 
 func _ready() -> void:
+	add_to_group(&"guard_agents")
 	if _mesh == null: # one mesh + one material shared by every guard
 		_mat = StandardMaterial3D.new()
 		_mat.albedo_color = Color(0.25, 0.3, 0.55)
@@ -45,7 +48,8 @@ func _ready() -> void:
 	_mark = _label(2.3, 96)
 	_speech = _label(2.8, 40)
 
-func set_guard_state(new_state: int, _suspicion: float) -> void:
+func set_guard_state(new_state: int, suspicion: float) -> void:
+	suspicion_view = suspicion
 	if new_state != _last_state:
 		_last_state = new_state
 		_mark.text = MARKS[new_state] if new_state < MARKS.size() else ""

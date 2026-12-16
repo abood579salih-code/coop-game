@@ -1,0 +1,337 @@
+{
+ "version": 1,
+ "_doc": "Campaign beats written for game/campaign/run_beats.gd. Voice: Auntie Static (speaker static) and Benchley (speaker benchley); lines starting [CARD] are handwritten cards, not spoken (run 6 is silent). Placeholders: {crew} crew name, {runs} heists these friends have done together, {villain_name} this run's villain, {next_villain_name} the next run's villain, {hint} (tip lines only) the revealed trait's clue. Pools: a briefing is [one variant opener] + 2 lines from runs.N.briefing; a tip is 1 line from runs.N.tip with a hint filled in from trait_hints; a receipt is 1 line from runs.N.receipt (or receipt_wipe after a loss) plus tipped_receipt if the hat was tipped that run. Every pool needs 6 or more lines. Keep every line 110 characters or fewer after filling. Never contradict docs/story/STORY.md (Auntie does not know the Mime is the villain until run 6).",
+ "speakers": {
+  "briefing": "static",
+  "tip": "benchley",
+  "receipt": "static"
+ },
+ "runs": {
+  "1": {
+   "briefing": [
+    "Tonight's job: the Collector's museum. Bring a plan, a spare plan and sensible shoes.",
+    "Golden rule, capes: nobody gets left in a case. It's on my pillow. Page one.",
+    "The Collector labels everything. Which means everything's findable. Bless him.",
+    "Case fourteen has Madge Hush in it. Be polite. She'll know if you're not.",
+    "The van's out back. The suit in it fits four. Don't ask how. I stopped asking in March.",
+    "Plant your exit before you grab the prize. How you go in decides how you get out.",
+    "Six guards, one gala, one snow globe. Honestly, a very manageable evening."
+   ],
+   "tip": [
+    "Quiet word, kid. {hint} Don't say who told you.",
+    "Ssh. {hint} The pigeon vouches for me. The pigeon's all I've got.",
+    "Bench rule one: I never talk. Rule two: {hint} See rule one.",
+    "Park's quiet tonight. {hint} Pass it on. Don't pass me on.",
+    "Between you and the pigeon: {hint} Don't write it down. Actually, do.",
+    "Nice night for a heist. {hint} Forget my face."
+   ],
+   "receipt": [
+    "Madge is home and the snow globe hums. Next receipt: {next_villain_name}. Bring gloves.",
+    "He kept receipts. Five of them. Number one: {next_villain_name}. Mind the grass.",
+    "Madge says {next_villain_name} spends all day thinking 'sorry' at a fern. Constantly.",
+    "Not bad for a first night. Not good, but not bad. {next_villain_name} next. Pack a trowel.",
+    "He's insured everything and he'll sue you on page six. {next_villain_name} is next. Page seven.",
+    "Receipt two says {next_villain_name}. Receipt three is blurry. We'll get there. Sleep first."
+   ]
+  },
+  "2": {
+   "briefing": [
+    "Garden Party tonight. Bring gloves, bug spray and a straight face. Petunia can tell.",
+    "Petunia regrows the layout. Your blueprints are good for an hour. Like milk.",
+    "Dolores is in the compost chamber. Bring a plant to swap. Petunia likes a trade.",
+    "Quiet on the lawn. The flytrap naps by the vault. Let him have it.",
+    "Basil's accepting an award Petunia won. He'll be gone a while. Dear man.",
+    "The Collector's suing you on page six. He bought page six.",
+    "The vault wants a vine key, and you grow it. So don't trample the seedlings. Rude."
+   ],
+   "tip": [
+    "The pigeon's been in the hedges. {hint} Petunia saw us. We said nothing.",
+    "Careful in that garden. {hint} I was never in the garden.",
+    "The hedge hears everything. {hint} You didn't hear it from me.",
+    "Roses are red, I'm just a bench. {hint} Nobody asked me.",
+    "Basil's a sweet fella. It's the plant that's the problem. {hint} Off the record.",
+    "I brought seed for the pigeon and gossip for you. {hint} Don't mention the gossip."
+   ],
+   "receipt": [
+    "Dolores carried the van home. The lily eats sound; I dropped a pan next to it. Nothing. Next: {next_villain_name}.",
+    "Basil's read a gardening book now, and highlighted you. Next receipt: {next_villain_name}. Good side out.",
+    "Next receipt's written backwards. {next_villain_name}. I held it up to a spoon. Still him.",
+    "Two heroes on the roster, three to find. Next: {next_villain_name}. Don't stare at the glass too long.",
+    "Petunia sent flowers. Aggressive ones. {next_villain_name} is next. Wear your best side.",
+    "The Collector's lawyers are circling. Let them. {next_villain_name} next: ten thousand mirrors, one opinion."
+   ]
+  },
+  "3": {
+   "briefing": [
+    "Count Mirror's lair is half behind glass. The guards live in there. You can't touch them. They can.",
+    "Everything's mirror image tonight. Left is right. Up is still up. That one's a freebie.",
+    "If you get split up, talk. Nobody sees the whole picture alone.",
+    "Mo and Jo are stuck in one mirror. Both step out together, or neither does.",
+    "Compliment the Count, then the reflection. The reflection sulks.",
+    "Try not to break any glass. It's mostly a myth, but it's very loud.",
+    "He's at the Fairest of Them All awards. Only nominee. It'll still run long."
+   ],
+   "tip": [
+    "Funny thing about mirrors: they listen. {hint} I'm saying nothing.",
+    "Don't look at me, look at the glass. {hint} Not me. The glass.",
+    "I saw the Count and the Count saw me. {hint} Twice, I think.",
+    "Two of everything in that place. {hint} Quote me once. Never, actually.",
+    "Take it from a man on a bench: {hint} And wipe the glass on your way out.",
+    "Mirror, mirror, on the wall: {hint} Not that you heard it here."
+   ],
+   "receipt": [
+    "The Twins are home, arguing. Three gadgets, all 'held for a friend'. Next: {next_villain_name}. Don't be early.",
+    "That mirror doesn't echo. I shouted at it for an hour. Next receipt: {next_villain_name}. Don't be late either.",
+    "Receipt four has a time stamped on it. {next_villain_name}. Be exactly on time. It's a trap either way.",
+    "Mo and Jo both want the left dryer. Next up: {next_villain_name}. I'll keep the peace.",
+    "Whose friend are we holding all these gadgets for? Nobody'll say. Next: {next_villain_name}. Bring a watch.",
+    "Three down. {next_villain_name} next. Slow rooms, fast rooms. Pack a snack for the slow ones."
+   ]
+  },
+  "4": {
+   "briefing": [
+    "Madame Minute's house runs at six speeds. The ETA clock on the TV is honest. Trust it.",
+    "Slow rooms: the guards crawl, and so do you. Pack a snack.",
+    "Fast rooms: blink and you've missed your own plan.",
+    "Dr. Hiccup's in a slow room. Help him hold his breath. His ten seconds, not yours.",
+    "The vault opens at midnight. HER midnight. Find out when that is.",
+    "She's at the Punctuality Gala. It started late. She's furious. Free time for us.",
+    "Don't dawdle. Don't rush. Be exactly on time, like she'd want. Hard, I know."
+   ],
+   "tip": [
+    "Don't ask me the time. {hint} Ask the clock that's honest.",
+    "That house runs on four clocks and none agree. {hint} The cuckoo lies.",
+    "I'm running late for nothing. {hint} The pigeon's early.",
+    "Quick, before the clock moves: {hint} You never met me. Yet.",
+    "Time's tight and I'm tighter. {hint} Forget my face.",
+    "Tick, tock, off the record. {hint} Nobody said anything."
+   ],
+   "receipt": [
+    "Dr. Hiccup's home. Also over there. And there. Next receipt: {next_villain_name}. It smells of fish.",
+    "Four gadgets in dryer six. A stopwatch with just a pause button. Next: {next_villain_name}. Last one.",
+    "Benchley mentioned a mime outside. I said, aren't they all? Next: {next_villain_name}.",
+    "Last receipt: {next_villain_name}. Fish, ambition, one enormous hat. Pack a raincoat.",
+    "Hide the good mugs, Hiccup's about. {next_villain_name} is next. The big one.",
+    "That's four. One to go: {next_villain_name}. Do this one clean and I'm closing early."
+   ]
+  },
+  "5": {
+   "briefing": [
+    "Last receipt tonight: Leviathan. Little man, big hat, built on a sea monster.",
+    "Gerald's asleep under the whole place. Gerald isn't in on it. Keep him that way.",
+    "Go loud and Gerald rolls over. The level tilts and your loot goes downhill.",
+    "Moth Mom's in the lantern gallery. There were lamps. She got distracted.",
+    "There's a baby kaiju aboard who wants its dad. It weighs a piano. Your call.",
+    "The vault's in the stomach. The acid rises while you work. Not the nice boots.",
+    "Do this one clean and every power's home. Then I'm closing early. Cake."
+   ],
+   "tip": [
+    "Gerald's asleep. {hint} Whisper. Louder, I can't hear you either.",
+    "That whole place rocks. {hint} Hold on to something. And your hat.",
+    "Smells of fish and ambition in there. {hint} I never smelled it.",
+    "The Admiral gets seasick in the bath. {hint} Don't say I said so.",
+    "I'm a pigeon man, I know nothing. {hint} Nothing at all.",
+    "Don't tell Gerald a thing. {hint} Don't tell the baby kaiju, either. It'll cry."
+   ],
+   "receipt": [
+    "That's every receipt ticked and every power home. Moth Mom's folding towels wrong already. Cake!",
+    "Gerald walked out to sea wearing the ballroom. I think that went well. Cake?",
+    "Five ugly gadgets in dryer six and a hero in every chair. Cake. I mean it this time.",
+    "Pebble's home with his dad. I may have cried into the soap. It's very absorbent. Cake?",
+    "All the receipts are ticked. One has a smudge. It's probably nothing. Cake.",
+    "Done! Powers home, you're on the front page, and I've burnt the cake. Evening!"
+   ]
+  },
+  "6": {
+   "briefing": [
+    "[CARD] STILL CAN'T HEAR A THING. YOU NEITHER? GOOD. WE'RE EVEN.",
+    "[CARD] NO TALKING IN HIS THEATRE. PINGS AND POINTING ONLY. EMOTES COUNT.",
+    "[CARD] THE VAULT IS CHARADES. I AM SO SORRY. WE ARE ALL BAD AT CHARADES.",
+    "[CARD] HE ONLY EVER WANTED A TIP. BRING CHANGE. COINS. I MEAN COINS.",
+    "[CARD] APPLAUD WHEN HE ACTS SOMETHING OUT. HE LIKES THAT. NOBODY ELSE DOES.",
+    "[CARD] FIVE GADGETS, ONE BIG SHUSH, ONE VERY QUIET MAN. THAT'S THE WHOLE JOB.",
+    "[CARD] I'D SAY BREAK A LEG. HE'D ONLY MIME IT. SO, ER, DON'T."
+   ],
+   "tip": [
+    "[CARD] BENCHLEY HOLDS UP A NAPKIN: {hint}",
+    "[CARD] THE PIGEON TAPS THE NAPKIN. IT SAYS: {hint}",
+    "[CARD] BENCHLEY MOUTHS IT. WE READ LIPS: {hint}",
+    "[CARD] A TIP, IN MARKER: {hint} (DON'T SAY WHO.)",
+    "[CARD] BENCHLEY TAPS HIS NOSE, THEN WRITES: {hint}",
+    "[CARD] NO WORDS. JUST THIS, ON A BENCH PLAQUE: {hint}"
+   ],
+   "receipt": [
+    "Noise! Glorious noise! Even the traffic. Especially the traffic.",
+    "He's on the door now. Best doorman we've had. Tip him. He counts.",
+    "First coin in that hat in who knows how long. I think we all learned something. Mostly me.",
+    "The city's loud again and the flat upstairs is quiet. Funny how that works.",
+    "Thank you. Two words, and he meant both. I've been thanked by worse and meant less.",
+    "That's the lot. Six villains, six receipts. I've washed everything. Even the plot."
+   ],
+   "receipt_wipe": [
+    "[CARD] HE PUT YOU IN A BOX. IT ISN'T A REAL BOX. THE SOCK IS REAL, THOUGH.",
+    "[CARD] PARTICIPATION TROPHY: ONE SOCK. HE'D APPLAUD, IF HE COULD. HE CAN. HE JUST DID.",
+    "[CARD] NOBODY'S PROUD. EVERYBODY'S BACK. THAT'S THE GOOD KIND OF BACK. AGAIN TOMORROW.",
+    "[CARD] SPIN CYCLE, THEN CHARADES. THE SECOND ONE'S ABOUT THE SAME AS THE FIRST.",
+    "[CARD] A RETRY. A QUIET ONE. THE BEST KIND OF WIPE. (NO EXTRA WIPE JOKE. SORRY.)",
+    "[CARD] SAME THEATRE, SAME HAT, NEW CLUES. GO AGAIN, {crew}."
+   ],
+   "after_wipe": [
+    "[CARD] THAT WENT QUIET. THE GOOD KIND OF QUIET. MOSTLY.",
+    "[CARD] THE BOX WASN'T A REAL BOX. YOU'RE FINE. THE SOCK IS REAL.",
+    "[CARD] NOBODY HURT BUT THE PLAN. A SMALLER, QUIETER PLAN NEXT.",
+    "[CARD] A REHEARSAL, WITH EXTRA SILENCE. AGAIN, GENTLY.",
+    "[CARD] NEW CLUES, SAME HAT. YOU CAN DO THIS. I'LL DO CARDS.",
+    "[CARD] DUST OFF. SPIN CYCLE. THEN BACK INTO THE THEATRE."
+   ],
+   "returning_crew": [
+    "[CARD] {crew}! {runs} HEISTS AND NOW THIS. NO VOICE. STILL LOOKING GREAT.",
+    "[CARD] SAME FOUR FACES. {runs} RUNS. I CAN FINISH YOUR SENTENCES. IN CARDS.",
+    "[CARD] WELCOME BACK, {crew}. THE LAUNDROMAT'S QUIET. YOU'RE LOUD IN MY HEART.",
+    "[CARD] {runs} HEISTS TOGETHER, AND NOT ONE WORD TONIGHT. NEW RECORD.",
+    "[CARD] THE WHOLE CREW, IN ONE ROOM, IN COMPLETE SILENCE. {crew}, I'M TOUCHED.",
+    "[CARD] TEA'S ON, {crew}. I CAN'T HEAR THE KETTLE. I'M TRUSTING IT."
+   ]
+  }
+ },
+ "trait_hints": {
+  "paranoid": {
+   "say": [
+    "More cameras than a wedding up there, and one's in a flowerpot.",
+    "Every door gets locked twice, then checked.",
+    "There's a whispering intercom up there. It's whispering about you."
+   ],
+   "card": [
+    "MORE CAMERAS THAN A WEDDING.",
+    "EVERY DOOR LOCKED TWICE, THEN CHECKED."
+   ]
+  },
+  "night_owl": {
+   "say": [
+    "Lights are off, goggles are on, and the pizza guy knows the address.",
+    "Night-vision goggles on the guards. It's a night job, that one.",
+    "Up all hours. The takeaway TV never switches off."
+   ],
+   "card": [
+    "LIGHTS OFF. GOGGLES ON.",
+    "PIZZA ARRIVES AT 3 A.M. EVERY NIGHT."
+   ]
+  },
+  "show_off": {
+   "say": [
+    "The best loot sits on a velvet cushion, in its own spotlight.",
+    "The alarm's a trumpet fanfare. I wish I were joking.",
+    "Everything in there has a spotlight. Even the doormat."
+   ],
+   "card": [
+    "THE LOOT HAS ITS OWN SPOTLIGHT.",
+    "THE ALARM IS A TRUMPET FANFARE."
+   ]
+  },
+  "pet_lover": {
+   "say": [
+    "There's a pet in there. Squeaky toys, a name-tagged bowl, a pet flap.",
+    "The guards talk baby talk near the pet. Don't laugh.",
+    "Fur on the carpet and treats in every jar. Somebody's a good boy."
+   ],
+   "card": [
+    "SQUEAKY TOYS. A NAME-TAGGED BOWL.",
+    "FUR ON THE CARPET. TREATS IN EVERY JAR."
+   ]
+  },
+  "vain": {
+   "say": [
+    "Mirrors everywhere, and the hair gets checked in all of them.",
+    "Gilded portraits down every corridor. Same face in each.",
+    "The lair TV shows the hair being fixed mid-sentence."
+   ],
+   "card": [
+    "MIRRORS EVERYWHERE. HAIR CHECKED IN ALL OF THEM.",
+    "GILDED PORTRAITS. ALL THE SAME FACE."
+   ]
+  },
+  "insomniac": {
+   "say": [
+    "Hasn't slept in years. Mugs everywhere. No point giving a speech.",
+    "There's a REST sign in there with a line through it.",
+    "Mugs everywhere. Running on fumes and spite."
+   ],
+   "card": [
+    "NOBODY HAS SLEPT IN YEARS. MUGS EVERYWHERE.",
+    "A SIGN SAYS REST. SOMEONE CROSSED IT OUT."
+   ]
+  },
+  "none": {
+   "say": [
+    "I don't know a thing about tonight. The pigeon doesn't either.",
+    "Not a clue this time. Which is a clue. Actually, no, it isn't."
+   ],
+   "card": [
+    "I KNOW NOTHING THIS TIME. THE PIGEON NEITHER.",
+    "NO TIP TONIGHT. THE BENCH IS TIRED."
+   ]
+  }
+ },
+ "variants": {
+  "first_time": [
+   "Welcome to the laundromat, new capes. Mind the lint. It's structural.",
+   "First night! Don't touch the dryer with the six on it. Actually, do. That's the job.",
+   "Everyone's nervous on night one. I cried into a pillow. Then I embroidered it.",
+   "Nobody does a first heist right, so you can't get it wrong. Technically.",
+   "You're all new to this. So was every legend. Most were also bad at it.",
+   "Newcomers! There's tea. There's stain remover. There's a dryer that's secretly a doorway.",
+   "Right, rookies. Rule one: laugh early. It makes the alarm quieter. Don't ask why."
+  ],
+  "returning_crew": [
+   "{crew}! Back together! {runs} heists in and the lint trap still hasn't forgiven you.",
+   "Look who's back. {crew}, all four of you. I kept your pegs warm.",
+   "{runs} heists with this lot and you still arrive on time. I'm proud. Mostly confused.",
+   "The laundromat's been quiet. {crew} are back and the dryers have gone all shy.",
+   "Same four faces, same {crew}. {runs} runs in and I can finish your sentences. Don't test me.",
+   "Tea's on, {crew}. I laid your mugs out. The cracked one is still nobody's fault.",
+   "{runs} heists together. That's practically a marriage. Mind the in-laws, they're armed.",
+   "The whole crew, back in one room. Even the damp smells like a hug."
+  ],
+  "after_wipe": [
+   "Right. Last time went loud. Loud's fine. The Participation Trophy's on the hook. It's a sock.",
+   "Everyone alright? Good. Dust off. Cape in the spin cycle, then go again.",
+   "I've seen worse. I've caused worse. Put the kettle on and learn something.",
+   "That wasn't a failure, it was a rehearsal with extra alarms.",
+   "New layout, new luck, same you. I like you.",
+   "The villain will have redecorated by now. Don't take it personally.",
+   "Nobody got hurt but the plan. We'll make a smaller plan. Plans like being small."
+  ],
+  "tipped_mime": [
+   "Funny thing. Somebody's been leaving coins in buskers' hats. The whole street's in a good mood.",
+   "Benchley says a street performer bowed to you. They don't bow to just anyone.",
+   "Your pockets are lighter and your karma's heavier. I can tell. It rattles.",
+   "Somebody tipped a statue. It's all over the pigeons.",
+   "Whoever's tipping the street entertainers: keep it up. It's good for the neighbourhood.",
+   "I don't know who left that coin. But that hat's got a lovely shine this morning."
+  ],
+  "tipped_all": [
+   "[CARD] FIVE TIPS. FIVE HATS. I HEARD ABOUT EVERY ONE. SO DID HE.",
+   "[CARD] YOU TIPPED HIM EVERY TIME. HE'S COUNTING. HE'S GOOD AT COUNTING.",
+   "[CARD] FIVE COINS, FIVE HATS. THAT'S MANNERS. THAT'S RARE. THAT MIGHT MATTER.",
+   "[CARD] SOMEBODY WAS NICE TO HIM FIVE TIMES. I'M NOT SAYING IT HELPS. I'M SAYING IT'S NICE.",
+   "[CARD] ALL FIVE HATS TIPPED. HE'S EXPECTING YOU. HE'S ALSO EXPECTING TIPS.",
+   "[CARD] THE COIN-IN-THE-HAT CREW. I'VE GOT A PILLOW FOR THIS. IT SAYS: BE NICE."
+  ],
+  "receipt_wipe": [
+   "Participation Trophy: one sock. Wear it with pride. {villain_name} will still be there tomorrow.",
+   "{villain_name} wins the night. We win the morning. Same job, new layout. Spin cycle, then go.",
+   "You'll get {villain_name} next time. Or the time after. I've a pillow that says so.",
+   "Everyone's back, nobody's proud. That's the best kind of back. {villain_name} again. Tea first.",
+   "A wipe is just a heist with a longer middle. {villain_name} awaits. Take the sock.",
+   "Don't sulk, {crew}. The best crews wipe. {villain_name} again. Take the sock."
+  ],
+  "tipped_receipt": [
+   "A coin in a hat tonight? Somebody's got manners. The pigeon's taking notes.",
+   "I hear a street performer got tipped. Good. Somebody around here has to have manners.",
+   "Word is a very still gentleman bowed to somebody tonight. I'm not saying who. I'm saying it was nice.",
+   "Whoever tipped that statue: the street feels lighter. Pigeons agree.",
+   "A tip! In this economy! Benchley says the pigeon fainted.",
+   "That coin you left in a hat? It's been noticed. Fondly. By someone. Don't ask by whom."
+  ]
+ }
+}

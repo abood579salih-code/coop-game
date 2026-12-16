@@ -110,8 +110,11 @@ func stun_guard(guard_id: StringName, seconds: float) -> void:
 
 # --- main loop ---------------------------------------------------------------
 
+## Set by Game while the crew lobby is open (ui/lobby.gd): guards stand still until the host presses Start.
+static var hold: bool = false
+
 func _physics_process(delta: float) -> void:
-	if is_host() and not brains.is_empty():
+	if is_host() and not brains.is_empty() and not hold:
 		step(delta)
 
 ## Host tick. Public so tests can drive it without a running scene.

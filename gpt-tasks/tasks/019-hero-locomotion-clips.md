@@ -1,5 +1,5 @@
 Status: TODO
-Blocked by 022 (design refs first): use the Meshy GLB from the person if it exists; see 022 Follow-up.
+Blocked by 030 (design refs first): use the Meshy GLB from the person if it exists; see 030 Follow-up.
 
 # 019: Hero locomotion clips (smooth movement)
 

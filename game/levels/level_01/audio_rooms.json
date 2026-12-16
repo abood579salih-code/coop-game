@@ -1,0 +1,291 @@
+{
+ "version": 1,
+ "notes": "Per-room audio profile for Level 1. Read by AudioRooms (game/audio/audio_rooms.gd). reverb = the SFX bus reverb; ambience_lowpass_hz = Ambience bus low-pass (outdoors open, indoors muffled); surface = default footstep surface when the collider has none; beds = dB offset of each room bed from its own event level (-60 = off).",
+ "tween_seconds": 0.8,
+ "beds": {
+  "museum": {
+   "source": "director",
+   "event": "amb_museum"
+  },
+  "city": {
+   "source": "director",
+   "event": "amb_city"
+  },
+  "hvac": {
+   "source": "own",
+   "event": "amb_hvac"
+  },
+  "vault": {
+   "source": "own",
+   "event": "amb_vault"
+  },
+  "rain": {
+   "source": "own",
+   "event": "amb_rain"
+  },
+  "wind": {
+   "source": "own",
+   "event": "amb_wind"
+  }
+ },
+ "alarm_duck": {
+  "ambience_db": -6.0,
+  "music_db": -3.0,
+  "attack_s": 0.25,
+  "release_s": 1.5
+ },
+ "default": {
+  "note": "soft carpeted lobby",
+  "reverb": {
+   "room_size": 0.48,
+   "damping": 0.65,
+   "wet": 0.11
+  },
+  "ambience_lowpass_hz": 6500,
+  "surface": "soft",
+  "beds": {
+   "museum": -2,
+   "city": -14,
+   "hvac": -6,
+   "vault": -60.0,
+   "rain": -24,
+   "wind": -60.0
+  }
+ },
+ "rooms": {
+  "street": {
+   "note": "outdoors: almost no reverb, city and rain up, indoor loops muffled away",
+   "reverb": {
+    "room_size": 0.22,
+    "damping": 0.55,
+    "wet": 0.03
+   },
+   "ambience_lowpass_hz": 20000,
+   "surface": "concrete",
+   "beds": {
+    "museum": -30,
+    "city": 4,
+    "hvac": -60.0,
+    "vault": -60.0,
+    "rain": 0,
+    "wind": -14
+   }
+  },
+  "gallery": {
+   "note": "hushed carpet and wood, quiet room",
+   "reverb": {
+    "room_size": 0.42,
+    "damping": 0.75,
+    "wet": 0.1
+   },
+   "ambience_lowpass_hz": 5500,
+   "surface": "wood",
+   "beds": {
+    "museum": -4,
+    "city": -22,
+    "hvac": -6,
+    "vault": -60.0,
+    "rain": -30,
+    "wind": -60.0
+   }
+  },
+  "dock": {
+   "note": "metal shed, boomy",
+   "reverb": {
+    "room_size": 0.72,
+    "damping": 0.3,
+    "wet": 0.26
+   },
+   "ambience_lowpass_hz": 7000,
+   "surface": "metal",
+   "beds": {
+    "museum": -8,
+    "city": -12,
+    "hvac": -2,
+    "vault": -60.0,
+    "rain": -22,
+    "wind": -60.0
+   }
+  },
+  "atrium": {
+   "note": "huge marble echo",
+   "reverb": {
+    "room_size": 0.9,
+    "damping": 0.25,
+    "wet": 0.35
+   },
+   "ambience_lowpass_hz": 8000,
+   "surface": "concrete",
+   "beds": {
+    "museum": -2,
+    "city": -16,
+    "hvac": -8,
+    "vault": -60.0,
+    "rain": -28,
+    "wind": -60.0
+   }
+  },
+  "giftshop": {
+   "note": "small shop, carpet, fridge hum",
+   "reverb": {
+    "room_size": 0.28,
+    "damping": 0.7,
+    "wet": 0.07
+   },
+   "ambience_lowpass_hz": 6500,
+   "surface": "soft",
+   "beds": {
+    "museum": -4,
+    "city": -14,
+    "hvac": -8,
+    "vault": -60.0,
+    "rain": -24,
+    "wind": -60.0
+   }
+  },
+  "cells": {
+   "note": "hard small cells",
+   "reverb": {
+    "room_size": 0.4,
+    "damping": 0.35,
+    "wet": 0.2
+   },
+   "ambience_lowpass_hz": 6000,
+   "surface": "concrete",
+   "beds": {
+    "museum": -6,
+    "city": -22,
+    "hvac": -10,
+    "vault": -60.0,
+    "rain": -30,
+    "wind": -60.0
+   }
+  },
+  "lobby": {
+   "note": "soft carpeted lobby",
+   "reverb": {
+    "room_size": 0.48,
+    "damping": 0.65,
+    "wet": 0.11
+   },
+   "ambience_lowpass_hz": 6500,
+   "surface": "soft",
+   "beds": {
+    "museum": -2,
+    "city": -14,
+    "hvac": -6,
+    "vault": -60.0,
+    "rain": -24,
+    "wind": -60.0
+   }
+  },
+  "security": {
+   "note": "small tight office, hum, metal catwalk",
+   "reverb": {
+    "room_size": 0.18,
+    "damping": 0.75,
+    "wet": 0.05
+   },
+   "ambience_lowpass_hz": 5500,
+   "surface": "metal",
+   "beds": {
+    "museum": -4,
+    "city": -28,
+    "hvac": 0,
+    "vault": -60.0,
+    "rain": -34,
+    "wind": -60.0
+   }
+  },
+  "anteroom": {
+   "note": "small tight laser hall, hum",
+   "reverb": {
+    "room_size": 0.26,
+    "damping": 0.7,
+    "wet": 0.07
+   },
+   "ambience_lowpass_hz": 6000,
+   "surface": "concrete",
+   "beds": {
+    "museum": -3,
+    "city": -28,
+    "hvac": -2,
+    "vault": -30,
+    "rain": -34,
+    "wind": -60.0
+   }
+  },
+  "mezzanine": {
+   "note": "open over the atrium: big and ringing",
+   "reverb": {
+    "room_size": 0.85,
+    "damping": 0.3,
+    "wet": 0.3
+   },
+   "ambience_lowpass_hz": 8000,
+   "surface": "concrete",
+   "beds": {
+    "museum": -2,
+    "city": -16,
+    "hvac": -6,
+    "vault": -60.0,
+    "rain": -28,
+    "wind": -60.0
+   }
+  },
+  "vault": {
+   "note": "dry, dead, vault hum up",
+   "reverb": {
+    "room_size": 0.12,
+    "damping": 0.92,
+    "wet": 0.02
+   },
+   "ambience_lowpass_hz": 4500,
+   "surface": "concrete",
+   "beds": {
+    "museum": -16,
+    "city": -40,
+    "hvac": -60.0,
+    "vault": 4,
+    "rain": -40,
+    "wind": -60.0
+   }
+  },
+  "terrace": {
+   "note": "open air on the first floor, wind and city",
+   "reverb": {
+    "room_size": 0.3,
+    "damping": 0.5,
+    "wet": 0.05
+   },
+   "ambience_lowpass_hz": 18000,
+   "surface": "concrete",
+   "beds": {
+    "museum": -30,
+    "city": -2,
+    "hvac": -60.0,
+    "vault": -60.0,
+    "rain": -3,
+    "wind": -4
+   }
+  },
+  "roof": {
+   "note": "open air, wind",
+   "reverb": {
+    "room_size": 0.2,
+    "damping": 0.5,
+    "wet": 0.03
+   },
+   "ambience_lowpass_hz": 20000,
+   "surface": "concrete",
+   "beds": {
+    "museum": -34,
+    "city": -4,
+    "hvac": -60.0,
+    "vault": -60.0,
+    "rain": -3,
+    "wind": 0
+   }
+  }
+ }
+}

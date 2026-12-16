@@ -1,6 +1,6 @@
 # Character pipeline (crew, Big Guy, guards)
 
-Owner: Claude thread "Bring level 1 characters to life". Reviewers: GPT (task 021). Code: `game/player/crew_visual.gd`, `game/player/character_quality.gd`, `game/big_guy/big_guy.gd`.
+Owner: Claude thread "Bring level 1 characters to life". Reviewers: GPT (task 031). Code: `game/player/crew_visual.gd`, `game/player/character_quality.gd`, `game/big_guy/big_guy.gd`.
 
 ## 1. Import settings (every character .glb)
 | Setting | Value | Why |

@@ -94,8 +94,11 @@ func _set_down(on: bool) -> void:
 	_vig.visible = on
 	_card.visible = on
 	var tw: Tween = create_tween().set_parallel(true)
-	tw.tween_property(_grey_mat, "shader_parameter/amount", 0.6 if on else 0.0, 0.0 if Comic.reduce_motion() else 0.35)
-	tw.tween_property(_vig_mat, "shader_parameter/strength", 0.75 if on else 0.0, 0.35)
+	# tween_method, not tween_property: headless runs have no compiled shader, so "shader_parameter/..." is not a property there.
+	var g0: float = float(_grey_mat.get_shader_parameter(&"amount")) if _grey_mat.get_shader_parameter(&"amount") != null else 0.0
+	var v0: float = float(_vig_mat.get_shader_parameter(&"strength")) if _vig_mat.get_shader_parameter(&"strength") != null else 0.0
+	tw.tween_method(func(v: float) -> void: _grey_mat.set_shader_parameter(&"amount", v), g0, 0.6 if on else 0.0, 0.0 if Comic.reduce_motion() else 0.35)
+	tw.tween_method(func(v: float) -> void: _vig_mat.set_shader_parameter(&"strength", v), v0, 0.75 if on else 0.0, 0.35)
 	if on:
 		_set_down_deferred.call_deferred()
 	else:

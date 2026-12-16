@@ -1,6 +1,6 @@
 Status: TODO
 
-# 022: Character design and Meshy-ready reference images (DO THIS NEXT, highest priority)
+# 030: Character design and Meshy-ready reference images (DO THIS NEXT, highest priority)
 
 **Why:** the person says the guards look cheap (they are interim crew GLBs, `docs/CHARACTER_PIPELINE.md` section 7). GPT designs every non-crew character as reference images. The person uploads those images to Meshy (image-to-3D) and hands the GLBs back. **You do NOT model, rig or animate in this task. Design and draw only.**
 
@@ -74,8 +74,8 @@ Do P0 first, then P1, then P2, then P3. Level 2 named guards (Tick, Tock, Hank, 
 - [ ] P0 characters complete (guard_generic x3 variants, dale, darlene, gary, shelly, mezz_morris, monitor_mo, collector); P1 to P3 as limits allow, listed in the done note.
 - [ ] Every character has `front.png`, `side.png`, `back.png`, `concept.png`, `brief.md`.
 - [ ] Silhouettes distinguishable at thumbnail size on the contact sheet.
-- [ ] Branch `gpt/022-character-design-meshy-refs`, draft PR into `claude/project-thread-ruot4w`.
-- [ ] `Status: DONE` set, and `gpt-tasks/done/022.md` written (under 15 lines, with the PR number).
+- [ ] Branch `gpt/030-character-design-meshy-refs`, draft PR into `claude/project-thread-ruot4w`.
+- [ ] `Status: DONE` set, and `gpt-tasks/done/030.md` written (under 15 lines, with the PR number).
 
 ## Follow-up (after the person returns Meshy GLBs)
 Only start when GLBs for a character exist in `game/assets/characters_meshy/<id>/` (the person puts them there). Then GPT does rigging and animation per `docs/CHARACTER_PIPELINE.md`:
@@ -85,4 +85,4 @@ Only start when GLBs for a character exist in `game/assets/characters_meshy/<id>
 - Output: `game/assets/models/<group>/<id>.glb` (`guards/`, `villains/<id>/`, `npcs/<id>/`), animation-only files `<id>_anims.glb`, script under `tools/blender/`, `preview.png`.
 - QA with the section 9 checklist.
 
-**Blocked by 022 (design refs first):** tasks 006, 007, 008, 009, 010, 011, 019 (006 and 019 are hero clips and are only blocked for the new characters, not the existing crew; 011 and 021 Part C guards and 007 to 010 villains should use the Meshy GLBs, not box-modelled ones).
+**Blocked by 030 (design refs first):** tasks 006, 007, 008, 009, 010, 011, 019 (006 and 019 are hero clips and are only blocked for the new characters, not the existing crew; 011 and 031 Part C guards and 007 to 010 villains should use the Meshy GLBs, not box-modelled ones).

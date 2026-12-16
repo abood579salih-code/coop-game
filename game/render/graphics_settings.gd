@@ -11,6 +11,8 @@ const PATH: String = "user://settings.cfg"
 const PRESET_NAMES: Array[String] = ["low", "medium", "high", "ultra"]
 const DEFAULT_PRESET: String = "high"
 const FPS_CHOICES: Array[int] = [0, 60, 120, 144, 165, 240]
+## Anti-aliasing modes selectable in Settings; "" keeps the preset's own AA. Same names as `--aa=`.
+const AA_MODES: Array[String] = ["", "none", "fxaa", "smaa", "taa", "fsr2", "msaa"]
 
 ## msaa: 0 off, 1 2x, 2 4x, 3 8x. fxaa / smaa: post AA (SMAA 1x is 4.5+). taa: temporal AA. upscaler: 0 off (bilinear), 1 FSR1,
 ## 2 FSR2 (temporal, brings its own AA: keep taa on with it).
@@ -56,6 +58,8 @@ var max_fps: int = 0
 var render_scale: float = 0.0
 ## True when --quality overrode the saved preset for this run.
 var cli_override: bool = false
+## One of AA_MODES; "" means the preset's anti-aliasing.
+var aa_mode: String = ""
 
 
 func _ready() -> void:
@@ -86,6 +90,8 @@ func load_settings() -> void:
 	vsync = bool(cfg.get_value("graphics", "vsync", false))
 	max_fps = int(cfg.get_value("graphics", "max_fps", 0))
 	render_scale = clampf(float(cfg.get_value("graphics", "render_scale", 0.0)), 0.0, 1.0)
+	var am: String = String(cfg.get_value("graphics", "aa_mode", ""))
+	aa_mode = am if AA_MODES.has(am) else ""
 
 
 func save_settings() -> void:
@@ -95,6 +101,7 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "vsync", vsync)
 	cfg.set_value("graphics", "max_fps", max_fps)
 	cfg.set_value("graphics", "render_scale", render_scale)
+	cfg.set_value("graphics", "aa_mode", aa_mode)
 	cfg.save(PATH)
 
 
@@ -106,6 +113,8 @@ func set_options(opts: Dictionary) -> void:
 	vsync = bool(opts.get("vsync", vsync))
 	max_fps = int(opts.get("max_fps", max_fps))
 	render_scale = clampf(float(opts.get("render_scale", render_scale)), 0.0, 1.0)
+	var am: String = String(opts.get("aa_mode", aa_mode))
+	aa_mode = am if AA_MODES.has(am) else aa_mode
 	save_settings()
 	apply()
 
@@ -158,6 +167,8 @@ func apply() -> void:
 ## `--aa=smaa|taa|fsr2|msaa|fxaa|none` overrides the preset's anti-aliasing for one run (testing and comparison).
 func _apply_aa_override(d: Dictionary) -> void:
 	var m: String = Cli.get_value("aa", "").to_lower()
+	if m.is_empty():
+		m = aa_mode
 	if m.is_empty():
 		return
 	d["fxaa"] = m == "fxaa"
