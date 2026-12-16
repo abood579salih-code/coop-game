@@ -24,6 +24,14 @@ func _initialize() -> void:
 			_shutter(logs)
 		"df_laser":
 			_laser(logs)
+		"df_window":
+			_window(logs)
+		"df_swap":
+			_swap(logs)
+		"df_posts":
+			_posts(logs)
+		"df_lockdown":
+			_lockdown(logs)
 		_:
 			check(false, "unknown scenario %s" % scenario)
 	quit(1 if failures > 0 else 0)
@@ -215,3 +223,72 @@ func _laser(logs: Array[Array]) -> void:
 	var laser_t: float = _t(_ev(host, "laser_triggered", {"id": 1}))
 	var alarm: Array = _ev(host, "alarm", {"level": 1})
 	check(not alarm.is_empty() and absf(_t(alarm) - laser_t) < 0.5, "the alarm rose with the laser touch (%.2f s apart)" % (_t(alarm) - laser_t))
+
+
+## The gift shop window: the first tap does nothing, a 3 s hold smashes it (loud), and then the host climbs out into the back alley.
+func _window(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var hs: Array = _ev(host, "hold_start", {"target": "WindowSmash"})
+	var smashed: Array = _ev(host, "window_smashed", {"by": 1})
+	check(hs.size() >= 1 and smashed.size() == 1, "the window was smashed once (%d hold starts)" % hs.size())
+	if hs.size() >= 1 and smashed.size() == 1:
+		var held: float = float(smashed[0]["t"]) - float(hs[0]["t"])
+		check(held >= 2.9 and held <= 4.0, "the smash took a 3 s hold (%.2f s)" % held)
+	var noise: Array = _ev(host, "noise")
+	check(not noise.is_empty() and float(noise[0]["data"]["radius"]) == 12.0, "the smash was loud (noise radius 12)")
+	_both(logs, "the window gate open", func(l: Array) -> bool: return not _ev(l, "gate_state", {"id": "giftshop_window", "open": true}).is_empty())
+	var inside_before: bool = true
+	var outside_after: bool = false
+	var t_smash: float = _t(smashed)
+	for e: Dictionary in host:
+		if e["name"] != "net_true" or float(e["t"]) < 1.0:
+			continue
+		if float(e["t"]) < t_smash and float(e["data"]["z"]) < 1.5:
+			inside_before = false
+		if float(e["t"]) > t_smash + 1.0 and float(e["data"]["z"]) < -0.5:
+			outside_after = true
+	check(inside_before, "nobody got through the closed window")
+	check(outside_after, "the host climbed out through the smashed window")
+
+
+## The Swap canister in the statue's crown: not from the plinth (in range, but on the floor), yes from upstairs.
+func _swap(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var got: Array = _ev(host, "pedestal", {"by": 1, "power": "swap"})
+	check(got.size() == 1, "the host took Swap exactly once")
+	check(not got.is_empty() and float(got[0]["t"]) > 3.5, "...from upstairs, not from the plinth (t %.1f s, the warp up is at 3 s)" % _t(got))
+	var tp: Array = _ev(host, "pos")
+	check(not tp.is_empty(), "positions logged")
+
+
+## Guards on: the prize is lifted, Gary and Shelly walk to their posts and stay there.
+func _posts(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	check(not _ev(host, "guard_post", {"name": "Guard_g3"}).is_empty(), "Gary was given a post")
+	check(not _ev(host, "guard_post", {"name": "Guard_g4"}).is_empty(), "Shelly was given a post")
+	check(_ev(host, "guard_post", {"name": "Guard_g1"}).is_empty() and _ev(host, "guard_post", {"name": "Guard_g2"}).is_empty(), "the other guards got no post")
+	var posts: Dictionary = {"Guard_g3": Vector2(61.0, 15.0), "Guard_g4": Vector2(45.0, 29.0)}
+	for g: String in posts:
+		var last: Array = _ev(host, "guard_pos", {"name": g})
+		if last.is_empty():
+			check(false, "%s position logged" % g)
+			continue
+		var e: Dictionary = last[last.size() - 1]
+		var d: float = Vector2(float(e["data"]["x"]), float(e["data"]["z"])).distance_to(posts[g])
+		check(d < 3.0, "%s ended at its post (%.1f m away)" % [g, d])
+
+
+## Alarm 2: shutters drop on both atrium doors on every peer; a hero without Phase is stopped at the door, a Phase hero walks through.
+func _lockdown(logs: Array[Array]) -> void:
+	_both(logs, "both lockdown shutters down", func(l: Array) -> bool:
+		return not _ev(l, "lockdown_shutter", {"door": "d_atr_lob", "down": true}).is_empty() and not _ev(l, "lockdown_shutter", {"door": "d_gal_atr", "down": true}).is_empty())
+	var host_x: float = -INF
+	for e: Dictionary in logs[0]:
+		if e["name"] == "net_true" and float(e["t"]) > 4.2 and float(e["data"]["y"]) < 2.0:
+			host_x = maxf(host_x, float(e["data"]["x"]))
+	check(host_x > 51.0 and host_x < 52.95, "the host ran into the shut atrium door and stopped at x %.2f (door is x 53)" % host_x)
+	var cl_x: float = -INF
+	for e: Dictionary in logs[1]:
+		if e["name"] == "net_true" and float(e["t"]) > 4.2:
+			cl_x = maxf(cl_x, float(e["data"]["x"]))
+	check(cl_x > 55.5, "the Phase hero walked through the shutter to x %.2f" % cl_x)

@@ -184,6 +184,14 @@ run_scenario df_busted 19520 14 11.5 "idle.json:$DF --cage-at=3.0 --warps=0.5:65
 run_scenario df_shutter 19530 16 13.5 "df_shutter_host.json:$DF --warps=0.3:65,6.1,15;6.5:67,0.5,35" "df_turnstile_client.json:$DF --warps=3.0:65.1,0.3,29.5" \
 	"df_turnstile_north.json:$DF --warps=3.0:65.1,0.3,25.0"
 run_scenario df_laser 19540 10 7.5 "df_laser_host.json:$DF --warps=0.3:34.5,6.1,6" idle.json
+# df_window: the gift shop window is a 3 s hold (a tap does nothing), loud, and opens the way out. df_swap: the crown canister cannot be taken from the plinth,
+# only from upstairs. df_posts (guards on): on GETAWAY Gary and Shelly walk to their posts instead of the vault.
+run_scenario df_window 19550 12 9.5 "df_window_host.json:$DF --warps=0.3:61,0.3,3.0" idle.json
+run_scenario df_swap 19560 8 5.5 "df_swap_host.json:--level=level_01 --no-guards --warps=0.3:37.9,1.7,23.9;3.0:39.0,6.1,15.3" idle.json
+# df_lockdown: alarm 2 drops shutters on the atrium doors (a late joiner sees them): the host is stopped, a Phase hero walks through.
+run_scenario df_lockdown 19580 12 9.5 "df_lockdown_host.json:$DF --alarm-at=1.0:2 --warps=0.3:49.5,0.3,20.5;3.0:49.5,0.3,20.5" \
+	"df_lockdown_phase.json:$DF --give=phase --warps=3.0:49.5,0.3,21.6"
+run_scenario df_posts 19570 30 27.5 "df_posts_host.json:--level=level_01 --warps=0.3:65,6.1,15;2.0:6,0.5,50" idle.json
 
 # Controls (ping, quick chat, pause) over 4 real processes; see game/input/README.md.
 if [ -z "${ONLY:-}" ] || [[ "controls_mp" =~ $ONLY ]]; then

@@ -30,6 +30,7 @@ var _exits: Array[Dictionary] = [] ## {escape: String, box: AABB, needs_plant: b
 var _canisters: Array[Node3D] = []
 var _lasers: Array[LaserGrid] = []
 var _alarm_idle: float = 0.0
+var _shutters: Array[LockdownShutter] = [] ## lockdown shutters on the atrium doors
 var _down_time: float = 0.0 ## how long every hero has been caged or knocked out
 var _tick_accum: float = 0.0
 var _rescued: Dictionary = {}
@@ -249,6 +250,23 @@ func _build_stakes() -> void:
 	window.position = _connection_pos("giftshop_window") + Vector3(0.0, 0.2, 0.0)
 	add_child(window)
 	set_gate_open(FRONT_DOOR_GATE, true) # open until the prize is lifted
+	for id: String in ["d_gal_atr", "d_atr_lob"]: # lockdown (alarm 2): shutters across both atrium doors
+		var shutter: LockdownShutter = LockdownShutter.make(id, _connection_pos(id), PI * 0.5)
+		add_child(shutter)
+		_shutters.append(shutter)
+	Game.alarm_level_changed.connect(func(_level: int) -> void: _refresh_lockdown())
+	if Log.enabled and Cli.has("alarm-at"): # test helper: --alarm-at=SECONDS:LEVEL raises the alarm on the host
+		var bits: PackedStringArray = Cli.get_value("alarm-at").split(":")
+		get_tree().create_timer(float(bits[0])).timeout.connect(func() -> void:
+			if _is_host():
+				GuardSetup.raise_alarm(int(bits[1])))
+
+
+## Lockdown state from the replicated alarm level (also called on phase changes, which every late joiner receives).
+func _refresh_lockdown() -> void:
+	var on: bool = Game.alarm_level >= 2 and (Game.phase == Game.Phase.CAPER or Game.phase == Game.Phase.GETAWAY)
+	for s: LockdownShutter in _shutters:
+		s.set_down(on)
 
 
 func _connection_pos(id: String) -> Vector3:
@@ -286,6 +304,7 @@ func _sync_gates(open_ids: Array[String]) -> void:
 
 
 func _on_phase(p: Game.Phase) -> void:
+	_refresh_lockdown()
 	if p == Game.Phase.GETAWAY: # "shutter drops at collapse start": no walking out the front door (every peer, late joiners included)
 		set_gate_open(FRONT_DOOR_GATE, false)
 	if p == Game.Phase.GETAWAY: # "lasers switch off (they short out)"
