@@ -100,7 +100,7 @@ func set_data(data: Dictionary, action: StringName, delta: float) -> void:
 	_was_cooling = cooling
 	if _name_left > 0.0:
 		_name_left -= delta
-	name_label.visible = _name_left > 0.0 and not empty
+	name_label.visible = _name_left > 0.0 and not empty and not fused # a fusion's name is on the gold banner, not under each tile
 	queue_redraw()
 
 

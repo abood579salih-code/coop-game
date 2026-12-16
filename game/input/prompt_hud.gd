@@ -237,6 +237,11 @@ func _place_banner() -> void:
 		var sz: Vector2 = _banner.get_combined_minimum_size()
 		_banner.size = sz
 		_banner.position = Vector2(_slot_box.position.x + _slot_box.size.x - sz.x, _slot_box.position.y - sz.y - 22.0)
+		# A caption is centred and up to 1040 px wide; when one is showing, lift the banner above it instead of under it.
+		for n: Node in get_tree().root.find_children("*", "CaptionBox", true, false):
+			var cb: CaptionBox = n as CaptionBox
+			if cb != null and cb.is_showing():
+				_banner.position.y = minf(_banner.position.y, cb.top_y() - sz.y - 10.0)
 
 
 func _refresh_prompt() -> void:
