@@ -683,6 +683,9 @@ func _build_markers(markers: Node3D) -> void:
 					_visual(node, "Proxy", Vector3(0, 0.5, 0), cyl, "green")
 			"fusion_spot":
 				_visual(node, "Proxy", Vector3(0, 0.03, 0), _box_mesh(Vector3(1.6, 0.05, 1.6)), "purple")
+			"phone_booth": # greybox stand-in (no collision); the art dresser swaps in the real prop, Level01 adds the Interactable
+				_visual(node, "Proxy", Vector3(0, 1.2, 0), _box_mesh(Vector3(1.1, 2.4, 1.1)), "navy")
+				node.rotation.y = deg_to_rad(float(m.get("yaw_deg", 0.0)))
 	var p: Dictionary = _data["prize"]
 	var prize: Marker3D = _marker(markers, "centerpiece", _cell_center(_cell(p["cell"]), 6.4), "prize", p)
 	prize.add_to_group("objective", true)

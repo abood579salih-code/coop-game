@@ -43,6 +43,7 @@ static func mesh(kind: String, variant: int = 0) -> ArrayMesh:
 		"museum_bench": m = _build_museum_bench(variant)
 		"display_case": m = _build_display_case(variant)
 		"vault_ring": m = _build_vault_ring(variant)
+		"phone_booth": m = BoothProps.build(variant)
 		_:
 			m = PropSet.build(kind, variant)
 			if m == null:

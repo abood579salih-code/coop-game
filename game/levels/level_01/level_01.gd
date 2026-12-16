@@ -84,6 +84,7 @@ func _build() -> void:
 	DifficultyRules.configure(data.get("difficulty", {})) # heavy prize, hold times, alarm cooldown: docs/design/FUN_AND_DIFFICULTY.md 5b
 	Game.begin_run()
 	_build_memorable()
+	_build_phone_booth()
 	if Log.enabled and Cli.has("alarm-cooldown"): # test helper: a short cooldown so scenarios can watch the alarm cool
 		DifficultyRules.alarm_cooldown_s = float(Cli.get_value("alarm-cooldown"))
 	_build_canisters()
@@ -148,6 +149,20 @@ func _build_memorable() -> void:
 	toast.name = "TraitToast"
 	add_child(toast)
 	toast.bind(journal)
+
+
+## The Phone Booth checkpoint (game/phone_booth/): hub on every peer (same node paths, before Net.join), one interactable per
+## `phone_booth` marker. The prop, collision and light come from the art dresser. See phone_booth/README.md.
+var booth: BoothHub
+
+func _build_phone_booth() -> void:
+	booth = BoothHub.attach(self)
+	for m: Marker3D in _markers(&"phone_booth"):
+		var site: PhoneBoothSite = PhoneBoothSite.new()
+		site.name = "PhoneBoothSite"
+		site.hub = booth
+		site.position = m.global_position
+		add_child(site)
 
 
 ## Host, once: roll the villain's traits and give the journal its truth. Heat is 0 until a heat setting exists (--heat=N for tests).

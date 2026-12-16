@@ -24,6 +24,8 @@ func can_activate() -> bool:
 func activate() -> void:
 	active = true
 	time_left = float(def.get("duration"))
+	if time_left > 0.0 and player != null and def is PowerDef:
+		time_left *= BoothLoadout.duration_mult(player.get_tree(), player.peer_id, (def as PowerDef).id)
 	if time_left <= 0.0:
 		_end()
 

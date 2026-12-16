@@ -85,6 +85,10 @@ func _initialize() -> void:
 		var cp: Vector3 = (c as Node3D).global_position
 		cp.y = 6.0 if String(c.get_meta("floor", "")) == "upper" else 0.0
 		targets.append(cp)
+	for bm: Node in get_nodes_in_group("phone_booth"): # the Phone Booth is used from its door side (2 m in front of the marker)
+		var front: Vector3 = (bm as Node3D).global_position + (bm as Node3D).global_transform.basis * Vector3(0, 0, 1.6)
+		_check(NavigationServer3D.map_get_closest_point(_map, front).distance_to(front) < 0.6, "navmesh reaches the Phone Booth door at %s" % front)
+		targets.append(NavigationServer3D.map_get_closest_point(_map, front))
 	for t: Vector3 in targets:
 		var path: PackedVector3Array = NavigationServer3D.map_get_path(_map, spawn, t, true)
 		for i: int in range(path.size() - 1):

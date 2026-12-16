@@ -16,7 +16,7 @@ signal level_required(level: String)
 signal rejoin_requested(ip: String, port: int)
 
 ## Bump whenever RPC signatures, synced properties or replicated scenes change, so old builds get a clear message.
-const PROTOCOL: int = 3
+const PROTOCOL: int = 4
 const CONNECT_TIMEOUT: float = 8.0
 const PEER_TIMEOUT_MIN_MS: int = 3000
 const PEER_TIMEOUT_MAX_MS: int = 8000

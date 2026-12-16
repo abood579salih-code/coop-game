@@ -252,6 +252,23 @@ static func _light_hint(parent: Node3D, kind: String, pos: Vector3, color: Color
 	parent.add_child(h)
 
 
+## The Phone Booth: the prop, its collision box (decor layer) and a cool light hint stand where the level's `phone_booth`
+## marker is (the marker's yaw faces the door). The greybox Proxy box is hidden when the real prop is drawn.
+static func _phone_booth(world: Node3D, parent: Node3D) -> void:
+	for n: Node in world.get_tree().get_nodes_in_group("phone_booth"):
+		if not (n is Marker3D and world.is_ancestor_of(n)):
+			continue
+		var mk: Marker3D = n as Marker3D
+		var pos: Vector3 = mk.global_position
+		var fwd: Vector3 = mk.global_transform.basis.z # the door side (yaw of local +Z, robust at 180 degrees)
+		_place(parent, "phone_booth", 0, pos, atan2(fwd.x, fwd.z))
+		if DecorCollision.visuals:
+			_light_hint(parent, "phone_booth", pos + Vector3(0, 1.45, 0), Color(0.62, 0.84, 1.0), 1.0, 5.0)
+			var proxy: Node = mk.get_node_or_null("Proxy")
+			if proxy is MeshInstance3D:
+				(proxy as MeshInstance3D).visible = false
+
+
 static func _chandelier(parent: Node3D, pos: Vector3, scale: float, hint_energy: float) -> void:
 	if not DecorCollision.visuals:
 		return
@@ -267,6 +284,7 @@ static func _museum(world: Node3D, root: Node3D) -> void:
 	var m: Node3D = Node3D.new()
 	m.name = "MuseumProps"
 	root.add_child(m)
+	_phone_booth(world, m)
 	var up: float = PI * 0.5
 	# --- Hall of Borrowed Glory (gallery, x 2..26, z 2..24): paintings, statues in the corners, benches by the wall
 	# Salon hangs: one picture per 4 m pilaster bay (bay centres at 4k + 2), three sizes, hung clear of the 1.2 m dado

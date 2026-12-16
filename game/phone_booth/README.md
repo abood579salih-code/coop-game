@@ -6,6 +6,23 @@ The checkpoint between floors ("bigger on the inside"). A 20 second pause: every
 ![choosing](../../docs/screenshots/phone_booth/phone_booth_2_choosing.png)
 ![locked](../../docs/screenshots/phone_booth/phone_booth_3_locked.png)
 
+## Wired into level 01 (2026-12-16)
+The booth stands in the 2 m nook east of the atrium stair (marker `phone_booth`, cell [25,17], world (51, 0, 35), door faces north). Why there: it is a dead end off every guard leg (nearest, g4's turn at [24,14], is 6 m away; `test_booth_wiring` asserts >= 3 m), no route or canister needs it, and it is the foot of the stair to the mezzanine, the natural "between floors" spot. Marker comes from `docs/levels/level_01_opening_night.json` (+ the `game/levels/level_01/level_01.json` copy) through `build_level_01.gd`; the prop (`game/art/props/booth_props.gd`, PropFactory kind `phone_booth`), its decor collision box (`DecorCollision.SHAPES`) and a `LightHint_phone_booth` come from `Level01Dresser._phone_booth`.
+
+![booth](../../docs/screenshots/features/phone_booth_booth_door_close.jpg)
+![booth in the atrium](../../docs/screenshots/features/phone_booth_booth_atrium_view.jpg)
+
+| File | What |
+|---|---|
+| `booth_hub.gd` (`BoothHub`) | Created by `Level01._build_phone_booth` on every peer: session + UI + loadout with fixed node names. `host_try_open` (one visit per run; refused during an alarm, outside the CAPER phase, or when the asker is down) collects each hero's powers and Juice and calls `session.open`. Mutes the local hero's input and frees the mouse while the overlay is up. Late joiners get the loadout by `_rpc_sync`. |
+| `booth_site.gd` (`PhoneBoothSite`) | The `Interactable` at the marker. Host only; refusals reach the asker as a toast. |
+| `booth_loadout.gd` (`BoothLoadout`) | The results of the visit, identical on every peer (the session broadcasts them), plus the pure rules the game asks. |
+| `juice_rules.gd` (`JuiceRules`) | There was no Juice currency; Juice is derived from run stats: 40 + 5 per power use (max 10) + 15 per revive given + 20 per fusion. |
+
+**Effects wired** (all host-validated; clients only read): power level 2/3 = cooldown x0.85/x0.70, level 3 also lasts x1.25 (`PowerController`, `PowerBehavior.activate`); cursed power = lasts x1.5, cooldown x0.6, every use reports noise 6 m at the hero (host); `second_wind` cooldowns x0.9; `lucky_sock` holds 1.2x faster (`Player._hold_need_for`); `quirk_polish` skips the next Phase drop / Stretch tangle once per floor; `fusion_flair` failed high-five KO and retry block 30% shorter (the design says "charge time"; there is no charge, so this is the nearest fit); `juice_box` +15 Juice at the next visit.
+**Not wired (listed in the offer, stored, no effect yet):** perks that need systems level 01 does not have (`snack_stash` jar timer, `comfy_shoes` footstep noise, `big_pockets`, `tiny_umbrella`, `fan_mail`, `coffee_thermos`, `sticky_notes`, `rubber_duck`, `hand_sanitizer`, `cape_clip`, `mix_tape`, `power_nap`, `rear_view`, `greedy_gloves`, `emergency_wig`, `lair_map_tattoo`, `evil_twin_hat`, `plot_armor`, `fame_whisperer`), the per-level power params in `powers_upgrades.json` (level effects are generic multipliers, not the named upgrades), the L3 branch, swapping powers between heroes, and the cursed variants' own special rules (only the generic loud/longer/faster-cooldown treatment). Grow's stride noise is not touched by `quirk_polish` (owner side).
+Tests: `test_booth_wiring.gd` (unit), `test_decor_collision.gd` (door reachable, no blocked route), scenario `pb_two` (host + client, same loadout on both, cooldown multipliers and cursed noise seen on the host; test flags `--booth-at=S --booth-auto --booth-curse --booth-juice=N`, `check_pb_logs.gd`). `NetGuard.PROTOCOL` is 4 (new RPC nodes).
+
 ## Files
 | File | What |
 |---|---|
@@ -19,7 +36,7 @@ The checkpoint between floors ("bigger on the inside"). A 20 second pause: every
 
 Test: `game/tests/test_phone_booth.gd` (auto-run by `tools/run_tests.sh`). Covers deck determinism / no dupes / owned / weights / empty pools, wallet rules, session validation and close conditions, results format, and a UI smoke build. No 2-process scenario (the RPC layer is a thin wrapper over the tested host path; see "Not verified").
 
-## Wiring (main thread)
+## Wiring (reference; done by `BoothHub`)
 Same node path on every peer, created on all peers before opening.
 ```gdscript
 # on ALL peers, when the floor-clear phase starts (between floors, or after the vault is cleared):

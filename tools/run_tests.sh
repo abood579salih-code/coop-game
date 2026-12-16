@@ -103,7 +103,7 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd; [[ "$name" == st_* ]] && checker=check_story_logs.gd; [[ "$name" == df_* ]] && checker=check_df_logs.gd; [[ "$name" == jar_* ]] && checker=check_jar_logs.gd; [[ "$name" == mo_* ]] && checker=check_mo_logs.gd
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd; [[ "$name" == st_* ]] && checker=check_story_logs.gd; [[ "$name" == df_* ]] && checker=check_df_logs.gd; [[ "$name" == jar_* ]] && checker=check_jar_logs.gd; [[ "$name" == mo_* ]] && checker=check_mo_logs.gd; [[ "$name" == pb_* ]] && checker=check_pb_logs.gd
 	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
@@ -225,6 +225,11 @@ run_scenario mo_fusion 19700 14 11 "pl_hf_late.json:--level=power_lab --give=gro
 run_scenario mo_fail 19701 12 9 "pl_hf_late.json:--level=power_lab --give=grow" "pl_hf_idle.json:--level=power_lab --give=grow"
 run_scenario mo_level 19702 22 19.5 "l1_host.json:$L1 --no-guards --vault-code=472 --pad-entry=472 --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;8.8:9,0.5,44" \
 	"l1_client.json:$L1 --no-guards --warps=0.5:24,0.5,52;1.6:9,0.3,44.5"
+
+# Phone Booth (pb_*, ports 19800..19809; see game/phone_booth/README.md): the host opens the booth (test helper), both heroes play
+# their hand, every peer ends with the same loadout, and the effects show on the host (cooldown multipliers, cursed noise).
+run_scenario pb_two 19800 17 14 "pb_press.json:$L1 --no-guards --give=shrink,phase --booth-at=5 --booth-auto --booth-curse --booth-juice=60" \
+	"pb_press.json:$L1 --no-guards --give=shrink,phase --booth-auto --booth-curse --booth-juice=60"
 
 # Levels 00 (tutorial) and 03: their own bot scenarios (ports are random per script; see each README).
 if [ -z "${ONLY:-}" ] || [[ "levels_extra" =~ $ONLY ]]; then

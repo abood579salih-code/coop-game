@@ -60,7 +60,7 @@ func get_behavior(id: StringName) -> PowerBehavior:
 	b.name = String(id)
 	b.player = player
 	b.def = def
-	b.finished.connect(func() -> void: _cd[id] = def.cooldown)
+	b.finished.connect(func() -> void: _cd[id] = def.cooldown * BoothLoadout.cooldown_mult(get_tree(), player.peer_id, id))
 	add_child(b)
 	behaviors[id] = b
 	return b
@@ -161,8 +161,12 @@ func request_activate(slot: int, aim: Dictionary) -> void:
 	if float(_host_cd.get(id, 0.0)) > 0.0:
 		Log.event("power_rejected", {"id": player.peer_id, "power": String(id)})
 		return
-	_host_cd[id] = maxf((b.def as PowerDef).cooldown + (b.def as PowerDef).duration - 0.4, 0.0)
-	Log.event("power_host", {"id": player.peer_id, "power": String(id)})
+	var cdm: float = BoothLoadout.cooldown_mult(get_tree(), player.peer_id, id)
+	_host_cd[id] = maxf((b.def as PowerDef).cooldown * cdm + (b.def as PowerDef).duration * BoothLoadout.duration_mult(get_tree(), player.peer_id, id) - 0.4, 0.0)
+	var cursed_noise: float = BoothLoadout.cursed_noise(get_tree(), player.peer_id, id) # Phone Booth cursed power: every use is loud
+	if cursed_noise > 0.0:
+		Game.report_noise(player.global_position, cursed_noise)
+	Log.event("power_host", {"id": player.peer_id, "power": String(id), "cd_mult": snappedf(cdm, 0.001), "noise": cursed_noise})
 	b.host_activate(clean)
 	rpc_fx.rpc(id, player.global_position, Vector3.ZERO)
 

@@ -579,6 +579,17 @@
       "notes": "Newspaper box. Holds the Doodle canister (informant tip on the run screen)."
     },
     {
+      "id": "phone_booth",
+      "type": "phone_booth",
+      "floor": "ground",
+      "cell": [
+        25,
+        17
+      ],
+      "yaw_deg": 180,
+      "notes": "Between-floors checkpoint (Phone Booth, game/phone_booth/). Tucked into the 2 m nook east of the atrium stair (cols 24-25 are the stair, rows 14-18): off every patrol leg (g4 turns at [24,14], 6 m north), a dead end so no route needs it, door faces north. Use it once per run while the alarm is calm."
+    },
+    {
       "id": "bigdoor_spot",
       "type": "fusion_spot",
       "fusion": "big_door",

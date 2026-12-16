@@ -518,7 +518,7 @@ func _handle_actions(delta: float) -> void:
 	elif input_source.just_pressed(&"interact"):
 		var target: Interactable = _find_interactable()
 		if target != null:
-			var need: float = target.get_hold_time(self)
+			var need: float = _hold_need_for(target)
 			if need > 0.0:
 				_begin_hold(target, need)
 			else:
@@ -539,6 +539,12 @@ func _carry_slowed() -> bool:
 
 
 # --- hold to interact (revive, cell bars, window smash) ----------------------------------
+
+## Seconds this hero must hold interact on `it`: the target's own time, shortened by the lucky_sock perk (Phone Booth).
+func _hold_need_for(it: Interactable) -> float:
+	var need: float = it.get_hold_time(self)
+	return need / BoothLoadout.interact_mult(get_tree(), peer_id) if need > 0.0 else need
+
 
 func _begin_hold(target: Interactable, need: float) -> void:
 	_hold_target = target
@@ -611,7 +617,7 @@ func _request_hold(target: NodePath, on: bool) -> void:
 		_do_interact(it)
 	elif it.can_interact(self) and it.in_range(self, Interactable.RANGE_SLACK):
 		_host_hold = it
-		Log.event("hold_start", {"by": peer_id, "target": String(it.name), "need": it.get_hold_time(self)})
+		Log.event("hold_start", {"by": peer_id, "target": String(it.name), "need": _hold_need_for(it)})
 	else:
 		_refuse(it)
 
@@ -847,7 +853,7 @@ func _tick_host(delta: float) -> void:
 			_host_hold = null
 		else:
 			_host_hold_t += delta
-			if _host_hold_t >= it.get_hold_time(self):
+			if _host_hold_t >= _hold_need_for(it):
 				_host_hold_done = true
 				_do_interact(it)
 	if knocked_out:

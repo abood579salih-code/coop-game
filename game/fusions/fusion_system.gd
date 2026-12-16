@@ -105,11 +105,13 @@ func _resolve(a: Player, b: Player) -> void:
 	_last_press.erase(b.peer_id)
 	var m: Dictionary = match_recipe(a.power_slots, b.power_slots, defs())
 	if m.is_empty():
-		var until: int = Time.get_ticks_msec() + int(RETRY_COOLDOWN * 1000.0)
-		_blocked_until[a.peer_id] = until
-		_blocked_until[b.peer_id] = until
-		a.knock_out(FAIL_KO)
-		b.knock_out(FAIL_KO)
+		var now_ms: int = Time.get_ticks_msec()
+		var ma: float = BoothLoadout.fusion_fail_mult(get_tree(), a.peer_id) # fusion_flair (Phone Booth): shorter recovery
+		var mb: float = BoothLoadout.fusion_fail_mult(get_tree(), b.peer_id)
+		_blocked_until[a.peer_id] = now_ms + int(RETRY_COOLDOWN * ma * 1000.0)
+		_blocked_until[b.peer_id] = now_ms + int(RETRY_COOLDOWN * mb * 1000.0)
+		a.knock_out(FAIL_KO * ma)
+		b.knock_out(FAIL_KO * mb)
 		var fail_stats: RunStats = RunStats.of(get_tree())
 		if fail_stats != null:
 			fail_stats.add(a.peer_id, &"fusions_failed")

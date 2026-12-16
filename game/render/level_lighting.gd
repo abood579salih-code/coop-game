@@ -58,6 +58,9 @@ static func _hint_lights(rig: LightingRig, world: Node3D, lamp_prios: Array[int]
 			"chandelier":
 				rig.omni("Chandelier%d" % ci, h.global_position, col, energy * 0.75, range_m, int(chandelier_prio.call(h.global_position)))
 				ci += 1
+			"phone_booth": # the booth glows (one small shadowless omni, level 01 only)
+				rig.omni("PhoneBooth%d" % ni, h.global_position, col, energy * 1.5, range_m, 0, 1.4, 0.6)
+				ni += 1
 			"neon":
 				rig.omni("Neon%d" % ni, h.global_position, col, energy * 1.5, range_m, 0, 1.4, 0.6)
 				ni += 1
