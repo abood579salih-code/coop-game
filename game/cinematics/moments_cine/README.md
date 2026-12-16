@@ -26,6 +26,7 @@ A cinematic is a function of its clock: `_shot(t)` places everything for time t,
 ## Staging, HUD and the lens (what makes it safe to play inside a real level)
 **Staging** (`cine_stage.gd`). With no `targets.origin`, `prepare()` asks `CineStage.choose()` where to play, and sets `stage_mode`:
 - `&"level"`: `van_arrival` only. It samples candidate spots around the level's `SpawnPoints` and the players (rings of 0 to 32 m, 8 headings each, nearest first) and takes the first whose footprint is clear in `PhysicsDirectSpaceState3D`: box shapes for the 8 m line-up (5 m high) and the van's lane and parking spot, flat ground under the corners (ground ray), sphere clearance and ray lines for every lens position, open sky overhead, and a building within 4.5 to 45 m behind the van. The real level is the set (`standalone == false`), the van drives in over 18 m.
+- `&"anchor"`: an authored spot from `anchors.json` (see Anchors below): wins over the search and the isolated stage.
 - `&"isolated"`: nothing fits (tight annex, interior): the cinematic builds its own street, museum and sky 500 m above the level (`CineSets.street`), and the level's directional lights are switched off meanwhile. The other four cinematics always go isolated when a level is loaded and no `origin` is given.
 - `&"preview"`: no collider anywhere (the previews, `test_cines`): plays in place as before.
 - `&"supplied"`: the caller gave `origin`; the caller vouches for the space, the lens is still kept clear.
@@ -36,6 +37,29 @@ A cinematic is a function of its clock: `_shot(t)` places everything for time t,
 **Safe camera.** After every `_shot`, `CineMoment` calls `CineKit.safe_camera_pos(target, desired, ignore, world, avoid)`: from the shot's look-at target (`CineKit.look` records it) it pulls the lens back along the line until a ray and three offset rays see 0.4 m of air, and keeps it out of the van's and visible crew members' AABBs (`cam_avoid()`). It applies to all five cinematics, in a level or not.
 
 **Look.** `CineVan` is modelled in `cine_van.gd` (about 1.5k triangles): bevelled shell, clear-coated paint, tinted reflective glass, wheel arches with four wheels that roll with the van's travel, mirrors, roof rack, headlamps, tail lamps, a sliding side door. Rain is soft streaks with depth plus splash rings on the ground (`CineKit.Rain`).
+
+## Anchors (`anchors.json`): play it in the real street
+A cinematic without an `origin` first asks `CineStage.anchor_for(Game.level_name, anchor_id())`. When `anchors.json` has an anchor for the level, `prepare()` places the cinematic exactly there: `stage_mode == &"anchor"`, `standalone == false`, no search, no isolated stage, no level light muted (`stage_mode` order: supplied origin, anchor, level search, isolated, preview). The lens safety still runs as a backstop, now also against the decor AABBs near the anchor (`CineStage.decor_near`: MultiMesh trees/lamps/bollards, small meshes, the shop-row trim). Levels without an anchor keep the old search and the isolated stage. `targets.anchor = false` or `use_anchor = false` skips the lookup.
+
+```json
+{"level_01": [{
+  "id": "van_arrival",                 // CineMoment.anchor_id(): van_arrival, vault_reveal, collapse, escape, highfive_fusion
+  "position": [16.5, 0.0, 52.4],       // world ground point at the middle of the hero line-up
+  "heading_deg": 180.0,                // yaw of the cinematic frame: its local +Z points to (sin h, 0, cos h); 0 = world +Z, 90 = +X, 180 = -Z
+  "drive_m": 18.0,                     // optional, van run-up (default 18); the van drives along local -X, the camera shoots from local -Z
+  "cam_scale": 1.0, "fov_add": 0.0,    // optional, tight sites: shrink the -Z lens distances, widen the lens
+  "notes": "free text",
+  "keep_clear": [{"name": "..", "center": [x,y,z], "size": [x,y,z], "yaw_deg": 180.0}]
+}]}
+```
+`heading_deg` for van_arrival: the heroes stand between the camera and the van, the van stands between the heroes and the building, so `heading` points from the line-up to the building behind the van (level_01: museum to the north, -Z, heading 180). The van drives in along local -X, i.e. along world `(-cos h, 0, sin h)` (level_01: east).
+
+**Authoring a new anchor**
+1. Find open ground: `anchor_probe.tscn -- --level=<id> --scan --box=xmin,xmax,zmin,zmax [--h=180]` (windowed, or headless for colliders only) lists the spots whose van lane (6 x 3 m, run-up), line-up (8 m) and lens spheres are clear of static collision and decor AABBs, ranked by number of blockers (`--map` prints a top-down collision map, `--big` lists big meshes).
+2. Add the entry, then run `level_cine.tscn -- --test --level=<id>`: it asserts the anchor path, no isolated stage, no search, no muted level light, at most 3 added shadowless lights, and that van, crew and lens never touch level collision or decor AABBs (every 0.1 s). Adjust position, `drive_m`, `cam_scale`, `fov_add` until PASS, then shoot stills (`--out=`) and look.
+3. Whatever blocks you and cannot move: do not edit the dressers (the props thread owns them). List the boxes in `keep_clear` (world coordinates) and mirror them in `docs/CINE_KEEP_CLEAR.md`; the test checks the boxes are empty today.
+
+**Keep-clear rule.** Every box in `keep_clear` must stay free of colliders and decor meshes. Dressers read them with `CineStage.keep_clear_boxes(anchor["data"])` or straight from the JSON and treat them like `avoid_rects`. Currently authored: level_01 (16.5, 0, 52.4) and level_00 (62, 0, 42.4), no existing prop collides (`docs/CINE_KEEP_CLEAR.md`). Only `van_arrival` has anchors; the other four cinematics already look theirs up (`anchor_id()`) and use the same frame as a supplied `origin` (see the table), so adding an entry is enough.
 
 ## Hookup, one line each
 
@@ -86,7 +110,7 @@ No volumetric fog, SSAO or SSR is added. With an `origin` the level's own enviro
 
 | Cinematic | Lights it adds | Shadow casters among them |
 |---|---|---|
-| van_arrival | 4 | 0 |
+| van_arrival | 4 (3 in a level: the cabin lamp is off) | 0 |
 | vault_reveal | 2 | 0 |
 | collapse_cine | 4 | 0 |
 | escape_cine | 4 | 0 |

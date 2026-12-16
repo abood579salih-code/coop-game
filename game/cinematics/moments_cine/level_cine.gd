@@ -138,7 +138,10 @@ func _run_level(lv: String, out: String, times: Array[float], test: bool, which:
 		_fails += 1
 		return
 	c._tween.kill() # scrub by hand
-	print(lv, ": standalone=", c.standalone, " origin=", c.global_position, " hud_hidden=", _hud_hidden(hud))
+	print(lv, ": mode=", c.stage_mode, " standalone=", c.standalone, " origin=", c.global_position, " hud_hidden=", _hud_hidden(hud), " decor aabbs near=", c._decor.size())
+	var authored: Dictionary = CineStage.anchor_for(lv, "van_arrival")
+	if test and not authored.is_empty():
+		_check_anchor(lv, c, authored)
 	if out != "":
 		DirAccess.make_dir_recursive_absolute(out)
 		for t: float in times:
@@ -179,6 +182,40 @@ func _run_level(lv: String, out: String, times: Array[float], test: bool, which:
 	hud.queue_free()
 	world.queue_free()
 	await get_tree().process_frame
+
+
+## The anchor path is taken: no search, no isolated stage, the real level lit as it is, at most 3 added lights.
+func _check_anchor(lv: String, c: CineMoment, authored: Dictionary) -> void:
+	_check(c.stage_mode == &"anchor", lv + ": stage_mode is anchor (got %s)" % c.stage_mode)
+	_check(not c.standalone, lv + ": not standalone")
+	_check(c._muted.is_empty(), lv + ": no level light muted")
+	_check(CineStage.last_tries == 0, lv + ": no stage search ran (%d tries)" % CineStage.last_tries)
+	_check(c.global_position.is_equal_approx((authored["xform"] as Transform3D).origin), lv + ": placed at the authored position")
+	_check(c.global_position.y < 100.0, lv + ": not on an isolated stage 500 m up")
+	_check(c.find_children("*", "DirectionalLight3D", true, false).is_empty() and c.get_node_or_null("Set") == null, lv + ": brought no sun or set of its own")
+	# the published keep-clear volumes are empty today (no collider, no decor AABB inside): the dresser must keep them so
+	var space: PhysicsDirectSpaceState3D = get_viewport().world_3d.direct_space_state
+	var decor: Array[AABB] = CineStage.decor_aabbs(get_tree().root)
+	var kc: Array = CineStage.keep_clear_boxes(authored["data"] as Dictionary)
+	_check(not kc.is_empty(), lv + ": anchor publishes keep_clear volumes")
+	for k: Array in kc:
+		var kxf: Transform3D = k[0] as Transform3D
+		var ksz: Vector3 = k[1] as Vector3
+		_check(not CineStage.box_blocked(space, kxf, ksz - Vector3(0.1, 0.1, 0.1)), lv + ": keep_clear %s holds a collider: %s" % [kxf.origin, CineStage.box_hit_name(space, kxf, ksz - Vector3(0.1, 0.1, 0.1))])
+		var kbb: AABB = CineStage.box_aabb(kxf, Vector3.ZERO, ksz - Vector3(0.1, 0.1, 0.1))
+		for dd: AABB in decor:
+			if dd.intersects(kbb):
+				_check(false, lv + ": keep_clear %s holds decor %s" % [kxf.origin, dd])
+				break
+	var lights: int = 0
+	for l: Node in c.find_children("*", "Light3D", true, false):
+		if (l as Light3D).visible and (l as Light3D).light_energy >= 0.0 and not (l as Light3D).shadow_enabled:
+			lights += 1
+		_check(not (l as Light3D).shadow_enabled, lv + ": added light has no shadow")
+	_check(lights <= 3, lv + ": at most 3 added lights (%d)" % lights)
+	for dl: Node in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
+		if not c.is_ancestor_of(dl):
+			_check((dl as DirectionalLight3D).visible, lv + ": level sun still on")
 
 
 func _hud_hidden(hud: Node) -> bool:

@@ -17,6 +17,10 @@ func check(c: CineMoment, cam_only: bool = false) -> Array[String]:
 	var cp: Vector3 = c.cam.global_position
 	if CineStage.sphere_blocked(space, cp, 0.2):
 		errs.append("camera inside level collision at %s" % cp)
+	for d: AABB in c._decor:
+		if d.grow(0.02).has_point(cp):
+			errs.append("camera inside decor %s" % d)
+			break
 	if cam_only:
 		return errs
 	var vb: AABB = AABB()
@@ -31,12 +35,21 @@ func check(c: CineMoment, cam_only: bool = false) -> Array[String]:
 		oxf.origin += oxf.basis.y * 0.15 # lift the bottom a hand off the road (tyres and arch lips touch it by design)
 		if CineStage.box_blocked(space, oxf, osz):
 			errs.append("van intersects level collision: " + CineStage.box_hit_name(space, oxf, osz))
+		var vdb: AABB = CineStage.box_aabb(ob[0] as Transform3D, Vector3.ZERO, (ob[1] as Vector3) - Vector3(0.24, 0.3, 0.24))
+		for d: AABB in c._decor:
+			if d.intersects(vdb):
+				errs.append("van intersects decor %s" % d)
+				break
 	for a: CineKit.Actor in crew:
 		var ab: AABB = CineKit.actor_aabb(a)
 		if ab.grow(0.05).has_point(cp):
 			errs.append("camera inside crew %d" % a.index)
 		if CineStage.box_blocked(space, Transform3D(Basis.IDENTITY, ab.get_center() + Vector3(0, 0.1, 0)), Vector3(0.6, maxf(ab.size.y - 0.4, 0.1), 0.6)):
 			errs.append("crew %d intersects level collision at %s" % [a.index, a.global_position])
+		for d: AABB in c._decor:
+			if d.intersects(ab.grow(-0.1)):
+				errs.append("crew %d intersects decor %s" % [a.index, d])
+				break
 		if van != null and ab.intersects(vb):
 			errs.append("crew %d intersects the van body (%s vs %s)" % [a.index, ab, vb])
 		for b: CineKit.Actor in crew:

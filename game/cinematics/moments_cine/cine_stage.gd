@@ -158,6 +158,129 @@ static func footprint_clear(space: PhysicsDirectSpaceState3D, xf: Transform3D, s
 	return true
 
 
+## ---- authored anchors (anchors.json) --------------------------------------------------------------------------------------
+const ANCHORS_PATH: String = "res://cinematics/moments_cine/anchors.json"
+static var _anchor_cache: Dictionary = {}
+
+
+## All authored anchors: level_id -> Array of {id, position [x,y,z], heading_deg, notes, keep_clear: [{center, size, yaw_deg}], drive_m?}.
+static func anchors() -> Dictionary:
+	if _anchor_cache.is_empty() and FileAccess.file_exists(ANCHORS_PATH):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(ANCHORS_PATH))
+		if parsed is Dictionary:
+			for k: String in (parsed as Dictionary):
+				if not k.begins_with("_"):
+					_anchor_cache[k] = (parsed as Dictionary)[k]
+	return _anchor_cache
+
+
+## The authored anchor `id` for `level_id`, as {"xform": Transform3D, "data": Dictionary}, or {} if there is none.
+## Frame: origin = the authored position (ground), local +Z = heading_deg (Basis(UP, deg2rad(heading)): 0 = world +Z,
+## 90 = world +X, 180 = world -Z), i.e. the direction from the line-up to the van lane and the building behind it.
+static func anchor_for(level_id: String, id: String) -> Dictionary:
+	var list: Variant = anchors().get(level_id, [])
+	for a: Variant in list as Array:
+		var d: Dictionary = a as Dictionary
+		if String(d.get("id", "")) == id:
+			var p: Array = d["position"] as Array
+			return {"xform": Transform3D(Basis(Vector3.UP, deg_to_rad(float(d.get("heading_deg", 0.0)))), Vector3(float(p[0]), float(p[1]), float(p[2]))), "data": d}
+	return {}
+
+
+## World boxes of the keep-clear volumes of one anchor: Array of Transform3D + size pairs [xform, size].
+static func keep_clear_boxes(data: Dictionary) -> Array:
+	var out: Array = []
+	for k: Variant in data.get("keep_clear", []) as Array:
+		var d: Dictionary = k as Dictionary
+		var c: Array = d["center"] as Array
+		var sz: Array = d["size"] as Array
+		out.append([Transform3D(Basis(Vector3.UP, deg_to_rad(float(d.get("yaw_deg", 0.0)))), Vector3(float(c[0]), float(c[1]), float(c[2]))), Vector3(float(sz[0]), float(sz[1]), float(sz[2]))])
+	return out
+
+
+## World AABBs of visible decor that has no collider: every MultiMesh instance (trees, lamps, bollards) and every small
+## MeshInstance3D, from `root`, above knee height. Chunk meshes (PropBatcher, > 20 m) are covered by DecorCollision boxes in physics.
+static func decor_aabbs(root: Node) -> Array[AABB]:
+	var out: Array[AABB] = []
+	for n: Node in root.find_children("*", "VisualInstance3D", true, false):
+		if not (n as VisualInstance3D).is_visible_in_tree() or _in_cine(n):
+			continue
+		if n is MultiMeshInstance3D:
+			var mmi: MultiMeshInstance3D = n as MultiMeshInstance3D
+			if mmi.multimesh == null or mmi.multimesh.mesh == null:
+				continue
+			var ma: AABB = mmi.multimesh.mesh.get_aabb()
+			for i: int in mmi.multimesh.instance_count:
+				var bb: AABB = mmi.global_transform * mmi.multimesh.get_instance_transform(i) * ma
+				if bb.end.y > 0.4:
+					out.append(bb)
+		elif n is MeshInstance3D and (n as MeshInstance3D).mesh != null and not String(n.name).begins_with("Batch_"):
+			var bb2: AABB = (n as MeshInstance3D).global_transform * (n as MeshInstance3D).mesh.get_aabb()
+			var wall: bool = bb2.size.y > 3.0 and minf(bb2.size.x, bb2.size.z) < 2.0 and maxf(bb2.size.x, bb2.size.z) >= 20.0 # shop-row trim, facade strips
+			if bb2.end.y > 0.4 and bb2.size.y > 0.1 and bb2.position.y > -1.0 and (wall or (bb2.size.x < 20.0 and bb2.size.z < 20.0)):
+				out.append(bb2)
+	return out
+
+
+static func _in_cine(n: Node) -> bool:
+	var p: Node = n.get_parent()
+	while p != null:
+		if p is CineMoment:
+			return true
+		p = p.get_parent()
+	return false
+
+
+## decor_aabbs() within `radius` m (xz) of `at`.
+static func decor_near(root: Node, at: Vector3, radius: float) -> Array[AABB]:
+	var out: Array[AABB] = []
+	for bb: AABB in decor_aabbs(root):
+		var c: Vector3 = bb.get_center()
+		var dx: float = maxf(absf(c.x - at.x) - bb.size.x * 0.5, 0.0)
+		var dz: float = maxf(absf(c.z - at.z) - bb.size.z * 0.5, 0.0)
+		if dx * dx + dz * dz < radius * radius:
+			out.append(bb)
+	return out
+
+
+## World AABB of a local box (xf * [centre, size]), grown by `m`.
+static func box_aabb(xf: Transform3D, centre: Vector3, size: Vector3, m: float = 0.0) -> AABB:
+	var c: Transform3D = Transform3D(xf.basis, xf * centre)
+	var bb: AABB = AABB(c * (-size * 0.5), Vector3.ZERO)
+	for i: int in 8:
+		bb = bb.expand(c * (Vector3(size.x if (i & 1) != 0 else -size.x, size.y if (i & 2) != 0 else -size.y, size.z if (i & 4) != 0 else -size.z) * 0.5))
+	return bb.grow(m)
+
+
+## Names of the footprint tests that fail at `xf` for `spec` (physics incl. decor colliders, plus decor AABBs). Empty = clear.
+static func footprint_report(space: PhysicsDirectSpaceState3D, xf: Transform3D, spec: Dictionary, decor: Array[AABB]) -> Array[String]:
+	var bad: Array[String] = []
+	var i: int = 0
+	for bx: Variant in spec.get("boxes", []):
+		var b: Array = bx as Array
+		if box_blocked(space, Transform3D(xf.basis, xf * (b[0] as Vector3)), b[1] as Vector3):
+			bad.append("box%d collider %s" % [i, box_hit_name(space, Transform3D(xf.basis, xf * (b[0] as Vector3)), b[1] as Vector3)])
+		var bb: AABB = box_aabb(xf, b[0] as Vector3, b[1] as Vector3)
+		for d: AABB in decor:
+			if d.intersects(bb):
+				bad.append("box%d decor %s" % [i, d])
+				break
+		i += 1
+	for cp: Variant in spec.get("cam_spheres", []):
+		var wp: Vector3 = xf * (cp as Vector3)
+		if sphere_blocked(space, wp, 1.1):
+			bad.append("lens sphere at %s" % wp)
+		for d: AABB in decor:
+			if d.grow(0.6).has_point(wp):
+				bad.append("lens in decor %s" % d)
+				break
+	for fp: Variant in spec.get("flat", []):
+		var g: Variant = ground(space, xf * (fp as Vector3))
+		if g == null or absf((g as Vector3).y - xf.origin.y) > 0.3:
+			bad.append("ground not flat at %s" % (xf * (fp as Vector3)))
+	return bad
+
+
 ## The decision. spec empty = "do not search, go isolated when in a level".
 static func choose(n: Node3D, spec: Dictionary) -> Dictionary:
 	var space: PhysicsDirectSpaceState3D = space_of(n)

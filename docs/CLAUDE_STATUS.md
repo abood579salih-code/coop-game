@@ -77,5 +77,6 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | `gpt/030-character-design-meshy-refs` (TODO, do next) | 030 · Design + Meshy reference images for all non-crew characters (guards, villains, NPCs); person uploads to Meshy | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |
 | `gpt/002-big-guy-model` | 002 · Big Guy suit | DONE (PR #32) |
 | 2026-12-16 | Make level 1 guards and stealth readable | World-space vision cones, suspicion meter, GuardEyes wiring, first catch = alarm 1, chase speed 7.2, crouch noise | `game/ai/`, guard data in level_01.json, `game/tests/test_guard_tells.gd` | PR open |
+| 2026-12-16 | Craft CAPERS visual identity and big moments | Van arrival plays in the real street: authored anchors (`anchors.json`), CineStage uses them before any search/isolated stage, keep-clear volumes for the props thread (`docs/CINE_KEEP_CLEAR.md`), in-level test asserts anchor path + no clipping vs collision and decor | `game/cinematics/moments_cine/`, `docs/CINE_KEEP_CLEAR.md` | done, not committed |
 
 Main branch: `claude/project-thread-ruot4w`.

@@ -29,6 +29,10 @@ var _flash: OmniLight3D
 var _fill: OmniLight3D
 
 
+func anchor_id() -> String:
+	return "escape"
+
+
 func _init() -> void:
 	duration = 8.0
 

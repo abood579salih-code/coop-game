@@ -39,6 +39,10 @@ func _init() -> void:
 	card_y = 0.27 # the crane shot has the heroes in the lower third: the title goes up on the museum
 
 
+func anchor_id() -> String:
+	return "van_arrival"
+
+
 ## Local frame: origin = middle of the line-up on the ground, +Z towards the van lane and the building behind it.
 func stage_spec() -> Dictionary:
 	return {
@@ -51,14 +55,14 @@ func stage_spec() -> Dictionary:
 			[Vector3(1, 1.2, VAN_Z), Vector3(-7.4, 0.5, 5.6)], [Vector3(0, 1.2, 0.6), Vector3(0, 0.4, -5.2)],
 			[Vector3(0, 1.2, 0.6), Vector3(-5.0, 1.4, -3.0)], [Vector3(0, 1.2, 1.5), Vector3(5.2, 4.6, -6.4)],
 		],
-		"cam_spheres": [Vector3(-7.4, 0.5, 5.6), Vector3(0, 0.4, -5.2), Vector3(-5.0, 1.4, -3.0), Vector3(5.2, 4.6, -6.4)], # no wall or car beside the lens
+		"cam_spheres": [Vector3(-7.4, 0.5, 5.6), Vector3(0, 0.4, -5.2), Vector3(-5.0, 1.4, -3.0), Vector3(5.2, 4.6, -6.4), Vector3(4.6, 6.2, -8.0)], # no wall or car beside the lens
 		"sky": [Vector3(0, 0.5, 0), Vector3(0, 0.5, VAN_Z)], "sky_h": 9.0,
 		"backdrop": [Vector3(0, 2.0, VAN_Z), Vector3(0, 0, 1), 4.5, 45.0], # a building behind the van
 	}
 
 
 func _build() -> void:
-	_drive = DRIVE_STREET if standalone else DRIVE_LEVEL
+	_drive = DRIVE_STREET if standalone else float(anchor.get("drive_m", DRIVE_LEVEL))
 	if standalone:
 		var set_: Dictionary = CineSets.street(self, false)
 		cam.environment = set_["env"]
@@ -68,6 +72,8 @@ func _build() -> void:
 		root.rotation.y = PI
 		root.position = Vector3(0, 0, 2.0)
 	van = CineVan.make(self, 1.0)
+	if not standalone:
+		van._cabin.visible = false # in the real level: three fill lights only (headlamps, rim, key)
 	var order: Array = targets.get("crew", [2, 0, 1, 3])
 	for i: int in 4:
 		var a: CineKit.Actor = CineKit.Actor.make(self, int(order[i % order.size()]))
@@ -116,7 +122,7 @@ func _van_pos(t: float) -> Vector3:
 func _place_lineup() -> void:
 	_land.clear()
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-	var shared: bool = stage_mode == &"level" or stage_mode == &"supplied"
+	var shared: bool = stage_mode == &"level" or stage_mode == &"supplied" or stage_mode == &"anchor"
 	var vb: Transform3D = global_transform * Transform3D(Basis(Vector3.UP, PI + 0.07), Vector3(0, 1.45, VAN_Z))
 	var van_box: AABB = AABB(vb * Vector3(-3.1, -1.45, -1.45), Vector3.ZERO)
 	for c: int in 8:
@@ -181,7 +187,8 @@ func _shot(t: float) -> void:
 	var c: Vector3 = Vector3(0, 1.15, 0.6)
 	var ob: float = CineKit.smooth(CineKit.seg(t, 2.1, 4.7))
 	var ang: float = lerpf(PI + 0.95, PI, ob)
-	var b_pos: Vector3 = CineKit.orbit(c, lerpf(6.2, 5.6, ob), lerpf(0.2, -0.85, ob), ang)
+	var ks: float = float(anchor.get("cam_scale", 1.0)) # tight sites (level_00 car park): the -Z lens distances shrink
+	var b_pos: Vector3 = CineKit.orbit(c, lerpf(6.2, 5.6, ob) * ks, lerpf(0.2, -0.85, ob), ang)
 	var b_tgt: Vector3 = Vector3(0, lerpf(1.25, 1.35, ob), lerpf(1.6, 0.0, ob))
 	if t < 1.7:
 		CineKit.look(cam, a_pos, a_tgt, -3.0, lerpf(34.0, 44.0, CineKit.seg(t, 0.0, 1.7)))
@@ -194,7 +201,8 @@ func _shot(t: float) -> void:
 	else:
 		# crane up and back on the hero side: heroes below, the van and the lit museum rising behind them
 		var r: float = CineKit.ease_out(CineKit.seg(t, 6.15, duration), 2.0)
-		CineKit.look(cam, Vector3(5.2 - 0.6 * r, 4.6 + 1.6 * r, -6.4 - 1.6 * r), Vector3(-0.6, 1.2 + 0.4 * r, 3.2), 0.0, lerpf(50.0, 46.0, r))
+		CineKit.look(cam, Vector3((5.2 - 0.6 * r) * ks, 4.6 + 1.6 * r, (-6.4 - 1.6 * r) * ks), Vector3(-0.6, 1.2 + 0.4 * r, 3.2), 0.0, lerpf(50.0, 46.0, r))
+	cam.fov += float(anchor.get("fov_add", 0.0)) # tight sites: a wider lens instead of a lens inside the wall
 	for i: int in _search.size():
 		_search[i].rotation = Vector3(2.25 + 0.2 * sin(t * 0.7 + i * 2.0), (0.5 if i == 0 else -0.5) + 0.45 * sin(t * 0.5 + i * 1.7), 0)
 	_rain.evaluate(t, Vector3(cam.position.x, 0, cam.position.z + 2.0))

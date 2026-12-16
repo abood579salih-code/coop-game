@@ -30,7 +30,9 @@ signal caption(text: String)
 @export var hide_game_ui: bool = true
 ## Keep the lens out of walls, the van and the crew (CineKit.safe_camera_pos), tested every frame.
 @export var safe_camera: bool = true
-## When no `origin` is handed in and a level is loaded: look for open ground in the level (stage_spec) or go isolated.
+## Look up an authored anchor (anchors.json, see CineStage) when no `origin` is handed in. false = skip anchors.
+@export var use_anchor: bool = true
+## When no `origin` is handed in and a level is loaded (and has no authored anchor): look for open ground in the level (stage_spec) or go isolated.
 ## false = always isolated in a level. Only the van arrival searches by default; the others carry their own set pieces.
 @export var search_level: bool = false
 
@@ -46,8 +48,12 @@ var title: CineKit.TitleCard
 ## Where the title card sits (fraction of the screen height; 0.77 = lower third). Set it in _init / _build.
 var card_y: float = 0.77
 ## How the stage was chosen: &"supplied" (origin handed in), &"level" (open ground found in the level),
-## &"isolated" (own stage far above the level), &"preview" (no level loaded, plays where it stands).
+## &"isolated" (own stage far above the level), &"anchor" (authored anchors.json spot in the real level), &"preview" (no level loaded, plays where it stands).
 var stage_mode: StringName = &"preview"
+## The authored anchor used (anchors.json entry: id, position, heading_deg, notes, keep_clear, drive_m?), {} if none.
+var anchor: Dictionary = {}
+## Decor AABBs near an anchored stage (trees, lamps, shop-row trim ...): the lens is kept out of them too.
+var _decor: Array[AABB] = []
 
 var _prev_cam: Camera3D
 var _ts: CineKit.TimeScale
@@ -77,7 +83,17 @@ func prepare(t: Dictionary = {}) -> void:
 		stage_mode = &"supplied"
 	if not _built:
 		_built = true
-		if not t.has("origin") and is_inside_tree():
+		var an: Dictionary = {}
+		if not t.has("origin") and is_inside_tree() and use_anchor and bool(t.get("anchor", true)) and anchor_id() != "":
+			an = CineStage.anchor_for(Game.level_name, anchor_id())
+		if not an.is_empty():
+			# authored anchor: play in the real level exactly there (no search, no isolated stage)
+			anchor = an["data"] as Dictionary
+			global_transform = an["xform"] as Transform3D
+			stage_mode = &"anchor"
+			standalone = false
+			_decor = CineStage.decor_near(get_tree().root, global_position, 45.0)
+		elif not t.has("origin") and is_inside_tree():
 			var st: Dictionary = CineStage.choose(self, stage_spec() if search_level else {})
 			stage_mode = st["mode"]
 			if stage_mode != &"preview":
@@ -172,15 +188,20 @@ func _keep_lens_clear() -> void:
 		cam.global_position = p
 
 
-## World AABBs the lens must stay out of: the van and every visible crew actor that is a direct child.
+## World AABBs the lens must stay out of: the van and every visible crew actor that is a direct child (+ decor near an anchor).
 func cam_avoid() -> Array[AABB]:
-	var out: Array[AABB] = []
+	var out: Array[AABB] = _decor.duplicate()
 	for c: Node in get_children():
 		if c is CineVan:
 			out.append((c as CineVan).solid_aabb())
 		elif c is CineKit.Actor and (c as CineKit.Actor).visible:
 			out.append(CineKit.actor_aabb(c as Node3D))
 	return out
+
+
+## Id of this cinematic's authored anchor in anchors.json ("" = it has none). Overridden per cinematic.
+func anchor_id() -> String:
+	return ""
 
 
 ## Footprint the stage search must find clear (local frame: origin on the ground, y up). Keys: boxes [[centre, size]],
