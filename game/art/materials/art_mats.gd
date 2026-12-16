@@ -9,16 +9,19 @@ const TEX_DIR: String = "res://art/textures/"
 
 ## name -> {tex, meters, tint, metallic, rough (multiplier), normal (scale), rim, emission...}
 const DEFS: Dictionary = {
-	"marble": {"tex": "marble_tile", "meters": 1.2, "rough": 1.0, "normal": 0.8},
+	"marble": {"tex": "marble_tile", "meters": 1.2, "rough": 1.0, "normal": 0.8, "grime": 7.0},
 	"marble_white": {"tex": "marble_white", "meters": 2.4, "rough": 1.0, "normal": 0.4},
 	"marble_black": {"tex": "marble_black", "meters": 2.4, "rough": 1.0, "normal": 0.4},
-	"terrazzo": {"tex": "terrazzo", "meters": 1.2, "rough": 1.0, "normal": 0.5},
-	"wood": {"tex": "wood_panel", "meters": 1.7, "rough": 1.0, "normal": 1.0, "tint": Color(1.1, 1.0, 0.95)},
+	# lobby / gift shop floor: CC0 herringbone parquet (Poly Haven), polished, with a wear layer
+	"terrazzo": {"tex": "parquet", "meters": 2.6, "rough": 0.8, "normal": 0.9, "tint": Color(1.1, 1.04, 1.0), "grime": 9.0},
+	# dado, benches, partitions: CC0 dark panelled mahogany (Poly Haven)
+	"wood": {"tex": "panelwood", "meters": 3.0, "rough": 1.0, "normal": 1.1, "tint": Color(2.4, 2.0, 1.8)},
+	"door_wood": {"tex": "door_planks", "meters": 1.2, "rough": 1.0, "normal": 1.0, "tint": Color(3.2, 1.9, 1.3)},
 	"wallpaper": {"tex": "wallpaper", "meters": 2.0, "rough": 1.0, "normal": 1.0},
 	"wallpaper_navy": {"tex": "wallpaper", "meters": 2.0, "rough": 1.0, "normal": 1.0, "tint": Color(0.45, 0.62, 1.15)},
-	"plaster": {"tex": "plaster", "meters": 3.0, "rough": 1.0, "normal": 0.6, "tint": Color(1.0, 0.94, 0.84)},
-	"plaster_dark": {"tex": "plaster", "meters": 3.0, "rough": 1.0, "normal": 0.6, "tint": Color(0.5, 0.5, 0.56)},
-	"concrete": {"tex": "concrete", "meters": 2.0, "rough": 1.0, "normal": 1.0},
+	"plaster": {"tex": "plaster_wall", "meters": 2.6, "rough": 1.0, "normal": 0.9, "tint": Color(1.4, 1.25, 1.05), "grime": 8.0},
+	"plaster_dark": {"tex": "plaster_wall", "meters": 2.6, "rough": 1.0, "normal": 0.9, "tint": Color(0.7, 0.7, 0.78), "grime": 8.0},
+	"concrete": {"tex": "concrete_floor", "meters": 2.4, "rough": 1.0, "normal": 1.0, "tint": Color(0.8, 0.84, 0.95), "grime": 7.0},
 	"concrete_dark": {"tex": "concrete", "meters": 2.0, "rough": 1.0, "normal": 1.0, "tint": Color(0.55, 0.57, 0.62)},
 	"brick": {"tex": "brick", "meters": 1.5, "rough": 1.0, "normal": 1.2},
 	"brick_navy": {"tex": "brick", "meters": 1.5, "rough": 1.0, "normal": 1.2, "tint": Color(0.55, 0.62, 0.95)},
@@ -33,10 +36,10 @@ const DEFS: Dictionary = {
 	"steel_floor": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.65, "tint": Color(0.6, 0.66, 0.78)},
 	"brass": {"tex": "brass", "meters": 0.5, "rough": 1.0, "normal": 0.6, "metallic": 1.0},
 	"velvet": {"tex": "velvet", "meters": 0.5, "rough": 1.0, "normal": 0.5, "rim": 0.8},
-	"carpet": {"tex": "carpet", "meters": 2.0, "rough": 1.0, "normal": 0.6},
+	"carpet": {"tex": "carpet_dirty", "meters": 1.6, "rough": 1.0, "normal": 0.9, "tint": Color(2.6, 2.6, 2.8), "grime": 6.0},
 	"carpet_red": {"tex": "carpet", "meters": 2.0, "rough": 1.0, "normal": 0.6, "tint": Color(2.3, 0.35, 0.4)},
 	"bark": {"tex": "gravel", "meters": 0.7, "rough": 1.0, "normal": 1.6, "tint": Color(0.30, 0.23, 0.20)},
-	"gravel": {"tex": "gravel", "meters": 1.5, "rough": 1.0, "normal": 1.2},
+	"gravel": {"tex": "tar_gravel", "meters": 2.2, "rough": 1.0, "normal": 1.2, "tint": Color(1.5, 1.5, 1.55)},
 	"painted_navy": {"tex": "painted_metal", "meters": 1.5, "rough": 1.0, "normal": 0.8, "tint": Color("1b2b5c"), "metallic": 0.35},
 	"painted_gold": {"tex": "painted_metal", "meters": 1.5, "rough": 1.0, "normal": 0.8, "tint": Color("e0a800"), "metallic": 0.4},
 	"painted_red": {"tex": "painted_metal", "meters": 1.5, "rough": 1.0, "normal": 0.8, "tint": Color("c93040"), "metallic": 0.4},
@@ -99,6 +102,17 @@ static func _build_textured(mat_name: String, d: Dictionary) -> StandardMaterial
 	m.uv1_triplanar_sharpness = 6.0
 	m.uv1_scale = Vector3.ONE / float(d["meters"])
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if d.has("grime"):
+		# low-frequency macro variation: a soft multiply layer at a much larger scale than the base texture, so the base
+		# repeat is not readable. UV2 triplanar in world space (the merged meshes carry no UVs).
+		m.detail_enabled = true
+		m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+		m.detail_albedo = _tex("grime_detail")
+		m.uv2_triplanar = true
+		m.uv2_world_triplanar = true
+		m.uv2_scale = Vector3.ONE / float(d["grime"])
+		m.detail_mask = null
 	if d.has("rim"):
 		m.rim_enabled = true
 		m.rim = float(d["rim"])
