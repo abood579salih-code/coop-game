@@ -14,6 +14,7 @@ var _icon: TextureRect
 var _arrow: TextureRect
 var _dist: Label
 var _kind: String = ""
+var _pulsing: bool = false ## the lost-player rescue ladder is pulsing the marker
 var _local: Player
 var _objectives: Objectives
 ## Demo hook (gallery): {target: Node3D, kind}
@@ -123,6 +124,15 @@ func _process(_delta: float) -> void:
 	_arrow.visible = not on_screen
 	_marker.position = pos
 	_dist.text = "%d m" % roundi(dist)
+	if _objectives != null and is_instance_valid(_objectives):
+		if kind == "goal" and _objectives.primary_note != "":
+			_dist.text += "\n" + _objectives.primary_note
+		if _objectives.rescue_tier >= 1 and kind == "goal":
+			_pulsing = true
+			_marker.scale = Vector2.ONE * (1.0 + 0.18 * sin(Time.get_ticks_msec() * 0.008))
+		elif _pulsing:
+			_pulsing = false
+			_marker.scale = Vector2.ONE
 	_dist.position = Vector2(-60, 26)
 	var a: float = 1.0
 	if dist < 3.0 or (on_screen and dist < 6.0 and kind == "goal"):
