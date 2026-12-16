@@ -15,6 +15,11 @@ var max_alarm: int = 3
 ## Guard id -> world position: on GETAWAY these guards walk to their post and stand alert there instead of running to the vault.
 var posts: Dictionary = {}
 
+## Set by use_monologue (host): the interactive catch scene. null = a catch goes straight to the cell / knockout.
+var monologue: Monologue = null
+var villain_id: String = ""
+var villain_traits: Array = []
+
 var _log_accum: float = 0.0
 
 
@@ -84,16 +89,53 @@ func _on_spotted(guard_id: StringName, peer_id: int) -> void:
 func _on_caught(guard_id: StringName, peer_id: int) -> void:
 	Log.event("guard_caught", {"name": "Guard_%s" % guard_id, "id": peer_id})
 	Game.stat_add("caught")
+	var p: Player = _player(peer_id)
+	if p != null and not p.caged and not p.knocked_out:
+		if monologue != null:
+			monologue.start(peer_id, villain_id, villain_traits) # refused / busy runs _catch_outcome at once
+		else:
+			_catch_outcome(peer_id, "caught")
+	raise_alarm(mini(maxi(Game.alarm_level + 1, 2), max_alarm))
+
+
+## What a catch finally costs the hero: the holding cell when the level has one (the jar is for knockouts, not catches),
+## else a knockout. Runs straight away without a Monologue, or when his patience runs out.
+func _catch_outcome(peer_id: int, _reason: String) -> void:
+	var p: Player = _player(peer_id)
+	if p == null:
+		return
+	if HoldingCells.has_cells(get_tree()):
+		if not p.caged:
+			p.send_to_cell(HoldingCells.slot_position(get_tree()))
+			get_tree().call_group(HoldingCells.BARS_GROUP, &"close_bars")
+	else:
+		p.knock_out()
+
+
+func _player(peer_id: int) -> Player:
 	for n: Node in get_tree().get_nodes_in_group(&"players"):
 		var p: Player = n as Player
 		if p != null and p.peer_id == peer_id:
-			if HoldingCells.has_cells(get_tree()):
-				if not p.caged and not p.knocked_out:
-					p.send_to_cell(HoldingCells.slot_position(get_tree()))
-					get_tree().call_group(HoldingCells.BARS_GROUP, &"close_bars")
-			else:
-				p.knock_out()
-	raise_alarm(mini(maxi(Game.alarm_level + 1, 2), max_alarm))
+			return p
+	return null
+
+
+## Host: a catch starts THE MONOLOGUE (game/monologue/) instead of going to the cell at once. While it runs, guards near
+## the stage cannot see heroes (target flag HIDDEN); when the patience runs out the hero gets the normal outcome.
+func use_monologue(m: Monologue, p_villain_id: String, p_traits: Array) -> void:
+	monologue = m
+	villain_id = p_villain_id
+	villain_traits = p_traits
+	m.outcome = _catch_outcome
+	var base: Callable = manager.target_provider
+	manager.target_provider = func() -> Array:
+		var out: Array = base.call()
+		if m.active:
+			for t: GuardTarget in out:
+				if m.distracted_near(t.pos):
+					t.flags |= GuardTarget.HIDDEN
+					t.refresh()
+		return out
 
 
 func _on_phase(p: Game.Phase) -> void:
