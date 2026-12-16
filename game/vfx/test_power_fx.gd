@@ -92,6 +92,13 @@ func _run() -> void:
 	dfx.erase_group([cell], 0.1, func() -> void: done[0] = true)
 	await create_timer(0.3).timeout
 	_check(done[0], "doodle erase_group calls back")
+	# swap: wind-up (2 x 6 particles) now, poofs + arc after 0.12 s; peak stays inside the budget
+	var swap_before: int = _count_particles(stage)
+	PFx.play(p, &"swap_vfx", Vector3(0, 1.2, 0), Vector3(0, 1.2, -4))
+	var windups: int = _count_particles(stage) - swap_before
+	_check(windups == 12, "swap wind-up spawns 2 x 6 particles before the poof (%d)" % windups)
+	await create_timer(0.2).timeout
+	_check(_count_particles(stage) - swap_before <= 12 + 24 + 12, "swap peak particles within budget")
 	# helper sanity
 	var w: PowerVFX = PowerVFX.windup(stage, Vector3.ZERO, Color.RED)
 	_check(w != null and _count_particles(w) <= 8, "windup stays inside the particle budget")

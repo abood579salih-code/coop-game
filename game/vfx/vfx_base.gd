@@ -131,7 +131,7 @@ static func fade_ramp(c: Color, c_end: Color = Color(1, 1, 1, 0)) -> GradientTex
 
 ## Shared helper: flat ground ring that expands from 0 to `radius` over `time`.
 ## Each call makes its own material because progress is animated per instance.
-func burst_ring(radius: float, time: float, color: Color, segments: float = 0.0, y: float = 0.05) -> void:
+func burst_ring(radius: float, time: float, color: Color, segments: float = 0.0, y: float = 0.05, thickness: float = 0.12, fade_start: float = 0.0, gain: float = 2.0, trans: Tween.TransitionType = Tween.TRANS_CUBIC) -> void:
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	var plane: PlaneMesh = PlaneMesh.new()
 	plane.size = Vector2(radius * 2.0, radius * 2.0)
@@ -141,11 +141,14 @@ func burst_ring(radius: float, time: float, color: Color, segments: float = 0.0,
 	m.shader = preload("res://vfx/shaders/ring.gdshader")
 	m.set_shader_parameter("tint", color)
 	m.set_shader_parameter("segments", segments)
+	m.set_shader_parameter("thickness", thickness)
+	m.set_shader_parameter("fade_start", fade_start)
+	m.set_shader_parameter("gain", gain)
 	mi.material_override = m
 	mi.position.y = y
 	add_child(mi)
 	var tw: Tween = create_tween()
-	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, time).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, time).set_ease(Tween.EASE_OUT).set_trans(trans)
 	tw.tween_callback(mi.queue_free)
 
 

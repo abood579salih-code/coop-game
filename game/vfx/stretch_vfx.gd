@@ -5,7 +5,13 @@ extends PowerVFX
 ## play(color) at the moment of release/snap: the arm wobbles, speed lines and a "boing" ring at the hand.
 ## The effect node itself can sit anywhere (e.g. as a child of the player).
 
+const ARM_RADIUS: float = 0.26 ## was 0.13: reads at 8-10 m
+const HAND_RADIUS: float = 0.42
+const BOING_SIZE: float = 3.2 ## boing ring plane size in metres (was 1.2)
+
 var _arm: MeshInstance3D
+var _hand_mi: MeshInstance3D
+var _hand_mat: ShaderMaterial
 var _mat: ShaderMaterial
 var _hand: Vector3 = Vector3.ZERO
 var _wobble: float = 0.0
@@ -14,8 +20,8 @@ var _wobble: float = 0.0
 func _ready() -> void:
 	lifetime = 0.8
 	var cyl: CylinderMesh = CylinderMesh.new()
-	cyl.top_radius = 0.13
-	cyl.bottom_radius = 0.13
+	cyl.top_radius = ARM_RADIUS
+	cyl.bottom_radius = ARM_RADIUS
 	cyl.height = 1.0
 	cyl.radial_segments = 8
 	cyl.rings = 12
@@ -42,11 +48,28 @@ func _ready() -> void:
 	_arm.top_level = true
 	_arm.visible = false
 	add_child(_arm)
+	# fat rubber glove at the end of the arm
+	var sph: SphereMesh = SphereMesh.new()
+	sph.radius = HAND_RADIUS
+	sph.height = HAND_RADIUS * 2.0
+	sph.radial_segments = 16
+	sph.rings = 8
+	_hand_mi = MeshInstance3D.new()
+	_hand_mi.mesh = sph
+	_hand_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hand_mat = ShaderMaterial.new()
+	_hand_mat.shader = _mat.shader
+	_hand_mat.set_shader_parameter("limb", 0.0)
+	_hand_mi.material_override = _hand_mat
+	_hand_mi.top_level = true
+	_hand_mi.visible = false
+	add_child(_hand_mi)
 	set_process(false)
 
 
 func set_endpoints(from: Vector3, to: Vector3) -> void:
 	_hand = to
+	_hand_mi.global_position = to
 	var d: Vector3 = to - from
 	var length: float = maxf(d.length(), 0.01)
 	var basis_z: Vector3 = -d / length
@@ -57,7 +80,9 @@ func set_endpoints(from: Vector3, to: Vector3) -> void:
 
 func _on_active_changed(on: bool) -> void:
 	_mat.set_shader_parameter("tint", tint)
+	_hand_mat.set_shader_parameter("tint", tint)
 	_arm.visible = on
+	_hand_mi.visible = on
 	set_process(on or _wobble > 0.0)
 
 
@@ -70,6 +95,7 @@ func play(color: Color = Color(0, 0, 0, 0)) -> void:
 
 func _on_play() -> void:
 	_mat.set_shader_parameter("tint", tint)
+	_hand_mat.set_shader_parameter("tint", tint)
 	_wobble = 1.0
 	set_process(true)
 	var at: Vector3 = to_local(_hand)
@@ -86,29 +112,36 @@ func _on_play() -> void:
 	pm.scale_max = 1.0
 	pm.color = Color(1, 1, 1, 1)
 	pm.color_ramp = fade_ramp(Color(1, 1, 1, 1))
-	var p: GPUParticles3D = burst(14, 0.3, pm, 0.1, true, at)
+	var p: GPUParticles3D = burst(14, 0.4, pm, 0.2, true, at)
 	get_tree().create_timer(0.6, false).timeout.connect(p.queue_free)
-	var ring_holder: Node3D = Node3D.new()
-	add_child(ring_holder)
-	ring_holder.position = at
-	ring_holder.rotation.x = PI * 0.5
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = Vector2(1.2, 1.2)
-	mi.mesh = plane
-	var m: ShaderMaterial = ShaderMaterial.new()
-	m.shader = preload("res://vfx/shaders/ring.gdshader")
-	m.set_shader_parameter("tint", tint)
-	m.set_shader_parameter("segments", 8.0)
-	mi.material_override = m
-	ring_holder.add_child(mi)
-	var tw: Tween = create_tween()
-	tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, 0.3)
-	tw.tween_callback(ring_holder.queue_free)
+	# boing rings: three crossed planes so one always faces the camera, whatever the angle
+	var tw: Tween = create_tween().set_parallel(true)
+	for rot: Vector3 in [Vector3(PI * 0.5, 0, 0), Vector3(0, 0, PI * 0.5), Vector3.ZERO]:
+		var ring_holder: Node3D = Node3D.new()
+		add_child(ring_holder)
+		ring_holder.position = at
+		ring_holder.rotation = rot
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		var plane: PlaneMesh = PlaneMesh.new()
+		plane.size = Vector2(BOING_SIZE, BOING_SIZE)
+		mi.mesh = plane
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m: ShaderMaterial = ShaderMaterial.new()
+		m.shader = preload("res://vfx/shaders/ring.gdshader")
+		m.set_shader_parameter("tint", tint.lerp(Color.WHITE, 0.35))
+		m.set_shader_parameter("segments", 8.0)
+		m.set_shader_parameter("thickness", 0.28)
+		m.set_shader_parameter("fade_start", 0.55) # holds, so it is still there a third of a second after the snap
+		m.set_shader_parameter("gain", 3.0)
+		mi.material_override = m
+		ring_holder.add_child(mi)
+		tw.tween_method(func(v: float) -> void: m.set_shader_parameter("progress", v), 0.0, 1.0, 0.5)
+		tw.tween_callback(ring_holder.queue_free).set_delay(0.5)
 
 
 func _process(delta: float) -> void:
 	_wobble = maxf(_wobble - delta * 1.6, 0.0)
 	_mat.set_shader_parameter("wobble", _wobble)
+	_hand_mi.scale = Vector3.ONE * (1.0 + 0.35 * _wobble * absf(sin(_wobble * 18.0))) # hand squishes on the snap
 	if _wobble <= 0.0 and not _active:
 		set_process(false)

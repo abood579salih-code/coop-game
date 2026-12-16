@@ -144,7 +144,12 @@ static func phase_changed(p: Player, on: bool) -> void:
 			fx.name = "PhaseFx"
 			p.add_child(fx)
 		fx.set_active(true)
-		fx.play(color_of(p.color_index))
+		# 0.12 s wind-up ring on enter, then the whoosh (the ghost shell itself shows at once; gameplay is untouched)
+		var pc: Color = color_of(p.color_index)
+		PowerVFX.windup(p.get_parent(), p.global_position, pc, 1.5, WINDUP)
+		p.get_tree().create_timer(WINDUP).timeout.connect(func() -> void:
+			if is_instance_valid(fx) and fx.is_inside_tree() and fx.is_active():
+				fx.play(pc))
 	elif fx != null:
 		fx.play(color_of(p.color_index)) # exit whoosh
 		fx.set_active(false)
@@ -162,7 +167,12 @@ static func play(p: Player, kind: StringName, a: Vector3, b: Vector3) -> void:
 	var color: Color = color_of(p.color_index)
 	match kind:
 		&"swap_vfx":
-			SwapVFX.play_swap(parent, a, b, color)
+			# 0.12 s wind-up flash + ring at BOTH ends, then poofs and arc (visual only: the teleport already happened)
+			PowerVFX.windup(parent, a, color, 1.5, WINDUP)
+			PowerVFX.windup(parent, b, color, 1.5, WINDUP)
+			p.get_tree().create_timer(WINDUP).timeout.connect(func() -> void:
+				if is_instance_valid(parent) and parent.is_inside_tree():
+					SwapVFX.play_swap(parent, a, b, color))
 			# the two swapped players stand at a and b: a light shake for whoever is near them
 			_shake(p, a, 0.18, 3.0, 9.0)
 			_shake(p, b, 0.18, 3.0, 9.0)
