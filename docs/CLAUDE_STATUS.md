@@ -52,6 +52,8 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | 2026-12-15 | Make CAPERS memorable overnight | Built Caper Awards, Monologue, display jar + pets, Phone Booth, villain traits + journal (PR #31). Wired into level 01 on 2026-12-16 (awards, jar, Monologue, traits; Phone Booth wired later the same day: atrium stair nook) | `game/campaign/`, `game/awards/`, `game/monologue/`, `game/jar/`, `game/phone_booth/`, `game/traits/` | Integrated on the main branch; rule in `docs/DECISIONS.md` |
 | 2026-12-16 | Review CAPERS levels and player flow | Design review of Level 01 + tutorial (flow, pacing, onboarding, co-op, stealth, powers); ranked fixes sent to main thread. Docs only | `docs/design/reviews/` | done (docs); fixes handed to main thread |
 
+| 2026-12-16 | Craft CAPERS visual identity and big moments | Title screen+logo (`game/cinematics/title/`), BUSTED/victory/newspaper screens (`game/screens/`) DONE on branch 8s45mx; now: look presets (`game/look/`), cinematics (`game/cinematics/`: van arrival, vault reveal, collapse/escape, slow-mo high-five), front-end flow (`game/frontend/`, `docs/FRONTEND_FLOW.md`, apply `game/frontend/patches/main_wiring.patch` to main.gd). Look presets+cinematics+frontend pushed. Never edits main-thread files; hookup lists in each README | `game/cinematics/`, `game/screens/`, `game/look/`, `game/frontend/` | PR to main branch, wiring pending (main build) |
+
 ## Done (waiting to be merged into the main branch)
 | PR | What | Owns |
 |---|---|---|
