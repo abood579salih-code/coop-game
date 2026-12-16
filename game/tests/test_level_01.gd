@@ -85,6 +85,10 @@ func _initialize() -> void:
 		_check(FileAccess.get_file_as_string(docs) == FileAccess.get_file_as_string("res://levels/level_01/level_01.json"),
 			"res://levels/level_01/level_01.json equals docs/levels/level_01_opening_night.json")
 
+	# The collapse length is data driven: difficulty.collapse_seconds (48 s after the 2026-12-16 playtest).
+	var jd: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://levels/level_01/level_01.json"))
+	_check(jd is Dictionary and is_equal_approx(float((jd as Dictionary).get("difficulty", {}).get("collapse_seconds", 0)), 48.0), "level_01.json difficulty.collapse_seconds is 48")
+
 	_level.queue_free()
 	print("PASS test_level_01" if _failures == 0 else "FAIL test_level_01 (%d)" % _failures)
 	quit(1 if _failures > 0 else 0)

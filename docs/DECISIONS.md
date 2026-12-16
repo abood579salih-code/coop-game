@@ -32,7 +32,7 @@ These win over `docs/design/CAPERS_CONTEXT.md` where they differ. Each line is a
 
 ## Canonical numbers (2026-12-15, these win over any other doc)
 - **Stretch reach: 12 m** (as built and tested). Level and progression docs that say 8 m or 8.3 m should use 12 m as the max grab range.
-- **Collapse timer: 90 s for every player count** in the slice. Per-player-count scaling waits for the first playtest; until then docs/levels and progression use 90 s.
+- **Collapse timer: 90 s default; level 01 = 48 s after the 2026-12-16 playtest (solo long way leaves ~10 s)**. Read from `difficulty.collapse_seconds` in the level JSON; floor-fall times scale by 48/90. Per-player-count scaling is still open.
 - **Player colours by join order: red, gold, blue, green** (host is red). Character models must use these four.
 - **Player models: GPT's rigged Meshy crew (2026-12-15, supersedes the earlier codex/crew set).** One rigged model per `color_index` (0 showoff, 1 heavy, 2 menace, 3 professional). The models are single-texture, so outfits are not repainted: the player's canonical colour (red, gold, blue, green) shows as a rim light (`PlayerReadability`) and on the name label. Gear follows the power slots (gauntlets, regalia, Heavy's locs). Gray-box capsule stays as the fallback if a model fails to load. Details: `docs/crew/README.md`.
 

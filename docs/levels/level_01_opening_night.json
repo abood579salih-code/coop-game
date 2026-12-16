@@ -1006,6 +1006,8 @@
     }
   ],
   "difficulty": {
+    "collapse_seconds": 48,
+    "collapse_seconds_note": "2026-12-16 playtest: long way takes 90-52.5 = 37.5 s; plus ~10 s margin = 47.5, rounded to 48. Floor-fall times scale by 48/90.",
     "_doc": "Targets and rules from docs/design/FUN_AND_DIFFICULTY.md. Not all read by code yet: see section 5b there.",
     "carry": {
       "one_holder_speed_mult_of_walk": 0.6,

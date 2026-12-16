@@ -17,6 +17,7 @@ const CROWN_MIN_FEET_Y: float = 5.0 ## ...but only from upstairs or higher: not 
 const BUSTED_GRACE: float = 2.0 ## every hero down this long (caged or knocked out) = BUSTED; shorter blips (a failed high five) do not count
 const FALL_Y: float = -8.0
 const TICK: float = 0.2
+const COLLAPSE_REF_SECONDS: float = 90.0 ## the authored scale of the floor-fall times (10, 25, 40, 50, 70, 80)
 const STRIP_GAP: float = 1.2 ## seconds between gallery strips falling (t=70 onward)
 const ESCAPE_KIND: Dictionary = {"getaway_car": "car", "zipline": "zipline"} ## JSON escape id -> Game.planted_escape
 
@@ -299,7 +300,12 @@ func _build_collapse() -> void:
 	collapse = Collapse.new()
 	collapse.name = "Collapse"
 	add_child(collapse)
-	var total: float = float(data.get("run_rules", {}).get("collapse_seconds", 90))
+	# Length comes from difficulty.collapse_seconds (falls back to run_rules); scripted times are authored against
+	# COLLAPSE_REF_SECONDS and scale proportionally. --collapse-seconds still wins for tests (Collapse reads it in _ready).
+	var length: float = float(data.get("difficulty", {}).get("collapse_seconds", data.get("run_rules", {}).get("collapse_seconds", COLLAPSE_REF_SECONDS)))
+	if not Cli.has("collapse-seconds"):
+		collapse.total = length
+	var total: float = COLLAPSE_REF_SECONDS
 	var secs: Array[Dictionary] = []
 	for t: int in [10, 25, 40, 50]:
 		var nodes: Array[Node] = get_collapse_floors(t)
