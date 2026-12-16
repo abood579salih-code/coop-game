@@ -40,8 +40,14 @@ static func apply(world: Node3D) -> void:
 	FloorDecor.apply(world, root)
 	if DecorCollision.visuals:
 		_roof(root)
-		Backdrop.build_skyline(root, Rect2(-46, -50, 176, 136), 190.0, 21)
+		# ring of facades closing the play area (street ends, back alley) in front of the far skyline, on continuous ground
+		Backdrop.build_ground(root, -2.0, 82.0, -4.0, 56.0, 44.03, 52.87, -9.0, 89.0, -8.0, 58.0)
+		Backdrop.build_skyline(root, Rect2(-30, -26, 142, 106), 190.0, 21)
 		Backdrop.build_shop_row(root, Vector3(-10, 0, 58), Vector3.RIGHT, Vector3.BACK, 104.0, 5)
+		Backdrop.build_shop_row(root, Vector3(-9, 0, -23), Vector3.BACK, Vector3.LEFT, 79.0, 15, false)
+		Backdrop.build_shop_row(root, Vector3(89, 0, -23), Vector3.BACK, Vector3.RIGHT, 79.0, 17, false)
+		Backdrop.build_shop_row(root, Vector3(-9, 0, -8), Vector3.RIGHT, Vector3.FORWARD, 98.0, 19, false)
+	StreetDresser.wet_reflectors(root, Vector3(0, 0, 48.5), Vector3.BACK, 4.2)
 	end_batch(root)
 
 
@@ -358,6 +364,8 @@ static func _museum(world: Node3D, root: Node3D) -> void:
 			var gp: Vector3 = (g as Node3D).global_position
 			if DecorCollision.visuals:
 				batch_ns.add("vault_ring", 0, Transform3D(Basis(Vector3.UP, -up).scaled(Vector3.ONE * 0.62), Vector3(gp.x - 0.32, gp.y, gp.z)))
+	DoorKit.apply(world)
+	_wear(m)
 	if DecorCollision.visuals:
 		_ceilings(m)
 	Level01StoryProps.apply_interior(world, m, batch_ns)
@@ -365,6 +373,28 @@ static func _museum(world: Node3D, root: Node3D) -> void:
 	# left a 0.78 m gap, narrower than the 0.8 m player capsule, which wedged players and lifted them onto the rim (soft-lock).
 	for pos: Vector3 in [Vector3(30.0, 6.0, 36.2), Vector3(47.2, 6.0, 36.2)]:
 		_place(m, "potted_plant", 1, pos, 0.0, 50.0, 1.2)
+
+
+## Floor wear along the main traffic paths: long, soft scuff decals (baked into the decal batch, no extra draws).
+static func _wear(_m: Node3D) -> void:
+	var paths: Array = [
+		[Vector3(67, 0, 38), Vector3(65, 0, 27), 3.2], # front door to the turnstile
+		[Vector3(65, 0, 24), Vector3(54, 0, 20), 2.6], # lobby to the atrium door
+		[Vector3(54, 0, 20), Vector3(40, 0, 33), 3.0], # atrium approach
+		[Vector3(40, 0, 33), Vector3(28, 0, 12), 3.0],
+		[Vector3(27, 0, 12), Vector3(14, 0, 8), 2.6], # atrium to the gallery
+		[Vector3(14, 0, 8), Vector3(8, 0, 20), 2.6],
+	]
+	var yaw_off: float = 0.0
+	for p: Array in paths:
+		var a: Vector3 = p[0]
+		var b: Vector3 = p[1]
+		var d: Vector3 = b - a
+		var steps: int = maxi(int(d.length() / 3.0), 1)
+		for i: int in steps:
+			var c: Vector3 = a + d * ((float(i) + 0.5) / float(steps))
+			DecalKit.stain(DecalKit.Tile.SCUFFS, c, Vector2(float(p[2]), d.length() / float(steps) + 1.0), atan2(d.z, d.x) + PI * 0.5 + yaw_off, Color(1, 1, 1, 0.5), 0.013)
+		yaw_off += 0.7
 
 
 ## Coffered ceilings, cove light strips and the skylight frame. Heights: ground ceilings at 5.5, upper floor at 11.7.

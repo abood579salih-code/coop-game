@@ -65,6 +65,15 @@ void fragment() {
 		wall = mix(wall, vec3(0.035), step(0.5, n.y)); // roofs
 		base = mix(base, wall, tex_mix);
 	}
+	// Far towers: string courses at every floor line, pilaster strips between window bays, a darker ground storey and a roof
+	// parapet band, so the box reads as a built facade. Shop rows (tex_mix 1) carry real trim meshes instead.
+	float far_detail = (1.0 - tex_mix) * side;
+	float ledge = 1.0 - smoothstep(0.0, 0.07 + aa.y, abs(f.y - 0.0 - 0.02)) ;
+	float pil = (1.0 - smoothstep(0.0, 0.05 + aa.x, f.x)) + smoothstep(0.95 - aa.x, 1.0, f.x);
+	vec3 stone = base * 1.55 + vec3(0.012, 0.012, 0.016);
+	base = mix(base, stone, clamp(ledge * 0.8 + pil * 0.35, 0.0, 1.0) * far_detail);
+	base *= mix(1.0, 0.8 + 0.2 * smoothstep(0.0, 9.0, wpos.y), far_detail); // street-level grime
+	base += far_detail * 0.01 * (wr_hash2(floor(vec2(u, wpos.y) * 4.0)) - 0.5); // faint render noise so flat colour breaks up
 	ALBEDO = mix(base, vec3(0.015, 0.025, 0.045), win);
 	ROUGHNESS = mix(0.85, 0.4, win);
 	METALLIC = 0.0;

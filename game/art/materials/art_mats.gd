@@ -9,16 +9,20 @@ const TEX_DIR: String = "res://art/textures/"
 
 ## name -> {tex, meters, tint, metallic, rough (multiplier), normal (scale), rim, emission...}
 const DEFS: Dictionary = {
-	"marble": {"tex": "marble_tile", "meters": 1.2, "rough": 1.0, "normal": 0.8},
+	"marble": {"tex": "marble_tile", "meters": 1.2, "rough": 1.0, "normal": 0.8, "grime": 7.0},
 	"marble_white": {"tex": "marble_white", "meters": 2.4, "rough": 1.0, "normal": 0.4},
 	"marble_black": {"tex": "marble_black", "meters": 2.4, "rough": 1.0, "normal": 0.4},
-	"terrazzo": {"tex": "terrazzo", "meters": 1.2, "rough": 1.0, "normal": 0.5},
-	"wood": {"tex": "wood_panel", "meters": 1.7, "rough": 1.0, "normal": 1.0, "tint": Color(1.1, 1.0, 0.95)},
+	# lobby / gift shop floor: CC0 herringbone parquet (Poly Haven), polished, with a wear layer
+	"terrazzo": {"tex": "parquet", "meters": 2.6, "rough": 0.8, "normal": 0.9, "tint": Color(1.1, 1.04, 1.0), "grime": 9.0},
+	# dado, benches, partitions: CC0 dark panelled mahogany (Poly Haven)
+	"wood": {"tex": "panelwood", "meters": 7.5, "rough": 1.0, "normal": 1.1, "tint": Color(1.5, 1.4, 1.35)},
+	"door_wood": {"tex": "door_planks", "meters": 1.2, "rough": 0.9, "normal": 1.0, "tint": Color(0.9, 1.3, 2.4)}, # navy lacquer leaf
+	"door_panel": {"tex": "door_planks", "meters": 1.2, "rough": 0.8, "normal": 0.8, "tint": Color(1.4, 2.0, 3.4)},
 	"wallpaper": {"tex": "wallpaper", "meters": 2.0, "rough": 1.0, "normal": 1.0},
 	"wallpaper_navy": {"tex": "wallpaper", "meters": 2.0, "rough": 1.0, "normal": 1.0, "tint": Color(0.45, 0.62, 1.15)},
-	"plaster": {"tex": "plaster", "meters": 3.0, "rough": 1.0, "normal": 0.6, "tint": Color(1.0, 0.94, 0.84)},
-	"plaster_dark": {"tex": "plaster", "meters": 3.0, "rough": 1.0, "normal": 0.6, "tint": Color(0.5, 0.5, 0.56)},
-	"concrete": {"tex": "concrete", "meters": 2.0, "rough": 1.0, "normal": 1.0},
+	"plaster": {"tex": "plaster_wall", "meters": 2.6, "rough": 1.0, "normal": 0.9, "tint": Color(1.4, 1.25, 1.05), "grime": 8.0},
+	"plaster_dark": {"tex": "plaster_wall", "meters": 2.6, "rough": 1.0, "normal": 0.9, "tint": Color(0.7, 0.7, 0.78), "grime": 8.0},
+	"concrete": {"tex": "concrete_floor", "meters": 2.4, "rough": 1.0, "normal": 1.0, "tint": Color(0.8, 0.84, 0.95), "grime": 7.0},
 	"concrete_dark": {"tex": "concrete", "meters": 2.0, "rough": 1.0, "normal": 1.0, "tint": Color(0.55, 0.57, 0.62)},
 	"brick": {"tex": "brick", "meters": 1.5, "rough": 1.0, "normal": 1.2},
 	"brick_navy": {"tex": "brick", "meters": 1.5, "rough": 1.0, "normal": 1.2, "tint": Color(0.55, 0.62, 0.95)},
@@ -33,10 +37,10 @@ const DEFS: Dictionary = {
 	"steel_floor": {"tex": "steel", "meters": 2.4, "rough": 1.0, "normal": 1.0, "metallic": 0.65, "tint": Color(0.6, 0.66, 0.78)},
 	"brass": {"tex": "brass", "meters": 0.5, "rough": 1.0, "normal": 0.6, "metallic": 1.0},
 	"velvet": {"tex": "velvet", "meters": 0.5, "rough": 1.0, "normal": 0.5, "rim": 0.8},
-	"carpet": {"tex": "carpet", "meters": 2.0, "rough": 1.0, "normal": 0.6},
+	"carpet": {"tex": "carpet_dirty", "meters": 1.6, "rough": 1.0, "normal": 0.9, "tint": Color(2.6, 2.6, 2.8), "grime": 6.0},
 	"carpet_red": {"tex": "carpet", "meters": 2.0, "rough": 1.0, "normal": 0.6, "tint": Color(2.3, 0.35, 0.4)},
 	"bark": {"tex": "gravel", "meters": 0.7, "rough": 1.0, "normal": 1.6, "tint": Color(0.30, 0.23, 0.20)},
-	"gravel": {"tex": "gravel", "meters": 1.5, "rough": 1.0, "normal": 1.2},
+	"gravel": {"tex": "tar_gravel", "meters": 2.2, "rough": 1.0, "normal": 1.2, "tint": Color(1.5, 1.5, 1.55)},
 	"painted_navy": {"tex": "painted_metal", "meters": 1.5, "rough": 1.0, "normal": 0.8, "tint": Color("1b2b5c"), "metallic": 0.35},
 	"painted_gold": {"tex": "painted_metal", "meters": 1.5, "rough": 1.0, "normal": 0.8, "tint": Color("e0a800"), "metallic": 0.4},
 	"painted_red": {"tex": "painted_metal", "meters": 1.5, "rough": 1.0, "normal": 0.8, "tint": Color("c93040"), "metallic": 0.4},
@@ -57,10 +61,10 @@ static func get_mat(mat_name: String) -> Material:
 	if _cache.has(mat_name):
 		return _cache[mat_name]
 	var m: Material
-	if DEFS.has(mat_name):
+	if WET_STREET.has(mat_name):
+		m = _wet_street(mat_name)
+	elif DEFS.has(mat_name):
 		m = _build_textured(mat_name, DEFS[mat_name])
-	elif mat_name == "asphalt":
-		m = _wet_asphalt()
 	elif mat_name == "foliage":
 		m = ShaderMaterial.new()
 		(m as ShaderMaterial).shader = load("res://art/shaders/foliage.gdshader")
@@ -99,6 +103,17 @@ static func _build_textured(mat_name: String, d: Dictionary) -> StandardMaterial
 	m.uv1_triplanar_sharpness = 6.0
 	m.uv1_scale = Vector3.ONE / float(d["meters"])
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if d.has("grime"):
+		# low-frequency macro variation: a soft multiply layer at a much larger scale than the base texture, so the base
+		# repeat is not readable. UV2 triplanar in world space (the merged meshes carry no UVs).
+		m.detail_enabled = true
+		m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+		m.detail_albedo = _tex("grime_detail")
+		m.uv2_triplanar = true
+		m.uv2_world_triplanar = true
+		m.uv2_scale = Vector3.ONE / float(d["grime"])
+		m.detail_mask = null
 	if d.has("rim"):
 		m.rim_enabled = true
 		m.rim = float(d["rim"])
@@ -219,15 +234,31 @@ static func _special(mat_name: String) -> StandardMaterial3D:
 	return m
 
 
+## Street surfaces that use wet_asphalt.gdshader: puddle cover, damp roughness, albedo darkening, gutter bias, tint.
+const WET_STREET: Dictionary = {
+	"asphalt": {"cover": 0.48, "damp": 0.62, "dark": 0.74, "gutter": 0.40},
+	"sidewalk": {"cover": 0.30, "damp": 0.70, "dark": 0.80, "gutter": 0.30},
+	"kerb": {"cover": 0.10, "damp": 0.72, "dark": 0.82, "gutter": 0.0},
+}
+const WET_MAX_EMITTERS: int = 24
+
+
 ## The wet street: puddles, damp sheen and rain ripples (shader). `rain` follows the Gfx preset via set_rain().
-static func _wet_asphalt() -> ShaderMaterial:
-	var d: Dictionary = DEFS["asphalt"]
+static func _wet_street(mat_name: String) -> ShaderMaterial:
+	var d: Dictionary = DEFS[mat_name]
+	var w: Dictionary = WET_STREET[mat_name]
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = load("res://art/shaders/wet_asphalt.gdshader")
-	m.set_shader_parameter("albedo_tex", _tex("asphalt_wet_a"))
-	m.set_shader_parameter("normal_tex", _tex("asphalt_wet_n"))
-	m.set_shader_parameter("rough_tex", _tex("asphalt_wet_r"))
+	var t: String = d["tex"]
+	m.set_shader_parameter("albedo_tex", _tex(t + "_a"))
+	m.set_shader_parameter("normal_tex", _tex(t + "_n"))
+	m.set_shader_parameter("rough_tex", _tex(t + "_r"))
 	m.set_shader_parameter("meters", float(d["meters"]))
+	m.set_shader_parameter("normal_scale", float(d.get("normal", 1.0)))
+	m.set_shader_parameter("puddle_cover", float(w["cover"]))
+	m.set_shader_parameter("damp_rough", float(w["damp"]))
+	m.set_shader_parameter("wet_dark", float(w["dark"]))
+	m.set_shader_parameter("gutter_bias", float(w["gutter"]))
 	# Looked up at run time: static scripts used by `-s` tests (no autoloads) must not name the Gfx autoload.
 	var gfx: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Gfx") if Engine.get_main_loop() is SceneTree else null
 	var rain_on: bool = gfx != null and int(gfx.call("data").get("rain", 0)) > 0
@@ -235,10 +266,31 @@ static func _wet_asphalt() -> ShaderMaterial:
 	return m
 
 
-## Re-applies the preset's rain (ripples) to the street material, if it has been built.
+## Re-applies the preset's rain (ripples) to the street materials, if they have been built.
 static func set_rain(on: bool) -> void:
-	if _cache.has("asphalt") and _cache["asphalt"] is ShaderMaterial:
-		(_cache["asphalt"] as ShaderMaterial).set_shader_parameter("rain", 1.0 if on else 0.0)
+	for k: String in WET_STREET:
+		if _cache.has(k) and _cache[k] is ShaderMaterial:
+			(_cache[k] as ShaderMaterial).set_shader_parameter("rain", 1.0 if on else 0.0)
+
+
+## Tells the wet street materials where the road is (gutter bias) and which lamps / neon signs to mirror in puddles.
+static func set_street_layout(center: Vector3, side: Vector3, half_width: float, pos: PackedVector3Array, col: PackedVector3Array) -> void:
+	var n: int = mini(pos.size(), WET_MAX_EMITTERS)
+	var pa: PackedVector3Array = PackedVector3Array()
+	var ca: PackedVector3Array = PackedVector3Array()
+	pa.resize(WET_MAX_EMITTERS)
+	ca.resize(WET_MAX_EMITTERS)
+	for i: int in n:
+		pa[i] = pos[i]
+		ca[i] = col[i]
+	for k: String in WET_STREET:
+		var m: ShaderMaterial = get_mat(k) as ShaderMaterial
+		m.set_shader_parameter("street_center", Vector2(center.x, center.z))
+		m.set_shader_parameter("street_side", Vector2(side.x, side.z).normalized())
+		m.set_shader_parameter("road_half", half_width)
+		m.set_shader_parameter("emitter_count", n)
+		m.set_shader_parameter("emitter_pos", pa)
+		m.set_shader_parameter("emitter_col", ca)
 
 
 ## Interior-mapped window glass (shader). `shop` = every pane lit and a bit brighter.

@@ -20,7 +20,13 @@ static func apply(world: Node3D, level_name: String) -> void:
 		merged = sd.merged_bodies
 	# Footstep surface tags and the decor collision exist in every mode (every peer must agree on the physics world):
 	# the dressers run their placement code with `visuals` false when there is no art, recording props for DecorCollision.
-	if level_name == "level_01" or level_name == "slice":
+	if level_name == "level_00":
+		# Visual-only dressing: no footstep tags, no decor collision (nothing is placed that a player could touch).
+		if visuals:
+			DecorCollision.begin(true)
+			Level00Dresser.apply(world)
+			DecalKit.build(world)
+	elif level_name == "level_01" or level_name == "slice":
 		SurfaceTags.apply(world, profile)
 		DecorCollision.begin(visuals)
 		match level_name:

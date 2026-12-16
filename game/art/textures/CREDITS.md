@@ -33,3 +33,19 @@ Reproduce: `python3 tools/art/fetch_cc0.py` (needs network access to huggingface
 ## Still generated in this repo (no third-party source)
 
 `brass`, `steel`, `painted_metal`, `wallpaper`, `decal_atlas` and any `*.png` here come from `tools/art/gen_textures.py` / `gen_decals.py` (original work).
+
+## Poly Haven CC0 sets (1K), added in the surfaces pass
+
+CC0 1.0 (public domain). Source: Poly Haven (https://polyhaven.com), fetched from the CC0 GitHub mirror `zuujis-cc0/polyhaven-textures-*` (polyhaven.com itself is not reachable from the build container). Maps used: diffuse (with ambient occlusion baked in at 55 %), OpenGL normal, roughness; 1024 px JPG.
+
+| Game texture(s) | Poly Haven asset | Mirror repo |
+|---|---|---|
+| `parquet_{a,n,r}.jpg` | herringbone_parquet | polyhaven-textures-wood-2 |
+| `panelwood_{a,n,r}.jpg` | dark_paneled_wood | polyhaven-textures-wood |
+| `door_planks_{a,n,r}.jpg` | black_painted_planks | polyhaven-textures-wood |
+| `plaster_wall_{a,n,r}.jpg` | painted_plaster_wall | polyhaven-textures-concrete-2 |
+| `carpet_dirty_{a,n,r}.jpg` | dirty_carpet | polyhaven-textures-textiles-and-leather |
+| `concrete_floor_{a,n,r}.jpg` | smooth_concrete_floor | polyhaven-textures-concrete-3 |
+| `tar_gravel_{a,n,r}.jpg` | tarred_gravel | polyhaven-textures-asphalt-and-bitumen |
+
+`grime_detail.jpg` is an original tileable low-frequency noise (generated here, CC0) used as the macro-variation multiply layer.

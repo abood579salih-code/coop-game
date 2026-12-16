@@ -13,6 +13,8 @@ static func make(level_name: String, world: Node3D) -> RefCounted:
 			return Level01Profile.new(world)
 		"slice":
 			return SliceProfile.new(world)
+		"level_00":
+			return Level00Profile.new(world)
 	return GenericProfile.new(world)
 
 
@@ -268,3 +270,94 @@ class SliceProfile extends BaseProfile:
 		if probe.y > 4.0 and probe.z < -10.0:
 			return "steel_dark"
 		return "plaster"
+
+
+## Level 00 "Orientation Day": a corporate henchman-training annex. Reuses Level01Profile's room lookup (Zones/Rooms
+## metadata) with its own room table: painted plaster + wood dado, carpet / terrazzo / lino floors, hard concrete bays.
+class Level00Profile extends Level01Profile:
+	const ROOMS00: Dictionary = {
+		"reception": {"mat": "plaster", "dado": "wood", "crown": "plaster", "floor": "carpet", "ceil": "plaster"},
+		"sneak": {"mat": "plaster", "dado": "wood", "crown": "plaster", "floor": "terrazzo", "ceil": "plaster"},
+		"trust": {"mat": "wallpaper_navy", "dado": "wood", "crown": "plaster", "floor": "carpet", "ceil": "plaster"},
+		"lab": {"mat": "plaster", "dado": "", "crown": "plaster", "floor": "terrazzo", "ceil": "plaster"},
+		"gym": {"mat": "plaster", "dado": "wood", "crown": "plaster", "floor": "wood", "ceil": "plaster_dark"},
+		"crafts": {"mat": "plaster", "dado": "wood", "crown": "plaster", "floor": "terrazzo", "ceil": "plaster"},
+		"heavy": {"mat": "concrete", "dado": "", "crown": "", "floor": "concrete", "ceil": "concrete_dark"},
+		"stairwell": {"mat": "concrete_dark", "dado": "", "crown": "", "floor": "concrete_dark", "ceil": "concrete_dark"},
+		"office": {"mat": "wallpaper", "dado": "wood", "crown": "plaster", "floor": "carpet_red", "ceil": "plaster"},
+	}
+	const PROP_MATS: Dictionary = {
+		"Crate": "#c8a26b", "Cutout": "#c8a26b", "BossDesk": "wood", "MonitorStand": "painted_dark",
+		"WaterCooler": "painted_blue", "Scoreboard": "=", "BuzzerPlate": "painted_dark",
+	}
+
+	func keep_mat(body: StaticBody3D) -> String:
+		var n: String = String(body.name)
+		if body.is_in_group(&"gate"):
+			match String(body.get_meta("gate_type", "")):
+				"door", "front_door":
+					return "painted_navy"
+				"fire_exit":
+					return "painted_green"
+				"shutter":
+					return "steel"
+				"timed_gate":
+					return "painted_red"
+				"cage", "window":
+					return "glass"
+			return "painted_dark"
+		for k: String in PROP_MATS:
+			if n.begins_with(k):
+				return PROP_MATS[k]
+		for pre: String in ["Barrier_", "ParkedCar_", "Horse_", "Poster_", "Rail_", "Stairs_", "Fence_", "Vent", "OfficeWindow", "Stairs"]:
+			if n.begins_with(pre):
+				if pre == "Fence_":
+					return "steel_dark"
+				if pre == "Rail_":
+					return "brass"
+				if pre == "Stairs_":
+					return "carpet"
+				if pre == "Vent":
+					return "" # merged like a wall
+				return fallback_mat(body, _mesh_of(body)) if _mesh_of(body) != null else DressProfiles.KEEP
+		return ""
+
+	func _mesh_of(body: Node) -> MeshInstance3D:
+		for c: Node in body.get_children():
+			if c is MeshInstance3D:
+				return c
+		return null
+
+	func wall_style(probe: Vector3, n: Vector3, body: StaticBody3D, _y0: float) -> Dictionary:
+		var r: Dictionary = room_at(probe)
+		var step: float = 0.7
+		while r.is_empty() and step < 3.0:
+			r = room_at(probe + n * step)
+			step += 1.0
+		if r.is_empty() or r["outdoor"]:
+			# car park side of the annex: painted render with a plain cornice; anything unknown stays concrete
+			if r.is_empty() or String(body.name if body != null else "").begins_with("Fence"):
+				return DressProfiles._style("c", "concrete", "", "", ARCH)
+			return DressProfiles._style("ext", "brick", "", "", ARCH)
+		var s: Dictionary = ROOMS00.get(r["id"], ROOMS00["reception"])
+		return DressProfiles._style(String(r["id"]), s["mat"], s["dado"], s["crown"], {"arch": true, "pilasters": false})
+
+	func top_mat(body: StaticBody3D, _probe: Vector3) -> String:
+		var n: String = String(body.name)
+		if n.begins_with("Floor_"):
+			var key: String = n.substr(6)
+			if key.begins_with("carpark"):
+				return "asphalt"
+			if key.begins_with("base"):
+				return "concrete_dark"
+			for rid: String in ROOMS00:
+				if key.begins_with(rid):
+					return ROOMS00[rid]["floor"]
+			return "carpet_red" if key.begins_with("office") else "concrete_dark"
+		return "concrete_dark"
+
+	func ceiling_mat(_body: StaticBody3D, probe: Vector3) -> String:
+		var r: Dictionary = room_at(probe)
+		if r.is_empty() or r["outdoor"]:
+			return "plaster_dark"
+		return ROOMS00.get(r["id"], ROOMS00["reception"])["ceil"]
