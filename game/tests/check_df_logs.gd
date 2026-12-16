@@ -120,8 +120,8 @@ func _max_of(a: Array) -> float:
 	return m
 
 
-## One hero carries the prize alone (SOLO: 0.6 x walk = 3.6 m/s, sprint ignored), then a teammate grabs on within 2 m (DUO: walk
-## speed 6, sprint still ignored). Sprint is held the whole time, so unslowed speeds would reach 9.
+## One hero carries the prize alone (SOLO: 0.6 x walk = 3.0 m/s, sprint ignored), then a teammate grabs on within 2 m (DUO: walk
+## speed 5, sprint still ignored). Sprint is held the whole time, so unslowed speeds would reach 8.
 func _carry(logs: Array[Array]) -> void:
 	var host: Array = logs[0]
 	var cid: int = _peer_of(logs[1])
@@ -134,8 +134,8 @@ func _carry(logs: Array[Array]) -> void:
 	var s: Dictionary = _speeds(host, 1)
 	var solo: float = _max_of(s.get(1, []))
 	var duo: float = _max_of(s.get(2, []))
-	check((s.get(1, []) as Array).size() >= 8 and solo >= 3.3 and solo <= 4.1, "one holder sprinting moves at %.2f m/s (0.6 x walk = 3.6)" % solo)
-	check((s.get(2, []) as Array).size() >= 8 and duo >= 5.0 and duo <= 6.4, "two holders sprinting move at %.2f m/s (walk speed 6, not 9)" % duo)
+	check((s.get(1, []) as Array).size() >= 8 and solo >= 2.7 and solo <= 3.5, "one holder sprinting moves at %.2f m/s (0.6 x walk = 3.0)" % solo)
+	check((s.get(2, []) as Array).size() >= 8 and duo >= 4.2 and duo <= 5.4, "two holders sprinting move at %.2f m/s (walk speed 5, not 8)" % duo)
 
 
 ## A hero in the cell (--cage-at stands in for a guard catch; the real catch is checked by l1_guard) is freed by a teammate who HOLDS
