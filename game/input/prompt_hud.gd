@@ -10,6 +10,14 @@ extends ScaledLayer
 
 const REFRESH: float = 1.0 / 15.0
 const TOAST_TIME: float = 1.6
+const HOLD_RING: float = 72.0 ## hold ring diameter in px
+const SPRINT_TOAST_GAP: float = 1.5 ## min seconds between sprint-blocked toasts
+const SPRINT_BLOCKED_TEXT: Dictionary = {
+	&"carrying": "Can't sprint while carrying",
+	&"crouching": "Stand up to sprint",
+	&"big_guy_suit": "The suit is too heavy to sprint",
+	&"tutorial_gate": "Sprinting unlocks later in training",
+}
 const AIMED: Dictionary = {&"stretch": [12.0, &"stretchable"], &"swap": [25.0, &"swappable"]}
 const FLOAT_CAP_RANGE: float = 4.0
 
@@ -31,6 +39,7 @@ var _status_text: Label
 var _toast: PanelContainer
 var _toast_text: Label
 var _toast_left: float = 0.0
+var _last_sprint_toast: float = -100.0
 var _banner: PanelContainer
 var _banner_text: Label
 var _slot_box: HBoxContainer
@@ -92,17 +101,21 @@ func _ready() -> void:
 	ph.add_theme_constant_override("separation", 12)
 	_prompt.add_child(ph)
 	_prompt_holder = Control.new()
-	_prompt_holder.custom_minimum_size = Vector2(60, 60)
+	_prompt_holder.custom_minimum_size = Vector2(HOLD_RING, HOLD_RING)
 	_prompt_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ph.add_child(_prompt_holder)
 	_prompt_ring = ColorRect.new()
-	_prompt_ring.size = Vector2(60, 60)
+	_prompt_ring.size = Vector2(HOLD_RING, HOLD_RING)
 	_prompt_ring.material = Comic.ring_material()
+	_prompt_ring.material.set_shader_parameter(&"inner", 0.68) # thicker stroke (was 0.74)
 	_prompt_ring.visible = false
 	_prompt_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt_holder.add_child(_prompt_ring)
 	_prompt_cap = KeyCap.make(&"interact", 24)
 	_prompt_holder.add_child(_prompt_cap)
+	_prompt_cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER) # key cap centred in the ring
+	_prompt_cap.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_prompt_cap.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_prompt_text = Comic.label(ph, "", &"HudPromptVerb")
 	_prompt_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_toast = Comic.panel(&"ComicDanger")
@@ -488,6 +501,18 @@ func toast(text: String) -> void:
 	if not _toast.visible:
 		_toast.visible = true
 		Comic.pop_in(_toast)
+
+
+## One red-strip line for a refused sprint. reason: &"carrying" | &"crouching" | &"big_guy_suit" | &"tutorial_gate".
+## Rate-limited to one show per SPRINT_TOAST_GAP. No Player signal exists yet; the movement thread will emit `sprint_blocked(reason)` and connect it here.
+func show_sprint_blocked(reason: StringName) -> void:
+	if not SPRINT_BLOCKED_TEXT.has(reason):
+		return
+	var now: float = Time.get_ticks_msec() / 1000.0
+	if now - _last_sprint_toast < SPRINT_TOAST_GAP:
+		return
+	_last_sprint_toast = now
+	toast(String(SPRINT_BLOCKED_TEXT[reason]))
 
 
 # --- input feedback ----------------------------------------------------------------------
