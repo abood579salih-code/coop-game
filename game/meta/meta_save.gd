@@ -22,14 +22,16 @@ static func write(profile: Dictionary, path: String = DEFAULT_PATH) -> Error:
 	var dir: String = path.get_base_dir()
 	if not DirAccess.dir_exists_absolute(dir):
 		DirAccess.make_dir_recursive_absolute(dir)
-	var tmp: String = path + ".tmp"
+	var tmp: String = "%s.%d.tmp" % [path, OS.get_process_id()] # per process: a host and a client on one PC (or the test runs) share this file
 	var f: FileAccess = FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return FileAccess.get_open_error()
 	f.store_string(JSON.stringify(profile, "\t"))
 	f.close()
 	# Only trust the temp file if it reads back.
-	if not JSON.parse_string(FileAccess.get_file_as_string(tmp)) is Dictionary:
+	var check: JSON = JSON.new() # parse() returns a code; parse_string would log an engine ERROR on bad input
+	if check.parse(FileAccess.get_file_as_string(tmp)) != OK or not check.data is Dictionary:
+		DirAccess.remove_absolute(tmp)
 		return ERR_FILE_CORRUPT
 	if FileAccess.file_exists(path):
 		if FileAccess.file_exists(path + ".bak"):
