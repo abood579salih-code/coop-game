@@ -1,0 +1,10 @@
+[
+  {"name": "street_level", "from": [50, 1.7, 51.5], "at": [66, 3.2, 41], "fov": 72},
+  {"name": "street_walk", "from": [6, 1.7, 50.5], "at": [40, 4.2, 41], "fov": 72},
+  {"name": "street_puddle", "from": [30, 1.7, 53.5], "at": [44, 0.0, 48], "fov": 70},
+  {"name": "atrium", "from": [31, 1.7, 33], "at": [41, 6.5, 23], "fov": 72},
+  {"name": "atrium_sky", "from": [40, 1.7, 33], "at": [40, 9, 23], "fov": 75},
+  {"name": "gallery", "from": [23, 1.7, 20], "at": [10, 1.2, 6], "fov": 72},
+  {"name": "vault", "from": [57, 7.7, 22], "at": [66, 7.2, 14], "fov": 72},
+  {"name": "lobby", "from": [67, 1.7, 36], "at": [62, 1.5, 20], "fov": 72}
+]

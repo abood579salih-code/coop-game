@@ -37,7 +37,7 @@ static func _remove_generated(world: Node3D) -> void:
 ## sodium spots, shadows only on the `lamp_prios` lamps nearest the spawn points (lowest number first, see LightingRig).
 ## Chandeliers: warm shadowless omnis (`chandelier_prio` may hand a shadow slot to one). Neon: small tinted shadowless omnis.
 ## A level with no hints gets no lights from here.
-static func _hint_lights(rig: LightingRig, world: Node3D, lamp_prios: Array[int], chandelier_prio: Callable) -> void:
+static func _hint_lights(rig: LightingRig, world: Node3D, lamp_prios: Array[int], chandelier_prio: Callable, shafts: bool = true) -> void:
 	var hints: Array[Node] = world.find_children("LightHint_*", "Marker3D", true, false)
 	var spawns: Array[Vector3] = _pos_of_group(world, &"spawn_point")
 	var focus: Vector3 = Vector3.ZERO
@@ -68,6 +68,8 @@ static func _hint_lights(rig: LightingRig, world: Node3D, lamp_prios: Array[int]
 	for i: int in lamps.size():
 		var prio: int = lamp_prios[i] if i < lamp_prios.size() else 0
 		rig.street_lamp("Lamp%d" % i, lamps[i].global_position, prio, float(lamps[i].get_meta("energy", 6.0)) * 2.6)
+		if shafts:
+			rig.lamp_shaft(lamps[i].global_position)
 
 
 static func _pos_of_group(world: Node, group: StringName) -> Array[Vector3]:
@@ -94,6 +96,7 @@ static func _level_01(rig: LightingRig, world: Node3D) -> void:
 		{"box": AABB(Vector3(28, 5.5, 1), Vector3(25, 8, 10)), "exposure": LightingRig.EXPOSURE_VAULT, "look": 2},
 		{"box": AABB(Vector3(0.2, -1, 0.2), Vector3(79.6, 14, 39.6)), "exposure": LightingRig.EXPOSURE_INTERIOR, "look": 1}])
 
+	rig.add_rain([AABB(Vector3(0.2, -1, 0.2), Vector3(79.6, 14, 39.6))])
 	# Street lamps, chandeliers and neon signs get their lights from the art stream's LightHint_* markers (one light per prop).
 	_hint_lights(rig, world, [1, 5, 7, 8], func(p: Vector3) -> int: return 6 if p.x < 26.0 and p.z < 24.0 and p.y < 6.0 else 0)
 	# Facade wash so the museum front reads as a lit set piece.
@@ -117,6 +120,16 @@ static func _level_01(rig: LightingRig, world: Node3D) -> void:
 		pass
 	# Loading dock: cooler, working light.
 	rig.omni("DockCeiling", Vector3(14, 4.7, 32), Color(1.0, 0.86, 0.66), 2.5, 16.0)
+
+	# Museum ceiling panels (AreaLight3D, 4.7+): soft rectangular wash and a real panel highlight on the marble.
+	for p: Vector2 in [Vector2(8, 8), Vector2(20, 8), Vector2(8, 17), Vector2(20, 17)]:
+		rig.area_panel("GalleryPanel%d_%d" % [int(p.x), int(p.y)], Vector3(p.x, 4.88, p.y), Vector2(3.0, 3.0), Color(1.0, 0.86, 0.62), 2.2, 9.0)
+	for p: Vector2 in [Vector2(60, 20), Vector2(72, 20), Vector2(60, 31), Vector2(72, 31)]:
+		rig.area_panel("LobbyPanel%d_%d" % [int(p.x), int(p.y)], Vector3(p.x, 4.88, p.y), Vector2(3.0, 3.0), Color(1.0, 0.86, 0.62), 2.0, 9.0)
+	for z: float in [8.0, 14.0, 20.0]:
+		rig.area_panel("VaultStrip%d" % int(z), Vector3(66, 10.9, z), Vector2(9.0, 0.6), Color(0.72, 0.84, 1.0), 2.6, 10.0)
+	# Atrium skylight god ray: a column of fog under the opening that the moon's volumetric light fills.
+	rig.box_shaft("SkylightShaft", Vector3(40, 6.2, 25), Vector3(15.0, 11.5, 17.0), Color(0.72, 0.82, 1.0), 0.028)
 
 	# Atrium of Me: grand space. Lanterns, a cool skylight fill and the moon shaft through the opening.
 	rig.omni("AtriumN", Vector3(40, 4.5, 9), LightingRig.WARM, 3.6, 15.0, 4)
@@ -174,6 +187,7 @@ static func _slice(rig: LightingRig, world: Node3D) -> void:
 	rig.add_moon(moon_dir, 0.95)
 	rig.fog_density = 0.0010
 	rig.vfog_density = 0.004
+	rig.add_rain([AABB(Vector3(-16, -1, -30), Vector3(32, 14, 30))])
 	_hint_lights(rig, world, [4, 2, 5, 7], func(p: Vector3) -> int: return 6 if p.z < 0.0 and p.y < 6.0 else 0)
 	rig.spot("DoorWash", Vector3(0, 7.0, 8.0), Vector3(0, 2.5, -0.5), LightingRig.GOLD, 7.0, 14.0, 34.0, 3)
 	rig.omni("Corridor", Vector3(0, 3.9, -15), LightingRig.WARM, 2.6, 13.0)

@@ -32,6 +32,9 @@ var vfog_density: float = 0.010
 var _lights: Array[Light3D] = []
 var _shadow_candidates: Array[Dictionary] = []
 var _probes: Array[ReflectionProbe] = []
+var _rain: RainFX
+var _shafts: Array[FogVolume] = []
+var _area_lights: Array[Light3D] = []
 var _beacons: Array[Node3D] = []
 var _beacon_mesh: Mesh
 var _beacon_mat: StandardMaterial3D
@@ -186,7 +189,7 @@ func _register(l: Light3D, shadow_priority: int) -> void:
 
 ## A street lamp pool: a downward sodium spot.
 func street_lamp(nm: String, pos: Vector3, shadow_priority: int = 0, energy: float = 16.0) -> SpotLight3D:
-	return spot(nm, pos, pos + Vector3.DOWN, SODIUM, energy, 16.0, 64.0, shadow_priority, 1.2, 0.8)
+	return spot(nm, pos, pos + Vector3.DOWN, SODIUM, energy, 16.0, 64.0, shadow_priority, 1.2, 1.5)
 
 
 # ---- Reflection probes -----------------------------------------------------------------------------------------------
@@ -211,6 +214,72 @@ func probe(nm: String, center: Vector3, size: Vector3, interior: bool, ambient: 
 	add_child(p)
 	_probes.append(p)
 	return p
+
+
+## Drizzle that follows the camera outdoors (hidden inside the given interior boxes and below the High preset).
+func add_rain(interior: Array[AABB]) -> void:
+	_rain = RainFX.new()
+	_rain.interior = interior
+	add_child(_rain)
+
+
+# ---- Light shafts and area lights --------------------------------------------------------------------------------------
+
+## A soft cone of fog under a lamp head so the lamp's volumetric energy reads as a visible shaft. `pos` is the lamp head.
+## Volumetric fog only (High and up); the FogVolume is hidden at lower presets.
+func lamp_shaft(pos: Vector3, radius: float = 2.6, height: float = 6.5, color: Color = Color(1.0, 0.74, 0.46), density: float = 0.06) -> FogVolume:
+	var fv: FogVolume = FogVolume.new()
+	fv.name = "Shaft%d" % _shafts.size()
+	fv.shape = RenderingServer.FOG_VOLUME_SHAPE_CONE
+	fv.size = Vector3(radius * 2.0, height, radius * 2.0)
+	fv.position = pos + Vector3(0, -height * 0.5, 0)
+	var fm: FogMaterial = FogMaterial.new()
+	fm.density = density
+	fm.albedo = color
+	fm.emission = color * 0.004
+	fm.height_falloff = 0.0
+	fm.edge_fade = 0.6
+	fv.material = fm
+	add_child(fv)
+	_shafts.append(fv)
+	return fv
+
+
+## A box of fog (the atrium skylight shaft): the moon's volumetric energy makes the god ray inside it.
+func box_shaft(nm: String, center: Vector3, size: Vector3, color: Color, density: float) -> FogVolume:
+	var fv: FogVolume = FogVolume.new()
+	fv.name = nm
+	fv.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
+	fv.size = size
+	fv.position = center
+	var fm: FogMaterial = FogMaterial.new()
+	fm.density = density
+	fm.albedo = color
+	fm.edge_fade = 0.5
+	fv.material = fm
+	add_child(fv)
+	_shafts.append(fv)
+	return fv
+
+
+## A rectangular ceiling panel (AreaLight3D, Godot 4.7+): soft wrap light and a visible rectangular highlight on marble.
+## Skipped silently where the class does not exist. `facing` is the direction the panel shines.
+func area_panel(nm: String, pos: Vector3, size: Vector2, color: Color, energy: float, light_range: float,
+		facing: Vector3 = Vector3.DOWN) -> Light3D:
+	if not ClassDB.class_exists("AreaLight3D"):
+		return null
+	var l: Light3D = ClassDB.instantiate("AreaLight3D") as Light3D
+	l.name = nm
+	var up: Vector3 = Vector3.FORWARD if absf(facing.dot(Vector3.UP)) > 0.95 else Vector3.UP
+	l.transform = Transform3D(Basis.looking_at(facing, up), pos)
+	l.light_color = color
+	l.light_energy = energy
+	l.set("area_size", size)
+	l.set("area_range", light_range)
+	l.light_specular = 0.6
+	add_child(l)
+	_area_lights.append(l)
+	return l
 
 
 # ---- Alarm beacons ---------------------------------------------------------------------------------------------------
@@ -354,6 +423,16 @@ func _apply_quality() -> void:
 		l.distance_fade_length = 14.0
 	for p: ReflectionProbe in _probes:
 		p.visible = bool(d["probes"])
+	var shafts_on: bool = bool(d["shafts"]) and int(d["vfog"]) > 0
+	for fv: FogVolume in _shafts:
+		fv.visible = shafts_on
+	for al: Light3D in _area_lights:
+		al.visible = bool(d["area"])
+	if moon != null:
+		moon.shadow_contact_shadows_allow = bool(d["contact"]) # needs project setting lights_and_shadows/contact_shadow
+	ArtMats.set_rain(int(d["rain"]) > 0)
+	if _rain != null:
+		_rain.enabled_by_preset = int(d["rain"]) > 0
 
 
 ## Called by LevelLighting once the rig is built.

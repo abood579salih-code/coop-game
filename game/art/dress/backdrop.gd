@@ -24,7 +24,7 @@ static func shop_material() -> ShaderMaterial:
 	if _shop_mat == null:
 		_shop_mat = ShaderMaterial.new()
 		_shop_mat.shader = load(SHADER)
-		_shop_mat.set_shader_parameter("wall_tex", load("res://art/textures/brick_a.png"))
+		_shop_mat.set_shader_parameter("wall_tex", load("res://art/textures/brick_a.jpg"))
 		_shop_mat.set_shader_parameter("tex_mix", 1.0)
 	return _shop_mat
 
