@@ -1,0 +1,87 @@
+{
+	"version": 1,
+	"_doc": "Villain traits and their observable clues. Traits mirror docs/progression/data/modifiers.json villain_traits (ids and params); the test checks they stay in sync. rules.count_by_heat: highest min_heat <= heat wins. rules.contradictions: pairs that never roll together. rules.villains: per villain 'forced' (always rolled, counts toward N) and 'excluded' (never rolled). clue.confidence: high = giveaway (weight 1.0), medium (0.6), low (0.3). how_observed is a hint for level designers: the prop, sound or guard bark that makes the clue visible within seconds.",
+	"rules": {
+		"count_by_heat": [
+			{"min_heat": 0, "count": 1},
+			{"min_heat": 2, "count": 2},
+			{"min_heat": 4, "count": 3}
+		],
+		"confidence_weight": {"high": 1.0, "medium": 0.6, "low": 0.3},
+		"contradictions": [["insomniac", "night_owl"], ["paranoid", "show_off"]],
+		"villains": {
+			"gardener": {"forced": ["pet_lover"]},
+			"count_mirror": {"forced": ["vain"]},
+			"madame_minute": {"excluded": ["night_owl"]},
+			"the_mime": {"excluded": ["paranoid"]}
+		}
+	},
+	"traits": [
+		{
+			"id": "paranoid",
+			"name": "Paranoid",
+			"tagline": "Everything is watching him. Correct, cameras.",
+			"effects": {"extra_cameras": 6, "door_recheck_s": 30, "lockdown_noise_threshold": 6, "detect_mult": 1.1},
+			"clues": [
+				{"id": "extra_cameras", "text": "Cameras in places cameras have no business being", "how_observed": "6 extra cameras, including over a toilet door and a plant. Visible red lens light + servo whirr.", "confidence": "high"},
+				{"id": "whisper_intercom", "text": "The intercom whispers instead of announcing", "how_observed": "Intercom barks play hushed, e.g. 'they are in the walls'. Positional audio at ceiling speakers.", "confidence": "high"},
+				{"id": "door_locks", "text": "Eleven locks on one door", "how_observed": "Doors with 3+ visible deadbolts and chains; guards stop to re-check a door every 30 s with a rattle sound.", "confidence": "medium"}
+			]
+		},
+		{
+			"id": "night_owl",
+			"name": "Night Owl",
+			"tagline": "Lights off. Pizza ordered at 3 a.m.",
+			"effects": {"darkness": 0.7, "guard_night_vision": true, "eta_bonus_s": -60, "detect_mult": 1.15},
+			"clues": [
+				{"id": "lights_off", "text": "Half the lair is dark even though the lights work", "how_observed": "Switch props off by default, darkness 0.7. Flashlight beam pings on guards.", "confidence": "high"},
+				{"id": "night_vision", "text": "Guards wearing night-vision goggles indoors", "how_observed": "Goggle mesh on guard heads, green lens glint; bark 'why is it so bright in here'.", "confidence": "high"},
+				{"id": "pizza_tv", "text": "A lair TV shows him ordering midnight pizza", "how_observed": "Lair TV loop: villain on the phone, 'extra cheese, it's 3 a.m.'. Blackout curtains on windows.", "confidence": "medium"}
+			]
+		},
+		{
+			"id": "show_off",
+			"name": "Show-off",
+			"tagline": "Loot goes in the middle of the room. Obviously.",
+			"effects": {"loot_in_view": true, "alarm_fanfare": true, "vault_extra_guard_per_alarm": 1},
+			"clues": [
+				{"id": "loot_centre", "text": "The best loot sits in the middle of the room on a velvet cushion", "how_observed": "Loot pedestal at room centre, glass case, visible from every doorway.", "confidence": "high"},
+				{"id": "spotlight", "text": "A spotlight points at nothing in particular. Then you see the trophy", "how_observed": "Moving or fixed spot cone onto a trophy with a small gold-star decal.", "confidence": "high"},
+				{"id": "fanfare_alarm", "text": "The alarm plays a trumpet fanfare", "how_observed": "Alarm sfx is brass 'ta-daaa' with a pyro puff; extra guards run in per alarm.", "confidence": "medium"}
+			]
+		},
+		{
+			"id": "pet_lover",
+			"name": "Pet Lover",
+			"tagline": "His guards learned baby talk. Do not laugh.",
+			"effects": {"pet_count": 3, "pet_sniff_radius_m": 8.0, "treat_bribe_s": 20},
+			"clues": [
+				{"id": "bowl_toy", "text": "A food bowl and a squeaky toy in a hallway", "how_observed": "Prop bowl (name tag) + squeaky toy that squeaks when walked on or touched.", "confidence": "high"},
+				{"id": "baby_talk", "text": "Guards coo 'who's a good boy?' at something you can't see", "how_observed": "Guard bark set 'pet_talk' near the pet; guards kneel briefly. Telepath thought: 'treats!'", "confidence": "high"},
+				{"id": "fur_pet_door", "text": "Fur on the sofa and little doors in the big doors", "how_observed": "Pet-flap door props, fur decals on furniture, treat jars on shelves.", "confidence": "medium"}
+			]
+		},
+		{
+			"id": "vain",
+			"name": "Vain",
+			"tagline": "Every wall is a mirror. Every mirror is him.",
+			"effects": {"mirror_count": 12, "guard_hair_stall_s": 3.0, "monologue_bonus_s": 15.0},
+			"clues": [
+				{"id": "mirrors", "text": "Mirrors everywhere, even on the ceiling", "how_observed": "12 mirror props, reflective plane or bright sheen. Power hum louder near mirrors.", "confidence": "high"},
+				{"id": "hair_tv", "text": "He fixes his hair on the lair TV mid-broadcast", "how_observed": "Villain on TV stops mid-sentence to fluff hair and smile at the camera, with a tiny sparkle sting.", "confidence": "high"},
+				{"id": "portraits", "text": "Giant portraits of himself, all slightly flattering", "how_observed": "Large portrait props with gilded frame on every corridor; guards salute them. Hairspray smell prop (puff vfx).", "confidence": "medium"}
+			]
+		},
+		{
+			"id": "insomniac",
+			"name": "Insomniac",
+			"tagline": "Has not slept since a Tuesday. Which? Unknown.",
+			"effects": {"monologue_immune": true, "patrol_gap_mult": 0.0, "guard_react_mult": 1.3},
+			"clues": [
+				{"id": "monologue_immune", "text": "Flattery does nothing. He just stares at you", "how_observed": "Monologue.start() refused for this trait: villain says 'I don't have time for this, I have not slept'.", "confidence": "high"},
+				{"id": "coffee_mugs", "text": "Dozens of coffee mugs on every surface", "how_observed": "Mug clutter props, coffee-ring decals, a coffee machine on every floor.", "confidence": "medium"},
+				{"id": "rest_sign", "text": "A 'REST' sign with REST crossed out in marker", "how_observed": "Wall sign prop 'REST' with big red X, bags-under-eyes photos on a desk. Guards yawn but never leave their post.", "confidence": "low"}
+			]
+		}
+	]
+}

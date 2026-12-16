@@ -14,6 +14,7 @@ Standing rule from the person (2026-12-15): every Claude task keeps one line her
 
 | 2026-12-15 | Finish CAPERS home base and keepsakes | HQ hub, trophy room, scrapbook, photo mode, records, cosmetics, save file | `game/meta/`, `game/hq/` | PR open from `claude/project-thread-pm7c2x` (see PR list) |
 | 2026-12-15 | Set up GPT overnight task queue | Wrote gpt-tasks 006-016 and standing loop instructions | `gpt-tasks/README.md`, `gpt-tasks/tasks/006-016*` | PR pending |
+| 2026-12-15 | Make CAPERS memorable overnight | Built Caper Awards, Monologue, display jar + pets, Phone Booth, villain traits + journal (all unwired; hooks in each README); next: hook lists, GPT art tasks, MORNING_REPORT.md | `docs/design/VISION.md`, `game/awards/`, `game/monologue/`, `game/jar/`, `game/phone_booth/`, `game/traits/` | PR #31 |
 
 ## Done (waiting to be merged into the main branch)
 | PR | What | Owns |

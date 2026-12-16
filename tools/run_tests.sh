@@ -73,7 +73,7 @@ run_scenario() {
 	[[ "$host_spec" == *:* ]] && host_extra="${host_spec#*:}"
 	local dir="$OUT/$name"; mkdir -p "$dir"
 	local pids=() logs=("$dir/host.log") i=0
-	"$GODOT" --headless --path "$GAME" -- --host --port=$port --name=Host --bot="tests/bots/$host_bot" $host_extra \
+	"$GODOT" --headless --path "$GAME" ${SCENE:-} -- --host --port=$port --name=Host --bot="tests/bots/$host_bot" $host_extra \
 		--quit-after=$hq --test-log="$dir/host.log" >"$dir/host.out" 2>&1 &
 	pids+=($!); PIDS+=($!)
 	# LAG="delay=100 jitter=30 loss=2" puts game/net_extra/lag_proxy.gd between the clients and the host (see docs/NETWORKING_QA.md).
@@ -90,7 +90,7 @@ run_scenario() {
 		i=$((i + 1))
 		local bot="${spec%%:*}" extra=""
 		[[ "$spec" == *:* ]] && extra="${spec#*:}"
-		"$GODOT" --headless --path "$GAME" -- --join=127.0.0.1 --port=$join_port --name="Client$i" --bot="tests/bots/$bot" $extra \
+		"$GODOT" --headless --path "$GAME" ${SCENE:-} -- --join=127.0.0.1 --port=$join_port --name="Client$i" --bot="tests/bots/$bot" $extra \
 			--quit-after=$cq --test-log="$dir/c$i.log" >"$dir/c$i.out" 2>&1 &
 		pids+=($!); PIDS+=($!)
 		logs+=("$dir/c$i.log")
@@ -103,7 +103,7 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd; [[ "$name" == st_* ]] && checker=check_story_logs.gd; [[ "$name" == df_* ]] && checker=check_df_logs.gd
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd; [[ "$name" == st_* ]] && checker=check_story_logs.gd; [[ "$name" == df_* ]] && checker=check_df_logs.gd; [[ "$name" == jar_* ]] && checker=check_jar_logs.gd
 	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
@@ -207,6 +207,9 @@ fi
 # cases (smash + quiet), zipline and getaway truck. See game/gadgets/README.md.
 GD="--level=gadget_lab"
 run_scenario gd_four 70 28 25 "gd_host.json:$GD --vault-code=472 --pad-entry=999 --lab-getaway-at=13 --give=doodle --carry=vault_prize --warps=1.0:10,0.3,-9.5;13.5:19,0.3,3" \
+
+# Display jar (jar_*, port +70), scene jar/jar_net_lab.tscn: the host knocks out the client, the client steers the cat, the host smashes the jar.
+SCENE=res://jar/jar_net_lab.tscn run_scenario jar_rescue 70 16 13 "jar_smasher.json:--jar-ko-after=2" "jar_downed.json"
 	"gd_reader.json:$GD --pad-entry=known --warps=0.5:-10,0.3,-9.3;4.0:10.5,0.3,-9.6;9.0:-20,0.3,1.5" \
 	"gd_card.json:$GD --warps=0.5:-10,0.3,10.5;2.5:-10,0.3,6.2;4.0:-10,0.3,10.5;9.0:20,0.3,3" \
 	"gd_smasher.json:$GD --warps=0.5:6,0.3,7.5;9.0:21,0.3,3"
