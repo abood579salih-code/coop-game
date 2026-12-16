@@ -44,6 +44,26 @@ func road_y(t: float) -> float:
 	return -0.012 - 0.040 * u * u - 0.05 * smoothstep(0.9, 1.0, u)
 
 
+## Feeds the wet street shader: the road axis (gutter puddles) and the street lamps / neon signs found under `root`
+## (their LightHint markers) so puddles mirror them. Call after the street and the shop rows were built.
+static func wet_reflectors(root: Node3D, c: Vector3, side_axis: Vector3, half_width: float) -> void:
+	var pos: PackedVector3Array = PackedVector3Array()
+	var col: PackedVector3Array = PackedVector3Array()
+	for n: Node in root.find_children("LightHint_*", "Marker3D", true, false):
+		var h: Marker3D = n as Marker3D
+		var kind: String = String(h.get_meta("kind", ""))
+		if kind != "streetlamp" and kind != "neon":
+			continue
+		var p: Vector3 = h.global_position
+		if absf(p.z - c.z) > 16.0 or pos.size() >= ArtMats.WET_MAX_EMITTERS:
+			continue
+		var cc: Color = h.get_meta("color", Color.WHITE)
+		pos.append(p)
+		var e: float = 3.2 if kind == "streetlamp" else 1.8
+		col.append(Vector3(cc.r, cc.g, cc.b) * e)
+	ArtMats.set_street_layout(c, side_axis, half_width, pos, col)
+
+
 static func reset_ground() -> void:
 	_g_on = false
 

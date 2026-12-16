@@ -61,10 +61,10 @@ static func get_mat(mat_name: String) -> Material:
 	if _cache.has(mat_name):
 		return _cache[mat_name]
 	var m: Material
-	if DEFS.has(mat_name):
+	if WET_STREET.has(mat_name):
+		m = _wet_street(mat_name)
+	elif DEFS.has(mat_name):
 		m = _build_textured(mat_name, DEFS[mat_name])
-	elif mat_name == "asphalt":
-		m = _wet_asphalt()
 	elif mat_name == "foliage":
 		m = ShaderMaterial.new()
 		(m as ShaderMaterial).shader = load("res://art/shaders/foliage.gdshader")
@@ -234,23 +234,59 @@ static func _special(mat_name: String) -> StandardMaterial3D:
 	return m
 
 
+## Street surfaces that use wet_asphalt.gdshader: puddle cover, damp roughness, albedo darkening, gutter bias, tint.
+const WET_STREET: Dictionary = {
+	"asphalt": {"cover": 0.48, "damp": 0.62, "dark": 0.74, "gutter": 0.40},
+	"sidewalk": {"cover": 0.30, "damp": 0.70, "dark": 0.80, "gutter": 0.30},
+	"kerb": {"cover": 0.10, "damp": 0.72, "dark": 0.82, "gutter": 0.0},
+}
+const WET_MAX_EMITTERS: int = 24
+
+
 ## The wet street: puddles, damp sheen and rain ripples (shader). `rain` follows the Gfx preset via set_rain().
-static func _wet_asphalt() -> ShaderMaterial:
-	var d: Dictionary = DEFS["asphalt"]
+static func _wet_street(mat_name: String) -> ShaderMaterial:
+	var d: Dictionary = DEFS[mat_name]
+	var w: Dictionary = WET_STREET[mat_name]
 	var m: ShaderMaterial = ShaderMaterial.new()
 	m.shader = load("res://art/shaders/wet_asphalt.gdshader")
-	m.set_shader_parameter("albedo_tex", _tex("asphalt_wet_a"))
-	m.set_shader_parameter("normal_tex", _tex("asphalt_wet_n"))
-	m.set_shader_parameter("rough_tex", _tex("asphalt_wet_r"))
+	var t: String = d["tex"]
+	m.set_shader_parameter("albedo_tex", _tex(t + "_a"))
+	m.set_shader_parameter("normal_tex", _tex(t + "_n"))
+	m.set_shader_parameter("rough_tex", _tex(t + "_r"))
 	m.set_shader_parameter("meters", float(d["meters"]))
-	m.set_shader_parameter("rain", 1.0 if int(Gfx.data().get("rain", 0)) > 0 else 0.0)
+	m.set_shader_parameter("normal_scale", float(d.get("normal", 1.0)))
+	m.set_shader_parameter("puddle_cover", float(w["cover"]))
+	m.set_shader_parameter("damp_rough", float(w["damp"]))
+	m.set_shader_parameter("wet_dark", float(w["dark"]))
+	m.set_shader_parameter("gutter_bias", float(w["gutter"]))
 	return m
 
 
-## Re-applies the preset's rain (ripples) to the street material, if it has been built.
+## Re-applies the preset's rain (ripples) to the street materials, if they have been built.
 static func set_rain(on: bool) -> void:
-	if _cache.has("asphalt") and _cache["asphalt"] is ShaderMaterial:
-		(_cache["asphalt"] as ShaderMaterial).set_shader_parameter("rain", 1.0 if on else 0.0)
+	for k: String in WET_STREET:
+		if _cache.has(k) and _cache[k] is ShaderMaterial:
+			(_cache[k] as ShaderMaterial).set_shader_parameter("rain", 1.0 if on else 0.0)
+
+
+## Tells the wet street materials where the road is (gutter bias) and which lamps / neon signs to mirror in puddles.
+static func set_street_layout(center: Vector3, side: Vector3, half_width: float, pos: PackedVector3Array, col: PackedVector3Array) -> void:
+	var n: int = mini(pos.size(), WET_MAX_EMITTERS)
+	var pa: PackedVector3Array = PackedVector3Array()
+	var ca: PackedVector3Array = PackedVector3Array()
+	pa.resize(WET_MAX_EMITTERS)
+	ca.resize(WET_MAX_EMITTERS)
+	for i: int in n:
+		pa[i] = pos[i]
+		ca[i] = col[i]
+	for k: String in WET_STREET:
+		var m: ShaderMaterial = get_mat(k) as ShaderMaterial
+		m.set_shader_parameter("street_center", Vector2(center.x, center.z))
+		m.set_shader_parameter("street_side", Vector2(side.x, side.z).normalized())
+		m.set_shader_parameter("road_half", half_width)
+		m.set_shader_parameter("emitter_count", n)
+		m.set_shader_parameter("emitter_pos", pa)
+		m.set_shader_parameter("emitter_col", ca)
 
 
 ## Interior-mapped window glass (shader). `shop` = every pane lit and a bit brighter.

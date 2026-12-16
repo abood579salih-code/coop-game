@@ -45,6 +45,7 @@ static func apply(world: Node3D) -> void:
 		Backdrop.build_shop_row(root, Vector3(-9, 0, -23), Vector3.BACK, Vector3.LEFT, 79.0, 15, false)
 		Backdrop.build_shop_row(root, Vector3(89, 0, -23), Vector3.BACK, Vector3.RIGHT, 79.0, 17, false)
 		Backdrop.build_shop_row(root, Vector3(-9, 0, -8), Vector3.RIGHT, Vector3.FORWARD, 98.0, 19, false)
+	StreetDresser.wet_reflectors(root, Vector3(0, 0, 48.5), Vector3.BACK, 4.2)
 	end_batch(root)
 
 
