@@ -1,24 +1,49 @@
 class_name TutorialDirector
 extends Node
-## Walks tutorial_steps[] from the level JSON. Host checks every step each tick (a step is done for the whole team
-## when any one hero does it); the current step is the one after the furthest step done, so steps skipped by a
-## clever team (the optional cone, a ping nobody needed) never block anyone. Each new step plays Brenda's line once;
-## after NUDGE_AFTER seconds stuck she repeats the key hint. One-off lines ("asides") cover the comedy beats.
-## All of Brenda's text is placeholder HR-tape copy for the voice/story pass.
+## Orientation Day in 8 steps (docs/UX_DIRECTION.md section 4). Every peer runs this locally and derives its OWN
+## progress from the replicated world (its own position, the replicated level flags, its own power slots), so steps 1 to
+## 5 are per player: a teammate opening the door teaches you nothing. Each step drives the shared Objectives node: one
+## goal line, one waypoint target, one hint chip. Brenda stays as colour over the PA (captions) and never carries the
+## instruction. The host only helps with BUDDY (a co-op pair that is stuck at the high-five gets him after a while).
+## Steps: 1 walk 5 m, 2 hop the barrier, 3 sprint through the boom gate, 4 badge in (hold E), 5 slip past Trevor to the lab,
+## 6 take a sample and shrink into the vent, 7 high-five for a fusion (BUDDY when solo), 8 grab the Mug and get out.
 
 const NUDGE_AFTER: float = 25.0
+const BUDDY_HELP_AFTER: float = 45.0
+const WALK_DONE_M: float = 5.0
+const HINT_NEAR_BARRIER: float = 7.0
+const HINT_NEAR_BADGE: float = 9.0
+const HINT_DONE_LINGER: float = 1.0
+## room id -> the connection to head for next ("*" = anywhere else)
+const SNEAK_CHAIN: Dictionary = {"carpark": "front_door", "reception": "d_rec_sneak", "sneak": "d_sneak_trust", "trust": "d_trust_lab", "*": "d_trust_lab"}
+const LAB_CHAIN: Dictionary = {"carpark": "front_door", "reception": "d_rec_sneak", "sneak": "d_sneak_trust", "trust": "d_trust_lab", "gym": "d_lab_gym", "*": "d_lab_gym"}
+const MUG_CHAIN: Dictionary = {"carpark": "front_door", "reception": "d_rec_sneak", "sneak": "d_sneak_trust", "trust": "d_trust_lab", "lab": "d_lab_gym",
+	"gym": "d_gym_heavy", "heavy": "shutter", "stairwell": "mug", "crafts": "d_gym_crafts", "*": "d_gym_heavy"}
+const FIRE_CHAIN: Dictionary = {"office": "stairs_office", "stairwell": "fire_exit", "heavy": "shutter", "gym": "d_gym_heavy", "*": "fire_exit"}
+const HELD_HINTS: Array[StringName] = [&"move_forward", &"sprint", &"crouch"] ## done while held, not just on the press
+const STEP_IDS: Array[String] = ["walk", "jump", "sprint", "badge", "sneak", "sample_vent", "fusion", "mug_getaway"]
+
+## Brenda's lines are colour only: no input names, nothing that contradicts what the goal line asks.
+const BRENDA: Array[String] = [
+	"Welcome, new henchmen. Please walk like you have somewhere to be.",
+	"Barriers are a hero's best friend. We have a gate. The gate is broken.",
+	"The boom gate runs on a timer. So does your contract.",
+	"Badges are for staff. You are staff. Wait until it believes you.",
+	"That is Trevor. Trevor is new. Trevor sees in a cone. Do not tell Trevor.",
+	"Free samples! One per henchman. Please do not eat them.",
+	"Two heroes, one handshake. HR calls it a fusion. HR calls everything something.",
+	"That is the boss's mug. It is wired to a party horn. Please do not lift it.",
+]
 
 ## Placeholder lines (story pass can replace them). Keys are used by Level00 and TutorialComms.
 const ASIDES: Dictionary = {
-	"intercom_0": ["Intercom", "Agreed."],
-	"intercom_1": ["Intercom", "Apology accepted, come in."],
-	"intercom_2": ["Intercom", "Don't we all."],
-	"intercom_3": ["Intercom", "Over where? Fine. Come in."],
-	"pie": ["Brenda", "That was the wrong lever. The pie is a learning experience."],
 	"timeout": ["Brenda", "Caught! Please wait in the Time-Out Corner. It is on the honour system."],
 	"wrong_pair": ["Brenda", "Wrong samples. That is why we do not high-five."],
 	"failure": ["Brenda", "And that is what failure feels like. From the top."],
 	"buddy": ["Brenda", "This is BUDDY. BUDDY is a simulated hero. Please do not high-five BUDDY."],
+	"override": ["Brenda", "Fire exit override engaged. Please do not tell the boss."],
+	"boom_help": ["Brenda", "The gate has been feeling generous. Do not get used to it."],
+	"nudge": ["Brenda", "Still there? Follow the gold marker."],
 	"t5": ["Brenda", "The ceiling tiles are part of the exercise."],
 	"t10": ["Brenda", "The stairs are now a slide. Up is no longer an option."],
 	"t15": ["Coach Carl", "Still jogging! Nobody tell me anything!"],
@@ -27,142 +52,278 @@ const ASIDES: Dictionary = {
 }
 
 var level: Level00
-var steps: Array = []
-var done: Array[bool] = []
-var current: int = 0
 var hud: TutorialHud
+var done: Array[bool] = []
+var current: int = 0 ## this peer's local step, 0 based; STEP_IDS.size() = finished
 
+var _objectives: Objectives
+var _start_pos: Vector3 = Vector3.ZERO
+var _have_start: bool = false
 var _stuck: float = 0.0
 var _nudged: bool = false
 var _getaway_seen: bool = false
+var _hint_key: String = ""
+var _hint_done_at: float = -1.0
+var _hinted_done: Dictionary = {} ## hint key -> true: a chip that was ticked never comes back
+var _clock: float = 0.0
+var _help_clock: float = 0.0
+var _last_room: String = "carpark"
 
 
 func _ready() -> void:
-	steps = level.data.get("tutorial_steps", [])
-	done.resize(steps.size())
+	done.resize(STEP_IDS.size())
 	done.fill(false)
 	hud = TutorialHud.new()
 	hud.name = "TutorialHud"
 	add_child(hud)
+	_objectives = level.objectives
 	Game.phase_changed.connect(_on_phase)
-	_show_current()
+	_enter_step.call_deferred()
 
 
-## Host, every Level00 tick.
+## Host, every Level00 tick: BUDDY comes to a pair that cannot find a partner for the fusion.
 func host_tick(dt: float) -> void:
-	var changed: bool = false
-	for i: int in steps.size():
-		if not done[i] and _check(String(steps[i]["id"])):
+	if level.flag("vent") and not level.flag("buzzer") and not level.flag("buddy_active"):
+		_help_clock += dt
+		if _help_clock >= BUDDY_HELP_AFTER:
+			level.set_flag("buddy_summoned")
+	else:
+		_help_clock = 0.0
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	var me: Player = level.comms.local_player() if level.comms != null else null
+	if me == null or _objectives == null:
+		return
+	if not _have_start:
+		_have_start = true
+		_start_pos = me.global_position
+	var before: int = current
+	_advance(me)
+	if current != before:
+		_enter_step()
+	_drive(me)
+	_stuck += delta
+	if not _nudged and _stuck >= NUDGE_AFTER and current < STEP_IDS.size():
+		_nudged = true
+		hud.aside(ASIDES["nudge"][0], ASIDES["nudge"][1])
+
+
+# --- progress (local) ----------------------------------------------------------------
+
+## Latches every step this player has finished; the current step is the one after the furthest done.
+func _advance(me: Player) -> void:
+	for i: int in STEP_IDS.size():
+		if not done[i] and _check(STEP_IDS[i], me):
 			done[i] = true
-			changed = true
-			Log.event("tutorial_step", {"n": i + 1, "id": String(steps[i]["id"])})
+			Log.event("tutorial_step", {"n": i + 1, "id": STEP_IDS[i], "peer": me.peer_id})
 	var next: int = 0
-	for i: int in steps.size():
+	for i: int in STEP_IDS.size():
 		if done[i]:
 			next = i + 1
-	if changed or next != current:
-		_stuck = 0.0
-		_nudged = false
-		_set_state.rpc(_mask(), next)
-		return
-	_stuck += dt
-	if not _nudged and _stuck >= NUDGE_AFTER and current < steps.size():
-		_nudged = true
-		_nudge.rpc(current)
+	current = next
 
 
-func _check(id: String) -> bool:
-	var ps: Array[Player] = level.players()
+func _check(id: String, me: Player) -> bool:
+	var pos: Vector3 = me.global_position
 	match id:
-		"move":
-			for p: Player in ps:
-				if level.spawn_distance(p) >= 10.0:
-					return true
-		"plant":
-			return level.flag("planted")
+		"walk":
+			return Vector2(pos.x - _start_pos.x, pos.z - _start_pos.z).length() >= WALK_DONE_M
 		"jump":
 			var bar: Node3D = level.get_node_or_null("Nav/Props/Barrier_0") as Node3D
-			for p: Player in ps:
-				if bar != null and p.global_position.x < bar.global_position.x - 1.0:
-					return true
+			return bar != null and pos.x < bar.global_position.x - 1.0
 		"sprint":
-			return level.flag("boom_up_for_good")
-		"quick_chat":
-			return level.flag("gate:front_door")
-		"stealth":
-			return level.anyone_in("trust") != null
-		"ping":
-			return level.flag("pinged_trevor")
-		"split_info":
-			return level.flag("gate:d_trust_lab")
-		"pickup":
-			for p: Player in ps:
-				if p.power_slots.has(&"shrink") or p.power_slots.has(&"stretch") or p.power_slots[0] != &"" or p.power_slots[1] != &"":
-					return true
-		"shrink":
+			var gate: Node3D = level.get_node_or_null("Gates/Gate_boom_gate") as Node3D
+			return gate != null and (pos.x < gate.global_position.x - 1.0 or pos.z < Level00.CARPARK_Z)
+		"badge":
+			return pos.z < Level00.CARPARK_Z - 0.5 or level.flag("badge:%d" % me.peer_id)
+		"sneak":
+			return _in_room("lab", pos) or level.flag("vent")
+		"sample_vent":
 			return level.flag("vent")
-		"stretch":
-			return level.flag("handle")
 		"fusion":
 			return level.flag("buzzer")
-		"doodle":
-			return level.flag("doug_away")
-		"swap":
-			return level.flag("art")
-		"grow":
-			return level.flag("shutter_lifted")
-		"phase":
-			return level.anyone_in("stairwell") != null
-		"prize":
-			return _getaway_seen
-		"getaway":
+		"mug_getaway":
 			return Game.phase == Game.Phase.WON
 	return false
 
 
-func _mask() -> int:
-	var m: int = 0
-	for i: int in done.size():
-		if done[i]:
-			m |= 1 << i
-	return m
+## The Sample Lab and the vent slot just south of it (the vent button sits outside the lab's rect).
+func _near_lab(pos: Vector3) -> bool:
+	return pos.y < 4.0 and Rect2(33.0, 1.0, 16.0, 15.0).has_point(Vector2(pos.x, pos.z))
 
 
-func sync_to(peer_id: int) -> void:
-	_set_state.rpc_id(peer_id, _mask(), current)
+func _in_room(room_id: String, pos: Vector3) -> bool:
+	return pos.y < 4.0 and level.room_rect(room_id).has_point(Vector2(pos.x, pos.z))
 
 
-@rpc("authority", "call_local", "reliable")
-func _set_state(mask: int, cur: int) -> void:
-	for i: int in done.size():
-		done[i] = (mask & (1 << i)) != 0
-	var fresh: bool = cur != current
-	current = cur
-	if fresh:
-		_show_current()
-	hud.set_progress(done.count(true), steps.size())
+# --- what the player is told ----------------------------------------------------------
 
-
-@rpc("authority", "call_local", "reliable")
-func _nudge(idx: int) -> void:
-	if idx < steps.size():
-		hud.aside("Brenda", "Still there? %s." % String(steps[idx].get("input", "")))
-
-
-func _show_current() -> void:
-	if hud == null:
+func _enter_step() -> void:
+	_stuck = 0.0
+	_nudged = false
+	if current >= STEP_IDS.size():
 		return
-	if current >= steps.size():
-		hud.show_step(steps.size(), steps.size(), "Orientation complete", "", "")
-		return
-	var s: Dictionary = steps[current]
-	var line: String = String(s.get("brenda", ""))
-	if level.solo() and s.has("solo"):
-		line += "\n(" + String(s["solo"]) + ")"
-	hud.show_step(current + 1, steps.size(), String(s.get("teaches", "")), line, String(s.get("input", "")))
-	if String(s.get("id", "")) == "fusion" and level.flag("buddy_active"):
+	hud.say("Brenda", BRENDA[current])
+	if STEP_IDS[current] == "fusion" and level.flag("buddy_active"):
 		hud.aside(ASIDES["buddy"][0], ASIDES["buddy"][1])
 
+
+## Every frame: the goal line, its waypoint target and the single hint chip for the current step.
+func _drive(me: Player) -> void:
+	var id: String = STEP_IDS[current] if current < STEP_IDS.size() else ""
+	var line: String = ""
+	var target: Node3D = null
+	var hint_action: StringName = &""
+	var hint_words: String = ""
+	var pos: Vector3 = me.global_position
+	match id:
+		"walk":
+			line = "Reach the STAFF door"
+			target = _conn("front_door")
+			hint_action = &"move_forward"
+			hint_words = "MOVE"
+		"jump":
+			line = "Hop the barrier"
+			target = level.get_node_or_null("Nav/Props/Barrier_0") as Node3D
+			if target != null and pos.distance_to(target.global_position) < HINT_NEAR_BARRIER:
+				hint_action = &"jump"
+				hint_words = "JUMP"
+		"sprint":
+			line = "Beat the boom gate"
+			target = level.get_node_or_null("Gates/Gate_boom_gate") as Node3D
+			hint_action = &"sprint"
+			hint_words = "HOLD TO SPRINT"
+		"badge":
+			line = "Badge in at the door"
+			target = level.get_node_or_null("BadgeReader") as Node3D
+			if target != null and pos.distance_to(target.global_position) < HINT_NEAR_BADGE:
+				hint_action = &"interact"
+				hint_words = "HOLD TO SCAN"
+		"sneak":
+			line = "Slip past Trevor"
+			target = _conn(_next_door(pos, SNEAK_CHAIN))
+			if _in_room("sneak", pos):
+				hint_action = &"crouch"
+				hint_words = "CROUCH TO HIDE"
+		"sample_vent":
+			if _holds(me, &"shrink"):
+				line = "Shrink, then use the vent"
+				if not _near_lab(pos):
+					target = _conn(_next_door(pos, LAB_CHAIN))
+				elif me.body_scale > 0.6: # still full size: the mouth of the vent, then its button once small
+					target = level.get_node_or_null("VentMouth") as Node3D
+				else:
+					target = level.marker("vent_button")
+				hint_action = &"power_1" if me.power_slots[0] == &"shrink" else &"power_2"
+				hint_words = "SHRINK"
+			else:
+				line = "Take a free SHRINK sample"
+				target = level.get_node_or_null("Dispenser_shrink") as Node3D
+				if not _near_lab(pos):
+					target = _conn(_next_door(pos, LAB_CHAIN))
+				if target != null and pos.distance_to(target.global_position) < HINT_NEAR_BADGE:
+					hint_action = &"interact"
+					hint_words = "TAKE SAMPLE"
+		"fusion":
+			var has_sample: bool = _holds(me, &"shrink") or _holds(me, &"stretch")
+			if not has_sample:
+				line = "Take a free sample first"
+				target = level.get_node_or_null("Dispenser_stretch") as Node3D
+			elif level.solo() or level.flag("buddy_active"):
+				line = "High-five BUDDY"
+				target = level.buddy
+			else:
+				line = "High-five a teammate"
+				target = level.marker("rocket_pad")
+			if has_sample:
+				hint_action = &"high_five"
+				hint_words = "HIGH-FIVE A PARTNER"
+		"mug_getaway":
+			var prize: VaultPrize = level.prize
+			if Game.phase == Game.Phase.GETAWAY:
+				line = "Get out before the roof comes down"
+				target = _exit_target()
+			elif Game.phase == Game.Phase.WON:
+				line = "Orientation complete!"
+			else:
+				line = "Grab the boss's MUG"
+				var door: String = "mug" if pos.y > 4.0 else _next_door(pos, MUG_CHAIN)
+				target = prize if door == "mug" else _conn(door) # up the stairs the waypoint is the Mug itself
+				if pos.y > 4.0 and prize != null and pos.distance_to(prize.global_position) < HINT_NEAR_BADGE:
+					hint_action = &"interact"
+					hint_words = "TAKE THE MUG"
+		_:
+			line = "Orientation complete!"
+	if Game.phase == Game.Phase.WON:
+		line = "Orientation complete!"
+		target = null
+		hint_action = &""
+	_objectives.set_primary(line, target)
+	_drive_hint(hint_action, hint_words, id)
+
+
+func _drive_hint(action: StringName, words: String, step_id: String) -> void:
+	var key: String = "%s:%s" % [step_id, action]
+	if action == &"" or _hinted_done.has(key):
+		if _hint_key != "" and _hint_done_at < 0.0:
+			_hint_key = ""
+			_objectives.clear_hint()
+		elif _hint_key != "" and _clock >= _hint_done_at:
+			_hint_key = ""
+			_hint_done_at = -1.0
+			_objectives.clear_hint()
+		return
+	if _hint_key != key:
+		_hint_key = key
+		_hint_done_at = -1.0
+		_objectives.hint(action, words)
+	var pressed: bool = InputMap.has_action(action) and (Input.is_action_just_pressed(action)
+		or (HELD_HINTS.has(action) and Input.is_action_pressed(action)))
+	if _hint_done_at < 0.0 and pressed:
+		_hint_done_at = _clock + HINT_DONE_LINGER
+		_hinted_done[key] = true
+		_objectives.finish_hint()
+
+
+func _holds(me: Player, power: StringName) -> bool:
+	return me.power_slots.has(power)
+
+
+func _conn(id: String) -> Node3D:
+	return level.get_node_or_null("Markers/Connections/" + id) as Node3D
+
+
+## The way out is the fire exit (wedged open by the cone, else unlocked by the override). Teammates follow the Mug carrier.
+func _exit_target() -> Node3D:
+	var carrier: Player = null
+	for p: Player in level.players():
+		if p.carried_id == VaultPrize.CARRY_ID:
+			carrier = p
+	var me: Player = level.comms.local_player() if level.comms != null else null
+	if carrier != null and carrier != me:
+		return carrier
+	return _conn(_next_door(me.global_position, FIRE_CHAIN)) if me != null else null
+
+
+## The door to head for from the room `pos` is in: chain maps room id -> connection marker id. The waypoint always
+## points at the next door on the way (never through a wall to something two rooms away).
+func _next_door(pos: Vector3, chain: Dictionary) -> String:
+	var room: String = "office" if pos.y > 4.0 else _room_at(pos)
+	return String(chain.get(room, chain.get("*", "front_door")))
+
+
+## The ground-floor room `pos` is in; in a doorway (between rects) the room we were last in, so the waypoint never flips back.
+func _room_at(pos: Vector3) -> String:
+	for r: Dictionary in level.data.get("rooms", []):
+		if r.get("floor", "ground") == "ground" and level.room_rect(String(r["id"])).has_point(Vector2(pos.x, pos.z)):
+			_last_room = String(r["id"])
+			break
+	return _last_room
+
+
+# --- one-off lines, certificate --------------------------------------------------------
 
 ## Host: plays a one-off line on every peer.
 func aside_all(key: String) -> void:

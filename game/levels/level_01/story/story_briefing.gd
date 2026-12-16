@@ -1,8 +1,8 @@
 class_name StoryBriefing
 extends CanvasLayer
-## Mission briefing for level 01, local to each peer. A title card fades in and out, then a "Tonight" panel with the
-## main and side objectives and Benchley's tip stays up during RIDE_IN. Auntie Static's lines go to the captions (the
-## director queues them). Enter skips the spoken briefing; the panel hides on its own when the caper starts (hide_panel).
+## Mission briefing for level 01, local to each peer: a title card fades in and out. Auntie Static's lines and Benchley's tip
+## go to the shared caption box (the director queues them) and the goals live on the objective tracker (Objectives, driven by
+## CaperObjectives), so no corner panel. Enter skips the spoken briefing.
 
 signal skipped
 
@@ -14,7 +14,6 @@ const CARD_OUT: float = 0.8
 var data: Dictionary = {}
 
 var _card: Label
-var _panel: PanelContainer
 
 
 func _ready() -> void:
@@ -42,55 +41,10 @@ func _ready() -> void:
 	_card.modulate.a = 0.0
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_card)
-	_panel = _build_panel()
-	root.add_child(_panel)
-	_panel.modulate.a = 0.0
 	var tw: Tween = create_tween()
 	tw.tween_property(_card, "modulate:a", 1.0, CARD_IN)
 	tw.tween_interval(CARD_HOLD)
 	tw.tween_property(_card, "modulate:a", 0.0, CARD_OUT)
-	tw.parallel().tween_property(_panel, "modulate:a", 1.0, CARD_OUT)
-
-
-func _build_panel() -> PanelContainer:
-	var p: PanelContainer = PanelContainer.new()
-	p.anchor_left = 0.0
-	p.anchor_top = 0.0
-	p.offset_left = 24
-	p.offset_top = 64
-	p.custom_minimum_size = Vector2(420, 0)
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.1, 0.23, 0.82)
-	sb.border_color = Color("f5b800")
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(14)
-	p.add_theme_stylebox_override("panel", sb)
-	var v: VBoxContainer = VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
-	p.add_child(v)
-	var obj: Dictionary = data.get("objectives", {})
-	v.add_child(_label("TONIGHT", 22, Color("f5b800")))
-	v.add_child(_label(str(obj.get("main", "")), 18, Color("f4f6fa")))
-	for s: Variant in obj.get("side", []):
-		v.add_child(_label("+  " + str(s), 16, Color("c9d3e3")))
-	var tip: Dictionary = data.get("informant_tip", {})
-	if not tip.is_empty():
-		v.add_child(_label("TIP (from a man on a bench)", 15, Color("52b788")))
-		v.add_child(_label("\"%s\"" % str(tip.get("text", "")), 15, Color("c9d3e3")))
-	v.add_child(_label("Enter: skip the briefing", 13, Color("8d99ae")))
-	return p
-
-
-func _label(t: String, size: int, c: Color) -> Label:
-	var l: Label = Label.new()
-	l.text = t
-	l.custom_minimum_size.x = 400
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", c)
-	return l
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -100,10 +54,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		skipped.emit()
 
 
-## Fades the objectives panel out (the director calls this when the caper starts).
+## The caper starts: the title card is long gone, the briefing node can go (the objectives live on the tracker now).
 func hide_panel() -> void:
-	if _panel == null or not is_inside_tree():
-		return
-	var tw: Tween = create_tween()
-	tw.tween_property(_panel, "modulate:a", 0.0, 1.0)
-	tw.tween_callback(queue_free)
+	if is_inside_tree():
+		queue_free()

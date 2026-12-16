@@ -1,19 +1,18 @@
 class_name TutorialHud
 extends CanvasLayer
-## Orientation Day overlay: Brenda's subtitle with a key-hint chip at the bottom, the step counter top left, a short
-## feed of one-off lines (intercom, pie, Coach Carl), and the misspelled certificate at the end. No pop-ups, no pause.
+## Orientation Day overlay: Brenda's subtitle at the bottom (colour only), a short feed of one-off lines, and the
+## misspelled certificate at the end. The goal line, waypoint and hint chip come from Objectives (stream A draws them).
 ## Fonts and colours come from the project theme (ui_theme/capers_theme.tres).
 
 const ASIDE_TIME: float = 5.0
 const MAX_ASIDES: int = 4
+const SAY_TIME: float = 6.0
 
-var _step_label: Label
-var _speaker: Label
-var _line: Label
-var _hint: Label
+var _captions: CaptionBox
+var _line_text: String = ""
 var _feed: VBoxContainer
-var _progress: Label
 var _cert: PanelContainer
+var _say_gen: int = 0
 
 
 func _ready() -> void:
@@ -23,39 +22,9 @@ func _ready() -> void:
 	root_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root_c)
 
-	var top: VBoxContainer = VBoxContainer.new()
-	top.position = Vector2(24, 64)
-	root_c.add_child(top)
-	_progress = _mk_label(16, Color("ffd60a"))
-	top.add_child(_progress)
-	_step_label = _mk_label(22, Color.WHITE)
-	top.add_child(_step_label)
-
-	var panel: PanelContainer = PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _box(Color(0.06, 0.08, 0.16, 0.82)))
-	panel.anchor_left = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_top = 1.0
-	panel.anchor_bottom = 1.0
-	panel.offset_left = -430
-	panel.offset_right = 430
-	panel.offset_top = -250
-	panel.offset_bottom = -90
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root_c.add_child(panel)
-	var col: VBoxContainer = VBoxContainer.new()
-	panel.add_child(col)
-	_speaker = _mk_label(15, Color("ffd60a"))
-	_speaker.text = "BRENDA, HENCHMAN RESOURCES (ORIENTATION TAPE)"
-	col.add_child(_speaker)
-	_line = _mk_label(22, Color.WHITE)
-	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_line.custom_minimum_size = Vector2(820, 0)
-	col.add_child(_line)
-	_hint = _mk_label(18, Color("0b1026"))
-	_hint.add_theme_stylebox_override("normal", _box(Color("ffd60a")))
-	_hint.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	col.add_child(_hint)
+	_captions = CaptionBox.new() # the shared comic caption box (ui/hud/caption_box.gd)
+	_captions.name = "CaptionBox"
+	add_child(_captions)
 
 	_feed = VBoxContainer.new()
 	_feed.anchor_top = 1.0
@@ -89,16 +58,16 @@ func _box(c: Color) -> StyleBoxFlat:
 	return sb
 
 
-func show_step(n: int, total: int, teaches: String, line: String, hint: String) -> void:
-	_step_label.text = "%d/%d  %s" % [n, total, teaches]
-	_line.text = line
-	_hint.text = hint
-	_hint.visible = hint != ""
-	_line.get_parent().get_parent().visible = line != "" or hint != ""
-
-
-func set_progress(done_count: int, total: int) -> void:
-	_progress.text = "HENCHMAN ORIENTATION  %d of %d done" % [done_count, total]
+## Brenda's line for the new step, in the shared caption box: two lines at most, gone after SAY_TIME (instructions live
+## in the goal line and the hint chip, never here).
+func say(speaker: String, text: String) -> void:
+	_say_gen += 1
+	var gen: int = _say_gen
+	_line_text = text
+	_captions.show_line(speaker, text)
+	await get_tree().create_timer(SAY_TIME).timeout
+	if gen == _say_gen and is_instance_valid(_captions):
+		_captions.hide_line()
 
 
 ## A one-off line in the feed (fades after ASIDE_TIME).
@@ -141,4 +110,4 @@ func show_certificate(names: Array[String]) -> void:
 
 ## For tests: the text currently shown.
 func current_text() -> Dictionary:
-	return {"step": _step_label.text, "line": _line.text, "hint": _hint.text, "feed": _feed.get_child_count()}
+	return {"line": _line_text, "feed": _feed.get_child_count()}

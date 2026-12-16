@@ -29,6 +29,9 @@ func _ready() -> void:
 	add_child(center)
 	var panel: PanelContainer = PanelContainer.new()
 	center.add_child(panel)
+	if Onboarding.is_first_launch():
+		panel.visible = false
+		center.add_child(_first_launch_card(panel))
 	var box: VBoxContainer = VBoxContainer.new()
 	box.custom_minimum_size = Vector2(340, 0)
 	box.add_theme_constant_override("separation", 8)
@@ -76,6 +79,48 @@ func _ready() -> void:
 	credits.theme_type_variation = &"GhostButton"
 	credits.pressed.connect(_show_credits)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## First launch only (UX_DIRECTION 4): name your hero, then Orientation (highlighted) or straight to the heist. The full
+## menu stays one click away. Solo host on the default port: friends can still join from the full menu next time.
+func _first_launch_card(full_panel: PanelContainer) -> PanelContainer:
+	var card: PanelContainer = PanelContainer.new()
+	var box: VBoxContainer = VBoxContainer.new()
+	box.custom_minimum_size = Vector2(420, 0)
+	box.add_theme_constant_override("separation", 10)
+	card.add_child(box)
+	var title: Label = Label.new()
+	title.text = "CAPERS"
+	title.theme_type_variation = &"TitleLabel"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var ask: Label = Label.new()
+	ask.text = "Name your hero"
+	ask.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(ask)
+	var hero: LineEdit = LineEdit.new()
+	hero.text = Net.local_name
+	hero.max_length = 12
+	hero.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(hero)
+	var go: Callable = func(level_id: String) -> void:
+		_name.text = hero.text.strip_edges() if hero.text.strip_edges() != "" else Net.local_name
+		Game.level_name = level_id
+		Onboarding.mark_chosen()
+		host_requested.emit(_name.text, _port_value())
+	var orient: Button = _button(box, "Orientation Day  (5 min, solo or crew)")
+	orient.pressed.connect(func() -> void: go.call("level_00"))
+	var skip: Button = _button(box, "Skip to the heist")
+	skip.theme_type_variation = &"GhostButton"
+	skip.pressed.connect(func() -> void: go.call("level_01"))
+	var more: Button = _button(box, "Full menu (join friends, settings)")
+	more.theme_type_variation = &"GhostButton"
+	more.pressed.connect(func() -> void:
+		Onboarding.mark_chosen()
+		card.visible = false
+		full_panel.visible = true)
+	orient.call_deferred("grab_focus")
+	return card
 
 
 ## The chosen level becomes Game.level_name, which main.gd loads before connecting.

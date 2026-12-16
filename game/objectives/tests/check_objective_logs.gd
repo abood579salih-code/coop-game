@@ -16,6 +16,8 @@ func _initialize() -> void:
 			_ob_l1(logs)
 		"ob_l0":
 			_ob_l0(logs)
+		"ob_l0_jog":
+			_ob_l0_jog(logs)
 		_:
 			check(false, "unknown scenario %s" % scenario)
 	quit(1 if failures > 0 else 0)
@@ -92,5 +94,42 @@ func _ob_l1(logs: Array[Array]) -> void:
 		check(a == b, "host and client derive the same shared lines locally (%s)" % str(a))
 
 
-func _ob_l0(_logs: Array[Array]) -> void:
-	pass
+func _steps(events: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for e: Dictionary in events:
+		if e["name"] == "tutorial_step":
+			out[str(e["data"]["id"])] = float(e["t"])
+	return out
+
+
+## A bot that only follows the primary objective's waypoint and the hint chip finishes Orientation Day.
+func _ob_l0(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var steps: Dictionary = _steps(host)
+	var order: Array = ["walk", "jump", "sprint", "badge", "sneak", "sample_vent", "fusion", "mug_getaway"]
+	for id: String in order:
+		check(steps.has(id), "step %s done by following the objective" % id)
+	var texts: Array = _texts(host)
+	print("  primaries: %s" % str(texts))
+	check(texts.size() >= 8 and texts[0] == "Reach the STAFF door", "first objective is 'Reach the STAFF door' (t=%.1f s)" % (_primaries(host)[0]["t"] if not texts.is_empty() else -1.0))
+	check(steps.has("walk") and float(steps["walk"]) < 60.0, "first objective reached in under 60 s (%.1f s)" % float(steps.get("walk", -1.0)))
+	check(steps.has("mug_getaway") and float(steps["mug_getaway"]) < 360.0, "orientation finished in under 6 min (%.1f s)" % float(steps.get("mug_getaway", -1.0)))
+	var all_have_target: bool = true
+	for p: Dictionary in _primaries(host):
+		if p["text"] != "Orientation complete!" and p["target"] == "":
+			all_have_target = false
+	check(all_have_target, "every objective line has a waypoint target")
+	check(not host.filter(func(e: Dictionary) -> bool: return e["name"] == "extracted").is_empty(), "left with the Mug")
+	var hints: Array = host.filter(func(e: Dictionary) -> bool: return e["name"] == "objective_hint").map(func(e: Dictionary) -> String: return str(e["data"]["action"]))
+	for a: String in ["sprint", "jump", "interact", "crouch", "high_five"]:
+		check(hints.has(a), "a '%s' hint chip was shown" % a)
+	check(not hints.has("power_3"), "no more than the taught keys appear in chips")
+
+
+## A hero who jogs (ignores the SPRINT chip) is bonked back by the boom gate, and the gate lets them through after two misses.
+func _ob_l0_jog(logs: Array[Array]) -> void:
+	var host: Array = logs[0]
+	var bonks: Array = host.filter(func(e: Dictionary) -> bool: return e["name"] == "boom_bonk")
+	check(not bonks.is_empty(), "jogging into the boom gate gets you sent back (%d bonk(s))" % bonks.size())
+	var steps: Dictionary = _steps(host)
+	check(steps.has("sprint"), "the gate still lets a jogger through after two misses (no soft lock)")

@@ -293,7 +293,7 @@ func _hint_think(me: Player) -> void:
 	if _hint_topic != "":
 		return
 	if Game.phase == Game.Phase.RIDE_IN and not _sprinted and _ride_start >= 0.0 and _clock - _ride_start > SPRINT_HINT_AFTER:
-		_show_hint("sprint", &"sprint", "HOLD  SPRINT")
+		_show_hint("sprint", &"sprint", "HOLD TO SPRINT")
 		return
 	if Game.phase == Game.Phase.CAPER and not _hinted.has("ping"):
 		_show_hint("ping", &"ping", "PING WHAT YOU SEE")
@@ -308,7 +308,7 @@ func _hint_think(me: Player) -> void:
 		return
 	for m: Node3D in _nodes(&"lever") + _nodes(&"keypad"):
 		if not _hinted.has("lever") and m.global_position.distance_to(me.global_position) < LEVER_HINT_RANGE:
-			_show_hint("lever", &"interact", "USE  THE SWITCH")
+			_show_hint("lever", &"interact", "USE THE SWITCH")
 			return
 
 

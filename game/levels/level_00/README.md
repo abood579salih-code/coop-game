@@ -33,53 +33,46 @@ Orientation Day on first launch and the host can skip it (design doc, last secti
 | `tools/screenshot_level_00.gd`, `tools/shots_level_00.json` | Greybox plan renders, and a viewpoint list for `--shot-tour`. |
 | `tests/` | Bot scenarios and their checker, see Testing. |
 
-## How each step works
+## How the 8 steps work (UX_DIRECTION section 4)
 
-A step is done for everyone when any hero does it. The current step is the one after the furthest step done, so
-skipped steps (the optional cone, a ping nobody needed) never block. Brenda's lines are the JSON's `brenda` text;
-the extra lines (intercom replies, pie, Coach Carl, failure) are placeholder HR-tape copy in `TutorialDirector.ASIDES`.
+`TutorialDirector` runs on every peer and derives that peer's own progress from the replicated world (its own position,
+the level flags, its own power slots), so steps 1 to 5 are per player. Each step drives the shared `Objectives` node: one
+goal line, one waypoint target (the next door on the way, never a wall away), one hint chip. Brenda is colour only
+(`BRENDA[]`): she never carries an instruction and never contradicts one (the old "Henchmen do not sprint" line is gone).
 
-| # | Step | Done when | Built as |
-|---|---|---|---|
-| 1 | move | someone walks 10 m from where they spawned | |
-| 2 | plant (optional) | cone used | E on the cone: fire exit open for good, `Game.planted_escape = "fire_exit"` |
-| 3 | jump | someone is west of the 1 m barrier | |
-| 4 | sprint | someone is past the boom gate | button opens the 2.5 m skirt for 2.5 s; closing on you pushes you back; stays up once anyone is through |
-| 5 | quick_chat | front door open | any quick-chat line within 4 m of the intercom; it answers |
-| 6 | stealth | someone in the Trust room | Trainee Trevor (g1) patrols. Caught: walked to the Time-Out Corner, free after 5 s or when a teammate uses the rope |
-| 7 | ping | Trevor pinged | ping ray passes near him: outlined through walls for 6 s for everyone |
-| 8 | split_info | live lever pulled | 5 levers, live one changes every 12 s, monitor readable within ~3 m. Wrong lever: pie (1 s stagger, no alarm) |
-| 9-11 | pickup, shrink, stretch | power held; vent button; ceiling handle | refilling dispensers; 0.5 m vent slot with the button at the end; the handle is a weightless `stretchable` body 5 m up |
-| 12 | fusion | buzzer (10 m up) touched | co-op: Pocket Rocket fired while the shrunk hero stands on the target is aimed up at the buzzer. Solo: F next to BUDDY with Shrink or Stretch launches you; wrong samples = "???" fall over |
-| 13 | doodle | Donut Doug (g3) leaves his post | draw on the easel (a `DoodleWall`, drawn from its north side, outside his cone): it becomes a snack lure |
-| 14 | swap | ART button | Simulated Steve is `swappable`: swap in, press, swap out (8 s Swap cooldown) |
-| 15 | grow | shutter lifted | Grown hero presses E at the shutter to hold it 2.7 m up (3 m doorway: the lifter does not fit under) |
-| 16 | phase | someone in Stairwell B | shutter and fire exit are `phaseable` |
-| 17-18 | prize, getaway | Mug lifted; Mug carrier in the car park | `VaultPrize` relabelled. 30 s (40 s solo), party-horn beats at t=5/10/15/22. Timer out: everyone back in the office with the Mug, try again |
+| # | Goal line | Hint chip | Gate | Done when (this player unless noted) |
+|---|---|---|---|---|
+| 1 | Reach the STAFF door | MOVE | open path | walked 5 m |
+| 2 | Hop the barrier | JUMP (within 7 m) | 1 m barrier across the car park | west of the barrier |
+| 3 | Beat the boom gate | HOLD TO SPRINT | the gate opens by itself when you cross the lane start, stays up 3.1 s (a sprint makes it, a jog does not). Missed: sent back to the lane start, reopens 1.5 s later; after 2 misses it stays up | past the gate |
+| 4 | Badge in at the door | HOLD TO SCAN | hold-E badge reader (1.5 s) at the front door | scanned, or inside |
+| 5 | Slip past Trevor | CROUCH TO HIDE (in the hallway) | Trevor patrols; caught = Time-Out Corner (5 s or rope). The lab door opens when anyone enters the trust room | in the lab |
+| 6 | Take a free SHRINK sample, then Shrink, then use the vent | TAKE SAMPLE, SHRINK | 0.5 m vent, button at the end opens the gym door | vent button pressed (shared) |
+| 7 | High-five BUDDY (solo) or a teammate | HIGH-FIVE A PARTNER | buzzer 10 m up; BUDDY fires you at it. A co-op pair stuck 45 s gets BUDDY too | buzzer hit (shared) |
+| 8 | Grab the boss's MUG, then Get out before the roof comes down | TAKE THE MUG | 30 s (40 solo) collapse. The fire exit is wedged open by the cone (optional, by the spawn) or unlocks 12 s after the Mug is lifted | Mug carrier in the car park |
+
+Cut (taught in level 01 with hint chips, `CaperObjectives`): intercom/quick-chat, ping, split-info levers, Stretch handle,
+Doodle/Donut Doug, Swap/Simulated Steve, Grow/shutter lift, Phase, the step counter, the n/18 panel. The greybox rooms for them
+stay (empty); the bay's shutter rolls up by itself when the buzzer is hit. Coach Carl and Doug are not spawned.
 
 Also: alarm never passes 1 and falls back after 20 s; the push-bar door from the gym to Reception opens from the gym
-side only; the bay's south wall at the Big Door spot is a 6x6 doodleable wall (The Big Door shortcut works there).
+side only. First launch only: `ColdOpen` (3 comic panels, 15 s, any key skips; never in tests).
 
 ## Where it differs from the design (gaps filled)
-- **Quick-chat** is not in the core game for normal players yet, so `TutorialComms` has a stand-in: each T press says the
-  next of four lines. Replace with the real wheel when it lands (one call site, `_req_chat`).
-- **Ping** likewise is tutorial-local (only the Big Guy has one in core).
+- **Quick-chat** and **ping** (`TutorialComms`) still work as stand-ins but no step needs them.
 - **Pocket Rocket** in core fires flat; the rocket pad redirects it up at the buzzer ("aim up" in the design).
 - **Stairs** are a U of two ramps with a half landing (one 6 m ramp in 8 m would be too steep for the navmesh).
-- **Doug's easel** sits 7 m west and 6 m north of him so you can draw from outside his cone.
-- **The pie** staggers (roots) for 1 s instead of knocking out, so it shows even right after a revive.
-- **Elevator** spot is only a marker; the stairs "slide" at t=10 is a line, not a geometry change.
 - Room lights are added by `level_00.gd` after `LevelLighting` (its default rig is a night exterior).
+- The tutorial steps live in `TutorialDirector.STEP_IDS` (the design JSON's 18 `tutorial_steps` are no longer read).
 
 ## Testing
 ```
-godot --headless --path game -s res://tests/test_level_00.gd          # greybox: markers, gates, navmesh routes (run_tests.sh picks it up)
-game/levels/level_00/tests/run_level_00_tests.sh                       # needs the main.gd line above
+godot --headless --path game -s res://tests/test_level_00.gd          # greybox: markers, gates, navmesh routes
+game/levels/level_00/tests/run_level_00_tests.sh                       # unit + the objective scenarios below
+game/objectives/tests/run_objective_tests.sh                           # ob_l1, ob_l0, ob_l0_jog (ports 20100+)
 ```
-`run_level_00_tests.sh` runs two bot scenarios on localhost: `l0_course` (host plays all 18 steps with warps, a client
-joins late and must see the state) and `l0_doug` (guards on: a drawn donut pulls Doug off his post). Bot scripts are
-generated by `tests/make_l0_bots.py`. Test-only flags: `--trust-live=N` fixes the live lever (needs `--test-log`).
-To fold them into `tools/run_tests.sh`, call this script at its end.
+`ob_l0` plays the whole level with `ObjectiveBot` (`--follow-objectives`), which sees only the goal line, waypoint target and
+hint chip. `ob_l0_jog` adds `--bot-no-sprint`.
 
 ## Rebuilding
 ```

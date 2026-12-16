@@ -13,14 +13,18 @@ const TICK: float = 0.1
 const FALL_Y: float = -8.0
 const ALARM_COOLDOWN: float = 20.0
 const TIMEOUT_RELEASE: float = 5.0
-const BOOM_OPEN: float = 2.5
-const LIVE_LEVER_EVERY: float = 12.0
-const MONITOR_READ_M: float = 3.0
+const BOOM_OPEN: float = 3.1 ## the boom gate stays up this long once you cross the lane start: a sprint makes it, a jog does not
+const BOOM_REOPEN: float = 1.5 ## closed this long before the next try
+const BOOM_HELP_AFTER: int = 2 ## missed this often: the gate stays up (nobody gets stuck)
+const LANE_START_PAD: float = 2.0 ## lane start line = this far west of the barrier
 const BUZZER_REACH: float = 2.2
 const BUDDY_REACH: float = 2.6
 const ROCKET_FLIGHT: float = 0.85
 const CARPARK_Z: float = 36.0 ## everything south of the annex wall
 const GETAWAY_RESET_DELAY: float = 2.5
+const BADGE_HOLD: float = 1.5
+const FIRE_EXIT_OVERRIDE: float = 12.0 ## unplanted: the fire exit unlocks this long after the Mug is lifted
+const LIVE_POWERS: Array[StringName] = [&"shrink", &"stretch"] ## the two samples this tutorial hands out
 
 var data: Dictionary = {}
 var prize: VaultPrize
@@ -28,10 +32,8 @@ var collapse: Collapse
 var director: TutorialDirector
 var comms: TutorialComms
 var guards: GuardSetup
-var steve: Node3D
 var buddy: Node3D
-var handle: RigidBody3D
-var easel: DoodleWall
+var objectives: Objectives
 
 var _flags: Dictionary = {}
 var _gates_open: Dictionary = {}
@@ -40,14 +42,14 @@ var _tick_accum: float = 0.0
 var _alarm_idle: float = 0.0
 var _now: float = 0.0
 var _boom_close_at: float = -1.0
-var _live_next: float = 0.0
+var _boom_reopen_at: float = 0.0
+var _getaway_at: float = -1.0
+var _boom_through: Dictionary = {} ## peer -> true once past the gate (host)
+var _boom_fails: Dictionary = {} ## peer -> times the gate closed on them (host)
 var _timeout: Dictionary = {} ## peer -> release time (host)
 var _rescued: Dictionary = {}
 var _seen_doodles: Dictionary = {}
-var _steve_last: Vector3 = Vector3.ZERO
-var _handle_home: Vector3 = Vector3.ZERO
 var _spawn_pos: Dictionary = {} ## peer -> first seen position (step 1: walk 10 m)
-var _monitor: Label3D
 var _buddy_body: Node3D
 var _mug_home: Vector3 = Vector3.ZERO
 var _resetting: bool = false
@@ -141,6 +143,9 @@ func _build() -> void:
 	_build_collapse()
 	if not Cli.has("no-guards"):
 		_build_guards()
+	objectives = Objectives.new()
+	objectives.name = "Objectives"
+	add_child(objectives)
 	director = TutorialDirector.new()
 	director.name = "TutorialDirector"
 	director.level = self
@@ -151,7 +156,10 @@ func _build() -> void:
 	add_child(comms)
 	Game.phase_changed.connect(_on_phase)
 	Net.player_joined.connect(_on_joined)
+	ColdOpen.maybe_show(self) # first launch only: 3 comic panels, skippable
 	TestWarps.install(self)
+	if Log.enabled and Cli.has("follow-objectives"): # test: a bot that plays from the goal line, waypoint and hint chip only
+		ObjectiveBot.install(self)
 	_add_room_lights.call_deferred()
 
 
@@ -207,39 +215,24 @@ func _build_props() -> void:
 	var m: Node3D = marker("plant_cone")
 	_prop("Cone", &"cone", m.global_position, Vector3(0.5, 0.8, 0.5), "orange", "Wedge the fire exit", "")
 	_hide_proxy(m)
-	m = marker("boom_button")
-	_prop("BoomButton", &"boom_button", m.global_position, Vector3(0.5, 1.0, 0.5), "gold", "Open the boom gate", "GATE")
-	_hide_proxy(m)
+	# The front door's badge reader: a hold-E prop (the intercom and its quick-chat puzzle are cut).
 	m = marker("intercom")
-	var ic: TutorialProp = _prop("Intercom", &"intercom", m.global_position - Vector3(0, 1.2, 0), Vector3(0.6, 1.5, 0.3), "dark",
-		"Press T to talk", "STAFF ONLY\nSay something [T]")
-	ic.interact_range = 0.0
+	var reader: TutorialProp = _prop("BadgeReader", &"badge", m.global_position - Vector3(0, 1.2, 0), Vector3(0.5, 1.4, 0.3), "gold",
+		"Scan your staff badge", "STAFF\nBADGE", 3.0)
+	reader.hold_time = BADGE_HOLD
 	_hide_proxy(m)
 	m = marker("timeout")
 	_prop("TimeoutRope", &"rope", m.global_position + Vector3(-1.6, 0, -1.6), Vector3(0.15, 1.0, 0.15), "red", "Unhook the rope", "")
+	# Cut from the tutorial (taught in level 01 with hint chips): boom button, lever bank, ART button, Steve, handle.
+	for id: String in ["boom_button", "trust_monitor", "art_button", "steve", "ceiling_handle", "bigdoor_spot", "elevator_down"]:
+		_hide_proxy(marker(id))
 	for lm: Node in get_node("Markers/Levers").get_children():
-		var lever: Node3D = lm as Node3D
-		var lp: TutorialProp = _prop("TrustLever_%d" % int(lever.get_meta("index")), &"lever", lever.global_position,
-			Vector3(0.3, 1.1, 0.3), "red", "Pull lever %d" % (int(lever.get_meta("index")) + 1), str(int(lever.get_meta("index")) + 1))
-		lp.index = int(lever.get_meta("index"))
-		_hide_proxy(lever)
-	m = marker("trust_monitor")
-	_monitor = Label3D.new()
-	_monitor.name = "MonitorText"
-	_monitor.text = "LIVE LEVER: ?"
-	_monitor.font_size = 64
-	_monitor.pixel_size = 0.006
-	_monitor.outline_size = 10
-	_monitor.modulate = Color("7cf5a8")
-	_monitor.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_monitor.position = m.global_position + Vector3(0, 0.6, 0)
-	add_child(_monitor)
-	_hide_proxy(m)
-	m = marker("art_button")
-	_prop("ArtButton", &"art", m.global_position - Vector3(0, 1.0, 0), Vector3(0.5, 1.0, 0.5), "purple", "Press the ART button", "ART", 1.8)
-	_hide_proxy(m)
-	var sh: Node3D = get_node("Markers/Connections/shutter") as Node3D
-	_prop("ShutterHandle", &"shutter", sh.global_position + Vector3(-1.4, 0, 0), Vector3(0.3, 0.3, 0.3), "red", "Lift the shutter (Grow)", "", 3.5)
+		_hide_proxy(lm as Node3D)
+	# The waypoint for "use the vent": its mouth faces the lab (north), the button is at the dead end.
+	var mouth: Marker3D = Marker3D.new()
+	mouth.name = "VentMouth"
+	mouth.position = marker("vent_button").global_position + Vector3(0.0, -0.4, -2.5)
+	add_child(mouth)
 	for id: String in ["vent_button", "buzzer"]:
 		var bm: Node3D = marker(id)
 		var vis: MeshInstance3D = MeshInstance3D.new()
@@ -257,30 +250,20 @@ func _build_dispensers() -> void:
 		var m: Node3D = n as Node3D
 		if m == null or not is_ancestor_of(m):
 			continue
+		var power: StringName = StringName(str(m.get_meta("power")))
+		_hide_proxy(m)
+		if not LIVE_POWERS.has(power):
+			continue
 		var d: TutorialDispenser = TutorialDispenser.new()
-		d.power_id = StringName(str(m.get_meta("power")))
+		d.power_id = power
 		d.name = "Dispenser_%s" % d.power_id
 		d.position = m.global_position
-		if d.power_id == &"swap":
-			d.needs_flag = "doug_away"
 		add_child(d)
-		_hide_proxy(m)
 
 
-## Things that are not plain props: Simulated Steve, BUDDY, the ceiling handle, Doug's easel, the Big Door wall,
-## phaseable gates.
+## BUDDY, the solo high-five partner (folded while inactive). Simulated Steve, the ceiling handle, Doug's easel and the
+## Big Door wall are cut from the 8-step tutorial.
 func _build_specials() -> void:
-	# Simulated Steve: a Swap target. Swap moves him on the host; the tick replicates his position.
-	var sm: Node3D = marker("steve")
-	steve = Node3D.new()
-	steve.name = "SimulatedSteve"
-	steve.position = sm.global_position + Vector3(0, 0.9, 0)
-	steve.add_to_group(&"swappable")
-	steve.add_child(_dummy_mesh("purple", "SIMULATED STEVE"))
-	add_child(steve)
-	_steve_last = steve.position
-	_hide_proxy(sm)
-	# BUDDY: the solo high-five partner. Folded (squashed) while inactive.
 	var bm: Node3D = marker("buddy")
 	buddy = Node3D.new()
 	buddy.name = "Buddy"
@@ -300,61 +283,6 @@ func _build_specials() -> void:
 	buddy.add_child(spring)
 	add_child(buddy)
 	_hide_proxy(bm)
-	# Ceiling handle: a weightless body Stretch can yank. A velocity on the host = it was pulled.
-	var hm: Node3D = marker("ceiling_handle")
-	handle = RigidBody3D.new()
-	handle.name = "CeilingHandle"
-	handle.gravity_scale = 0.0
-	handle.collision_layer = 0
-	handle.collision_mask = 0
-	handle.mass = 1.0
-	handle.position = hm.global_position
-	handle.add_to_group(&"stretchable")
-	var cs: CollisionShape3D = CollisionShape3D.new()
-	var bs: BoxShape3D = BoxShape3D.new()
-	bs.size = Vector3(0.6, 0.2, 0.2)
-	cs.shape = bs
-	handle.add_child(cs)
-	var hv: MeshInstance3D = MeshInstance3D.new()
-	var hb: BoxMesh = BoxMesh.new()
-	hb.size = Vector3(0.6, 0.15, 0.15)
-	hv.mesh = hb
-	hv.material_override = Mats.get_mat("gold")
-	handle.add_child(hv)
-	var rope: MeshInstance3D = MeshInstance3D.new()
-	var rb: BoxMesh = BoxMesh.new()
-	rb.size = Vector3(0.05, 0.75, 0.05)
-	rope.mesh = rb
-	rope.position.y = 0.45
-	rope.material_override = Mats.get_mat("dark")
-	handle.add_child(rope)
-	add_child(handle)
-	_handle_home = handle.position
-	_hide_proxy(hm)
-	# Doug's easel: a small doodleable board inside his cone (7 m west, 6 m north of him). Its north face is drawn on
-	# from outside the cone; the donut appears on his side. Draw on it = a donut.
-	var doug: Node3D = get_node_or_null("Guards/g3/Start") as Node3D
-	var dpos: Vector3 = doug.global_position if doug != null else Vector3(65, 0, 13)
-	easel = DoodleWall.create("DonutEasel", 3, 3, 0.3, "white")
-	easel.position = Vector3(dpos.x - 7.0, 0.0, dpos.z - 6.0)
-	add_child(easel)
-	var easel_sign: Label3D = Label3D.new()
-	easel_sign.text = "DRAW HERE [Doodle]\n(no donuts)"
-	easel_sign.pixel_size = 0.006
-	easel_sign.font_size = 40
-	easel_sign.outline_size = 8
-	easel_sign.position = Vector3(0, 3.5, 0)
-	easel_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	easel.add_child(easel_sign)
-	# The Heavy Lifting Bay's south wall at the Big Door spot: 6 x 6 cells, 2 m thick, doodleable.
-	var bd: Node3D = marker("bigdoor_spot")
-	var wall: DoodleWall = DoodleWall.create("BigDoorWall", 6, 6, 2.0, "gray")
-	wall.position = Vector3(bd.global_position.x, 0.0, bd.global_position.z)
-	add_child(wall)
-	# Phase lessons: the shutter and the fire exit can be walked through.
-	for g: Node in get_tree().get_nodes_in_group(&"gate"):
-		if is_ancestor_of(g) and String(g.get_meta("gate_id", "")) in ["shutter", "fire_exit"]:
-			g.add_to_group(&"phaseable")
 
 
 func _dummy_mesh(color: String, text: String) -> Node3D:
@@ -416,34 +344,28 @@ func _build_collapse() -> void:
 
 func _build_guards() -> void:
 	var gdata: Dictionary = data.duplicate(true)
+	var only_trevor: Array = []
 	for g: Dictionary in gdata.get("guards", []):
-		if g.get("facing", "") == "west":
-			g["facing_deg"] = 90.0 # GuardPerception.forward: yaw 90 faces -X (west)
-		if g.get("id", "") == "g3":
-			g["likes"] = ["snack", "door"]
+		if g.get("id", "") == "g1": # Coach Carl and Donut Doug belong to the cut steps
+			only_trevor.append(g)
+	gdata["guards"] = only_trevor
 	guards = GuardSetup.install(self, GuardData.defs_from_level(gdata), GuardNav.from_level(gdata), Vector3.ZERO, 1)
 	guards.manager.player_caught.connect(_on_caught)
 
 
 # --- host interaction --------------------------------------------------------------
 
-func prop_can_use(p: TutorialProp, who: Player) -> bool:
+func prop_can_use(p: TutorialProp, _who: Player) -> bool:
 	match p.kind:
 		&"cone":
 			return not flag("planted")
-		&"boom_button":
-			return not is_gate_open("boom_gate")
+		&"badge":
+			return true # every hero scans in (the door stays open once anyone has)
 		&"rope": # knocked_out replicates; _timeout is host-only
 			for q: Player in players():
-				if q != who and q.knocked_out and q.global_position.distance_to(marker("timeout").global_position) <= 4.0:
+				if q != _who and q.knocked_out and q.global_position.distance_to(marker("timeout").global_position) <= 4.0:
 					return true
 			return false
-		&"lever":
-			return flag("gate:front_door") and not is_gate_open("d_trust_lab")
-		&"art":
-			return not flag("art")
-		&"shutter":
-			return flag("art") and who.body_scale >= 2.0 and Game.phase != Game.Phase.GETAWAY
 	return false
 
 
@@ -454,33 +376,15 @@ func prop_used(p: TutorialProp, who: Player) -> void:
 			set_flag("planted")
 			set_flag("gate:fire_exit")
 			Game.set_planted_escape("fire_exit")
-		&"boom_button":
-			set_flag("gate:boom_gate")
-			_boom_close_at = _now + BOOM_OPEN
+		&"badge":
+			set_flag("badge:%d" % who.peer_id)
+			set_flag("gate:front_door")
 		&"rope":
 			for peer: int in _timeout.keys():
 				_release(peer, who.peer_id)
 			for q: Player in players(): # also anyone still down in the corner
 				if q != who and q.knocked_out and q.global_position.distance_to(marker("timeout").global_position) <= 4.0:
 					q.revive(who.peer_id)
-		&"lever":
-			var live: int = int(flag_value("trust_live", 0))
-			Log.event("trust_lever", {"by": who.peer_id, "index": p.index, "live": live})
-			if p.index == live:
-				set_flag("gate:d_trust_lab")
-			else: # cream pie from a wall flap: 1 s stagger, no alarm
-				who.powers.rpc_root.rpc_id(who.peer_id, 1.0)
-				who.powers.rpc_fx.rpc(&"fusion_fail_vfx", p.global_position + Vector3(0, 1.6, 0.6), Vector3.ZERO)
-				set_flag("pied")
-				director.aside_all("pie")
-		&"art":
-			set_flag("art")
-			set_flag("cage_steve_free")
-		&"shutter":
-			var holder: int = int(flag_value("shutter_held_by", 0))
-			set_flag("shutter_held_by", 0 if holder == who.peer_id else who.peer_id)
-			if holder != who.peer_id:
-				set_flag("shutter_lifted")
 
 
 ## Host: BUDDY high-five, requested by TutorialComms when a hero presses F next to him.
@@ -528,10 +432,6 @@ func _buddy_pose() -> void:
 
 ## Host: a quick-chat line was sent by `who`.
 func on_quick_chat(who: Player, line: int) -> void:
-	var ic: Node3D = _props.get("Intercom") as Node3D
-	if ic != null and who.global_position.distance_to(ic.global_position) <= 4.0 and not flag("gate:front_door"):
-		set_flag("gate:front_door")
-		director.aside_all("intercom_%d" % line)
 	if line == TutorialComms.NEED_A_HAND and who.global_position.distance_to(buddy.global_position) <= 6.0:
 		set_flag("buddy_summoned")
 		set_flag("buddy_active")
@@ -578,7 +478,7 @@ func _apply_flag(id: String, value: Variant) -> void:
 				cone.position = (get_node("Markers/Connections/fire_exit") as Node3D).global_position + Vector3(0.9, 0, 1.0)
 		"buzzer":
 			Sfx.play(&"alarm", -8.0)
-	for key: String in ["art", "planted", "gate:boom_gate", "gate:d_trust_lab"]:
+	for key: String in ["gate:front_door"]:
 		if id == key:
 			_refresh_prop_colors()
 	if director != null:
@@ -601,38 +501,27 @@ func _set_shutter_up(up: bool) -> void:
 
 func _refresh_prop_colors() -> void:
 	for p: TutorialProp in _props.values():
-		match p.kind:
-			&"boom_button":
-				p.set_color("green" if is_gate_open("boom_gate") else "gold")
-			&"art":
-				p.set_color("green" if flag("art") else "purple")
-			&"lever":
-				p.set_color("green" if is_gate_open("d_trust_lab") else "red")
+		if p.kind == &"badge":
+			p.set_color("green" if is_gate_open("front_door") else "gold")
 
 
 func _on_joined(peer_id: int, _info: Dictionary) -> void:
 	if not Net.is_host() or peer_id == 1:
 		return
-	_sync_all.rpc_id(peer_id, _flags.duplicate(), steve.position)
-	director.sync_to(peer_id)
+	_sync_all.rpc_id(peer_id, _flags.duplicate())
 
 
 @rpc("authority", "call_remote", "reliable")
-func _sync_all(all_flags: Dictionary, steve_pos: Vector3) -> void:
+func _sync_all(all_flags: Dictionary) -> void:
 	for id: String in all_flags:
 		_apply_flag(id, all_flags[id])
-	steve.position = steve_pos
-
-
-@rpc("authority", "call_remote", "unreliable_ordered")
-func _steve_at(pos: Vector3) -> void:
-	steve.position = pos
 
 
 func _on_phase(p: Game.Phase) -> void:
 	if not _is_host():
 		return
 	if p == Game.Phase.GETAWAY:
+		_getaway_at = _now
 		set_flag("gate:shutter")
 	elif p == Game.Phase.LOST and not _resetting:
 		_resetting = true
@@ -683,14 +572,6 @@ func _is_host() -> bool:
 	return not Net.is_online or multiplayer.is_server()
 
 
-func _process(_delta: float) -> void:
-	# Every peer: the trust monitor is readable only up close.
-	if _monitor != null:
-		var me: Player = comms.local_player() if comms != null else null
-		_monitor.visible = me != null and me.global_position.distance_to(_monitor.global_position) <= MONITOR_READ_M + 1.2
-		_monitor.text = "LIVE LEVER: %d" % (int(flag_value("trust_live", 0)) + 1)
-
-
 func _physics_process(delta: float) -> void:
 	if not _is_host():
 		return
@@ -721,53 +602,84 @@ func _host_tick() -> void:
 				_alarm_idle = 0.0
 				Game.set_alarm_level(0)
 		Game.Phase.GETAWAY:
+			if _getaway_at >= 0.0 and _now - _getaway_at >= FIRE_EXIT_OVERRIDE and not flag("gate:fire_exit"):
+				set_flag("gate:fire_exit") # nobody wedged it: the building's override unlocks it (planting saves these seconds)
+				director.aside_all("override")
 			for p: Player in ps:
 				if p.carried_id == VaultPrize.CARRY_ID and p.global_position.z > CARPARK_Z + 0.5:
 					Log.event("extracted", {"by": p.peer_id, "planted": flag("planted")})
 					Game.set_phase(Game.Phase.WON)
 					break
 	_tick_boom(ps)
-	_tick_trust()
+	_tick_trust(ps)
 	_tick_lab(ps)
 	_tick_gym(ps)
-	_tick_crafts()
-	_tick_shutter(ps)
 	_tick_timeout()
 	_tick_falls(ps)
 	director.host_tick(TICK)
 
 
+## Beat the boom gate (step 3): it opens by itself when a hero crosses the lane start (just west of the barrier) and
+## stays up BOOM_OPEN seconds, enough for a sprint, not a jog. It closes on whoever is still in the lane (sent back to the lane
+## start), reopens BOOM_REOPEN s later for the next try, and after BOOM_HELP_AFTER misses it stays up for that hero.
 func _tick_boom(ps: Array[Player]) -> void:
 	var gate: Node3D = get_node_or_null("Gates/Gate_boom_gate") as Node3D
 	if gate == null or flag("boom_up_for_good"):
 		return
+	var gx: float = gate.global_position.x
+	var start_x: float = lane_start_x()
+	var all_through: bool = not ps.is_empty()
+	var waiting: bool = false
 	for p: Player in ps:
-		if p.global_position.x < gate.global_position.x - 1.0 and p.global_position.z > CARPARK_Z:
-			set_flag("boom_up_for_good")
-			set_flag("gate:boom_gate")
-			return
-	if _boom_close_at > 0.0 and _now >= _boom_close_at:
-		_boom_close_at = -1.0
-		set_flag("gate:boom_gate", false)
-		for p: Player in ps: # bonk: pushed back east, no damage
-			if absf(p.global_position.x - gate.global_position.x) < 1.2 and p.global_position.z > CARPARK_Z:
-				p.powers.rpc_launch.rpc_id(p.peer_id, Vector3(9.0, 3.0, 0.0), 0.25)
-				Log.event("boom_bonk", {"id": p.peer_id})
-
-
-func _tick_trust() -> void:
-	if is_gate_open("d_trust_lab"):
+		var through: bool = p.global_position.x < gx - 1.0 or p.global_position.z < CARPARK_Z
+		if through:
+			_boom_through[p.peer_id] = true
+		else:
+			all_through = false
+			if p.global_position.x < start_x and p.global_position.x > gx and p.global_position.z > CARPARK_Z:
+				waiting = true
+	if all_through:
+		set_flag("boom_up_for_good")
+		set_flag("gate:boom_gate")
 		return
-	if _now >= _live_next:
-		_live_next = _now + LIVE_LEVER_EVERY
-		var n: int = get_node("Markers/Levers").get_child_count()
-		var cur: int = int(flag_value("trust_live", -1))
-		var nxt: int = randi() % n
-		if nxt == cur:
-			nxt = (nxt + 1 + randi() % (n - 1)) % n
-		if Log.enabled and Cli.has("trust-live"): # test helper: a fixed live lever
-			nxt = clampi(Cli.get_int("trust-live", 0), 0, n - 1)
-		set_flag("trust_live", nxt)
+	if _boom_close_at < 0.0:
+		if waiting and not is_gate_open("boom_gate") and _now >= _boom_reopen_at:
+			set_flag("gate:boom_gate")
+			_boom_close_at = _now + BOOM_OPEN
+			Log.event("boom_open", {})
+		return
+	if _now < _boom_close_at:
+		return
+	_boom_close_at = -1.0
+	_boom_reopen_at = _now + BOOM_REOPEN
+	var helped: bool = false
+	for p: Player in ps:
+		if _boom_through.has(p.peer_id) or p.global_position.x < gx - 1.6 or p.global_position.x > start_x or p.global_position.z < CARPARK_Z:
+			continue # only heroes still in the lane when it shuts are sent back (not the ones at the barrier, not the ones through)
+		var n: int = int(_boom_fails.get(p.peer_id, 0)) + 1
+		_boom_fails[p.peer_id] = n
+		Log.event("boom_bonk", {"id": p.peer_id, "n": n})
+		if n >= BOOM_HELP_AFTER:
+			helped = true
+		else: # back to the lane start for another go
+			p.powers.rpc_teleport.rpc_id(p.peer_id, Vector3(start_x + 0.8, p.global_position.y, p.global_position.z))
+	if helped:
+		set_flag("boom_up_for_good")
+		director.aside_all("boom_help")
+		return # the gate stays up
+	set_flag("gate:boom_gate", false)
+
+
+## X of the line that starts the boom gate's clock: LANE_START_PAD west of the barrier.
+func lane_start_x() -> float:
+	var bar: Node3D = get_node_or_null("Nav/Props/Barrier_0") as Node3D
+	return (bar.global_position.x if bar != null else 49.0) - LANE_START_PAD
+
+
+## The trust room's lever bank is cut: the lab door opens for the first hero who walks in.
+func _tick_trust(_ps: Array[Player]) -> void:
+	if not is_gate_open("d_trust_lab") and anyone_in("trust") != null:
+		set_flag("gate:d_trust_lab")
 
 
 func _tick_lab(ps: Array[Player]) -> void:
@@ -776,14 +688,8 @@ func _tick_lab(ps: Array[Player]) -> void:
 		for p: Player in ps:
 			if p.body_scale < 0.6 and p.global_position.distance_to(vb) <= 1.1:
 				set_flag("vent")
-	if not flag("handle") and handle.linear_velocity.length() > 0.3:
-		set_flag("handle")
-	if handle.linear_velocity.length_squared() > 0.0 or handle.position.distance_to(_handle_home) > 0.01:
-		handle.linear_velocity = Vector3.ZERO
-		handle.angular_velocity = Vector3.ZERO
-		handle.position = _handle_home
-	if flag("vent") and flag("handle") and not flag("gate:d_lab_gym"):
-		set_flag("gate:d_lab_gym")
+	if flag("vent") and not flag("gate:d_lab_gym"):
+		set_flag("gate:d_lab_gym") # the ceiling handle (Stretch) is cut: the vent button alone opens the gym door
 
 
 func _tick_gym(ps: Array[Player]) -> void:
@@ -794,6 +700,7 @@ func _tick_gym(ps: Array[Player]) -> void:
 				set_flag("buzzer")
 				set_flag("gate:d_gym_crafts")
 				set_flag("gate:d_gym_heavy")
+				set_flag("gate:shutter") # the bay's shutter rolls up by itself (Grow and the ART button are cut)
 				break
 	# Co-op Pocket Rocket fires flat; on the rocket pad the shot is aimed up at the buzzer ("aim up" by design).
 	# Owner side handles the redirect (TutorialComms), this only opens the push-bar door from the gym side.
@@ -802,38 +709,6 @@ func _tick_gym(ps: Array[Player]) -> void:
 		for p: Player in ps:
 			if p.global_position.x > door.x + 1.0 and p.global_position.distance_to(door) < 3.0:
 				set_flag("gate:d_gym_rec")
-
-
-func _tick_crafts() -> void:
-	# Donuts: any doodle on the easel becomes a snack lure for Doug.
-	for c: Node in easel.get_children():
-		if c.is_in_group(&"doodle_openings") and not _seen_doodles.has(c.get_instance_id()):
-			_seen_doodles[c.get_instance_id()] = true
-			var at: Vector3 = (c as Node3D).global_position
-			at.y = 0.0
-			get_tree().call_group(GuardSetup.GROUP, "add_lure", at + Vector3(0, 0, 1.0), &"snack", 10.0)
-			Log.event("donut_drawn", {})
-	if guards != null and not flag("doug_away"):
-		var doug: GuardBrain = guards.manager.get_guard(&"g3")
-		var home: Node3D = get_node_or_null("Guards/g3/Start") as Node3D
-		if doug != null and home != null and Vector2(doug.pos.x - home.global_position.x, doug.pos.z - home.global_position.z).length() > 2.0:
-			set_flag("doug_away")
-	elif guards == null and not flag("doug_away"):
-		set_flag("doug_away") # --no-guards
-	if steve.position.distance_to(_steve_last) > 0.05:
-		_steve_last = steve.position
-		_steve_at.rpc(steve.position)
-
-
-func _tick_shutter(ps: Array[Player]) -> void:
-	var holder_id: int = int(flag_value("shutter_held_by", 0))
-	if holder_id == 0:
-		return
-	var sh: Vector3 = (get_node("Markers/Connections/shutter") as Node3D).global_position
-	for p: Player in ps:
-		if p.peer_id == holder_id and p.body_scale >= 2.0 and not p.knocked_out and p.global_position.distance_to(sh) <= 4.5:
-			return
-	set_flag("shutter_held_by", 0)
 
 
 func _on_caught(_guard_id: StringName, peer_id: int) -> void:

@@ -4,7 +4,7 @@ extends CanvasLayer
 ## - dialog: one line at a time from a queue (speaker name in their colour + text), timed by StoryData.caption_seconds.
 ##   higher priority jumps ahead of queued lines and cuts a less important line that is showing (see say()).
 ## - barks: short guard lines, stacked above the dialog lane, max 2, 2.5 s each.
-## No autoloads, so it works in `godot -s` tests. The director (Level01Story) feeds it.
+## The panel itself is the shared CaptionBox (stream A). The director (Level01Story) feeds it.
 
 signal line_shown(speaker: String, text: String)
 
@@ -22,9 +22,7 @@ var _current: Dictionary = {}
 var _left: float = 0.0
 var _gap: float = 0.0
 var _clock: float = 0.0
-var _box: PanelContainer
-var _name: Label
-var _text: Label
+var _cbox: CaptionBox
 var _barks: VBoxContainer
 
 
@@ -38,41 +36,14 @@ func _ready() -> void:
 	_barks.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_barks.anchor_left = 0.2
 	_barks.anchor_right = 0.8
-	_barks.offset_top = -275
-	_barks.offset_bottom = -195
+	_barks.offset_top = -345
+	_barks.offset_bottom = -265
 	_barks.alignment = BoxContainer.ALIGNMENT_END
 	_barks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_barks)
-	_box = PanelContainer.new()
-	_box.anchor_left = 0.18
-	_box.anchor_right = 0.82
-	_box.anchor_top = 1.0
-	_box.anchor_bottom = 1.0
-	_box.offset_top = -185
-	_box.offset_bottom = -100
-	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.03, 0.05, 0.12, 0.78)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 10
-	_box.add_theme_stylebox_override("panel", sb)
-	var v: VBoxContainer = VBoxContainer.new()
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_box.add_child(v)
-	_name = Label.new()
-	_name.add_theme_font_size_override("font_size", 18)
-	v.add_child(_name)
-	_text = Label.new()
-	_text.add_theme_font_size_override("font_size", 24)
-	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.add_theme_color_override("font_outline_color", Color.BLACK)
-	_text.add_theme_constant_override("outline_size", 4)
-	v.add_child(_text)
-	root.add_child(_box)
-	_box.visible = false
+	_cbox = CaptionBox.new() # the shared comic caption box (ui/hud/caption_box.gd, UX_DIRECTION 3.10): this file keeps the queue rules
+	_cbox.name = "CaptionBox"
+	add_child(_cbox)
 
 
 ## Queue a line. speaker = key of story_01.json "speakers" (or any name). priority: 0 ambient, 1 normal (briefing),
@@ -123,8 +94,8 @@ func clear() -> void:
 	_queue.clear()
 	_current = {}
 	_left = 0.0
-	if _box != null:
-		_box.visible = false
+	if _cbox != null:
+		_cbox.hide_line()
 
 
 func is_idle() -> bool:
@@ -152,8 +123,8 @@ func step(delta: float) -> void:
 			return
 		_current = {}
 		_gap = StoryData.CAPTION_GAP
-		if _box != null:
-			_box.visible = false
+		if _cbox != null:
+			_cbox.hide_line()
 	if _queue.is_empty():
 		return
 	_gap -= delta
@@ -172,11 +143,6 @@ func step(delta: float) -> void:
 	var nm: String = StoryData.speaker_name(data, sp) if data.get("speakers", {}).has(sp) else sp
 	if data.get("speakers", {}).get(sp, {}).get("intercom", false):
 		nm += "  (intercom)"
-	if _box != null and enabled:
-		_name.text = nm
-		_name.visible = nm != ""
-		_name.add_theme_color_override("font_color", StoryData.speaker_color(data, sp))
-		_text.text = str(_current["text"])
-		_text.add_theme_color_override("font_color", Color("c9d3e3") if sp == "narrator" else Color("f4f6fa"))
-		_box.visible = true
+	if _cbox != null and enabled:
+		_cbox.show_line(nm, str(_current["text"]), null, StoryData.speaker_color(data, sp))
 	line_shown.emit(sp, str(_current["text"]))
