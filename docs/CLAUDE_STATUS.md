@@ -35,5 +35,6 @@ Standing rule from the person (2026-12-15): every Claude task keeps one line her
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/002-big-guy-model` | 002 · Big Guy suit | DONE (PR #32) |
+| `gpt/009-villain-leviathan` | 009 · Gerald the kaiju | IN PROGRESS (codex) |
 
 Main branch: `claude/project-thread-ruot4w`.
