@@ -11,7 +11,7 @@ That's it. Run several Codex tasks at once if you like: each task file is indepe
 ## For GPT / Codex (read this fully)
 0. Read `docs/CLAUDE_STATUS.md` first: it lists what Claude is working on right now and which files each Claude task owns. Don't edit those files; if your task needs them, say so in your done note.
 1. Read `docs/MASTER_PROMPT.md` first. It is your brief and your quality bar.
-2. **Suggested order:** 018 first (the person's top visual priority), then the lowest-numbered TODO. Pick the task the person names, otherwise follow that order. Pick the lowest-numbered file in `gpt-tasks/tasks/` whose first line is `Status: TODO`. Change it to `Status: IN PROGRESS (codex)` in your first commit.
+2. **Suggested order:** 022 first (do this next, highest priority: character design and Meshy reference images), then 018 (the person's top visual priority), then the lowest-numbered TODO. Pick the task the person names, otherwise follow that order. Pick the lowest-numbered file in `gpt-tasks/tasks/` whose first line is `Status: TODO`. Change it to `Status: IN PROGRESS (codex)` in your first commit.
 3. Do exactly what the task asks. Write only inside the output paths the task names. **Never edit anything under `game/` except the output paths listed**, because Claude is building the code there at the same time.
 4. Work on a branch named `gpt/<task-number>-<short-name>` and open a pull request into the default branch.
 5. When done, set the task's first line to `Status: DONE`, and add `gpt-tasks/done/<task-number>.md`: what you made, how you checked it, anything you'd change (under 15 lines).
@@ -29,6 +29,7 @@ Keep each session small: one task, one PR. Loop like this:
 ## Task list
 | # | Task | Output |
 |---|---|---|
+| 022 | **Character design + Meshy reference images for every non-crew character (DO THIS NEXT, highest priority; blocks 007-011, 019 for new characters)** | `game/assets/characters_ref/` |
 | 001 | Hero base character model | `game/assets/models/hero/` |
 | 002 | Big Guy henchman suit model | `game/assets/models/big_guy/` |
 | 003 | Lair modular kit (walls, vault, pedestals) | `game/assets/models/lair_kit/` |
@@ -50,4 +51,4 @@ Keep each session small: one task, one PR. Loop like this:
 | 019 | **Hero locomotion clips (walk/jog/sprint/stop/turn/land; second priority)** | `game/assets/models/crew/` |
 | 021 | Character second opinion: pipeline review, skin/hair/cloth plan, guard models (TODO) | `docs/CHARACTER_REVIEW_GPT.md`, `game/assets/models/guards/` |
 
-Suggested order if you have limited usage: 018, 019, 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).
+Suggested order if you have limited usage: 022, 018, 019, 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).
