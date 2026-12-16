@@ -38,6 +38,14 @@ var _net_pos: PackedVector3Array = PackedVector3Array()
 var _net_yaw: PackedFloat32Array = PackedFloat32Array()
 var _ray: PhysicsRayQueryParameters3D
 var _nav_call: Callable = Callable()
+## Idle chatter: host-only timers. A patrolling guard with nothing on screen speaks about every IDLE_PERIOD s.
+## Each guard starts IDLE_STAGGER s later than the one before so they never sync.
+const IDLE_PERIOD: float = 25.0
+const IDLE_STAGGER: float = 4.0
+const BARK_HOLD: float = 3.0 ## matches GuardAgent speech bubble time
+var bark_lines: Object = preload("res://ai/guard_barks.gd") ## swappable in tests; must offer personal_line for idle chatter to run
+var _idle_t: PackedFloat32Array = PackedFloat32Array()
+var _bark_hold: PackedFloat32Array = PackedFloat32Array()
 
 # --- setup -------------------------------------------------------------------
 
@@ -52,6 +60,8 @@ func setup(defs: Array, p_nav: GuardNav = null) -> void:
 	_next_sense.resize(n)
 	_net_pos.resize(n)
 	_net_yaw.resize(n)
+	_idle_t.resize(n)
+	_bark_hold.resize(n)
 	for i: int in n:
 		var b: GuardBrain = GuardBrain.new(config).configure(defs[i])
 		brains.append(b)
@@ -59,6 +69,7 @@ func setup(defs: Array, p_nav: GuardNav = null) -> void:
 		_next_sense[i] = (1.0 / sense_hz) * float(i) / float(n) # spread guards over the 10 Hz window
 		_net_pos[i] = b.pos
 		_net_yaw[i] = b.yaw
+		_idle_t[i] = IDLE_PERIOD + IDLE_STAGGER * float(i)
 		b.bark.connect(_on_brain_bark.bind(i))
 		b.state_changed.connect(_on_brain_state.bind(i))
 		b.spotted.connect(_on_brain_spotted.bind(i))
@@ -69,6 +80,12 @@ func setup(defs: Array, p_nav: GuardNav = null) -> void:
 			a.position = b.pos
 			a.rotation.y = b.yaw
 			add_child(a)
+			if a.has_method(&"set_config"):
+				a.call(&"set_config", config)
+			if a.has_method(&"set_show_cone"):
+				a.call(&"set_show_cone", bool(defs[i].get("show_cone", true)))
+			if a.has_method(&"set_los_mask"):
+				a.call(&"set_los_mask", los_mask)
 			agents.append(a)
 
 func clear() -> void:
@@ -137,6 +154,7 @@ func step(delta: float) -> void:
 				_sense_lures(b, i)
 			b.sense(_targets, interval, alarm_level, los_func)
 		b.move(delta, alarm_level, _nav_call)
+		_tick_idle(i, b, delta)
 	_snap_t -= delta
 	if _snap_t <= 0.0:
 		_snap_t = 1.0 / snapshot_hz
@@ -155,6 +173,8 @@ func _process(delta: float) -> void:
 			b.yaw = lerp_angle(b.yaw, _net_yaw[i], k)
 		a.position = b.pos
 		a.rotation.y = b.yaw
+		if a is GuardAgent:
+			(a as GuardAgent).set_suspicion(b.suspicion)
 		a.tick(delta)
 
 func _sense_lures(b: GuardBrain, i: int) -> void:
@@ -203,6 +223,8 @@ func _default_targets() -> Array:
 				t.flags |= GuardTarget.GROWN
 			if p.get("knocked_out") == true:
 				t.flags |= GuardTarget.DOWNED
+		if p.get("crouching") == true: # Player.crouching (player.gd:92)
+			t.flags |= GuardTarget.CROUCHED
 		t.refresh()
 		t.noise_mult *= BoothLoadout.noise_mult(get_tree(), t.id) # Phone Booth comfy_shoes
 		if t.flags & GuardTarget.DISGUISED:
@@ -283,15 +305,43 @@ func _rpc_bark(i: int, bark_id: StringName, line_index: int) -> void:
 	if i >= 0 and i < brains.size():
 		_show_bark(i, bark_id, line_index)
 
+## Guard key = last word of display name, lowercased ("Desk Darlene" -> &"darlene").
+func guard_key(i: int) -> StringName:
+	var parts: PackedStringArray = brains[i].display_name.strip_edges().to_lower().split(" ", false)
+	return StringName(parts[parts.size() - 1]) if not parts.is_empty() else &""
+
+## GuardBarks.personal_line arrives with the writing pass; until then this falls back to the generic line.
+## has_method on the GDScript resource is true for static methods, and call() keeps this file parsing without it.
+func _bark_line(i: int, bark_id: StringName, line_index: int) -> String:
+	if bark_lines.has_method(&"personal_line"):
+		return String(bark_lines.call(&"personal_line", guard_key(i), bark_id, line_index))
+	return GuardBarks.line(bark_id, line_index)
+
+func _tick_idle(i: int, b: GuardBrain, delta: float) -> void:
+	_idle_t[i] -= delta
+	_bark_hold[i] -= delta
+	if _idle_t[i] > 0.0 or b.state != GuardBrain.State.PATROL or _bark_hold[i] > 0.0:
+		return
+	_idle_t[i] = IDLE_PERIOD
+	if not bark_lines.has_method(&"personal_line"):
+		return # no-op until PR 53 lands
+	var line_index: int = randi() % 1000 # host decides; peers get the same index over the bark RPC
+	if _bark_line(i, &"idle", line_index) == "":
+		return
+	_emit_bark(i, &"idle", line_index)
+
 func _show_bark(i: int, bark_id: StringName, line_index: int) -> void:
-	var key: StringName = StringName(String(brains[i].display_name).split(" ")[-1].to_lower()) if i < brains.size() else &""
-	var line: String = GuardBarks.personal_line(key, bark_id, line_index)
+	var line: String = _bark_line(i, bark_id, line_index)
+	_bark_hold[i] = BARK_HOLD
 	if i < agents.size():
 		agents[i].show_bark(bark_id, line)
 	bark.emit(brains[i].id, bark_id, line)
 
 func _on_brain_bark(bark_id: StringName, i: int) -> void:
-	var line_index: int = randi() % maxi(1, GuardBarks.count(bark_id))
+	_emit_bark(i, bark_id, randi() % maxi(1, GuardBarks.count(bark_id)))
+
+## Host: show locally and replicate (bark id + line index) to clients, same path as every other bark.
+func _emit_bark(i: int, bark_id: StringName, line_index: int) -> void:
 	_show_bark(i, bark_id, line_index)
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server() and not multiplayer.get_peers().is_empty():
 		_rpc_bark.rpc(i, bark_id, line_index)

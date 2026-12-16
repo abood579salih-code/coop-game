@@ -73,5 +73,6 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/030-character-design-meshy-refs` (TODO, do next) | 030 · Design + Meshy reference images for all non-crew characters (guards, villains, NPCs); person uploads to Meshy | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |
 | `gpt/002-big-guy-model` | 002 · Big Guy suit | DONE (PR #32) |
+| 2026-12-16 | Make level 1 guards and stealth readable | World-space vision cones, suspicion meter, GuardEyes wiring, first catch = alarm 1, chase speed 7.2, crouch noise | `game/ai/`, guard data in level_01.json, `game/tests/test_guard_tells.gd` | PR open |
 
 Main branch: `claude/project-thread-ruot4w`.

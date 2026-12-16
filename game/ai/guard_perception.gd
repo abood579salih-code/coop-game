@@ -37,6 +37,8 @@ static func hearing_gain(cfg: GuardConfig, gpos: Vector3, t: GuardTarget) -> flo
 	if t.noise_mult <= 0.0 or t.speed < cfg.walk_noise_speed or absf(t.pos.y - gpos.y) > cfg.max_height_diff:
 		return 0.0
 	var r: float = (cfg.hear_sprint_radius if t.speed >= cfg.sprint_noise_speed else cfg.hear_walk_radius) * t.noise_mult
+	if t.flags & GuardTarget.CROUCHED:
+		r *= cfg.crouch_noise_mult
 	var dx: float = t.pos.x - gpos.x
 	var dz: float = t.pos.z - gpos.z
 	var d2: float = dx * dx + dz * dz
