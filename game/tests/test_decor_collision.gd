@@ -97,6 +97,15 @@ func _initialize() -> void:
 			for s: int in steps + 1:
 				_clear(boxes, path[i].lerp(path[i + 1], float(s) / steps), 0.25, "route spawn to %s" % t)
 
+	# Door tunnels (#39 snags at cells 26,10 and 13,6): the 2 m wide, 2 m long doorways carry navmesh on BOTH sides of the centre line
+	# (the 0.25 m bake left only -0.3..+0.5 m, so bots and guards cut the +side jamb).
+	for door: Vector2 in [Vector2(53.0, 21.0), Vector2(27.0, 13.0)]:
+		for side: float in [-0.45, 0.45]:
+			for dx: float in [-0.8, 0.0, 0.8]:
+				var q: Vector3 = Vector3(door.x + dx, 0.0, door.y + side)
+				var c: Vector3 = NavigationServer3D.map_get_closest_point(_map, q)
+				_check(Vector2(c.x - q.x, c.z - q.z).length() < 0.1, "navmesh inside the door tunnel at %s" % q)
+
 	# Footstep surfaces on the floors the player stands on.
 	_surface("Floor_security_0", &"soft")
 	_surface("Floor_mezzanine_16", &"soft")

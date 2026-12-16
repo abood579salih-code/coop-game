@@ -12,6 +12,11 @@ extends Node
 ##   lucky_sock          holds (interact) need 1/1.2 of the time
 ##   quirk_polish        once per floor the next Phase drop / Stretch tangle does not happen
 ##   fusion_flair        a failed high five knocks you out and blocks a retry 30% shorter
+##   comfy_shoes         footstep radius guards hear x0.8
+##   emergency_wig       a disguise fills guard suspicion x0.7 (30% slower)
+##   plot_armor          once per floor the first knockout is replaced by a stumble (3 s of grace, no jar)
+##   cape_clip           once per floor a guard catch tears the cape: no cell, 3 s unseen by guards
+##   swap powers         two heroes who name each other trade power slots, levels and curses (BoothHub applies the slots on the host)
 ##   juice_box           +15 Juice at the start of the NEXT booth visit (there is one booth per run today; kept for floors)
 
 const GROUP: StringName = &"booth_loadout"
@@ -26,6 +31,7 @@ signal applied(results: Array)
 ## peer_id -> {perk_id: String, power_levels: {power_id: level}, cursed: [power_id], juice_left: int}
 var entries: Dictionary = {}
 var _skips_used: Dictionary = {} ## host only: peer_id -> quirk skips used this floor
+var _charges_used: Dictionary = {} ## host only: "perk_id:peer_id" -> true once the once-per-floor perk fired
 
 
 func _ready() -> void:
@@ -39,6 +45,7 @@ static func of(tree: SceneTree) -> BoothLoadout:
 func apply_results(results: Array) -> void:
 	entries.clear()
 	_skips_used.clear()
+	_charges_used.clear()
 	for r: Variant in results:
 		var d: Dictionary = r as Dictionary
 		entries[int(d["peer_id"])] = {
@@ -46,6 +53,7 @@ func apply_results(results: Array) -> void:
 			"power_levels": (d.get("power_levels", {}) as Dictionary).duplicate(),
 			"cursed": (d.get("cursed", []) as Array).duplicate(),
 			"juice_left": int(d.get("juice_left", 0)),
+			"swapped_with": int(d.get("swapped_with", 0)),
 		}
 	for peer: Variant in entries:
 		_log("booth_applied", {"id": int(peer), "perk": entries[peer]["perk_id"], "levels": entries[peer]["power_levels"],
@@ -59,7 +67,7 @@ func snapshot() -> Array:
 	ids.sort()
 	for p: Variant in ids:
 		var e: Dictionary = entries[p]
-		out.append({"peer_id": int(p), "perk_id": e["perk_id"], "power_levels": e["power_levels"], "cursed": e["cursed"], "juice_left": e["juice_left"]})
+		out.append({"peer_id": int(p), "perk_id": e["perk_id"], "power_levels": e["power_levels"], "cursed": e["cursed"], "juice_left": e["juice_left"], "swapped_with": e.get("swapped_with", 0)})
 	return out
 
 
@@ -136,6 +144,31 @@ static func cursed_noise(tree: SceneTree, peer: int, power_id: StringName) -> fl
 	var power: Dictionary = BoothData.load_powers().get(String(power_id), {}) as Dictionary
 	var params: Dictionary = BoothData.cursed(power).get("params", {}) as Dictionary
 	return float(params.get("noise", CURSED_NOISE_DEFAULT))
+
+
+## Footstep radius multiplier the guards apply to this hero (comfy_shoes).
+static func noise_mult(tree: SceneTree, peer: int) -> float:
+	var l: BoothLoadout = of(tree)
+	return 0.8 if l != null and l.perk_of(peer) == "comfy_shoes" else 1.0
+
+
+## How fast a disguise fills guard suspicion for this hero (emergency_wig: 30% slower).
+static func disguise_vis_mult(tree: SceneTree, peer: int) -> float:
+	var l: BoothLoadout = of(tree)
+	return 0.7 if l != null and l.perk_of(peer) == "emergency_wig" else 1.0
+
+
+## Host only. True once per floor for a hero who owns `perk_id` (plot_armor, cape_clip); the second call returns false.
+static func consume_floor_charge(tree: SceneTree, peer: int, perk_id: String) -> bool:
+	var l: BoothLoadout = of(tree)
+	if l == null or l.perk_of(peer) != perk_id:
+		return false
+	var key: String = "%s:%d" % [perk_id, peer]
+	if l._charges_used.has(key):
+		return false
+	l._charges_used[key] = true
+	_log("perk_charge_used", {"id": peer, "perk": perk_id})
+	return true
 
 
 ## Host only. True (once per floor) when this hero's quirk should be skipped this time.

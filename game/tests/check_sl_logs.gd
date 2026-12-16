@@ -26,6 +26,8 @@ func _initialize() -> void:
 			_l1_guard(logs)
 		"l1_softlock":
 			_l1_softlock(logs)
+		"l1_doors":
+			_l1_doors(logs)
 		_:
 			check(false, "unknown scenario %s" % scenario)
 	quit(1 if failures > 0 else 0)
@@ -203,3 +205,31 @@ func _l1_softlock(logs: Array[Array]) -> void:
 	for e: Dictionary in late:
 		max_y = maxf(max_y, float(e["data"]["y"]))
 	check(max_y <= 6.1, "host stands on the floor (y 6.0) 3 s after the warp, not lifted onto the pot (max y %.2f)" % max_y)
+
+
+## l1_doors (#39 door snags): each player is warped just west or east of a door (atrium to lobby, cell 26,10 = x 52..54; gallery to
+## atrium, cell 13,6 = x 26..28), 0.55 m off the centre line so the capsule brushes the jamb (opening is 2 m, capsule radius 0.4),
+## then walks straight through. Within 4 s of the warp it must be 2 m past the far side of the door.
+func _l1_doors(logs: Array[Array]) -> void:
+	# [log index, door x0, door x1, direction]
+	var cases: Array = [[0, 52.0, 54.0, 1.0], [1, 52.0, 54.0, -1.0], [2, 26.0, 28.0, 1.0], [3, 26.0, 28.0, -1.0]]
+	for c: Array in cases:
+		var evs: Array = logs[int(c[0])]
+		var warps: Array = _ev(evs, "test_warp")
+		check(warps.size() == 1, "player %d was warped" % int(c[0]))
+		if warps.is_empty():
+			continue
+		var t0: float = float(warps[0]["t"])
+		var id: int = int(warps[0]["data"]["id"])
+		var dir: float = float(c[3])
+		var best: float = -INF
+		var tpass: float = INF
+		var goal: float = (float(c[2]) + 2.0) if dir > 0.0 else (float(c[1]) - 2.0)
+		for e: Dictionary in _ev(evs, "net_true", {"id": id}):
+			if float(e["t"]) < t0:
+				continue
+			var x: float = float(e["data"]["x"]) * dir
+			best = maxf(best, x)
+			if x >= goal * dir and tpass == INF:
+				tpass = float(e["t"]) - t0
+		check(tpass <= 4.5, "player %d (dir %+d) passes the door at x %.0f..%.0f within 4.5 s (took %.1f s, best x %.1f)" % [int(c[0]), int(dir), c[1], c[2], tpass, best * dir])

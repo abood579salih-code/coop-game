@@ -135,7 +135,7 @@ func _begin(payload: Dictionary) -> void:
 		var info: Dictionary = payload["peers"][k] as Dictionary
 		var lv: Dictionary = (info["levels"] as Dictionary).duplicate()
 		states[int(k)] = {"pick": -1, "locked": false, "juice": int(info["juice"]), "levels": lv,
-			"base_levels": lv.duplicate(), "cursed": []}
+			"base_levels": lv.duplicate(), "cursed": [], "swap": 0}
 	duration = float(payload["seconds"])
 	time_left = duration
 	is_open = true
@@ -168,6 +168,11 @@ func request_drop_cursed(power_id: String) -> void:
 	_request("uncurse", 0, power_id)
 
 
+## Offer to swap powers with `target` (0 withdraws). The swap happens at close when BOTH heroes name each other.
+func request_swap(target: int) -> void:
+	_request("swap", target, "")
+
+
 func request_confirm() -> void:
 	_request("confirm", 0, "")
 
@@ -193,6 +198,7 @@ func _handle(peer: int, kind: String, a: int, b: String) -> bool:
 		"curse": return take_cursed(peer, b)
 		"uncurse": return drop_cursed(peer, b)
 		"confirm": return confirm(peer)
+		"swap": return offer_swap(peer, a)
 	return false
 
 
@@ -208,6 +214,24 @@ func pick(peer: int, index: int) -> bool:
 	states[peer]["pick"] = index
 	_publish(peer)
 	return true
+
+
+func offer_swap(peer: int, target: int) -> bool:
+	if not _editable(peer) or (target != 0 and (target == peer or not states.has(target))):
+		return false
+	states[peer]["swap"] = target
+	_publish(peer)
+	return true
+
+
+## Pairs that named each other, as {low_peer: high_peer}.
+func swap_pairs() -> Dictionary:
+	var out: Dictionary = {}
+	for peer: Variant in peers():
+		var t: int = int((states[peer] as Dictionary).get("swap", 0))
+		if t > int(peer) and states.has(t) and int((states[t] as Dictionary).get("swap", 0)) == int(peer):
+			out[int(peer)] = t
+	return out
 
 
 func level_power(peer: int, power_id: String) -> bool:
@@ -345,6 +369,27 @@ func _close() -> void:
 			"cursed": (st["cursed"] as Array).duplicate(),
 			"juice_left": (_wallets[peer] as JuiceWallet).balance,
 		})
+	var pairs: Dictionary = swap_pairs()
+	for r: Dictionary in res:
+		var pid: int = int(r["peer_id"])
+		r["swapped_with"] = 0
+		for lo: Variant in pairs:
+			if pid == int(lo):
+				r["swapped_with"] = int(pairs[lo])
+			elif pid == int(pairs[lo]):
+				r["swapped_with"] = int(lo)
+	for lo: Variant in pairs: # the two heroes trade powers: their levels and curses go with the powers
+		var a: Dictionary = {}
+		var b: Dictionary = {}
+		for r: Dictionary in res:
+			if int(r["peer_id"]) == int(lo):
+				a = r
+			elif int(r["peer_id"]) == int(pairs[lo]):
+				b = r
+		for k: String in ["power_levels", "cursed"]:
+			var tmp: Variant = a[k]
+			a[k] = b[k]
+			b[k] = tmp
 	if _online():
 		_rpc_closed.rpc(res)
 	else:

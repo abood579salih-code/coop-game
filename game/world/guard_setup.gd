@@ -90,7 +90,10 @@ func _on_caught(guard_id: StringName, peer_id: int) -> void:
 	Log.event("guard_caught", {"name": "Guard_%s" % guard_id, "id": peer_id})
 	Game.stat_add("caught")
 	var p: Player = _player(peer_id)
-	if p != null and not p.caged and not p.knocked_out:
+	if p != null and not p.caged and not p.knocked_out and BoothLoadout.consume_floor_charge(get_tree(), peer_id, "cape_clip"):
+		p.guard_blind_left = 3.0 # Phone Booth cape_clip: the cape tears, the hero slips away; the alarm still goes up
+		Log.event("cape_clip_escape", {"id": peer_id})
+	elif p != null and not p.caged and not p.knocked_out:
 		if monologue != null:
 			monologue.start(peer_id, villain_id, villain_traits) # refused / busy runs _catch_outcome at once
 		else:

@@ -57,6 +57,10 @@ func _test_loadout_node() -> void:
 		{"peer_id": 1, "perk_id": "quirk_polish", "power_levels": {"phase": 2, "shrink": 1}, "cursed": ["shrink"], "juice_left": 5},
 		{"peer_id": 2, "perk_id": "lucky_sock", "power_levels": {}, "cursed": [], "juice_left": 40},
 		{"peer_id": 3, "perk_id": "fusion_flair", "power_levels": {}, "cursed": [], "juice_left": 0},
+		{"peer_id": 4, "perk_id": "comfy_shoes", "power_levels": {}, "cursed": [], "juice_left": 0},
+		{"peer_id": 5, "perk_id": "emergency_wig", "power_levels": {}, "cursed": [], "juice_left": 0},
+		{"peer_id": 6, "perk_id": "plot_armor", "power_levels": {}, "cursed": [], "juice_left": 0},
+		{"peer_id": 7, "perk_id": "cape_clip", "power_levels": {}, "cursed": [], "juice_left": 0},
 	]
 	l.apply_results(results)
 	_check(l.level_of(1, "phase") == 2 and l.level_of(1, "grow") == 1 and l.level_of(9, "phase") == 1, "level lookups default to 1")
@@ -67,6 +71,13 @@ func _test_loadout_node() -> void:
 	_check(BoothLoadout.cursed_noise(self, 1, &"shrink") == 6.0 and BoothLoadout.cursed_noise(self, 1, &"phase") == 0.0, "cursed uses are loud, others are not")
 	_check(BoothLoadout.consume_quirk_skip(self, 1) and not BoothLoadout.consume_quirk_skip(self, 1), "quirk_polish: one skip per floor")
 	_check(not BoothLoadout.consume_quirk_skip(self, 2), "no quirk_polish, no skip")
+	_check(is_equal_approx(BoothLoadout.noise_mult(self, 4), 0.8) and is_equal_approx(BoothLoadout.noise_mult(self, 1), 1.0), "comfy_shoes: footstep radius x0.8, owner only")
+	_check(is_equal_approx(BoothLoadout.disguise_vis_mult(self, 5), 0.7) and is_equal_approx(BoothLoadout.disguise_vis_mult(self, 4), 1.0), "emergency_wig: disguise suspicion x0.7, owner only")
+	_check(BoothLoadout.consume_floor_charge(self, 6, "plot_armor") and not BoothLoadout.consume_floor_charge(self, 6, "plot_armor"), "plot_armor: once per floor")
+	_check(BoothLoadout.consume_floor_charge(self, 7, "cape_clip") and not BoothLoadout.consume_floor_charge(self, 7, "cape_clip"), "cape_clip: once per floor")
+	_check(not BoothLoadout.consume_floor_charge(self, 7, "plot_armor") and not BoothLoadout.consume_floor_charge(self, 1, "cape_clip"), "floor charges only for their own perk")
+	var gt: GuardTarget = GuardTarget.make(4, Vector3.ZERO, 3.0, GuardTarget.DISGUISED)
+	_check(is_equal_approx(gt.vis_mult * BoothLoadout.disguise_vis_mult(self, 5), 0.15 * 0.7), "wig stacks on the disguise multiplier")
 	var snap: Array = l.snapshot()
 	var l2: BoothLoadout = BoothLoadout.new()
 	l2.apply_results(snap)

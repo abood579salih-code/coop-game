@@ -16,6 +16,8 @@ func _initialize() -> void:
 	match scenario:
 		"pb_two":
 			_two(logs)
+		"pb_swap":
+			_swap(logs)
 		_:
 			check(false, "unknown scenario")
 	quit(1 if failures > 0 else 0)
@@ -72,3 +74,36 @@ func _two(logs: Array[Array]) -> void:
 	check(shrink.size() >= 1 and is_equal_approx(float(shrink[0]["data"]["cd_mult"]), 0.6) or is_equal_approx(float(shrink[0]["data"]["cd_mult"]), 0.54), "host: cursed Shrink cooldown x0.6 (x0.54 with second_wind): %s" % str(shrink[0]["data"] if shrink.size() > 0 else {}))
 	check(shrink.size() >= 1 and float(shrink[0]["data"]["noise"]) == 6.0, "host: cursed Shrink use is loud (noise 6)")
 	check(phase.size() >= 1 and (is_equal_approx(float(phase[0]["data"]["cd_mult"]), 0.85) or is_equal_approx(float(phase[0]["data"]["cd_mult"]), 0.765)), "host: level 2 Phase cooldown x0.85 (x0.765 with second_wind)")
+
+
+## pb_swap: host holds Shrink, the client Phase; both offered a swap, so after the visit the host holds Phase and the client Shrink
+## (power_slots events on both peers) and every peer applied the same loadout with swapped_with naming the partner.
+func _swap(logs: Array[Array]) -> void:
+	check(logs.size() == 2, "host and one client logs")
+	var sw: Array = _named(logs[0], "booth_swap")
+	check(sw.size() == 1, "host traded the two heroes' power slots once (%d)" % sw.size())
+	if sw.size() == 1:
+		var d: Dictionary = sw[0]["data"]
+		var all: String = JSON.stringify([d["a_slots"], d["b_slots"]])
+		check(all.contains("phase") and all.contains("shrink"), "both powers still exist after the trade: %s" % all)
+		check(JSON.stringify(d["a_slots"]).contains("phase") and JSON.stringify(d["b_slots"]).contains("shrink"), "host (a) now has Phase, client (b) Shrink")
+	for i: int in logs.size():
+		var slots: Array = _named(logs[i], "power_slots")
+		var last: Dictionary = {}
+		for e: Dictionary in slots:
+			last[int(e["data"]["id"])] = JSON.stringify(e["data"]["slots"])
+		check(not last.is_empty(), "peer %d saw power_slots changes" % i)
+		if i == 0:
+			var cl: String = ""
+			for k: Variant in last:
+				if int(k) != 1:
+					cl = String(last[k])
+			check(String(last.get(1, "")).contains("phase") and cl.contains("shrink"), "host sees host=Phase, client=Shrink (%s)" % str(last))
+		else:
+			var mine: String = ""
+			for k: Variant in last:
+				if int(k) != 1:
+					mine = String(last[k])
+			check(mine.contains("shrink"), "client ends with Shrink (%s)" % str(last))
+	var host_l: Dictionary = _loadout(logs[0])
+	check(host_l.size() == 2 and _loadout(logs[1]) == host_l, "both peers applied the same loadout")

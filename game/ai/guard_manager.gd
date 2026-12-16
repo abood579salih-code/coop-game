@@ -200,7 +200,11 @@ func _default_targets() -> Array:
 				t.flags |= GuardTarget.GROWN
 			if p.get("knocked_out") == true:
 				t.flags |= GuardTarget.DOWNED
-		out.append(t.refresh())
+		t.refresh()
+		t.noise_mult *= BoothLoadout.noise_mult(get_tree(), t.id) # Phone Booth comfy_shoes
+		if t.flags & GuardTarget.DISGUISED:
+			t.vis_mult *= BoothLoadout.disguise_vis_mult(get_tree(), t.id) # emergency_wig
+		out.append(t)
 	if _target_pool.size() > out.size() + 8: # players left; drop stale entries
 		_target_pool.clear()
 	return out

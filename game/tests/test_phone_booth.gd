@@ -142,7 +142,7 @@ func _test_session() -> void:
 	_check((res[1] as Dictionary)["perk_id"] == (s.offers[2] as Array)[0], "AFK-ish peer 2 (no pick) auto-gets card 1")
 	for r: Variant in res:
 		var d: Dictionary = r as Dictionary
-		_check(d.keys().size() == 5 and d.has("peer_id") and d.has("perk_id") and d.has("power_levels") and d.has("cursed") and d.has("juice_left"), "result keys")
+		_check(d.keys().size() == 6 and d.has("swapped_with") and d.has("peer_id") and d.has("perk_id") and d.has("power_levels") and d.has("cursed") and d.has("juice_left"), "result keys")
 	_check(not s.is_open and not s.pick(1, 0), "closed session rejects actions")
 	s.tick(30.0)
 	_check(got.size() == 1, "closes exactly once")
@@ -161,6 +161,30 @@ func _test_session() -> void:
 	var tr: Array = got2[0]
 	_check((tr[0] as Dictionary)["perk_id"] == "" and (tr[1] as Dictionary)["perk_id"] == (s2.offers[2] as Array)[1], "timeout: no auto-pick leaves '' , picks kept")
 	s2.queue_free()
+
+	# swap powers: only a mutual offer trades; levels and curses go with the powers
+	var sw: PhoneBoothSession = _session()
+	var gotsw: Array = []
+	sw.closed.connect(func(r: Array) -> void: gotsw.append(r))
+	_check(not sw.offer_swap(1, 1) and not sw.offer_swap(1, 9) and sw.offer_swap(1, 2), "swap offers: not yourself, not a stranger")
+	_check(sw.swap_pairs().is_empty(), "one-sided offer is no swap")
+	sw.level_power(1, "phase")
+	sw.offer_swap(2, 1)
+	_check(sw.swap_pairs() == {1: 2}, "mutual offer makes a pair")
+	sw.confirm(1)
+	sw.confirm(2)
+	sw.confirm(3)
+	sw.tick(0.1)
+	var swr: Array = gotsw[0] if not gotsw.is_empty() else []
+	_check(swr.size() == 3 and (swr[0] as Dictionary)["swapped_with"] == 2 and (swr[1] as Dictionary)["swapped_with"] == 1 and (swr[2] as Dictionary)["swapped_with"] == 0, "results name the swap partner")
+	_check(swr.size() == 3 and (swr[1] as Dictionary)["power_levels"] == {"phase": 2, "shrink": 2} and (swr[0] as Dictionary)["power_levels"] == {"phase": 1}, "levels travel with the powers")
+	sw.queue_free()
+	var sw2: PhoneBoothSession = _session()
+	sw2.offer_swap(1, 2)
+	sw2.offer_swap(2, 1)
+	sw2.offer_swap(2, 0)
+	_check(sw2.swap_pairs().is_empty(), "withdrawn offer cancels the swap")
+	sw2.queue_free()
 
 	# determinism through the session
 	var a: PhoneBoothSession = _session()

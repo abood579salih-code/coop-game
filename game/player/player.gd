@@ -113,6 +113,7 @@ var _last_pos: Vector3 = Vector3.ZERO
 var _true_log_accum: float = 0.0
 var _ko_left: float = 0.0
 var _grace_left: float = 0.0
+var guard_blind_left: float = 0.0 ## host only: guards cannot see this hero (cape_clip escape)
 var _pos_log_accum: float = POS_LOG_INTERVAL ## first sample is logged on the first tick
 var _camera: PlayerCamera
 var _hold_target: Interactable = null ## owner side: the hold-to-interact in progress
@@ -779,6 +780,10 @@ func set_carried(id: StringName) -> void:
 func knock_out(duration: float = KNOCKOUT_TIME) -> void:
 	if not multiplayer.is_server() or knocked_out or caged or _grace_left > 0.0:
 		return
+	if BoothLoadout.consume_floor_charge(get_tree(), peer_id, "plot_armor"): # Phone Booth: a dramatic stumble, no jar
+		_grace_left = REVIVE_GRACE
+		Log.event("plot_armor_saved", {"id": peer_id})
+		return
 	_ko_left = duration
 	knocked_out = true
 	Log.event("knocked_out", {"id": peer_id})
@@ -847,6 +852,7 @@ func set_carry_mode(mode: int) -> void:
 
 func _tick_host(delta: float) -> void:
 	_grace_left = maxf(_grace_left - delta, 0.0)
+	guard_blind_left = maxf(guard_blind_left - delta, 0.0)
 	if _host_hold != null and not _host_hold_done:
 		var it: Interactable = _host_hold
 		if not is_instance_valid(it) or knocked_out or caged or not it.can_interact(self) or not it.in_range(self, Interactable.RANGE_SLACK):
@@ -877,6 +883,8 @@ func get_guard_flags() -> int:
 		f |= GuardTarget.DISGUISED
 	if knocked_out or caged:
 		f |= GuardTarget.DOWNED
+	if guard_blind_left > 0.0:
+		f |= GuardTarget.HIDDEN
 	return f
 
 

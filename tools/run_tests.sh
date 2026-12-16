@@ -148,6 +148,9 @@ run_scenario l1_full 40 22 19.5 "l1_host.json:$L1 --no-guards --vault-code=472 -
 run_scenario l1_guard 41 22 19.5 "idle.json:$L1" "idle.json:$L1 --warps=0.3:67,0.3,47"
 # l1_softlock: a player warped to [47.3, 7.1, 36.6] (on the mezzanine plant, grid cell 23,18) walks off the pot and is not wedged between it and the wall.
 run_scenario l1_softlock 47 9 7 "l1_softlock.json:$L1 --no-guards --warps=0.5:47.3,7.1,36.6"
+# l1_doors (#39 door snags): four players walk through the atrium to lobby door (cell 26,10) and the gallery to atrium door (cell 13,6), hugging each jamb (+-0.55 m off the centre line).
+run_scenario l1_doors 19900 10 8 "l1_door_east.json:$L1 --no-guards --warps=0.5:49,0.5,21.55" \
+	"l1_door_west.json:$L1 --no-guards --warps=0.5:58,0.5,20.45" "l1_door_east.json:$L1 --no-guards --warps=0.5:23,0.5,13.55" "l1_door_west.json:$L1 --no-guards --warps=0.5:32,0.5,12.45"
 
 # Level 01 story layer (st_*, ports +44..+46), checker tests/check_story_logs.gd. st_full: 4 peers through the whole loop
 # with a 10 s collapse (statue ramp + plush wave), car plant, a launch at the statue, the busker tipped. st_beats: bonk and
@@ -230,6 +233,9 @@ run_scenario mo_level 19702 22 19.5 "l1_host.json:$L1 --no-guards --vault-code=4
 # their hand, every peer ends with the same loadout, and the effects show on the host (cooldown multipliers, cursed noise).
 run_scenario pb_two 19800 17 14 "pb_press.json:$L1 --no-guards --give=shrink,phase --booth-at=5 --booth-auto --booth-curse --booth-juice=60" \
 	"pb_press.json:$L1 --no-guards --give=shrink,phase --booth-auto --booth-curse --booth-juice=60"
+# pb_swap: host (Shrink) and client (Phase) both offer a swap in the booth; the host trades their power slots and both loadouts agree.
+run_scenario pb_swap 19801 15 12 "pb_press.json:$L1 --no-guards --give=shrink --booth-at=5 --booth-auto --booth-swap" \
+	"pb_press.json:$L1 --no-guards --give=phase --booth-auto --booth-swap"
 
 # Levels 00 (tutorial) and 03: their own bot scenarios (ports are random per script; see each README).
 if [ -z "${ONLY:-}" ] || [[ "levels_extra" =~ $ONLY ]]; then

@@ -129,7 +129,37 @@ func _on_closed(results: Array) -> void:
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = _saved_mouse
 	loadout.apply_results(results)
+	_apply_swaps(results)
 	visit_finished.emit(results)
+
+
+## Host only: heroes who named each other trade power slots (power_slots replicates from the host). Levels and curses
+## were already traded inside the results, so every peer's loadout agrees.
+func _apply_swaps(results: Array) -> void:
+	if Net.is_online and not multiplayer.is_server():
+		return
+	for r: Variant in results:
+		var a_id: int = int((r as Dictionary)["peer_id"])
+		var b_id: int = int((r as Dictionary).get("swapped_with", 0))
+		if b_id <= a_id:
+			continue
+		var pa: Player = _player_of(a_id)
+		var pb: Player = _player_of(b_id)
+		if pa == null or pb == null:
+			continue
+		var sa: Array[StringName] = pa.power_slots.duplicate()
+		pa.power_slots = pb.power_slots.duplicate()
+		pb.power_slots = sa
+		Log.event("booth_swap", {"a": a_id, "b": b_id, "a_slots": pa.power_slots.map(func(x: StringName) -> String: return String(x)),
+			"b_slots": pb.power_slots.map(func(x: StringName) -> String: return String(x))})
+
+
+func _player_of(peer: int) -> Player:
+	for n: Node in get_tree().get_nodes_in_group(&"players"):
+		var p: Player = n as Player
+		if p != null and p.peer_id == peer:
+			return p
+	return null
 
 
 func _local_player() -> Player:
@@ -171,6 +201,10 @@ func _install_test_helpers() -> void:
 			lv.sort()
 			if lv.size() > 0:
 				session.request_level_power(String(lv[0]))
+			if Cli.has("booth-swap"): # offer to swap with the lowest other peer id (both sides do the same, so it is mutual)
+				var others: Array = session.peers().filter(func(x: Variant) -> bool: return int(x) != me)
+				if not others.is_empty():
+					session.request_swap(int(others[0]))
 			if lv.size() > 1 and Cli.has("booth-curse"):
 				session.request_take_cursed(String(lv[1]))
 			await get_tree().create_timer(0.3).timeout

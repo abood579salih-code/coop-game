@@ -950,8 +950,10 @@ func _omni(parent: Node3D, node_name: String, pos: Vector3, light_range: float, 
 ## through closed doors, so the guard code decides what is passable (see README).
 func _bake_nav(region: NavigationRegion3D) -> void:
 	var nm: NavigationMesh = NavigationMesh.new()
-	nm.cell_size = 0.25
-	nm.cell_height = 0.25
+	# 0.125 m voxels (project navigation/3d/default_cell_size matches): at 0.25 the 2 m door tunnels baked 0.1 m off centre
+	# (corridor -0.3..+0.5 m instead of +-0.5), so bots and guards cut the +side jamb and stuck; see tests/l1_doors.
+	nm.cell_size = 0.125
+	nm.cell_height = 0.125
 	nm.agent_radius = 0.5
 	nm.agent_height = 2.0
 	nm.agent_max_climb = 0.25

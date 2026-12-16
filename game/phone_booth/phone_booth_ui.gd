@@ -177,7 +177,23 @@ func _rebuild_mates() -> void:
 		tick.custom_minimum_size = Vector2(38, 0)
 		tick.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		h.add_child(tick)
+		if int(peer) != session.local_peer():
+			var sw: Button = Button.new()
+			sw.name = "Swap"
+			sw.text = "SWAP POWERS"
+			sw.focus_mode = Control.FOCUS_NONE
+			sw.add_theme_font_size_override("font_size", 16)
+			sw.tooltip_text = "Both of you press SWAP to trade powers (levels and curses go with them)"
+			sw.pressed.connect(func() -> void: _toggle_swap(int(peer)))
+			h.add_child(sw)
 		_mates_box.add_child(chip)
+
+
+func _toggle_swap(peer: int) -> void:
+	var me: int = session.local_peer()
+	if bool(session.state_of(me)["locked"]):
+		return
+	session.request_swap(0 if int(session.state_of(me).get("swap", 0)) == peer else peer)
 
 
 func _refresh() -> void:
@@ -206,6 +222,12 @@ func _refresh() -> void:
 		var tick: Label = chip.find_child("Tick", true, false) as Label
 		tick.text = "OK" if ok else "zzz"
 		tick.add_theme_color_override("font_color", GREEN if ok else GOLD.darkened(0.2))
+		var sw: Button = chip.find_child("Swap", true, false) as Button
+		if sw != null:
+			var mine: bool = int(st.get("swap", 0)) == int(peer)
+			var theirs: bool = int(session.state_of(int(peer)).get("swap", 0)) == me
+			sw.text = "SWAP: DEAL!" if mine and theirs else ("SWAP: waiting" if mine else ("SWAP: they ask" if theirs else "SWAP POWERS"))
+			sw.disabled = locked
 	_refresh_powers(st, locked)
 
 
