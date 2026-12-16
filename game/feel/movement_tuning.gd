@@ -10,11 +10,11 @@ extends Resource
 @export var crouch_speed: float = 2.5
 @export var ground_accel: float = 26.0 ## 0 to jog in about 0.19 s (target 0.18 to 0.22)
 @export var ground_decel: float = 28.0 ## jog to stop in about 0.18 s (target 0.16 to 0.20)
-@export var sprint_accel: float = 10.0 ## acceleration above jog speed: jog to sprint in 0.30 s
+@export var sprint_accel: float = 16.0 ## acceleration above jog speed: jog to sprint in about 0.19 s (director plan 1.3)
 @export var turn_accel_mult: float = 1.5 ## extra accel when the wish direction opposes the current velocity: a reverse takes about 0.26 s
 
 @export_group("Air")
-@export var air_accel: float = 35.0
+@export var air_accel: float = 16.0 ## was 35: less snap in the air, momentum kept
 @export var air_decel: float = 6.0 ## keep momentum in the air
 @export var air_turn_rate: float = 1.0
 
@@ -26,7 +26,7 @@ extends Resource
 @export var apex_speed: float = 1.8 ## |vy| below this counts as the apex
 @export var apex_gravity_mult: float = 0.65 ## lighter gravity around the apex (hang time)
 @export var terminal_velocity: float = 38.0
-@export var coyote_time: float = 0.12
+@export var coyote_time: float = 0.08 ## about 5 frames at 60 Hz
 @export var jump_buffer: float = 0.12
 
 @export_group("Crouch and slide")
@@ -69,7 +69,8 @@ extends Resource
 @export var sprint_clip_speed: float = 7.0
 @export var rate_min: float = 0.7
 @export var rate_max: float = 1.4
-@export var run_rate_max: float = 1.5 ## the fallback `run` stands in for walk (slow) and sprint (fast)
+@export var run_rate_min: float = 0.6 ## the fallback `run` stands in for walk (slow) and sprint (fast): speed / run_clip_speed clamped to 0.6..1.4
+@export var run_rate_max: float = 1.4
 @export var xfade_loco: float = 0.2
 @export var xfade_air: float = 0.1
 
@@ -77,13 +78,13 @@ extends Resource
 @export var cam_follow_h: float = 12.0 ## /s horizontal follow
 @export var cam_follow_v: float = 8.0 ## /s vertical follow
 @export var cam_fov: float = 70.0
-@export var cam_sprint_fov: float = 8.0
-@export var cam_fov_in: float = 0.35 ## seconds to reach the sprint FOV
-@export var cam_fov_out: float = 0.5
+@export var cam_sprint_fov: float = 10.0
+@export var cam_fov_in: float = 0.18 ## seconds to reach the sprint FOV
+@export var cam_fov_out: float = 0.40
 @export var cam_sprint_arm: float = 0.4 ## metres of extra camera distance at full sprint
 @export var cam_arm_time: float = 0.4
-@export var cam_bob_walk: float = 0.012 ## vertical head-bob amplitude, metres
-@export var cam_bob_sprint: float = 0.032
+@export var cam_bob_walk: float = 0.004 ## vertical head-bob amplitude, metres
+@export var cam_bob_sprint: float = 0.0107
 @export var cam_bob_roll: float = 0.004 ## radians of roll sway at sprint
 
 

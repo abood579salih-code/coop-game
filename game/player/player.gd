@@ -9,6 +9,15 @@ signal landed(fall_speed: float) ## owner side: touched the floor after being ai
 signal mantle_started(ledge_height: float)
 signal slide_started
 signal caged_changed(is_caged: bool)
+## Local player only: sprint is held but not granted. `reason` is one of the SPRINT_BLOCK_* names; see sprint_block_text().
+signal sprint_blocked(reason: StringName)
+
+const SPRINT_BLOCK_CROUCH: StringName = &"crouching"
+const SPRINT_BLOCK_CARRY: StringName = &"carrying"
+const SPRINT_BLOCK_SUIT: StringName = &"big_guy_suit"
+const SPRINT_BLOCK_TUTORIAL: StringName = &"tutorial_gate"
+const SPRINT_BLOCK_FROZEN: StringName = &"frozen"
+const SPRINT_BLOCK_REPEAT: float = 1.5 ## seconds between re-emits while the key stays held
 
 const TUNING: MovementTuning = preload("res://feel/movement_tuning.tres")
 const WALK_SPEED: float = 5.0 ## documentation mirrors of the tuning defaults (the Resource is the source of truth)
@@ -49,8 +58,7 @@ var phasing: bool = false:
 		if v != phasing:
 			phasing = v
 			PowerFx.phase_changed(self, v)
-			if _body != null:
-				_body.transparency = 0.6 if v else 0.0
+			_apply_transparency()
 			if crew != null:
 				crew.set_phase(v)
 			Log.event("phasing", {"id": peer_id, "on": v})
@@ -195,6 +203,7 @@ func _physics_process(delta: float) -> void:
 	input_source.poll(delta)
 	if suit != null:
 		suit.occupant_tick(self, delta)
+		_check_sprint_blocked(delta, false)
 		return
 	if global_position.distance_to(_last_pos) > 4.0:
 		reset_physics_interpolation() # teleport (Swap, warp, respawn): do not smear the render over the gap
@@ -220,6 +229,25 @@ func _update_look() -> void:
 			var to: Vector3 = target.global_position - global_position
 			if Vector2(to.x, to.z).length() > 0.05:
 				look_yaw = atan2(-to.x, -to.z)
+
+
+## Camera proximity fade (PlayerCamera): 0 visible .. 1 hidden. Combined with Phase by max(), so neither undoes the other.
+var view_fade: float = 0.0
+
+
+func set_view_fade(f: float) -> void:
+	if is_equal_approx(f, view_fade):
+		return
+	view_fade = f
+	_apply_transparency()
+
+
+func _apply_transparency() -> void:
+	if _body != null:
+		_body.transparency = maxf(0.6 if phasing else 0.0, view_fade)
+	if crew != null:
+		crew.view_fade = view_fade
+		crew.set_phase(phasing)
 
 
 ## Swap the gray-box capsule for this player's crew model. Any failure keeps the capsule.
@@ -316,6 +344,7 @@ func _move(delta: float) -> void:
 
 	var accel_k: float = MovementTuning.accel_scale_for(sc)
 	var sprinting: bool = input_source.is_pressed(&"sprint") and not crouching
+	_check_sprint_blocked(delta, frozen)
 	var top_speed: float = t.sprint_speed if sprinting else t.walk_speed
 	if carry_mode != DifficultyRules.Carry.NONE:
 		top_speed = DifficultyRules.carry_top_speed(carry_mode, sprinting, t.walk_speed, t.sprint_speed)
@@ -332,7 +361,7 @@ func _move(delta: float) -> void:
 		else:
 			rate = t.ground_accel if on_floor else t.air_accel
 			if on_floor and target.length() > t.walk_speed * speed_mult * 1.02 and horiz.length() > t.walk_speed * speed_mult * 0.95:
-				rate = minf(rate, t.sprint_accel) # jog to sprint ramps over about 0.3 s instead of snapping
+				rate = minf(rate, t.sprint_accel) # jog to sprint ramps over about 0.35 s instead of snapping
 			if on_floor and not horiz.is_zero_approx():
 				# Reversing or turning hard: brake harder so direction changes feel crisp.
 				var align: float = horiz.normalized().dot(wish.normalized())
@@ -373,7 +402,7 @@ func _move(delta: float) -> void:
 	elif velocity.y < 0.0:
 		velocity.y = 0.0
 
-	if sliding and not on_floor and _coyote < t.coyote_time - 0.08:
+	if sliding and not on_floor and _coyote < t.coyote_time - 0.04:
 		sliding = false
 	var face: Vector3 = _slide_dir if sliding else wish
 	if not face.is_zero_approx() and not knocked_out:
@@ -394,6 +423,54 @@ func _move(delta: float) -> void:
 	else:
 		_fall_speed = 0.0
 	_was_on_floor = now_floor
+
+
+var _sprint_prev: bool = false
+var _sprint_block_cd: float = 0.0
+
+
+## Why a held sprint is not granted right now, or &"" when it is. Priority: frozen, suit, crouch, tutorial gate, carry.
+func sprint_block_reason(frozen: bool) -> StringName:
+	if frozen:
+		return SPRINT_BLOCK_FROZEN
+	if suit != null:
+		return SPRINT_BLOCK_SUIT
+	if crouching:
+		return SPRINT_BLOCK_CROUCH
+	if carry_mode == DifficultyRules.Carry.NONE and carried_id != &"" and speed_mult < 1.0:
+		return SPRINT_BLOCK_TUTORIAL # level 00 Mug: tutorial_comms.gd scales speed_mult down while sprint is held
+	if (carry_mode == DifficultyRules.Carry.SOLO and not DifficultyRules.solo_can_sprint) \
+			or (carry_mode == DifficultyRules.Carry.DUO and not DifficultyRules.duo_can_sprint):
+		return SPRINT_BLOCK_CARRY
+	return &""
+
+
+## Emits sprint_blocked on the press edge and at most every SPRINT_BLOCK_REPEAT s while held. Owner only (this runs from _move).
+func _check_sprint_blocked(delta: float, frozen: bool) -> void:
+	var pressed: bool = input_source.is_pressed(&"sprint")
+	_sprint_block_cd = maxf(_sprint_block_cd - delta, 0.0)
+	if pressed and (not _sprint_prev or _sprint_block_cd <= 0.0):
+		var reason: StringName = sprint_block_reason(frozen)
+		if reason != &"":
+			_sprint_block_cd = SPRINT_BLOCK_REPEAT
+			sprint_blocked.emit(reason)
+	_sprint_prev = pressed
+
+
+## Short HUD text for a sprint_blocked reason.
+static func sprint_block_text(reason: StringName) -> String:
+	match reason:
+		SPRINT_BLOCK_CROUCH:
+			return "STAND UP TO SPRINT"
+		SPRINT_BLOCK_CARRY:
+			return "CARRYING: NO SPRINT"
+		SPRINT_BLOCK_SUIT:
+			return "BIG GUY SUIT: NO SPRINT"
+		SPRINT_BLOCK_TUTORIAL:
+			return "HEAVY! NO SPRINT WHILE CARRYING"
+		SPRINT_BLOCK_FROZEN:
+			return "CAN'T MOVE"
+	return ""
 
 
 func _set_crouch(on: bool) -> void:

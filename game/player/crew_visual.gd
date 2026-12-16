@@ -26,6 +26,7 @@ var fusion: StringName = &""
 var model: Node3D
 var lead: UpperBodyLead ## upper-body turn lead, fed from PlayerFeel.lead_yaw
 var _phased := false
+var view_fade := 0.0 ## camera-proximity transparency from Player.set_view_fade; combined with Phase by max()
 var _special_time := 0.0
 var _length: float
 var _on_screen := true
@@ -128,7 +129,7 @@ func _phase() -> void:
 func set_phase(on: bool) -> void:
 	_phased = on
 	for obj: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		obj.transparency = 0.6 if on else 0.0
+		obj.transparency = maxf(0.6 if on else 0.0, view_fade)
 
 
 ## High-five pose, triggered by the host's high_five RPC (Player.play_high_five_anim) on every peer.
