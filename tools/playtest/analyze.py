@@ -42,6 +42,11 @@ def cell(pos):
     return [int(x // 2), int(z // 2), fl]
 
 
+def in_cell(pos):
+    """Holding cells (lobby, east end): bots caught by guards sit there until someone rescues them."""
+    return pos is not None and 68.0 <= pos[0] <= 78.0 and 2.0 <= pos[2] <= 10.0 and pos[1] < 3.0
+
+
 def finding(sev, kind, run, text, **extra):
     d = {"severity": sev, "kind": kind, "run": run, "text": text}
     d.update(extra)
@@ -73,6 +78,9 @@ def analyze_run(run_dir):
                 where = lines[i + 1].strip() if i + 1 < len(lines) else ""
                 warns[(line.strip()[:220], where[:160])] += 1
     for (msg, where), n in errs.items():
+        if "Parse JSON failed" in msg:  # meta_save.gd verifying its temp file: 4 processes share one user:// folder on a test machine
+            findings.append(finding("low", "shared_save_race", name, msg + " (4 test processes write the same user://profile)", where=where, count=n))
+            continue
         findings.append(finding("high", "engine_error", name, msg, where=where, count=n))
     for (msg, where), n in warns.items():
         findings.append(finding("low", "engine_warning", name, msg, where=where, count=n))
@@ -94,6 +102,12 @@ def analyze_run(run_dir):
         for e in ev:
             d = e.get("data", {})
             n = e.get("name")
+            if n in ("pt_stuck", "pt_gave_up") and in_cell(d.get("pos")):
+                continue  # waiting in a holding cell
+            if n == "pt_goal_failed":
+                m = re.search(r"stuck at \[([-\d.]+), ([-\d.]+), ([-\d.]+)\]", str(d.get("why")))
+                if m and in_cell([float(m.group(i)) for i in (1, 2, 3)]):
+                    continue
             if n == "pt_stuck" and not d.get("closed_gate_near") and d.get("goal") in done_goals:
                 findings.append(finding("low", "stuck_recovered", name, f"{role} stuck a while going to {d.get('goal')}, then made it", pos=d.get("pos"), cell=cell(d.get("pos")), t=e["t"]))
                 continue

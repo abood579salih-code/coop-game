@@ -46,6 +46,7 @@ var _done: bool = false
 var _explore_count: int = 0
 var _inside_gate_logged: String = ""
 var _closest: float = INF
+var _scan_cache: Dictionary = {}
 
 
 func setup(p: Player, lvl: Node, role_name: String, seed_value: int) -> void:
@@ -131,7 +132,7 @@ func _plan_for(r: String) -> Array[Dictionary]:
 		"idle":
 			g = []
 		"route_crown": # Swap off the statue crown from the mezzanine rail, then the dock lever
-			g = [{"go": "Canister_swap", "check": "power"}, {"power": 0}, {"go": "Switch_L2", "check": "switch"},
+			g = [{"go": "Canister_swap", "check": "power", "min_y": 5.0}, {"power": 0}, {"go": "Switch_L2", "check": "switch"},
 				{"wait": "getaway"}, {"go": "GetawayTruck", "check": "once"}, {"wait": "won"}]
 		_:
 			g = []
@@ -279,7 +280,7 @@ func _steer(delta: float, target: Vector3, reach: float) -> void:
 	if _path.is_empty() or _repath_left <= 0.0:
 		_repath_left = REPATH_EVERY
 		var from: Vector3 = NavigationServer3D.map_get_closest_point(_map(), pos)
-		var to: Vector3 = _approach_point(target)
+		var to: Vector3 = _approach_point(target, float(_goal.get("min_y", -100.0)))
 		_path = _gate_aware_path(from, to)
 		_path_i = 1 if _path.size() > 1 else 0
 		if _path.is_empty():
@@ -433,10 +434,25 @@ func _reach_one(from: Vector3, what: String, at: Vector3, rng_m: float) -> void:
 
 ## Where to stand for `target`: the closest walkable point to it, or for things up in the air (the statue crown) the
 ## closest walkable point on each floor below it, whichever ends up nearest in 3D.
-func _approach_point(target: Vector3) -> Vector3:
+func _approach_point(target: Vector3, min_y: float = -100.0) -> Vector3:
 	var best: Vector3 = NavigationServer3D.map_get_closest_point(_map(), target)
+	if min_y > -50.0:
+		# A floor at or above min_y is required (Swap canister needs y >= 5): scan a grid around the target for walkable
+		# points on that floor and take the one nearest the target (cached per target).
+		if _scan_cache.has(target):
+			return _scan_cache[target]
+		var fy2: float = 6.0 if min_y < 11.0 else 12.0
+		var pick: Vector3 = Vector3(target.x, -100.0, target.z)
+		for dx: int in range(-12, 13):
+			for dz: int in range(-12, 13):
+				var q: Vector3 = NavigationServer3D.map_get_closest_point(_map(), Vector3(target.x + dx, fy2 + 0.5, target.z + dz))
+				if absf(q.y - (fy2 + 0.5)) < 0.7 and q.distance_to(target) < pick.distance_to(target):
+					pick = q
+		if pick.y > -50.0:
+			_scan_cache[target] = pick
+			return pick
 	for fy: float in [0.0, 6.0, 12.0]:
-		if fy > target.y + 0.5:
+		if fy > target.y + 0.5 or fy + 0.5 < min_y:
 			continue
 		var p: Vector3 = NavigationServer3D.map_get_closest_point(_map(), Vector3(target.x, fy + 0.5, target.z))
 		if absf(p.y - (fy + 0.5)) > 1.0:
