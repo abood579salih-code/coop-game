@@ -47,6 +47,21 @@ func _initialize() -> void:
 	for v: StringName in [&"HudAside", &"HudBark", &"HudCertificate", &"HudCertBody"]:
 		check(theme.get_type_variation_base(v) == &"Label", "theme variation %s" % v)
 	check(theme.get_font_size(&"font_size", &"HudAside") >= 20 and theme.get_font_size(&"font_size", &"HudBark") >= 20, "aside and bark are 20 px or more")
+	# HUD style v2 foundation: tokens, plate helper, motion helpers, shaders, Bowlby One, type variations
+	var Comic: GDScript = load("res://ui/hud/comic.gd")
+	for k: StringName in [&"INK_2", &"CREAM_SHADE", &"GOLD_DEEP", &"RED_DEEP", &"T_TITLE", &"T_MIN"]:
+		check(Comic.get_script_constant_map().has(k), "Comic constant %s" % k)
+	for f: StringName in [&"plate", &"plate_content", &"pop_in", &"fade_out", &"punch", &"slam", &"jitter", &"panel", &"ring_material", &"pulse01"]:
+		check(Comic.has_method(f) or Comic.get_script_method_list().any(func(m: Dictionary) -> bool: return m["name"] == f), "Comic.%s exists" % f)
+	for sh: String in ["halftone_fade", "hold_ring", "slot_wipe", "edge_halftone"]:
+		var shader: Shader = load("res://ui_theme/shaders/%s.gdshader" % sh) as Shader
+		check(shader != null and shader.get_mode() == Shader.MODE_CANVAS_ITEM, "shader %s loads" % sh)
+	check(ResourceLoader.exists("res://ui_theme/fonts/BowlbyOne-Regular.ttf") and FileAccess.file_exists("res://ui_theme/fonts/OFL-BowlbyOne.txt"), "Bowlby One and its OFL file ship")
+	for v: StringName in [&"TTitle", &"THead", &"TCaption", &"TObjective", &"TPrompt", &"TLabel", &"TMin", &"TNumeral64", &"TNumeral40"]:
+		check(theme.get_type_variation_base(v) == &"Label", "type variation %s" % v)
+	for v: StringName in [&"PlateInk", &"PlateCream", &"PlateGold", &"PlateDanger"]:
+		check(theme.get_type_variation_base(v) == &"PanelContainer", "plate variation %s" % v)
+	check(theme.get_font_size(&"font_size", &"TNumeral64") == 64 and theme.get_font_size(&"font_size", &"TMin") == 20, "type scale sizes")
 	# sprint-blocked reasons
 	var PromptHud: GDScript = load("res://input/prompt_hud.gd")
 	var texts: Dictionary = PromptHud.get(&"SPRINT_BLOCKED_TEXT")
