@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #42)
 
 # 007: Villain model: The Collector
 
