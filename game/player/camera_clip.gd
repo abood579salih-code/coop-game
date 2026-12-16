@@ -30,3 +30,20 @@ static func smooth_asym(cur: float, goal: float, fast_rate: float, slow_rate: fl
 static func fade_alpha(dist: float) -> float:
 	var k: float = clampf((dist - FADE_END) / (FADE_START - FADE_END), 0.0, 1.0)
 	return k * k * (3.0 - 2.0 * k)
+
+
+const PLATE_REF_DIST: float = 4.0 ## nameplate is drawn at its authored size at this camera distance
+const PLATE_MAX_GROWTH: float = 1.5 ## ...and never looks bigger than this multiple of that size
+const PLATE_FADE_START: float = 1.5
+const PLATE_FADE_END: float = 1.0 ## fully hidden at and under this distance
+
+
+## World scale for a billboard nameplate so its apparent size is capped at PLATE_MAX_GROWTH x the size it has at PLATE_REF_DIST.
+## Apparent size ~ scale / dist, so the cap is scale <= dist * MAX_GROWTH / REF_DIST; never scaled above 1.
+static func plate_scale(dist: float) -> float:
+	return clampf(dist * PLATE_MAX_GROWTH / PLATE_REF_DIST, 0.0, 1.0)
+
+
+## Nameplate opacity: 1 from PLATE_FADE_START out, 0 at PLATE_FADE_END and closer.
+static func plate_alpha(dist: float) -> float:
+	return clampf((dist - PLATE_FADE_END) / (PLATE_FADE_START - PLATE_FADE_END), 0.0, 1.0)
