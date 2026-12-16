@@ -19,7 +19,6 @@ var count: int = 0
 
 func add(kind: String, variant: int, xf: Transform3D) -> void:
 	DecorCollision.note(kind, variant, xf) # collision is recorded in every mode, meshes only when the art is on
-	if kind in ["car","laundry_van","hydrant"]: print("PLACE ", kind, " ", variant, " ", xf.origin, " yaw ", atan2(-xf.basis.x.z, xf.basis.x.x))
 	if not DecorCollision.visuals:
 		return
 	var mesh: ArrayMesh = PropFactory.mesh(kind, variant)

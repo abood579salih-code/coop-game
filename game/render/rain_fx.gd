@@ -85,10 +85,10 @@ void vertex() { v_age = COLOR.a; }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
-	float ring = smoothstep(0.5, 0.78, r) * (1.0 - smoothstep(0.78, 1.0, r));
+	float ring = smoothstep(0.62, 0.8, r) * (1.0 - smoothstep(0.8, 0.95, r));
 	float dist = 1.0 - smoothstep(6.0, 14.0, -VERTEX.z);
 	ALBEDO = tint.rgb;
-	ALPHA = ring * v_age * dist * 0.55;
+	ALPHA = ring * v_age * v_age * dist * 0.3;
 }
 """
 	return _splash_sh
@@ -99,7 +99,7 @@ func _make_splashes() -> GPUParticles3D:
 	var g: GPUParticles3D = GPUParticles3D.new()
 	g.name = "RainSplashes"
 	g.top_level = true
-	g.amount = 320
+	g.amount = 240
 	g.lifetime = 0.45
 	g.preprocess = 0.5
 	g.local_coords = false
@@ -127,7 +127,7 @@ func _make_splashes() -> GPUParticles3D:
 	pm.color_ramp = gt
 	g.process_material = pm
 	var qm: QuadMesh = QuadMesh.new()
-	qm.size = Vector2(0.42, 0.42)
+	qm.size = Vector2(0.3, 0.3)
 	qm.orientation = PlaneMesh.FACE_Y
 	var sm: ShaderMaterial = ShaderMaterial.new()
 	sm.shader = _splash_shader()

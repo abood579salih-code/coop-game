@@ -160,10 +160,10 @@ static func loft(k: MeshKit, slot: int, xs: PackedFloat32Array, rings: Array, co
 			cen += P[end][j] as Vector3
 		cen /= float(RING_N)
 		var nrm: Vector3 = Vector3(-1.0 if end == 0 else 1.0, 0, 0)
+		var cc0: Color = col_fn.call(end, 0, cen)
 		for j: int in RING_N:
 			var j2: int = (j + 1) % RING_N
-			var cl: Color = col_fn.call(end, j, P[end][j])
-			k.tri_n(slot, cen, P[end][j], P[end][j2], nrm, nrm, nrm, cl, cl, cl)
+			k.tri_n(slot, cen, P[end][j], P[end][j2], nrm, nrm, nrm, cc0, col_fn.call(end, j, P[end][j]), col_fn.call(end, j2, P[end][j2]))
 	return {"p": P, "n": N}
 
 
@@ -236,23 +236,17 @@ static func wheel(k: MeshKit, pos: Vector3, side: float, R: float, w: float) -> 
 	var prof: Array = [Vector2(rim_r * 0.9, -w), Vector2(R * 0.78, -w), Vector2(R * 0.93, -w + 0.015), Vector2(R * 0.985, -w + 0.045),
 		Vector2(R, -w + 0.075), Vector2(R, -0.075), Vector2(R * 0.985, -0.045), Vector2(R * 0.93, -0.012), Vector2(R * 0.83, 0.004),
 		Vector2(rim_r * 1.04, 0.002), Vector2(rim_r * 1.0, -0.02)]
-	k.lathe(2, prof, 20, dark, xf, true, worn)
-	# tread grooves
-	for gz: float in [-w * 0.3, -w * 0.7]:
-		k.lathe(2, [Vector2(R * 0.995, gz - 0.008), Vector2(R * 0.975, gz), Vector2(R * 0.995, gz + 0.008)], 20, Color(0.02, 0.02, 0.02), xf, false)
+	k.lathe(2, prof, 16, dark, xf, true, worn)
 	# rim: dark barrel, bright lip, five spokes, hub cap
-	k.lathe(2, [Vector2(rim_r, -0.02), Vector2(rim_r * 0.96, -w * 0.5), Vector2(0.0, -w * 0.5)], 18, Color(0.03, 0.03, 0.035), xf, false)
-	k.lathe(3, [Vector2(rim_r * 1.0, -0.018), Vector2(rim_r * 1.04, 0.004), Vector2(rim_r * 0.94, 0.012), Vector2(rim_r * 0.9, -0.01)], 20, Color.WHITE, xf, true)
+	k.lathe(2, [Vector2(rim_r, -0.02), Vector2(rim_r * 0.96, -w * 0.5), Vector2(0.0, -w * 0.5)], 12, Color(0.03, 0.03, 0.035), xf, false)
+	k.lathe(3, [Vector2(rim_r * 1.0, -0.018), Vector2(rim_r * 1.04, 0.004), Vector2(rim_r * 0.94, 0.012), Vector2(rim_r * 0.9, -0.01)], 16, Color.WHITE, xf, true)
 	for s: int in 5:
 		var a: float = TAU * float(s) / 5.0
 		var sp: Transform3D = xf * Transform3D(Basis(Vector3.UP, 0.0), Vector3.ZERO)
 		var dir_loc: Vector3 = Vector3(cos(a), 0.0, sin(a))
-		k.box(3, Vector3.ZERO, Vector3(rim_r * 0.78, 0.022, rim_r * 0.15), 0.004, Color.WHITE,
+		k.box(3, Vector3.ZERO, Vector3(rim_r * 0.78, 0.022, rim_r * 0.15), 0.0, Color.WHITE,
 			sp * Transform3D(Basis(Vector3.UP, -a), dir_loc * rim_r * 0.5 + Vector3(0, -0.012, 0)))
-	k.lathe(3, [Vector2(rim_r * 0.24, -0.025), Vector2(rim_r * 0.24, -0.004), Vector2(rim_r * 0.17, 0.014), Vector2(0, 0.018)], 12, Color.WHITE, xf, true)
-	for s: int in 5: # lug nuts
-		var a2: float = TAU * (float(s) + 0.5) / 5.0
-		k.cyl(2, 0.012, 0.016, 5, Color(0.4, 0.4, 0.42), xf * Transform3D(Basis.IDENTITY, Vector3(cos(a2) * rim_r * 0.3, -0.014, sin(a2) * rim_r * 0.3)))
+	k.lathe(3, [Vector2(rim_r * 0.24, -0.025), Vector2(rim_r * 0.24, -0.004), Vector2(rim_r * 0.17, 0.014), Vector2(0, 0.018)], 10, Color.WHITE, xf, true)
 
 
 ## Dark arch with a body-coloured flare lip round a wheel, drawn on a flat side wall at z = side * zs.
@@ -295,7 +289,7 @@ static func mirror(k: MeshKit, c: Vector3, side: float, col: Color, s: float = 1
 
 
 static func handle(k: MeshKit, c: Vector3, side: float) -> void:
-	k.box(3, c + Vector3(0, 0, side * 0.01), Vector3(0.15, 0.028, 0.03), 0.008)
+	k.box(3, c + Vector3(0, 0, side * 0.01), Vector3(0.15, 0.028, 0.03), 0.0)
 
 
 static func plate(k: MeshKit, c: Vector3, face: float) -> void:
@@ -325,7 +319,7 @@ static func build_car(spec: Dictionary, color: Color, two_tone: bool) -> ArrayMe
 	var dirt: Color = Color(0.16, 0.15, 0.14)
 	# lower body ------------------------------------------------------------
 	var xs: PackedFloat32Array = PackedFloat32Array()
-	var n: int = 26
+	var n: int = 20
 	xs.resize(n)
 	for i: int in n:
 		var t: float = float(i) / float(n - 1)
@@ -346,7 +340,7 @@ static func build_car(spec: Dictionary, color: Color, two_tone: bool) -> ArrayMe
 	var cx0: float = float((roof[0] as Array)[0])
 	var cx1: float = float((roof[roof.size() - 1] as Array)[0])
 	var cxs: PackedFloat32Array = PackedFloat32Array()
-	var cn: int = 22
+	var cn: int = 16
 	for i: int in cn:
 		var t: float = float(i) / float(cn - 1)
 		cxs.append(lerpf(cx0, cx1, lerpf(t, 0.5 - 0.5 * cos(t * PI), 0.5)))
@@ -433,7 +427,7 @@ static func build_car(spec: Dictionary, color: Color, two_tone: bool) -> ArrayMe
 	plate(k, Vector3(-half - 0.03, spec["bump_y"] + 0.03, 0), -1.0)
 	# roof detail: antenna
 	var ax: float = spec["antenna_x"]
-	k.cyl(3, 0.007, 0.3, 5, Color.WHITE, Transform3D(Basis(Vector3.BACK, deg_to_rad(8.0)), Vector3(ax, curve(roof, ax) - 0.02, 0.5)))
+	k.cyl(3, 0.007, 0.18, 5, Color.WHITE, Transform3D(Basis(Vector3.BACK, deg_to_rad(8.0)), Vector3(ax, curve(roof, ax) - 0.02, 0.5)))
 	return k.build(materials())
 
 
@@ -480,7 +474,7 @@ static func build_box_van(v: int) -> ArrayMesh:
 	var dark: Color = Color(0.025, 0.025, 0.03)
 	var rib: Color = body.darkened(0.1)
 	# cargo box: rounded shoulders, dirty sill, rear end tucked in at the corners
-	var cxs: PackedFloat32Array = _xs(-2.5, 0.9, 16)
+	var cxs: PackedFloat32Array = _xs(-2.5, 0.9, 12)
 	var c_hw: Array = [[-2.5, 1.08], [-2.46, 1.17], [-2.4, 1.2], [0.8, 1.2], [0.9, 1.16]]
 	var c_top: Array = [[-2.5, 2.48], [-2.46, 2.57], [-2.4, 2.6], [0.8, 2.6], [0.9, 2.55]]
 	var crings: Array = []
@@ -492,7 +486,7 @@ static func build_box_van(v: int) -> ArrayMesh:
 		return c.lerp(dark, 0.9 * clampf((0.8 - p.y) / 0.16, 0.0, 1.0))
 	loft(k, 0, cxs, crings, col_cargo)
 	# cab
-	var kxs: PackedFloat32Array = _xs(0.7, 2.5, 20)
+	var kxs: PackedFloat32Array = _xs(0.7, 2.5, 14)
 	var k_top: Array = [[0.7, 2.08], [1.5, 2.08], [1.85, 1.97], [2.1, 1.52], [2.3, 1.16], [2.5, 1.02]]
 	var k_hw: Array = [[0.7, 1.1], [1.9, 1.1], [2.35, 1.02], [2.5, 0.9]]
 	var k_yb: Array = [[0.7, 0.5], [2.2, 0.45], [2.5, 0.52]]
@@ -540,8 +534,6 @@ static func build_box_van(v: int) -> ArrayMesh:
 		k.lathe(0, [Vector2(0.5, 0.004), Vector2(0, 0.004)], 24, stripe, Transform3D(lx.basis, lx.origin + Vector3(0, 0, 0)), false)
 		k.lathe(1, [Vector2(0.38, 0.01), Vector2(0, 0.01)], 24, Color.WHITE, Transform3D(lx.basis, lx.origin), false)
 		k.lathe(3, [Vector2(0.4, 0.008), Vector2(0.43, 0.02), Vector2(0.47, 0.008)], 24, Color.WHITE, lx, true)
-		for bub: Vector3 in [Vector3(-0.1, 0.1, 0), Vector3(0.12, -0.12, 0), Vector3(0.14, 0.15, 0)]:
-			k.lathe(0, [Vector2(0.05, 0.012), Vector2(0, 0.012)], 10, Color(0.85, 0.92, 1.0), Transform3D(lx.basis, lx.origin + lx.basis * Vector3(bub.x, 0, bub.y)), false)
 		# cab arch + wheels (rear pair sits under the box, face just outside the wall)
 		arch(k, 1.5, 0.43, 0.44, 0.56, sd2, 1.1 + 0.003, body, 0.5)
 		wheel(k, Vector3(1.5, 0.43, (1.1 + 0.012) * sd2), sd2, 0.43, 0.28)
