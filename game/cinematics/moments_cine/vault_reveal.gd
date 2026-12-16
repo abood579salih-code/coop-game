@@ -8,6 +8,10 @@ extends CineMoment
 ##   origin      floor centre of the doorway, local -Z = into the vault. With "stage": false nothing is built but the
 ##               rays, dust and sparkle, so the level's own vault is the set; "door_node" (Node3D) is then swung open.
 ##   caption     String, emitted when the prize is revealed (default "", no caption)
+## In a level with an authored anchor (anchors.json "vault_reveal") nothing needs passing: `c.play({})`. The anchor data names
+## the real nodes: "door_node" (the vault gate: hidden while a stand-in steel door of the doorway's size swings open, restored
+## after), "prize_node" (the real prize, filmed where it stands), "door_c" (doorway centre above the anchor, default [0,1.9,0]).
+## Call it right after the level opens the gate (set_gate_open): the camera flies through the doorway, so the gate must not collide.
 
 const DOOR_C: Vector3 = Vector3(0, 1.9, 0)
 const CLUNKS: Array[float] = [0.75, 1.25, 1.75]
@@ -29,6 +33,9 @@ var _glow: OmniLight3D
 var _spill: SpotLight3D
 var _door_node: Node3D
 var _door_yaw0: float = 0.0
+var _door_c: Vector3 = DOOR_C
+var _slab: bool = false ## in-level stand-in door (a slab the size of the real doorway), no round vault door
+var _jamb: float = 1.0 ## half width of the real doorway
 
 
 func anchor_id() -> String:
@@ -40,16 +47,31 @@ func _init() -> void:
 
 
 func _build() -> void:
+	var dc: Array = anchor.get("door_c", []) as Array
+	if dc.size() == 3:
+		_door_c = Vector3(float(dc[0]), float(dc[1]), float(dc[2]))
+	_jamb = float(anchor.get("door_half_width", 1.0))
 	if standalone:
 		_build_stage()
+	elif stage_mode == &"anchor":
+		_slab = true
+		_build_slab_door()
 	_door_node = targets.get("door_node") as Node3D
+	if _door_node == null and stage_mode == &"anchor":
+		_door_node = lvl_node(str(anchor.get("door_node", "")))
+		if _door_node != null and _door_node.visible:
+			_door_node.visible = false # the stand-in door takes its place
+			_hidden.append(_door_node)
+		_door_node = null # the stand-in swings, the real gate is left where it is
 	if _door_node != null:
 		_door_yaw0 = _door_node.rotation.y
 	# the prize
 	var given: Node3D = targets.get("prize_node") as Node3D
+	if given == null and stage_mode == &"anchor":
+		given = lvl_node(str(anchor.get("prize_node", "")))
 	if given != null and given.is_inside_tree():
 		prize = given
-		_prize_pos = to_local(given.global_position)
+		_prize_pos = to_local(given.global_position) + Vector3(0, float(anchor.get("prize_lift", 0.0)), 0)
 	elif given != null:
 		prize = given
 		_borrowed = true
@@ -65,10 +87,10 @@ func _build() -> void:
 	for i: int in 6:
 		var b: MeshInstance3D = CineKit.beam(self, 9.0 + CineKit.rnd(i, 3) * 3.0, 0.25, 1.0 + CineKit.rnd(i, 4) * 0.7, Color(1.0, 0.82, 0.5, 0.17), 0.7)
 		var pv: Node3D = CineKit.beam_pivot(b)
-		pv.position = DOOR_C + Vector3((CineKit.rnd(i, 1) - 0.5) * 1.6, (CineKit.rnd(i, 2) - 0.5) * 1.6, -0.6)
+		pv.position = _door_c + Vector3((CineKit.rnd(i, 1) - 0.5) * 1.6, (CineKit.rnd(i, 2) - 0.5) * 1.6, -0.6)
 		pv.rotation = Vector3((CineKit.rnd(i, 5) - 0.6) * 0.35, PI + (CineKit.rnd(i, 6) - 0.5) * 0.6, 0)
 		_rays.append(b)
-	_spill = CineKit.spot(self, DOOR_C + Vector3(0, 0.6, -2.5), DOOR_C + Vector3(0, -1.9, 4.0), CineKit.GOLD, 0.0, 16.0, 40.0)
+	_spill = CineKit.spot(self, _door_c + Vector3(0, 0.6, -2.5), _door_c + Vector3(0, -_door_c.y, 4.0), CineKit.GOLD, 0.0, 16.0, 40.0)
 	# dust shaken off the seal, motes in the shafts, gold sparkle round the prize
 	_dust = CineKit.Swarm.puffs(self, false)
 	_dust.gravity = Vector3(0, -0.9, 0)
@@ -76,11 +98,11 @@ func _build() -> void:
 	for i: int in 70:
 		var a: float = CineKit.rnd(i, 11) * TAU
 		var born: float = CLUNKS[i % 3] if i < 18 else OPEN_T.x + CineKit.rnd(i, 12) * 1.1
-		_dust.add(DOOR_C + Vector3(cos(a) * 1.75, sin(a) * 1.75, 0.45), Vector3(cos(a) * 0.5, -0.2 + sin(a) * 0.4, 0.5 + CineKit.rnd(i, 13) * 1.4),
+		_dust.add(_door_c + Vector3(cos(a) * 1.75 * (_jamb / 1.95 if _slab else 1.0), sin(a) * 1.75 * (0.8 if _slab else 1.0), 0.45), Vector3(cos(a) * 0.5, -0.2 + sin(a) * 0.4, 0.5 + CineKit.rnd(i, 13) * 1.4),
 			born, 1.6 + CineKit.rnd(i, 14) * 1.4, 0.15, 0.9 + CineKit.rnd(i, 15) * 0.9, Color(0.85, 0.8, 0.7, 0.16))
 	_motes = CineKit.Swarm.puffs(self, true)
 	for i: int in 90:
-		_motes.add(DOOR_C + Vector3((CineKit.rnd(i, 21) - 0.5) * 3.0, (CineKit.rnd(i, 22) - 0.5) * 3.0, 0.5 + CineKit.rnd(i, 23) * 6.0),
+		_motes.add(_door_c + Vector3((CineKit.rnd(i, 21) - 0.5) * 3.0 * (_jamb / 1.95 if _slab else 1.0), (CineKit.rnd(i, 22) - 0.5) * 3.0, 0.5 + CineKit.rnd(i, 23) * 6.0),
 			Vector3((CineKit.rnd(i, 24) - 0.5) * 0.2, 0.06, 0.25), OPEN_T.x + 0.4 + CineKit.rnd(i, 25) * 3.5, 1.6, 0.03, 0.06, Color(1.0, 0.85, 0.55, 0.9))
 	_sparkle = CineKit.Swarm.stars(self)
 	for i: int in 80:
@@ -180,6 +202,27 @@ func _build_stage() -> void:
 	CineKit.spot(self, Vector3(1.5, 4.6, 8.0), DOOR_C, Color(0.62, 0.76, 1.0), 4.5, 16.0, 34.0)
 
 
+## In-level door: a steel slab the size of the real doorway (hinged on one jamb, opens towards the camera), wheel, three tumbler
+## bolts. Same names as the round door (_hinge, _wheel, _bolts) so _shot drives both.
+func _build_slab_door() -> void:
+	var w: float = _jamb * 2.0
+	var h: float = _door_c.y * 2.0
+	var steel: Material = CineKit.art("steel_dark", Color(0.3, 0.33, 0.4)) # dark and rough: a bright steel slab blows out in the spill light
+	var brass: Material = CineKit.art("brass", Color(0.8, 0.6, 0.25))
+	_hinge = Node3D.new()
+	_hinge.position = Vector3(_door_c.x - _jamb + 0.04, 0.0, 0.2)
+	add_child(_hinge)
+	CineKit.box(_hinge, Vector3(w - 0.08, h - 0.04, 0.22), Vector3((w - 0.08) * 0.5, _door_c.y, 0.0), steel)
+	CineKit.box(_hinge, Vector3(w - 0.3, 0.12, 0.28), Vector3((w - 0.08) * 0.5, _door_c.y + h * 0.5 - 0.35, 0.0), brass)
+	CineKit.box(_hinge, Vector3(w - 0.3, 0.12, 0.28), Vector3((w - 0.08) * 0.5, _door_c.y - h * 0.5 + 0.35, 0.0), brass)
+	_wheel = Node3D.new()
+	_wheel.position = Vector3((w - 0.08) * 0.5, _door_c.y, 0.26)
+	_hinge.add_child(_wheel)
+	CineKit.prop(_wheel, "vault_ring", 0, Vector3.ZERO).scale = Vector3.ONE * 0.5
+	for i: int in 3: # tumbler bolts on the free edge: they slide out of the jamb (see _shot)
+		_bolts.append(CineKit.box(_hinge, Vector3(0.5, 0.14, 0.16), Vector3(w - 0.08, _door_c.y + (i - 1) * 0.95, 0.0), brass))
+
+
 func _make_gem() -> Node3D:
 	# a faceted brilliant: flat-shaded, each facet its own tone so it reads as cut glass under any light
 	var root: Node3D = Node3D.new()
@@ -232,7 +275,7 @@ func _shot(t: float) -> void:
 		_wheel.rotation.z = -TAU * 1.25 * CineKit.smooth(CineKit.seg(t, 0.15, 2.05))
 		for i: int in 3:
 			var k: float = CineKit.spring(CineKit.seg(t, CLUNKS[i], CLUNKS[i] + 0.35), 1.5, 6.0)
-			_bolts[i].position.x = 1.72 - 0.5 * k
+			_bolts[i].position.x = (_jamb * 2.0 - 0.08 - 0.3 * k) if _slab else (1.72 - 0.5 * k)
 		_hinge.rotation.y = -2.0 * open - 0.04 * CineKit.pulse(t, OPEN_T.x, 0.12)
 	if _door_node != null:
 		_door_node.rotation.y = _door_yaw0 - 2.0 * open
@@ -243,35 +286,44 @@ func _shot(t: float) -> void:
 	var flood: float = CineKit.smooth(CineKit.seg(t, OPEN_T.x + 0.1, OPEN_T.y - 0.3))
 	for i: int in _rays.size():
 		CineKit.beam_power(_rays[i], flood * (0.75 + 0.25 * sin(t * 1.3 + i)) * (1.0 - 0.75 * CineKit.smooth(CineKit.seg(t, 4.6, 5.6))), t * 0.8 + i)
-	_spill.light_energy = 9.0 * flood
-	_glow.light_energy = 1.0 + 4.0 * flood + 0.6 * sin(t * 3.0)
-	_halo.scale = Vector3.ONE * (0.55 + 0.5 * flood + 0.06 * sin(t * 2.4))
+	_spill.light_energy = 9.0 * flood * (0.35 if _slab else 1.0)
+	var lk: float = 0.5 if _slab else 1.0 # in a level the room is already lit: a gentler glow
+	_glow.light_energy = (1.0 + 4.0 * flood + 0.6 * sin(t * 3.0)) * lk
+	_halo.scale = Vector3.ONE * (0.55 + 0.5 * flood + 0.06 * sin(t * 2.4)) * (0.6 if _slab else 1.0)
 	if _own_prize or _borrowed:
 		prize.position = _prize_pos + Vector3(0, 0.06 * sin(t * 1.7), 0)
 		prize.rotation.y = t * 0.9
 	# camera: dolly on the wheel -> back off as the door swings -> through the opening -> low on the prize
 	var p0: Vector3 = Vector3(1.1, 1.45, 7.6).lerp(Vector3(0.45, 1.75, 3.5), CineKit.smooth(CineKit.seg(t, 0.0, 2.1)))
-	var t0: Vector3 = DOOR_C + Vector3(0, 0, 0.5)
+	var t0: Vector3 = _door_c + Vector3(0, 0, 0.5)
 	var p1: Vector3 = Vector3(1.0, 1.1, 5.2)
-	var p2: Vector3 = DOOR_C + Vector3(0.1, -0.05, 0.4)
+	var p2: Vector3 = _door_c + Vector3(0.1, -0.05, 0.4)
 	var p3: Vector3 = _prize_pos + Vector3(1.2, -0.45, 3.1)
+	var p_in: Vector3 = _door_c + Vector3(0.0, -0.2, -3.3) # in-level: through the doorway first, then round to the prize
 	var pos: Vector3
 	var tgt: Vector3
 	var fov: float
 	if t < 4.0:
 		var back: float = CineKit.smooth(CineKit.seg(t, 2.1, 3.6))
 		pos = p0.lerp(p1, back)
-		tgt = t0.lerp(DOOR_C + Vector3(0, -0.1, -2.0), back)
+		tgt = t0.lerp(_door_c + Vector3(0, -0.1, -2.0), back)
 		fov = lerpf(lerpf(46.0, 30.0, CineKit.smooth(CineKit.seg(t, 0.0, 2.1))), 44.0, back)
 	else:
 		var go: float = CineKit.seg(t, 4.0, 6.3)
 		var e: float = CineKit.smooth(go)
-		# quadratic bezier through the doorway
-		pos = p1.lerp(p2, e).lerp(p2.lerp(p3, e), e)
-		tgt = (DOOR_C + Vector3(0, -0.1, -2.0)).lerp(_prize_pos, CineKit.smooth(go * 1.6))
+		if _slab:
+			# the doorway is a 2 m tunnel in a thick wall: straight through it, then a bend to the prize that stays in the open
+			var thru: float = CineKit.smooth(clampf(go / 0.4, 0.0, 1.0))
+			var bend: float = CineKit.smooth(clampf((go - 0.4) / 0.6, 0.0, 1.0))
+			var c_in: Vector3 = p_in + Vector3(3.0, 0.3, -2.5)
+			pos = p1.lerp(p_in, thru) if go < 0.4 else p_in.lerp(c_in, bend).lerp(c_in.lerp(p3, bend), bend)
+		else:
+			# quadratic bezier through the doorway
+			pos = p1.lerp(p2, e).lerp(p2.lerp(p3, e), e)
+		tgt = (_door_c + Vector3(0, -0.1, -2.0)).lerp(_prize_pos, CineKit.smooth(go * 1.6))
 		fov = lerpf(44.0, 36.0, e)
 	var orbit_end: float = CineKit.seg(t, 6.0, duration)
-	pos += Vector3(-0.5 * orbit_end, 0.1 * orbit_end, 0)
+	pos += Vector3(-0.5 * orbit_end, 0.1 * orbit_end, 0) * (0.0 if _slab else 1.0)
 	CineKit.look(cam, pos + CineKit.shake(t, 0.035 * clunk, 31.0), tgt, 1.2 * clunk * sin(t * 40.0), fov)
 	_dust.evaluate(t)
 	_motes.evaluate(t)

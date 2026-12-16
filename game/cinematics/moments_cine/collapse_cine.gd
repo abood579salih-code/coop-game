@@ -7,6 +7,9 @@ extends CineMoment
 ##                  debris, dust, alarm light and camera are added on top of the real room.
 ##   wall_distance  metres from origin to that wall (default 9), ceiling: ceiling height (default 7)
 ##   caption        String (default "RUN!")
+## In a level with an authored anchor (anchors.json "collapse") `c.play({})` is enough: the anchor data gives "wall_distance",
+## "ceiling" and "half_width" (half the width of the strip where rubble falls). Only the crack, debris, dust, one alarm beacon,
+## the moonlight shaft and a hot glow are added (3 shadowless lights), the room is the real one.
 
 const G: float = 15.0
 const CRACK_T: Vector2 = Vector2(1.35, 2.55)
@@ -29,6 +32,8 @@ var _columns: Array[Node3D] = []
 var _slabs: Array[MeshInstance3D] = []
 var _chandelier: Node3D
 var _hot: OmniLight3D
+var _hw: float = 5.5
+var _back: float = 4.0 ## how far the last shot pulls back (metres)
 
 
 func anchor_id() -> String:
@@ -40,18 +45,21 @@ func _init() -> void:
 
 
 func _build() -> void:
-	_wall = float(targets.get("wall_distance", 9.0))
-	_ceil = float(targets.get("ceiling", 7.0))
+	_wall = float(targets.get("wall_distance", anchor.get("wall_distance", 9.0)))
+	_ceil = float(targets.get("ceiling", anchor.get("ceiling", 7.0)))
+	_hw = float(anchor.get("half_width", 5.5))
+	_back = float(anchor.get("back_m", 4.0))
 	if standalone:
 		_build_stage()
 	_build_crack()
 	# alarm: two rotating red beacons high on the side walls (2 shadowless spots + beams)
 	for sx: float in [-1.0, 1.0]:
 		var pivot: Node3D = Node3D.new()
-		pivot.position = Vector3(sx * 5.5, _ceil - 1.2, -_wall * 0.45)
+		pivot.position = Vector3(sx * (5.5 if standalone else _hw + 0.8), _ceil - 1.2, -_wall * 0.45)
 		add_child(pivot)
-		var l: SpotLight3D = CineKit.spot(pivot, Vector3.ZERO, Vector3(0, -0.35, -1), CineKit.RED, 7.0, 22.0, 32.0)
-		l.name = "Beacon"
+		if standalone or sx < 0.0: # in a level one beacon lights, the other is a glow and a beam only (lights budget)
+			var l: SpotLight3D = CineKit.spot(pivot, Vector3.ZERO, Vector3(0, -0.35, -1), CineKit.RED, 7.0, 22.0, 32.0)
+			l.name = "Beacon"
 		var b: MeshInstance3D = CineKit.beam(pivot, 13.0, 0.12, 2.6, Color(1.0, 0.1, 0.06, 0.2))
 		CineKit.beam_pivot(b).rotation.x = -0.34
 		CineKit.billboard(pivot, 0.9, Color(1.0, 0.15, 0.1, 0.95), Vector3.ZERO)
@@ -77,7 +85,7 @@ func _build() -> void:
 	_sparks.floor_y = 0.03
 	for i: int in 120:
 		var born: float = DROP_T - 0.5 + CineKit.rnd(i, 1) * 2.6 if i > 14 else 0.3 + CineKit.rnd(i, 1) * 2.0
-		var o: Vector3 = Vector3((CineKit.rnd(i, 2) - 0.5) * 11.0, _ceil - 0.2, -_wall + 0.6 + CineKit.rnd(i, 3) * (_wall + 3.0))
+		var o: Vector3 = Vector3((CineKit.rnd(i, 2) - 0.5) * 2.0 * _hw, _ceil - 0.2, -_wall + 0.6 + CineKit.rnd(i, 3) * (_wall + 3.0))
 		var size: float = 0.16 + pow(CineKit.rnd(i, 4), 2.2) * (1.0 if i > 14 else 0.2)
 		var shade: float = 0.42 + CineKit.rnd(i, 5) * 0.4
 		_chunks.add(o, Vector3((CineKit.rnd(i, 6) - 0.5) * 2.0, -CineKit.rnd(i, 7) * 2.0, (CineKit.rnd(i, 8) - 0.3) * 2.0), born, 3.0, size, size,
@@ -88,14 +96,14 @@ func _build() -> void:
 			_dust.add(Vector3(o.x, 0.3, o.z + 0.6), Vector3((CineKit.rnd(i, 10) - 0.5) * 2.5, 0.7, 1.0 + CineKit.rnd(i, 11) * 1.5), born + fall * 0.95,
 				1.6 + CineKit.rnd(i, 12), 0.4, 2.4 + size * 3.0, Color(0.74, 0.7, 0.64, 0.42))
 	for i: int in 60: # trickles from the ceiling while the rumble builds, then streams along the crack
-		var x: float = (CineKit.rnd(i, 21) - 0.5) * 9.0
+		var x: float = (CineKit.rnd(i, 21) - 0.5) * 1.64 * _hw
 		var z: float = -_wall + 0.5 + CineKit.rnd(i, 22) * (_wall + 1.0)
 		_dust.add(Vector3(x, _ceil - 0.3, z), Vector3(0, -2.2 - CineKit.rnd(i, 23) * 1.5, 0), 0.1 + CineKit.rnd(i, 24) * 2.6, 1.6, 0.12, 0.7, Color(0.8, 0.76, 0.7, 0.34))
 	# the wall of dust that ends the shot
 	_wall_dust = CineKit.Swarm.puffs(self, false)
 	_wall_dust.drag = 0.25
 	for i: int in 70:
-		_wall_dust.add(Vector3((CineKit.rnd(i, 31) - 0.5) * 13.0, 0.4 + CineKit.rnd(i, 32) * 4.5, -_wall + 1.0 + CineKit.rnd(i, 33) * 4.0),
+		_wall_dust.add(Vector3((CineKit.rnd(i, 31) - 0.5) * 2.36 * _hw, 0.4 + CineKit.rnd(i, 32) * 4.5, -_wall + 1.0 + CineKit.rnd(i, 33) * 4.0),
 			Vector3((CineKit.rnd(i, 34) - 0.5) * 1.5, 0.5, 5.5 + CineKit.rnd(i, 35) * 5.0), 3.5 + CineKit.rnd(i, 36) * 1.3, 3.2, 1.6, 7.5 + CineKit.rnd(i, 37) * 3.0,
 			Color(0.66, 0.62, 0.58, 0.75))
 	at(3.05, func() -> void: say(str(targets.get("caption", "RUN!"))))
@@ -164,9 +172,10 @@ func _build_crack() -> void:
 		var k: float = float(i) / n_floor
 		pts.append(Vector3(0.9 - 0.9 * k + (CineKit.rnd(i, 51) - 0.5) * 0.9 * sin(k * PI), 0.015, lerpf(4.2, -_wall + 0.02, k)))
 	var n_wall: int = 10
+	var top: float = _ceil if standalone else _ceil - 1.2 # in a level the crack stops short of the real ceiling (the lens rides its tip)
 	for i: int in range(1, n_wall + 1):
 		var k: float = float(i) / n_wall
-		pts.append(Vector3((CineKit.rnd(i, 52) - 0.5) * 1.3 * sin(k * PI) + 0.3 * k, k * _ceil, -_wall + 0.03))
+		pts.append(Vector3((CineKit.rnd(i, 52) - 0.5) * 1.3 * sin(k * PI) + 0.3 * k, k * top, -_wall + 0.03))
 	_path = pts
 	var total: float = 0.0
 	for i: int in pts.size() - 1:
@@ -296,7 +305,7 @@ func _shot(t: float) -> void:
 	else:
 		var k: float = CineKit.seg(t, DROP_T, duration)
 		var back: float = CineKit.ease_in(CineKit.seg(t, 4.2, duration), 2.0)
-		CineKit.look(cam, Vector3(-3.4 + 0.8 * k, 1.05 + 0.3 * k, 8.4 + 4.0 * back) + CineKit.shake(t, rumble * 1.5, 21.0),
+		CineKit.look(cam, Vector3(-3.4 + 0.8 * k, 1.05 + 0.3 * k, 8.4 + _back * back) + CineKit.shake(t, rumble * 1.5, 21.0),
 			Vector3(0.3, 3.1 - 0.9 * k, -_wall * 0.5), -5.0 + 3.0 * sin(t * 2.0), 56.0)
 	_chunks.evaluate(t)
 	_dust.evaluate(t)

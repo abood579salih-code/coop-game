@@ -219,6 +219,70 @@ static func decor_aabbs(root: Node) -> Array[AABB]:
 			var wall: bool = bb2.size.y > 3.0 and minf(bb2.size.x, bb2.size.z) < 2.0 and maxf(bb2.size.x, bb2.size.z) >= 20.0 # shop-row trim, facade strips
 			if bb2.end.y > 0.4 and bb2.size.y > 0.1 and bb2.position.y > -1.0 and (wall or (bb2.size.x < 20.0 and bb2.size.z < 20.0)):
 				out.append(bb2)
+	out.append_array(batch_aabbs(root, Vector3.ZERO, 1.0e6))
+	return out
+
+
+static var _batch_cache: Dictionary = {}
+
+
+## Props the dresser merged into `Batch_*` chunk meshes (DecorSmall etc.) have neither a node nor a collider of their own. Rebuild
+## them from the triangles: triangles of the chunk within `radius` m (xz) of `at` and between knee and head height are grouped into
+## connected clumps (0.5 m grid, 26 neighbours); every clump taller than 0.3 m and smaller than 6 m across becomes an AABB. Cached per mesh.
+static func batch_aabbs(root: Node, at: Vector3, radius: float) -> Array[AABB]:
+	var out: Array[AABB] = []
+	for n: Node in root.find_children("Batch_*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if mi.mesh == null or not mi.is_visible_in_tree() or _in_cine(n):
+			continue
+		var key: String = "%d@%s" % [mi.mesh.get_instance_id(), mi.global_transform.origin]
+		if not _batch_cache.has(key):
+			_batch_cache[key] = _batch_clumps(mi)
+		for bb: AABB in _batch_cache[key] as Array[AABB]:
+			var c: Vector3 = bb.get_center()
+			if Vector2(c.x - at.x, c.z - at.z).length() < radius + maxf(bb.size.x, bb.size.z):
+				out.append(bb)
+	return out
+
+
+static func _batch_clumps(mi: MeshInstance3D) -> Array[AABB]:
+	var xf: Transform3D = mi.global_transform
+	var faces: PackedVector3Array = mi.mesh.get_faces()
+	var cells: Dictionary = {} # Vector3i -> AABB
+	var i: int = 0
+	while i + 2 < faces.size():
+		var a: Vector3 = xf * faces[i]
+		var b: Vector3 = xf * faces[i + 1]
+		var c: Vector3 = xf * faces[i + 2]
+		i += 3
+		var lo: float = minf(a.y, minf(b.y, c.y))
+		var hi: float = maxf(a.y, maxf(b.y, c.y))
+		if hi < 0.12 or lo > 4.0: # flat floor decals, things overhead
+			continue
+		var m: Vector3 = (a + b + c) / 3.0
+		var k: Vector3i = Vector3i(floori(m.x / 0.5), floori(m.y / 0.5), floori(m.z / 0.5))
+		var tb: AABB = AABB(a, Vector3.ZERO).expand(b).expand(c)
+		cells[k] = (cells[k] as AABB).merge(tb) if cells.has(k) else tb
+	var seen: Dictionary = {}
+	var out: Array[AABB] = []
+	for k0: Variant in cells:
+		if seen.has(k0):
+			continue
+		var comp: AABB = cells[k0] as AABB
+		var stack: Array[Vector3i] = [k0 as Vector3i]
+		seen[k0] = true
+		while not stack.is_empty():
+			var cur: Vector3i = stack.pop_back()
+			for dx: int in [-1, 0, 1]:
+				for dy: int in [-1, 0, 1]:
+					for dz: int in [-1, 0, 1]:
+						var nk: Vector3i = cur + Vector3i(dx, dy, dz)
+						if cells.has(nk) and not seen.has(nk):
+							seen[nk] = true
+							comp = comp.merge(cells[nk] as AABB)
+							stack.append(nk)
+		if comp.size.y > 0.3 and comp.size.y < 3.6 and comp.size.x < 3.4 and comp.size.z < 3.4 and comp.end.y > 0.4 and comp.position.y < 0.6: # props, not structure
+			out.append(comp)
 	return out
 
 

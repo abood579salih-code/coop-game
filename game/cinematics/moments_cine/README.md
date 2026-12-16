@@ -59,19 +59,21 @@ A cinematic without an `origin` first asks `CineStage.anchor_for(Game.level_name
 2. Add the entry, then run `level_cine.tscn -- --test --level=<id>`: it asserts the anchor path, no isolated stage, no search, no muted level light, at most 3 added shadowless lights, and that van, crew and lens never touch level collision or decor AABBs (every 0.1 s). Adjust position, `drive_m`, `cam_scale`, `fov_add` until PASS, then shoot stills (`--out=`) and look.
 3. Whatever blocks you and cannot move: do not edit the dressers (the props thread owns them). List the boxes in `keep_clear` (world coordinates) and mirror them in `docs/CINE_KEEP_CLEAR.md`; the test checks the boxes are empty today.
 
-**Keep-clear rule.** Every box in `keep_clear` must stay free of colliders and decor meshes. Dressers read them with `CineStage.keep_clear_boxes(anchor["data"])` or straight from the JSON and treat them like `avoid_rects`. Currently authored: level_01 (16.5, 0, 52.4) and level_00 (62, 0, 42.4), no existing prop collides (`docs/CINE_KEEP_CLEAR.md`). Only `van_arrival` has anchors; the other four cinematics already look theirs up (`anchor_id()`) and use the same frame as a supplied `origin` (see the table), so adding an entry is enough.
+Extra anchor keys the cinematics read: `door_node`, `prize_node`, `prize_lift`, `door_c`, `door_half_width` (vault_reveal); `wall_distance`, `ceiling`, `half_width`, `back_m` (collapse); `door` [local x,y,z], `crew_lane`/`crew_spread`, `run_time`, `drive_scale`, `crane_x`, `look_lead` (escape); `flexible: true` (highfive_fusion); `hide_nodes` (level nodes hidden while a stand-in plays, by name or `parent/child`, restored on finish/skip/free: the level's GetawayTruck, the vault gate) and `hide_groups` (default `["guard_agents", "players"]`, nodes within 40 m are hidden and restored: the doubles stand in for them).
+
+**Keep-clear rule.** Every box in `keep_clear` must stay free of colliders and decor meshes. Dressers read them with `CineStage.keep_clear_boxes(anchor["data"])` or straight from the JSON and treat them like `avoid_rects`. Currently authored (`docs/CINE_KEEP_CLEAR.md`): level_01 `van_arrival` (16.5, 0, 52.4), `vault_reveal` (52, 6, 7), `collapse` (43.5, 0, 7.8), `escape` (67.45, 0, 46.5), flexible `highfive_fusion`; level_00 `van_arrival` (62, 0, 42.4) and flexible `highfive_fusion`.
 
 ## Hookup, one line each
 
 | Cinematic | Length | Play it on | Line |
 |---|---|---|---|
 | `van_arrival.tscn` | 7.6 s | level start, `Game.phase == Game.Phase.RIDE_IN` (before the players get control) | `c.play({})` (what `CineHooks.play_van()` does: it finds its own spot, see Staging) or `c.play({"origin": lineup_marker, "crew": [2, 0, 1, 3]})`: the camera shoots the line-up from local -Z, the van stops 3.9 m behind it (+Z) with the building behind the van. Emits `caption("OPENING NIGHT")` at 6.35 s. |
-| `vault_reveal.tscn` | 7.0 s | when the vault opens, just before `Game.phase_changed` to `GETAWAY` (the `vault` Moments card can follow it) | `c.play({"prize_node": prize})`: a prize already in the tree is filmed where it stands; one not in the tree is put on the plinth and handed back on finish. For the level's own vault: `{"origin": doorway_floor_marker, "stage": false, "door_node": door, "prize_node": prize}`. |
-| `collapse_cine.tscn` | 5.6 s | `Game.phase_changed` to `LOST` with `Game.lost_reason == "collapsed"` (or as a sting when `collapse_time_left` runs low) | `c.play({"origin": floor_marker, "wall_distance": 9.0, "ceiling": 7.0})`. Emits `caption("RUN!")`. |
-| `escape_cine.tscn` | 8.0 s clock, about 10.5 s real | `Game.phase_changed` to `WON`, before the results from `Game.run_summary_ready` | `c.play({"origin": van_marker, "door": exit_door})`: local +X is the way out, -Z the building. Emits `caption("TO BE CONTINUED?")` at 6.5 s. |
-| `highfive_fusion_cine.tscn` | 3.3 s clock, about 8 s real | `PowerController.fusion_begin`, best kept for the first time a pair discovers a fusion (`FusionBook`) | `c.play({"origin": c.origin_between(pos_a, pos_b), "color_a": ca, "color_b": cb, "crew_a": ia, "crew_b": ib})` (`origin_between` is a static on the scene's script; `crew_*` are crew model indices 0 to 3). It plays `FusionBurstVFX` itself at the release; pass `"burst": false` if gameplay already spawned one. |
+| `vault_reveal.tscn` | 7.0 s | right after the level opens the vault gate (`level.set_gate_open("vault_door", true)`), before `Game.phase_changed` to `GETAWAY` | `c.play({})`. In level_01 the anchor finds `Gate_vault_door` and `VaultPrize` by name, hides the gate for the shot (a stand-in slab swings open) and films the real prize where it stands. `play({"origin": xf, "stage": false, "door_node": d, "prize_node": p})` still works for another level; `play({"prize_node": p})` = isolated stage. |
+| `collapse_cine.tscn` | 5.6 s | `Game.phase_changed` to `LOST` with `Game.lost_reason == "collapsed"` (or as a sting when `collapse_time_left` runs low) | `c.play({})` (what `CineHooks` does): level_01 plays in the Atrium of Me, 3 shadowless lights, level lights untouched. Emits `caption("RUN!")`. Other levels: `c.play({"origin": floor_marker, "wall_distance": 9.0, "ceiling": 7.0})`. |
+| `escape_cine.tscn` | 8.0 s clock, about 10.5 s real | `Game.phase_changed` to `WON`, before the results from `Game.run_summary_ready` | `c.play({})` (what `CineHooks` does): level_01 plays at the front door, the doubles' van stands where the getaway truck ride ends (`GetawayTruck` hidden meanwhile). Emits `caption("TO BE CONTINUED?")` at 6.5 s. Elsewhere: `c.play({"origin": van_marker, "door": exit_door})` (local +X is the way out, -Z the building). |
+| `highfive_fusion_cine.tscn` | 3.3 s clock, about 8 s real | `PowerController.fusion_begin`, best kept for the first time a pair discovers a fusion (`FusionBook`) | `c.play({"pos_a": pos_a, "pos_b": pos_b, "color_a": ca, "color_b": cb, "crew_a": ia, "crew_b": ib})` (feet of the two players, `crew_*` are crew model indices 0 to 3). The origin is computed from the two positions (flexible anchor: `stage_mode` is `anchor` where `anchors.json` has `highfive_fusion`, else `supplied`), the orbit is fitted to the real space (`c.fit` reports yaw, direction, radius scale, `tight`), the real players are hidden meanwhile. Without positions the first two `Player` nodes are used. `c.play({"origin": c.origin_between(a, b), ...})` also works. It plays `FusionBurstVFX` itself at the release; pass `"burst": false` if gameplay already spawned one. |
 
-All targets are optional, and each script's header lists them.
+**How the anchor lookup works.** `play({})` with no `origin` calls `CineStage.anchor_for(Game.level_name, anchor_id())` (ids: `van_arrival`, `vault_reveal`, `collapse`, `escape`, `highfive_fusion`). A hit sets `stage_mode = &"anchor"`, places the cinematic at the entry's position and heading, hides `hide_nodes`/`hide_groups`, collects decor AABBs within 45 m (nodes, MultiMesh instances and, windowed, the props merged into `Batch_*` chunks) and keeps the lens out of them. No hit: the old search (van only) or the isolated stage. `targets.anchor = false` skips the lookup. Set `c.use_engine_time_scale = false` for a live match (see below).
 
 ### Freezing player input
 The cinematics touch no player code. While one runs, on each peer that shows it:
@@ -126,12 +128,18 @@ godot --path game res://cinematics/moments_cine/preview.tscn
 # smoke test: play, skip, free mid slow-mo, camera hand-back, time-scale restore (exit 0 = pass)
 godot --headless --path game res://cinematics/moments_cine/test_cines.tscn
 
-# in-level test: loads the level with the real HUD, plays van_arrival through CineHooks, seeks every 0.1 s and asserts that van,
-# crew and lens never intersect level collision or each other, that the HUD is hidden and comes back (PASS / FAIL)
+# in-level test: loads the level with the real HUD, plays van_arrival through CineHooks (default), or --cine=all / one of vault_reveal,
+# collapse_cine, escape_cine, highfive_fusion_cine with the engine time scale on. Asserts per cinematic: anchor path, no muted level light,
+# at most 3 shadowless added lights, HUD hidden and restored, Engine.time_scale 1.0 after skip and after the cinematic is freed mid-play,
+# hidden level nodes restored, keep_clear boxes empty, and every 0.1 s that lens, crew and van never touch collision or decor.
+# The fusion also runs at two cramped spots (corner, vault tunnel) to exercise the orbit fit and its tight-lens fallback.
 godot --headless --path game res://cinematics/moments_cine/level_cine.tscn -- --test --level=level_00,level_01
+godot --headless --path game res://cinematics/moments_cine/level_cine.tscn -- --test --level=level_01,level_00 --cine=all
+# the same, windowed (sees the batched props too; needs a display, e.g. xvfb-run with lavapipe, about 2 minutes)
 # the same scene shoots in-level stills (HUD on screen before the cinematic hides it):
 VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x900x24" godot --path game --rendering-driver vulkan \
   --audio-driver Dummy --resolution 1600x900 res://cinematics/moments_cine/level_cine.tscn -- --level=level_01 --out=/tmp/cine --quality=medium --times=1.2,5.7
+#   other cinematics: ... -- --level=level_01 --cine=all --out=/tmp/cine   (--legacy = the old hookup lines, for before stills)
 
 # re-shoot the stills (4 per cinematic, 1600x900, deterministic, about 1 minute on lavapipe)
 VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -a -s "-screen 0 1600x900x24" godot --path game \
@@ -147,5 +155,6 @@ Stills are in `screenshots/` (it has a `.gdignore`, so Godot does not import the
 - No audio. Good cue points: skid 0.9 s, door 2.2 s, landings from 3.1 s (van_arrival); clunks 0.75 / 1.25 / 1.75 s, door 2.15 s (vault_reveal); crack 1.35 s, drop 2.75 s (collapse_cine); blast 1.75 s, peel-out 3.55 s (escape_cine); contact 0.9 s, release 1.38 s (highfive_fusion_cine).
 - Not wired into `Game` or `World`. That is the main thread's call; the lines above are the hookup.
 - The doubles do not wear the players' regalia, gauntlets or the Heavy's hair cards (`CrewVisual` needs a `Player`).
-- `vault_reveal`, `collapse_cine`, `escape_cine` and `highfive_fusion_cine` got the HUD hide, the safe lens and the isolated stage, but only van_arrival has an in-level timeline test and was shot inside level_00 and level_01.
+- level_00 only has `van_arrival` and the flexible fusion anchors (no vault, collapse or getaway site was authored there); levels 02 and 03 have none (all five fall back to the isolated stage).
+- The batch-decor clumps (props merged into `Batch_*` chunks) only exist in windowed runs; the headless test cannot see them. Run the in-level test under xvfb too before a props change.
 - Never run on a GPU, so the frame rate is unmeasured.

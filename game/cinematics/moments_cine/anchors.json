@@ -9,17 +9,17 @@
 				52.4
 			],
 			"heading_deg": 180.0,
-			"notes": "Gala Street, west end beside the spawns (5..11, 53). Heroes on the south kerb, van drives in east along the north lane, museum front (z 41.5) behind the van.",
+			"notes": "Gala Street, west end beside the spawns (5..11, 53). Heroes on the south kerb, van drives in east along the north lane, museum front (z 41.5) behind the van. drive_m 12.5 since the invisible perimeter wall (Boundary/West, x -2..0) was added: the van starts at x 4.",
 			"keep_clear": [
 				{
 					"name": "van lane + parking spot (north lane, van slides +-1.9 m while braking)",
 					"center": [
-						6.6,
+						10.1,
 						1.9,
 						48.5
 					],
 					"size": [
-						25.2,
+						18.2,
 						3.0,
 						3.8
 					],
@@ -39,7 +39,179 @@
 					],
 					"yaw_deg": 180.0
 				}
-			]
+			],
+			"drive_m": 12.5
+		},
+		{
+			"id": "vault_reveal",
+			"position": [
+				52.0,
+				6.0,
+				7.0
+			],
+			"heading_deg": 270.0,
+			"door_node": "Gate_vault_door",
+			"prize_node": "VaultPrize",
+			"door_c": [
+				0.0,
+				1.5,
+				0.0
+			],
+			"door_half_width": 1.0,
+			"notes": "Vault doorway in the east wall of the Laser Hall (anteroom, upper floor y 6): a 2 m wide, 3 m high opening in a 2 m thick wall (tunnel x 52..54 at z 7). The anchor is the anteroom mouth of the tunnel, local -Z = east into the vault, camera shoots from the anteroom. The vault gate is hidden while a stand-in door swings open towards the camera. The real prize (65, 6, 17) is filmed where it stands.",
+			"keep_clear": [
+				{
+					"name": "anteroom approach to the vault door (camera dolly, 8 m long, door swing)",
+					"center": [
+						47.5,
+						7.6,
+						7.0
+					],
+					"size": [
+						3.0,
+						3.2,
+						9.0
+					],
+					"yaw_deg": 270.0
+				},
+				{
+					"name": "vault doorway tunnel and 3 m of floor behind it (camera flies through)",
+					"center": [
+						54.5,
+						7.5,
+						7.0
+					],
+					"size": [
+						1.8,
+						2.8,
+						5.0
+					],
+					"yaw_deg": 270.0
+				}
+			],
+			"prize_lift": 1.3
+		},
+		{
+			"id": "collapse",
+			"position": [
+				43.5,
+				0.0,
+				7.8
+			],
+			"heading_deg": 270.0,
+			"wall_distance": 8.0,
+			"ceiling": 5.5,
+			"half_width": 3.2,
+			"notes": "Atrium of Me, north-east corner (ground floor, ceiling 5.5 m under the Laser Hall). Camera and crack face the EAST wall (x 52); the collapse hits the hub every route crosses. Rubble falls in a 7.2 m strip (z 4.6..11.0); the info-board prop at (45.2..46.1, 11.3..11.9) and the statue block stay outside; the last shot pulls back only 2 m.",
+			"keep_clear": [
+				{
+					"name": "crack strip and rubble zone (floor, 6.4 m wide, from the east wall back to the anchor)",
+					"center": [
+						47.75,
+						2.75,
+						7.8
+					],
+					"size": [
+						6.4,
+						5.5,
+						8.5
+					],
+					"yaw_deg": 270.0
+				},
+				{
+					"name": "camera run (5.6 m wide, eye height, 11.5 m behind the anchor to the anchor)",
+					"center": [
+						37.75,
+						1.6,
+						7.2
+					],
+					"size": [
+						5.6,
+						2.4,
+						11.5
+					],
+					"yaw_deg": 270.0
+				}
+			],
+			"back_m": 2.0
+		},
+		{
+			"id": "escape",
+			"position": [
+				67.45,
+				0.0,
+				46.5
+			],
+			"heading_deg": 0.0,
+			"door": [
+				-0.45,
+				0.0,
+				-4.2
+			],
+			"drive_scale": 0.3,
+			"hide_nodes": [
+				"GetawayTruck"
+			],
+			"notes": "Gala Street, east end, in front of the museum's FRONT DOOR (Gate_front_door at (67, 39), steps with handrails at x 65.3 and 68.5, canopy to z 41.8). The getaway truck's ride ends at (66, 48), so the doubles' van (67.45, 48) replaces the level's GetawayTruck (hidden meanwhile, restored after). Local +X = east = the way out, local -Z = north = the museum. The crew runs straight down the 2.9 m gap between the handrails in two lanes (crew_lane 0.75, run_time 1.0 s over 4 m), the van pulls out east for 10 m (drive_scale 0.3: the street ends at x 80). The last crane shot swings back only 3 m (a street tree canopy stands at x 49..56, z 51..58).",
+			"keep_clear": [
+				{
+					"name": "van parking spot and the run east (north lane)",
+					"center": [
+						72.5,
+						1.4,
+						48.5
+					],
+					"size": [
+						14.0,
+						2.8,
+						3.4
+					],
+					"yaw_deg": 0.0
+				},
+				{
+					"name": "crew run from the front door to the van",
+					"center": [
+						67.0,
+						1.1,
+						45.0
+					],
+					"size": [
+						3.0,
+						2.2,
+						5.0
+					],
+					"yaw_deg": 0.0
+				},
+				{
+					"name": "camera low east of the van",
+					"center": [
+						71.2,
+						1.4,
+						46.0
+					],
+					"size": [
+						2.6,
+						2.8,
+						2.6
+					],
+					"yaw_deg": 0.0
+				}
+			],
+			"crew_lane": 0.75,
+			"run_time": 1.0,
+			"crane_x": 3.0,
+			"look_lead": 0.0
+		},
+		{
+			"id": "highfive_fusion",
+			"flexible": true,
+			"position": [
+				40.0,
+				0.0,
+				8.0
+			],
+			"heading_deg": 90.0,
+			"notes": "FLEXIBLE anchor: the frame is computed from the two fusing players (targets pos_a / pos_b, else the first two Player nodes). The position is only the fallback (the atrium, ground floor, ceiling 5.5 m). The cinematic fits its own camera orbit to the real space (shape queries) and shifts the orbit, never the heroes; a tight lens is the fallback. No keep_clear boxes: it adapts instead."
 		}
 	],
 	"level_00": [
@@ -85,6 +257,17 @@
 			],
 			"cam_scale": 0.45,
 			"fov_add": 40.0
+		},
+		{
+			"id": "highfive_fusion",
+			"flexible": true,
+			"position": [
+				62.0,
+				0.0,
+				41.0
+			],
+			"heading_deg": 90.0,
+			"notes": "FLEXIBLE anchor (see level_01): the frame comes from the two fusing players. Fallback position: the staff car park spawns. The orbit is fitted to the real space; the car park is only 8 m deep, so a tight lens is likely."
 		}
 	]
 }
