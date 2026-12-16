@@ -6,7 +6,7 @@ extends Node
 ## It: applies saved key bindings, shows PromptHud and PingChat, opens the PauseMenu on Esc during a heist,
 ## and swaps the local player's PlayerInput for GatedPlayerInput (menus block input, toggle sprint/crouch).
 
-const PAUSE_LAYER: int = 20
+const PAUSE_LAYER: int = 35 # above the caption box (30), below the cold open (40)
 
 var prompts: PromptHud
 var ping_chat: PingChat
