@@ -1,16 +1,19 @@
 class_name PromptHud
 extends ScaledLayer
-## On-screen prompts that always show the CURRENT key (they follow rebinding), in the comic HUD style (UX_DIRECTION 3.3, 3.4):
-##  - ONE prompt at a time, 96 px under the crosshair: key cap + verb + noun ("E  TAKE STRETCH"), a small key cap floating on
-##    the object within 4 m, a gold hold ring around the key cap for hold actions, a red reason strip when blocked
-##  - power slots bottom right: two tilted sticker tiles with the mouse glyph, cooldown wipe, active gold border, fusion banner
+## On-screen prompts that always show the CURRENT key (they follow rebinding), in the MISPRINT HUD style (HUD_STYLE_V2 5.3-5.5, 5.8):
+##  - ONE prompt at a time: key cap + verb plate anchored 64 px above a gold pip on the object (centred at (960, 760) when
+##    the prompt has no object), a hold ring around the key cap for hold actions, a red reason strip when blocked
+##  - power slots bottom right: two cream stickers with radial cooldown wipe, ready sheen, fusion banner
 ##  - target preview for aimed powers (Stretch, Swap: who you would hit; Doodle: whether a wall is in reach)
-##  - short feedback when a press does nothing (empty slot, recharging, nothing to drop)
+##  - toasts (one at a time, queue of 3) for pickups and for a press that does nothing
 ## Reads game state only; never changes it.
 
 const REFRESH: float = 1.0 / 15.0
-const TOAST_TIME: float = 1.6
-const HOLD_RING: float = 72.0 ## hold ring diameter in px
+const TOAST_HOLD: float = 2.2
+const TOAST_QUEUE: int = 3
+const RING: float = 76.0 ## hold ring diameter in px
+const VERB_H: float = 44.0
+const REASON_H: float = 36.0
 const SPRINT_TOAST_GAP: float = 1.5 ## min seconds between sprint-blocked toasts
 const SPRINT_BLOCKED_TEXT: Dictionary = {
 	&"carrying": "Can't sprint while carrying",
@@ -19,34 +22,51 @@ const SPRINT_BLOCKED_TEXT: Dictionary = {
 	&"tutorial_gate": "Sprinting unlocks later in training",
 }
 const AIMED: Dictionary = {&"stretch": [12.0, &"stretchable"], &"swap": [25.0, &"swappable"]}
-const FLOAT_CAP_RANGE: float = 4.0
+const BAND: Vector2 = Vector2(960, 760) ## where prompts with no object sit
+const PIP_RISE: float = 64.0 ## cap centre is this far above the pip
 
 var _local: Player
 var _accum: float = 0.0
 var _crosshair: Crosshair
-var _target: PanelContainer
+var _target: Control
 var _target_cap: KeyCap
 var _target_text: Label
-var _prompts: VBoxContainer
-var _prompt: PanelContainer
-var _prompt_holder: Control
+var _group: Control ## cap + verb plate + reason strip + ring; scaled about the pip
+var _pip: Pip
+var _verb_plate: Control
+var _verb_text: Label
+var _noun_text: Label
+var _reason_plate: Control
+var _reason_text: Label
 var _prompt_ring: ColorRect
 var _prompt_cap: KeyCap
-var _prompt_text: Label
-var _float_cap: KeyCap
-var _status: PanelContainer
+var _status: Control
 var _status_text: Label
-var _toast: PanelContainer
+var _toast: Control
+var _toast_icon: Panel
+var _toast_body: Control
 var _toast_text: Label
 var _toast_left: float = 0.0
+var _toast_gap: float = 0.0
+var _toast_queue: Array[Dictionary] = []
+var _toast_showing: bool = false
+var _demo_toast: String = ""
 var _last_sprint_toast: float = -100.0
-var _banner: PanelContainer
+var _banner: Control
+var _banner_cap: KeyCap
 var _banner_text: Label
 var _slot_box: HBoxContainer
 var _tiles: Array[PowerTile] = []
 var _hold: float = -1.0
 var _hold_text: String = ""
+var _hold_done: bool = false
+var _ring_tween: Tween
 var _prompt_key: String = ""
+var _prompt_shown: bool = false
+var _reason_shown: bool = false
+var _reason_min_until: float = 0.0
+var _pnode: Node3D ## object the prompt is anchored on (null: band)
+var _pok: bool = true
 var _delta: float = 0.0
 ## Screenshot hook (HudDemo): {"slots": [{id, cd, cd_total, active, active_left, fusion_name}...], "interact": {action, text, ok},
 ## "hold": 0..1, "hold_text", "toast", "status", "banner", "aim": {text, ok}}. Empty in a real run.
@@ -63,81 +83,115 @@ func _ready() -> void:
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_crosshair)
 
-	_target = Comic.panel(&"ComicTight")
+	_target = _plate(&"PlateInk", Comic.GOLD)
 	_target.visible = false
 	root.add_child(_target)
 	var th: HBoxContainer = HBoxContainer.new()
-	th.add_theme_constant_override("separation", 8)
-	_target.add_child(th)
+	th.add_theme_constant_override(&"separation", 10)
+	Comic.plate_content(_target).add_child(th)
 	_target_cap = KeyCap.make(&"power_1", 20)
 	th.add_child(_target_cap)
-	_target_text = Comic.label(th, "", &"HudHint")
-	_float_cap = KeyCap.make(&"interact", 20)
-	_float_cap.visible = false
-	root.add_child(_float_cap)
+	_target_text = Comic.label(th, "", &"TPrompt")
+	_target_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
-	_prompts = VBoxContainer.new()
-	_prompts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompts.add_theme_constant_override("separation", 10)
-	_prompts.alignment = BoxContainer.ALIGNMENT_BEGIN
-	root.add_child(_prompts)
-	_prompts.anchor_left = 0.5
-	_prompts.anchor_right = 0.5
-	_prompts.anchor_top = 0.5
-	_prompts.anchor_bottom = 0.5
-	_prompts.offset_top = 96.0
-	_prompts.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_prompts.grow_vertical = Control.GROW_DIRECTION_END
-	_status = Comic.panel(&"ComicDanger")
-	_status.visible = false
-	_status.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_prompts.add_child(_status)
-	_status_text = Comic.label(_status, "", &"HudReason")
-	_prompt = Comic.panel(&"ComicTight")
-	_prompt.visible = false
-	_prompt.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_prompts.add_child(_prompt)
-	var ph: HBoxContainer = HBoxContainer.new()
-	ph.add_theme_constant_override("separation", 12)
-	_prompt.add_child(ph)
-	_prompt_holder = Control.new()
-	_prompt_holder.custom_minimum_size = Vector2(HOLD_RING, HOLD_RING)
-	_prompt_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ph.add_child(_prompt_holder)
+	_pip = Pip.new()
+	_pip.visible = false
+	_pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_pip)
+	_group = Control.new()
+	_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_group)
 	_prompt_ring = ColorRect.new()
-	_prompt_ring.size = Vector2(HOLD_RING, HOLD_RING)
-	_prompt_ring.material = Comic.ring_material()
-	_prompt_ring.material.set_shader_parameter(&"inner", 0.68) # thicker stroke (was 0.74)
+	_prompt_ring.size = Vector2(RING, RING)
+	_prompt_ring.material = Comic.hold_ring_material()
 	_prompt_ring.visible = false
 	_prompt_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt_holder.add_child(_prompt_ring)
+	_group.add_child(_prompt_ring)
+	_verb_plate = _plate(&"PlateInk", Comic.GOLD)
+	_verb_plate.visible = false
+	_group.add_child(_verb_plate)
+	var vh: HBoxContainer = HBoxContainer.new()
+	vh.add_theme_constant_override(&"separation", 10)
+	Comic.plate_content(_verb_plate).add_child(vh)
+	_verb_text = Comic.label(vh, "", &"TPrompt")
+	_noun_text = Comic.label(vh, "", &"TPrompt")
+	_noun_text.add_theme_color_override(&"font_color", Comic.GOLD)
+	_reason_plate = _plate(&"PlateDanger", Comic.RED)
+	_reason_plate.visible = false
+	_group.add_child(_reason_plate)
+	_reason_text = Comic.label(Comic.plate_content(_reason_plate), "", &"TLabel")
+	_reason_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_prompt_cap = KeyCap.make(&"interact", 24)
-	_prompt_holder.add_child(_prompt_cap)
-	_prompt_cap.set_anchors_and_offsets_preset(Control.PRESET_CENTER) # key cap centred in the ring
-	_prompt_cap.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_prompt_cap.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_prompt_text = Comic.label(ph, "", &"HudPromptVerb")
-	_prompt_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_toast = Comic.panel(&"ComicDanger")
+	_prompt_cap.visible = false
+	_group.add_child(_prompt_cap)
+	_prompt_ring.pivot_offset = Vector2(RING, RING) * 0.5
+
+	_status = _plate(&"PlateDanger", Comic.RED)
+	_status.visible = false
+	root.add_child(_status)
+	_status_text = Comic.label(Comic.plate_content(_status), "", &"TPrompt")
+	_status_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+	_toast = Control.new()
+	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast.visible = false
-	_toast.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_prompts.add_child(_toast)
-	_toast_text = Comic.label(_toast, "", &"HudReason")
+	root.add_child(_toast)
+	_toast_icon = Panel.new()
+	_toast_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_icon.size = Vector2(48, 48)
+	_toast.add_child(_toast_icon)
+	var ti: TextureRect = TextureRect.new()
+	ti.texture = Comic.icon("diamond")
+	ti.modulate = Comic.INK
+	ti.position = Vector2(10, 10)
+	ti.size = Vector2(28, 28)
+	ti.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ti.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ti.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_icon.add_child(ti)
+	_toast_body = _plate(&"PlateCream", Comic.INK)
+	_toast.add_child(_toast_body)
+	_toast_text = Comic.label(Comic.plate_content(_toast_body), "", &"TPrompt")
+	_toast_text.add_theme_color_override(&"font_color", Comic.INK)
+	_toast_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 	_slot_box = HBoxContainer.new()
 	_slot_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_slot_box.add_theme_constant_override("separation", 22)
+	_slot_box.add_theme_constant_override(&"separation", 16)
 	root.add_child(_slot_box)
-	_banner = Comic.panel(&"ComicChip")
+	_banner = _plate(&"PlateGold", Comic.INK)
 	_banner.visible = false
 	root.add_child(_banner)
-	_banner_text = Comic.label(_banner, "", &"HudBanner")
+	var bh: HBoxContainer = HBoxContainer.new()
+	bh.add_theme_constant_override(&"separation", 10)
+	Comic.plate_content(_banner).add_child(bh)
+	_banner_cap = KeyCap.make(&"power_1", 20)
+	bh.add_child(_banner_cap)
+	_banner_text = Comic.label(bh, "", &"TPrompt")
+	_banner_text.add_theme_color_override(&"font_color", Comic.INK)
+	_banner_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	for i: int in Player.SLOT_COUNT:
-		var tile: PowerTile = PowerTile.make(_slot_action(i), -4.0 if i == 0 else 3.0)
+		var tile: PowerTile = PowerTile.make(_slot_action(i), -3.0 if i == 0 else 2.0)
 		_slot_box.add_child(tile)
 		_tiles.append(tile)
+		tile.picked_up.connect(func(n: String) -> void: toast("%s taken" % n))
 	_layout()
 	_hide_all()
+
+
+## A plate with its vertical content margins removed so a fixed height centres the text (spec heights 36 to 48).
+func _plate(face: StringName, accent: Color) -> Control:
+	var p: Control = Comic.plate(face, accent)
+	var c: MarginContainer = Comic.plate_content(p)
+	c.add_theme_constant_override(&"margin_top", 0)
+	c.add_theme_constant_override(&"margin_bottom", 0)
+	return p
+
+
+func _fit(p: Control, height: float) -> Vector2:
+	var m: Vector2 = Comic.plate_content(p).get_combined_minimum_size()
+	p.size = Vector2(m.x, height)
+	return p.size
 
 
 func _on_rescaled() -> void:
@@ -147,7 +201,7 @@ func _on_rescaled() -> void:
 
 func _layout() -> void:
 	var r: Rect2 = safe_rect()
-	var w: float = PowerTile.SIZE * Player.SLOT_COUNT + 22.0 * (Player.SLOT_COUNT - 1)
+	var w: float = PowerTile.SIZE * Player.SLOT_COUNT + 16.0 * (Player.SLOT_COUNT - 1)
 	_slot_box.position = Vector2(r.end.x - w, r.end.y - PowerTile.SIZE)
 	_crosshair.position = canvas_size() * 0.5 - Vector2(16, 16)
 	_crosshair.size = Vector2(32, 32)
@@ -155,10 +209,9 @@ func _layout() -> void:
 
 func _process(delta: float) -> void:
 	_delta = delta
-	if _toast_left > 0.0:
-		_toast_left -= delta
-		if _toast_left <= 0.0:
-			Comic.fade_out(_toast)
+	_tick_toast(delta)
+	if _group != null and _prompt_shown:
+		_place_prompt()
 	_accum += delta
 	if _accum < REFRESH:
 		return
@@ -185,7 +238,6 @@ func refresh() -> void:
 		_banner.visible = false
 		_crosshair.visible = false
 		_target.visible = false
-		_float_cap.visible = false
 		return
 	_crosshair.visible = true
 	_refresh_status()
@@ -203,23 +255,22 @@ func _refresh_demo() -> void:
 		_hold = float(demo["hold"])
 		_hold_text = String(demo.get("hold_text", ""))
 	_show_prompt(inter)
-	_status.visible = demo.has("status")
-	_status_text.text = String(demo.get("status", ""))
-	if demo.has("toast"):
-		_toast_text.text = String(demo["toast"])
-		_toast.visible = true
+	_set_status(String(demo.get("status", "")))
+	if demo.has("toast") and String(demo["toast"]) != _demo_toast:
+		_demo_toast = String(demo["toast"])
+		_show_toast({"text": _demo_toast, "danger": false})
+		_toast_left = 9999.0
 	var banner: String = String(demo.get("banner", ""))
-	_banner.visible = banner != ""
-	_banner_text.text = banner
+	_set_banner(banner.rstrip("0123456789 "), &"power_1")
 	var slots: Array = demo.get("slots", [])
 	for i: int in mini(slots.size(), _tiles.size()):
 		_tiles[i].set_data(slots[i], _slot_action(i), REFRESH)
-	_place_banner()
 	var aim: Dictionary = demo.get("aim", {})
 	_target.visible = not aim.is_empty()
 	if not aim.is_empty():
-		_target_text.text = String(aim["text"])
+		_target_text.text = String(aim["text"]).to_upper()
 		_target.position = canvas_size() * 0.5 + Vector2(60, -150)
+		_fit(_target, VERB_H)
 		_crosshair.set_ok(bool(aim.get("ok", true)))
 	else:
 		_crosshair.set_ok(false)
@@ -227,34 +278,52 @@ func _refresh_demo() -> void:
 
 # --- pieces ----------------------------------------------------------------------
 
+func _set_status(text: String) -> void:
+	var was: bool = _status.visible
+	_status.visible = text != ""
+	_status_text.text = text.to_upper()
+	if _status.visible:
+		var sz: Vector2 = _fit(_status, VERB_H)
+		_status.position = Vector2(BAND.x - sz.x * 0.5, BAND.y - sz.y * 0.5)
+		if not was:
+			Comic.pop_in(_status)
+			Comic.jitter(_status)
+	elif was:
+		Comic.jitter_stop(_status)
+
+
 func _refresh_status() -> void:
 	var text: String = ""
 	if _local.caged:
-		text = "IN THE CELLS: a teammate has to open the bars"
+		text = "In the cells: a teammate has to open the bars"
 	elif _local.knocked_out:
-		text = "KNOCKED OUT: a teammate can revive you"
-	_status.visible = text != ""
-	_status_text.text = text
+		text = "Knocked out: a teammate can revive you"
+	_set_status(text)
 	var pc: PowerController = _local.powers
 	if pc.fusion_def != null:
 		var who: String = _partner_name()
-		_banner_text.text = "FUSION  %s  with %s   %d" % [pc.fusion_def.display_name.to_upper(), who.to_upper(), ceili(pc.fusion_left)]
-		_banner.visible = true
+		_set_banner("%s  %s" % [pc.fusion_def.display_name.to_upper(), who.to_upper()], &"power_1" if pc.fusion_slot <= 0 else &"power_2")
 	else:
-		_banner.visible = false
-	_place_banner()
+		_set_banner("", &"power_1")
 
 
-func _place_banner() -> void:
-	if _banner.visible:
-		var sz: Vector2 = _banner.get_combined_minimum_size()
-		_banner.size = sz
-		_banner.position = Vector2(_slot_box.position.x + _slot_box.size.x - sz.x, _slot_box.position.y - sz.y - 22.0)
-		# A caption is centred and up to 1040 px wide; when one is showing, lift the banner above it instead of under it.
-		for n: Node in get_tree().root.find_children("*", "CaptionBox", true, false):
-			var cb: CaptionBox = n as CaptionBox
-			if cb != null and cb.is_showing():
-				_banner.position.y = minf(_banner.position.y, cb.top_y() - sz.y - 10.0)
+func _set_banner(text: String, action: StringName) -> void:
+	var was: bool = _banner.visible
+	_banner.visible = text != ""
+	if not _banner.visible:
+		return
+	_banner_text.text = text
+	_banner_cap.set_action(action)
+	var sz: Vector2 = _fit(_banner, 48.0)
+	var r: Rect2 = safe_rect()
+	_banner.position = Vector2(r.end.x - sz.x, 904.0 - sz.y)
+	# A caption is centred and up to 1040 px wide; when one is showing, lift the banner above it instead of under it.
+	for n: Node in get_tree().root.find_children("*", "CaptionBox", true, false):
+		var cb: CaptionBox = n as CaptionBox
+		if cb != null and cb.is_showing():
+			_banner.position.y = minf(_banner.position.y, cb.top_y() - sz.y - 10.0)
+	if not was:
+		Comic.pop_in(_banner)
 
 
 func _refresh_prompt() -> void:
@@ -266,52 +335,173 @@ func _refresh_prompt() -> void:
 	_show_prompt(r)
 
 
+## Splits "Take Stretch" into verb and noun (first word, rest) unless the hint carries its own.
+static func split_prompt(r: Dictionary, holding_text: String) -> Array[String]:
+	if r.has("verb") and holding_text == "":
+		return [String(r["verb"]).to_upper(), String(r.get("noun", "")).to_upper()]
+	var t: String = (holding_text if holding_text != "" else String(r.get("text", ""))).strip_edges().to_upper()
+	var sp: int = t.find(" ")
+	if sp < 0:
+		return [t, ""]
+	return [t.substr(0, sp), t.substr(sp + 1)]
+
+
 ## Shows exactly one prompt: the hold ring state beats the interact prompt, which beats everything else.
 func _show_prompt(r: Dictionary) -> void:
 	var holding: bool = _hold >= 0.0
 	var show: bool = holding or not r.is_empty()
-	var key: String = "%s|%s|%s" % [r.get("text", ""), r.get("ok", true), holding]
-	if show and not _prompt.visible:
-		Comic.pop_in(_prompt)
-		Sfx.play(&"ui_hover", -10.0)
-	elif not show and _prompt.visible:
-		Comic.fade_out(_prompt)
-	if show:
-		_prompt.visible = true
-	_prompt_ring.visible = holding
-	if holding:
-		_prompt_ring.material.set_shader_parameter(&"progress", clampf(_hold, 0.0, 1.0))
-	if not show:
-		_float_cap.visible = false
-		_prompt_key = ""
-		return
 	var ok: bool = bool(r.get("ok", true))
 	var action: StringName = StringName(r.get("action", &"interact"))
 	if holding and r.is_empty():
 		action = &"interact"
+	var now: float = Time.get_ticks_msec() / 1000.0
+	var reason: String = String(r.get("reason", "")).to_upper() if not ok else ""
+	if show and not _prompt_shown:
+		_prompt_shown = true
+		_group.visible = true
+		_prompt_cap.visible = true
+		Comic.pop_in(_prompt_cap)
+		Comic.pop_in(_verb_plate)
+		Sfx.play(&"ui_hover", -10.0)
+	elif not show and _prompt_shown:
+		_prompt_shown = false
+		Comic.fade_out(_verb_plate)
+		Comic.fade_out(_prompt_cap)
+		if _reason_shown:
+			_reason_shown = false
+			Comic.fade_out(_reason_plate)
+	_update_ring(holding and show)
+	if not show:
+		_pip.visible = false
+		_prompt_key = ""
+		_pnode = null
+		return
 	_prompt_cap.set_action(action)
+	var was_blocked: bool = _prompt_cap.blocked
 	_prompt_cap.set_blocked(not ok)
-	_prompt.theme_type_variation = &"ComicTight" if ok else &"ComicDanger"
-	var verb: String = _hold_text if holding and _hold_text != "" else String(r.get("text", ""))
-	_prompt_text.text = verb.to_upper()
-	_prompt_key = key
-	_refresh_float_cap(r, ok, action)
+	var words: Array[String] = split_prompt(r, _hold_text if holding else "")
+	_verb_text.text = words[0]
+	_noun_text.text = words[1]
+	_noun_text.visible = words[1] != ""
+	_verb_text.add_theme_color_override(&"font_color", Comic.CREAM)
+	# Reason strip: shown while the block is true, at least 1.2 s.
+	if reason != "":
+		_reason_text.text = reason
+		if not _reason_shown:
+			_reason_shown = true
+			_reason_min_until = now + 1.2
+			Comic.pop_in(_reason_plate)
+			if not was_blocked:
+				_shake_group()
+	elif _reason_shown and now >= _reason_min_until:
+		_reason_shown = false
+		Comic.fade_out(_reason_plate)
+	_prompt_key = "%s|%s" % [r.get("text", ""), ok]
+	_pnode = r.get("node") as Node3D
+	_pok = ok
+	_layout_group()
+	_place_prompt()
 
 
-func _refresh_float_cap(r: Dictionary, ok: bool, action: StringName) -> void:
-	var node: Node3D = r.get("node") as Node3D
+func _layout_group() -> void:
+	var cap_sz: Vector2 = _prompt_cap.custom_minimum_size
+	_prompt_cap.size = cap_sz
+	_prompt_cap.position = Vector2.ZERO
+	var vs: Vector2 = _fit(_verb_plate, VERB_H)
+	_verb_plate.position = Vector2(cap_sz.x + 8.0, (cap_sz.y - VERB_H) * 0.5)
+	var rs: Vector2 = _fit(_reason_plate, REASON_H)
+	_reason_plate.position = _verb_plate.position + Vector2(0.0, VERB_H + 6.0)
+	_group.size = Vector2(cap_sz.x + 8.0 + maxf(vs.x, rs.x), cap_sz.y + VERB_H)
+	_prompt_ring.position = cap_sz * 0.5 - Vector2(RING, RING) * 0.5
+	_prompt_ring.pivot_offset = Vector2(RING, RING) * 0.5
+
+
+func _shake_group() -> void:
+	if Comic.reduce_motion():
+		return
+	var base: float = _prompt_cap.position.x
+	var tw: Tween = create_tween()
+	for i: int in 2:
+		tw.tween_property(_prompt_cap, "position:x", base + 4.0, 0.03)
+		tw.tween_property(_prompt_cap, "position:x", base - 4.0, 0.03)
+	tw.tween_property(_prompt_cap, "position:x", base, 0.0)
+
+
+## Anchors the group on the object (called every frame): cap centre 64 px above a gold pip on the object, centred on it,
+## clamped to the safe area, scale 0.8 at 6 m rising to 1.0 at 2 m. No object: the same group centred on the y = 760 band.
+func _place_prompt() -> void:
+	var cap_sz: Vector2 = _prompt_cap.size
+	var w: float = _group.size.x
+	var node: Node3D = _pnode
 	var cam: Camera3D = get_viewport().get_camera_3d()
-	if node == null or cam == null or _local == null or not is_instance_valid(node):
-		_float_cap.visible = false
+	if node != null and is_instance_valid(node) and cam != null and _local != null:
+		var world: Vector3 = node.global_position + Vector3.UP * 1.1
+		if not cam.is_position_behind(world):
+			var pip: Vector2 = to_canvas(cam.unproject_position(world))
+			var dist: float = _local.global_position.distance_to(node.global_position)
+			var s: float = lerpf(1.0, 0.8, clampf((dist - 2.0) / 4.0, 0.0, 1.0))
+			var r: Rect2 = safe_rect()
+			var gp: Vector2 = pip
+			gp.x = clampf(gp.x, r.position.x + w * 0.5 * s, r.end.x - w * 0.5 * s)
+			gp.y = clampf(gp.y, r.position.y + (PIP_RISE + cap_sz.y * 0.5) * s, r.end.y - 8.0)
+			var local_pip: Vector2 = Vector2(w * 0.5, cap_sz.y * 0.5 + PIP_RISE)
+			_group.pivot_offset = local_pip
+			_group.scale = Vector2(s, s)
+			_group.position = gp - local_pip
+			_pip.position = pip - _pip.size * 0.5
+			_pip.visible = true
+			return
+	_pip.visible = false
+	_group.pivot_offset = Vector2.ZERO
+	_group.scale = Vector2.ONE
+	_group.position = BAND - Vector2(w * 0.5, cap_sz.y * 0.5)
+
+
+## Hold ring: fills clockwise with the hold; early release drains in 150 ms; completion flashes, grows 1.25 and fades in 160 ms.
+func _update_ring(holding: bool) -> void:
+	var tweening: bool = _ring_tween != null and _ring_tween.is_valid()
+	if holding and not _hold_done and not tweening:
+		_prompt_ring.visible = true
+		_prompt_ring.scale = Vector2.ONE
+		_prompt_ring.modulate.a = 1.0
+		_set_ring(clampf(_hold, 0.0, 1.0), 0.0)
+	elif not holding and not tweening:
+		_prompt_ring.visible = false
+
+
+func _set_ring(progress: float, flash: float) -> void:
+	var m: ShaderMaterial = _prompt_ring.material as ShaderMaterial
+	m.set_shader_parameter(&"progress", progress)
+	m.set_shader_parameter(&"flash", flash)
+
+
+func _ring_complete() -> void:
+	_hold_done = true
+	if _ring_tween != null and _ring_tween.is_valid():
+		_ring_tween.kill()
+	_prompt_cap.success()
+	_prompt_ring.visible = true
+	_set_ring(1.0, 0.0)
+	if Comic.reduce_motion():
+		_prompt_ring.visible = false
 		return
-	var world: Vector3 = node.global_position + Vector3.UP * 1.1
-	if cam.is_position_behind(world) or _local.global_position.distance_to(node.global_position) > FLOAT_CAP_RANGE:
-		_float_cap.visible = false
+	_ring_tween = create_tween()
+	_ring_tween.tween_method(func(v: float) -> void: _set_ring(1.0, v), 0.0, 1.0, 0.04)
+	_ring_tween.tween_method(func(v: float) -> void: _set_ring(1.0, v), 1.0, 0.0, 0.04)
+	_ring_tween.tween_property(_prompt_ring, "scale", Vector2(1.25, 1.25), 0.16)
+	_ring_tween.parallel().tween_property(_prompt_ring, "modulate:a", 0.0, 0.16)
+	_ring_tween.tween_callback(func() -> void: _prompt_ring.visible = false)
+
+
+func _ring_drain(from_progress: float) -> void:
+	if not _prompt_ring.visible or _hold_done:
 		return
-	_float_cap.set_action(action)
-	_float_cap.set_blocked(not ok)
-	_float_cap.visible = true
-	_float_cap.position = to_canvas(cam.unproject_position(world)) - _float_cap.size * 0.5
+	var from: float = clampf(from_progress, 0.0, 1.0)
+	if _ring_tween != null and _ring_tween.is_valid():
+		_ring_tween.kill()
+	_ring_tween = create_tween()
+	_ring_tween.tween_method(func(v: float) -> void: _set_ring(v, 0.0), from, 0.0, 0.15)
+	_ring_tween.tween_callback(func() -> void: _prompt_ring.visible = false)
 
 
 func _slot_data(i: int) -> Dictionary:
@@ -335,20 +525,13 @@ func _slot_data(i: int) -> Dictionary:
 
 
 func _refresh_slots() -> void:
-	var fused: bool = false
 	for i: int in _tiles.size():
-		var d: Dictionary = _slot_data(i)
-		fused = fused or d.has("fusion_name")
-		_tiles[i].set_data(d, _slot_action(i), REFRESH)
-	var want: int = -8 if fused else 22
-	if _slot_box.get_theme_constant(&"separation") != want:
-		var tw: Tween = create_tween()
-		tw.tween_method(func(v: float) -> void: _slot_box.add_theme_constant_override("separation", int(v)), float(_slot_box.get_theme_constant(&"separation")), float(want), 0.0 if Comic.reduce_motion() else 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_tiles[i].set_data(_slot_data(i), _slot_action(i), REFRESH)
 
 
 func _refresh_target() -> void:
 	var r: Dictionary = aim_preview(_local)
-	_crosshair.set_ok(not r.is_empty() and bool(r["ok"]))
+	_crosshair.set_ok((not r.is_empty() and bool(r["ok"])) or (_pnode != null and _pok))
 	if r.is_empty() or not r.has("pos"):
 		_target.visible = false
 		return
@@ -357,10 +540,11 @@ func _refresh_target() -> void:
 	if cam == null or cam.is_position_behind(pos):
 		_target.visible = false
 		return
-	_target.visible = true
 	_target_cap.set_action(&"power_1" if int(r.get("slot", 0)) == 0 else &"power_2")
-	_target_text.text = String(r["text"])
-	_target.position = to_canvas(cam.unproject_position(pos)) - Vector2(_target.size.x * 0.5, 0)
+	_target_text.text = String(r["text"]).to_upper()
+	var sz: Vector2 = _fit(_target, VERB_H)
+	_target.visible = true
+	_target.position = to_canvas(cam.unproject_position(pos)) - Vector2(sz.x * 0.5, 0)
 
 
 # --- pure helpers (tested) ----------------------------------------------------------
@@ -397,7 +581,7 @@ static func interact_hint(p: Player) -> Dictionary:
 	if best != null:
 		return {"action": &"interact", "text": friendly_prompt(best), "ok": true, "node": best}
 	if blocked is PowerPedestal and not p.power_slots.has(&"") and not p.power_slots.has((blocked as PowerPedestal).power_id):
-		return {"action": &"drop_power", "text": "Hands full: drop a power to take %s" % friendly_prompt(blocked).trim_prefix("Take "), "ok": false, "node": blocked}
+		return {"action": &"drop_power", "text": "Hands full: drop a power to take %s" % friendly_prompt(blocked).trim_prefix("Take "), "ok": false, "node": blocked, "verb": "Drop a power", "reason": "Hands full"}
 	return {}
 
 
@@ -432,9 +616,9 @@ static func high_five_hint(p: Player) -> Dictionary:
 		return {}
 	var m: Dictionary = FusionSystem.match_recipe(p.power_slots, best.power_slots, FusionSystem.defs())
 	if m.is_empty():
-		return {"text": "High-five %s? No fusion with these powers: you'd both fall over" % best.display_name, "ok": false, "peer": best.peer_id}
+		return {"text": "High-five %s? No fusion with these powers: you'd both fall over" % best.display_name, "ok": false, "peer": best.peer_id, "verb": "High-five", "noun": best.display_name, "reason": "No fusion with these"}
 	var d: FusionDef = m["def"] as FusionDef
-	return {"text": "HIGH-FIVE %s together:  %s!" % [best.display_name.to_upper(), d.display_name.to_upper()], "ok": true, "peer": best.peer_id}
+	return {"text": "HIGH-FIVE %s together:  %s!" % [best.display_name.to_upper(), d.display_name.to_upper()], "ok": true, "peer": best.peer_id, "verb": "High-five", "noun": best.display_name}
 
 
 ## What an aimed power in either slot would hit right now: {"text", "ok", "pos"?} or {}.
@@ -485,22 +669,84 @@ static func blocked_reason(p: Player, action: StringName) -> String:
 
 
 ## Hold-to-interact feedback (revive, cell bars, window smash): a gold ring around the key cap that fills clockwise.
-## frac < 0 hides it. `text` is what is being held for ("Revive Brenda").
+## frac < 0 hides it (an early release drains it in 150 ms); frac >= 1 plays the completion beat. `text` is what is being held for ("Revive Brenda").
 func set_hold_progress(frac: float, text: String = "") -> void:
+	var prev: float = _hold
 	_hold = frac
 	_hold_text = text
-	if frac < 0.0 and _prompt_ring != null:
-		_prompt_ring.visible = false
+	if _prompt_ring == null:
+		return
+	if frac < 0.0:
+		if prev >= 0.0 and prev < 1.0:
+			_ring_drain(prev)
+		_hold_done = false
+	elif frac >= 1.0 and not _hold_done:
+		_ring_complete()
 
 
-func toast(text: String) -> void:
+## Queue a toast (one at a time, 3 deep: older ones are dropped, never stacked). danger: a refusal, drawn on a red plate.
+func toast(text: String, danger: bool = false) -> void:
+	if _toast == null or text == "":
+		return
+	if _toast_showing and _toast_text.text == text.to_upper():
+		_toast_left = TOAST_HOLD
+		return
+	for q: Dictionary in _toast_queue:
+		if String(q["text"]) == text:
+			return
+	_toast_queue.append({"text": text, "danger": danger})
+	while _toast_queue.size() > TOAST_QUEUE:
+		_toast_queue.pop_front()
+
+
+func _tick_toast(delta: float) -> void:
 	if _toast == null:
 		return
-	_toast_text.text = text
-	_toast_left = TOAST_TIME
-	if not _toast.visible:
-		_toast.visible = true
-		Comic.pop_in(_toast)
+	if _toast_showing:
+		_toast_left -= delta
+		if _toast_left <= 0.0:
+			_toast_showing = false
+			_toast_gap = 0.18
+			Comic.fade_out(_toast_body)
+			Comic.fade_out(_toast)
+			_toast_icon.visible = false
+		return
+	_toast_gap -= delta
+	if _toast_gap <= 0.0 and not _toast_queue.is_empty():
+		_show_toast(_toast_queue.pop_front())
+
+
+func _show_toast(t: Dictionary) -> void:
+	var danger: bool = bool(t.get("danger", false))
+	_toast_text.text = String(t["text"]).to_upper()
+	var was: Control = _toast_body
+	# Swap the body plate face when the kind changes (cream for news, red for a refusal).
+	var face: StringName = &"PlateDanger" if danger else &"PlateCream"
+	if StringName(was.get_meta(&"plate_face")) != face:
+		var holder: Control = _toast
+		var content: Node = Comic.plate_content(was).get_child(0)
+		Comic.plate_content(was).remove_child(content)
+		holder.remove_child(was)
+		was.queue_free()
+		_toast_body = _plate(face, Comic.INK if not danger else Comic.RED)
+		holder.add_child(_toast_body)
+		Comic.plate_content(_toast_body).add_child(content)
+		_toast_text.add_theme_color_override(&"font_color", Comic.CREAM if danger else Comic.INK)
+	var icon_sb: StyleBoxFlat = Comic.plate_style(&"PlateGold", Comic.INK)
+	icon_sb.content_margin_left = 0.0
+	_toast_icon.add_theme_stylebox_override(&"panel", icon_sb)
+	var bs: Vector2 = _fit(_toast_body, 48.0)
+	_toast_icon.visible = true
+	_toast_icon.position = Vector2.ZERO
+	_toast_body.position = Vector2(48.0 + 6.0, 0.0)
+	var total: Vector2 = Vector2(48.0 + 6.0 + bs.x, 48.0)
+	_toast.size = total
+	_toast.position = Vector2(960.0 - total.x * 0.5, 112.0)
+	_toast_showing = true
+	_toast_left = TOAST_HOLD
+	_toast_body.visible = true
+	_toast_body.modulate.a = 1.0
+	Comic.slam(_toast)
 
 
 ## One red-strip line for a refused sprint. reason: &"carrying" | &"crouching" | &"big_guy_suit" | &"tutorial_gate".
@@ -512,7 +758,7 @@ func show_sprint_blocked(reason: StringName) -> void:
 	if now - _last_sprint_toast < SPRINT_TOAST_GAP:
 		return
 	_last_sprint_toast = now
-	toast(String(SPRINT_BLOCKED_TEXT[reason]))
+	toast(String(SPRINT_BLOCKED_TEXT[reason]), true)
 
 
 # --- input feedback ----------------------------------------------------------------------
@@ -526,22 +772,11 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed(a):
 			var why: String = blocked_reason(_local, a)
 			if why != "":
-				toast(why)
+				toast(why, true)
 				Sfx.play(&"ui_error", -8.0)
 				var i: int = 0 if a == &"power_1" else (1 if a == &"power_2" else -1)
 				if i >= 0 and i < _tiles.size():
-					_shake(_tiles[i])
-
-
-## A refused press answers with a 4 px side-to-side shake (reduced motion: none).
-func _shake(c: Control) -> void:
-	if Comic.reduce_motion():
-		return
-	var x0: float = c.position.x
-	var tw: Tween = c.create_tween()
-	tw.tween_property(c, "position:x", x0 + 4.0, 0.03)
-	tw.tween_property(c, "position:x", x0 - 4.0, 0.06)
-	tw.tween_property(c, "position:x", x0, 0.03)
+					_tiles[i].deny()
 
 
 # --- building ----------------------------------------------------------------------------
@@ -561,7 +796,7 @@ static func _slot_action(i: int) -> StringName:
 	return &"power_1" if i == 0 else &"power_2"
 
 
-## The crosshair: four ink-outlined ticks and a centre dot, gold when an aimed power has a target.
+## The reticle: a 6 px cream dot with a 2 px ink outline; a 14 px gold ring while something can be used or aimed at.
 class Crosshair extends Control:
 	var _ok: bool = false
 
@@ -572,12 +807,21 @@ class Crosshair extends Control:
 
 	func _draw() -> void:
 		var c: Vector2 = size * 0.5
-		var col: Color = Comic.GOLD if _ok else Comic.CREAM
-		for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-			var a: Vector2 = c + d * 7.0
-			var b: Vector2 = c + d * 14.0
-			draw_line(a, b, Comic.INK, 6.0)
-		for d: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-			draw_line(c + d * 7.0, c + d * 14.0, col, 3.0)
-		draw_circle(c, 4.0, Comic.INK)
-		draw_circle(c, 2.2, col)
+		if _ok:
+			draw_arc(c, 7.0, 0.0, TAU, 32, Comic.INK, 5.0, true)
+			draw_arc(c, 7.0, 0.0, TAU, 32, Comic.GOLD, 3.0, true)
+		draw_circle(c, 5.0, Comic.INK)
+		draw_circle(c, 3.0, Comic.CREAM)
+
+
+## A 12 px gold diamond with a 3 px ink outline: sits on the object's interaction point.
+class Pip extends Control:
+	func _init() -> void:
+		size = Vector2(24, 24)
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var pts: PackedVector2Array = PackedVector2Array([c + Vector2(0, -9), c + Vector2(9, 0), c + Vector2(0, 9), c + Vector2(-9, 0)])
+		draw_colored_polygon(pts, Comic.INK)
+		var inner: PackedVector2Array = PackedVector2Array([c + Vector2(0, -6), c + Vector2(6, 0), c + Vector2(0, 6), c + Vector2(-6, 0)])
+		draw_colored_polygon(inner, Comic.GOLD)
