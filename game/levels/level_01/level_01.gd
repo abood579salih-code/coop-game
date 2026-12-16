@@ -112,6 +112,7 @@ func _build() -> void:
 		rescue.position = Level01Gadgets.TVS[i] - Vector3(0.0, 1.5, 0.0)
 		add_child(rescue)
 	Level01Story.attach(self) # story layer: levels/level_01/story/README.md
+	CaperObjectives.attach(self) # objective line + waypoint target + hint chips (game/objectives/, UX_DIRECTION 4)
 
 
 ## Awards, display jar, Monologue and Villain Traits (docs/design/HOOKS.md). Same node names on every peer, before Net.join.
