@@ -33,6 +33,7 @@ static func apply(world: Node3D) -> void:
 	if DecorCollision.visuals:
 		_facade(world, root)
 	_museum(world, root)
+	Level01StoryProps.apply_street(world, root, batch_ns)
 	PlaceholderSwap.apply(world, root)
 	StairKit.apply(world, root)
 	FloorDecor.apply(world, root)
@@ -358,6 +359,7 @@ static func _museum(world: Node3D, root: Node3D) -> void:
 				batch_ns.add("vault_ring", 0, Transform3D(Basis(Vector3.UP, -up).scaled(Vector3.ONE * 0.62), Vector3(gp.x - 0.32, gp.y, gp.z)))
 	if DecorCollision.visuals:
 		_ceilings(m)
+	Level01StoryProps.apply_interior(world, m, batch_ns)
 	# --- Upper floor plants (mezzanine corners). Keep a pot at least 1.2 m off the south wall (z 38): at z 36.8 the 0.84 m pot
 	# left a 0.78 m gap, narrower than the 0.8 m player capsule, which wedged players and lifted them onto the rim (soft-lock).
 	for pos: Vector3 in [Vector3(30.0, 6.0, 36.2), Vector3(47.2, 6.0, 36.2)]:

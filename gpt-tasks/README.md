@@ -57,6 +57,7 @@ Keep each session small: one task, one PR. Loop like this:
 | 025 | Guard animation batch 2 (patrol, alert, chase, search, stunned, catch) | `game/assets/models/guards/` |
 | 030 | **Character design + Meshy reference images for every non-crew character (DO THIS NEXT; blocks new-character models)** | `game/assets/characters_ref/` |
 | 031 | Character second opinion: pipeline review, skin/hair/cloth plan, guard models | `docs/CHARACTER_REVIEW_GPT.md`, `game/assets/models/guards/` |
+| 026 | **Level 1 realistic props (stanchions, plinths, cases, benches, crates, banners, dock and vault props)** | `game/assets/models/env/` |
 
 Suggested order if you have limited usage: 030, 018, 019, 021, 023, 024, 022, 025, 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).
 
