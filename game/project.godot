@@ -130,5 +130,6 @@ reflections/sky_reflections/roughness_layers=6
 reflections/reflection_atlas/reflection_size=256
 reflections/reflection_atlas/reflection_count=24
 lights_and_shadows/contact_shadow/enabled=true
+occlusion_culling/use_occlusion_culling=true
 lights_and_shadows/multi_bounce_occlusion/enabled=true
 anti_aliasing/quality/use_debanding=true

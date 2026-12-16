@@ -4,6 +4,10 @@ extends RefCounted
 ## so a room full of frames, benches and plants costs a handful of draw calls instead of one per prop and surface.
 
 const CHUNK: float = 24.0
+const STREET_Z0: float = 39.0 ## street band (north kerb of the museum frontage to the shop row)
+const STREET_Z1: float = 58.0
+const STREET_X_PAD: float = 10.0
+const STREET_CHUNK: float = 100.0
 
 ## kind -> Vector3(length along local X, width along local Z, strength): soft contact shadow under the prop
 const AO_SIZES: Dictionary = {
@@ -34,12 +38,22 @@ func add(kind: String, variant: int, xf: Transform3D) -> void:
 
 func add_mesh(mesh: ArrayMesh, xf: Transform3D) -> void:
 	var ck: Vector3i = Vector3i(floori(xf.origin.x / CHUNK), floori(xf.origin.y / 8.0), floori(xf.origin.z / CHUNK))
+	if xf.origin.z >= STREET_Z0 and xf.origin.z < STREET_Z1 and xf.origin.x > -STREET_X_PAD:
+		# Gala Street is in view all at once (and again in every shadow pass): one street-long chunk costs far fewer draws than
+		# the 24 m cells that cut across it. y bucket 100 keeps it apart from the interior batches.
+		ck = Vector3i(floori((xf.origin.x + STREET_X_PAD) / STREET_CHUNK), 100, 0)
 	if not _acc.has(ck):
 		_acc[ck] = {}
 	var chunk: Dictionary = _acc[ck]
 	var nb: Basis = xf.basis.inverse().transposed()
 	for s: int in mesh.get_surface_count():
 		var mat: Material = mesh.surface_get_material(s)
+		var tint: Color = Color.WHITE
+		if mat != null and String(mat.resource_name).begins_with("vpaint_"):
+			# vehicle paint is one material per colour: fold them into one shared material that reads the colour from the
+			# vertices, so a street of cars costs one surface for paint instead of one per colour (per shadow pass too)
+			tint = (mat as StandardMaterial3D).albedo_color
+			mat = shared_paint()
 		var key: int = mat.get_instance_id() if mat != null else 0
 		if not chunk.has(key):
 			chunk[key] = {"mat": mat, "v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "u": PackedVector2Array(), "i": PackedInt32Array()}
@@ -60,7 +74,11 @@ func add_mesh(mesh: ArrayMesh, xf: Transform3D) -> void:
 		for j: int in src_v.size():
 			dv.append(xf * src_v[j])
 			dn.append((nb * src_n[j]).normalized())
-		dc.append_array(src_c)
+		if tint == Color.WHITE:
+			dc.append_array(src_c)
+		else:
+			for cj: int in src_c.size():
+				dc.append(src_c[cj] * tint)
 		var du: PackedVector2Array = d["u"]
 		du.append_array(src_u)
 		d["u"] = du
@@ -100,3 +118,21 @@ func build(parent: Node3D, node_name: String, shadows: bool = true, vis_end: flo
 			mi.visibility_range_end = vis_end
 		out.add_child(mi)
 	_acc.clear()
+
+
+static var _paint_mat: StandardMaterial3D
+
+
+## The single car-paint material the batches use (same finish as VehicleFactory._paint, colour from the vertices).
+static func shared_paint() -> StandardMaterial3D:
+	if _paint_mat == null:
+		_paint_mat = StandardMaterial3D.new()
+		_paint_mat.vertex_color_use_as_albedo = true
+		_paint_mat.vertex_color_is_srgb = true
+		_paint_mat.metallic = 0.55
+		_paint_mat.roughness = 0.34
+		_paint_mat.clearcoat_enabled = true
+		_paint_mat.clearcoat = 0.85
+		_paint_mat.clearcoat_roughness = 0.08
+		_paint_mat.resource_name = "vpaint_shared"
+	return _paint_mat

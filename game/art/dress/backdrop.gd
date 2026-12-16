@@ -94,7 +94,7 @@ static func build_skyline(parent: Node3D, keep_out: Rect2, reach: float, seed_v:
 
 ## Row of shopfront buildings along a street side: `origin` = left end of the facade line, `along` unit vector along the
 ## street, `inward` unit vector pointing from the facade into the building (away from the street).
-static func build_shop_row(parent: Node3D, origin: Vector3, along: Vector3, inward: Vector3, length: float, seed_v: int = 11, signs: bool = true) -> Node3D:
+static func build_shop_row(parent: Node3D, origin: Vector3, along: Vector3, inward: Vector3, length: float, seed_v: int = 11, signs: bool = true, trim_range: float = 150.0) -> Node3D:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_v
 	var row: Node3D = Node3D.new()
@@ -169,7 +169,10 @@ static func build_shop_row(parent: Node3D, origin: Vector3, along: Vector3, inwa
 	var tm: MeshInstance3D = MeshInstance3D.new()
 	tm.name = "ShopTrim"
 	tm.mesh = trim.build([ArtMats.get_mat("painted_dark"), null, null, ArtMats.get_mat("limestone")])
-	tm.visibility_range_end = 150.0
+	tm.visibility_range_end = trim_range
+	if trim_range < 150.0: # secondary rows: trim (cornices, surrounds, fire escapes) fades out; the building boxes stay so no void opens
+		tm.visibility_range_end_margin = 8.0
+		tm.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	row.add_child(tm)
 	return row
 

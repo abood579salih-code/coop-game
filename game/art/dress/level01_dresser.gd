@@ -33,6 +33,7 @@ static func apply(world: Node3D) -> void:
 	_street(world, root)
 	if DecorCollision.visuals:
 		_facade(world, root)
+		_occluders(root)
 	_museum(world, root)
 	Level01StoryProps.apply_street(world, root, batch_ns)
 	PlaceholderSwap.apply(world, root)
@@ -44,9 +45,9 @@ static func apply(world: Node3D) -> void:
 		Backdrop.build_ground(root, -2.0, 82.0, -4.0, 56.0, 44.03, 52.87, -9.0, 89.0, -8.0, 58.0)
 		Backdrop.build_skyline(root, Rect2(-30, -26, 142, 106), 190.0, 21)
 		Backdrop.build_shop_row(root, Vector3(-10, 0, 58), Vector3.RIGHT, Vector3.BACK, 104.0, 5)
-		Backdrop.build_shop_row(root, Vector3(-9, 0, -23), Vector3.BACK, Vector3.LEFT, 79.0, 15, false)
-		Backdrop.build_shop_row(root, Vector3(89, 0, -23), Vector3.BACK, Vector3.RIGHT, 79.0, 17, false)
-		Backdrop.build_shop_row(root, Vector3(-9, 0, -8), Vector3.RIGHT, Vector3.FORWARD, 98.0, 19, false)
+		Backdrop.build_shop_row(root, Vector3(-9, 0, -23), Vector3.BACK, Vector3.LEFT, 79.0, 15, false, 70.0)
+		Backdrop.build_shop_row(root, Vector3(89, 0, -23), Vector3.BACK, Vector3.RIGHT, 79.0, 17, false, 70.0)
+		Backdrop.build_shop_row(root, Vector3(-9, 0, -8), Vector3.RIGHT, Vector3.FORWARD, 98.0, 19, false, 70.0)
 	StreetDresser.wet_reflectors(root, Vector3(0, 0, 48.5), Vector3.BACK, 4.2)
 	end_batch(root)
 
@@ -110,6 +111,20 @@ static func _street(world: Node3D, root: Node3D) -> void:
 					(proxy as MeshInstance3D).visible = false
 				var ep: Vector3 = (em as Marker3D).global_position
 				batch.add("laundry_van", 2, Transform3D(Basis.IDENTITY, Vector3(ep.x, ep.y, ep.z)))
+
+
+## Culling aid only (no collision, never drawn): the museum's street wall hides the whole interior from anyone on Gala Street, so
+## the small interior decor batches behind it are not drawn there. A gap is left at the front door (x 63.5..70.5) so the lobby
+## stays visible through it; the occluders sit 0.2 m inside the wall plane.
+static func _occluders(root: Node3D) -> void:
+	for seg: Vector2 in [Vector2(0.0, 63.5), Vector2(70.5, 80.0)]:
+		var oc: OccluderInstance3D = OccluderInstance3D.new()
+		oc.name = "FacadeOccluder"
+		var bx: BoxOccluder3D = BoxOccluder3D.new()
+		bx.size = Vector3(seg.y - seg.x, 11.0, 0.3)
+		oc.occluder = bx
+		oc.position = Vector3((seg.x + seg.y) * 0.5, 5.5, 39.85)
+		root.add_child(oc)
 
 
 static func _facade(world: Node3D, root: Node3D) -> void:
