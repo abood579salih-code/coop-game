@@ -46,6 +46,7 @@ var _done: bool = false
 var _explore_count: int = 0
 var _inside_gate_logged: String = ""
 var _closest: float = INF
+var _scan_cache: Dictionary = {}
 
 
 func setup(p: Player, lvl: Node, role_name: String, seed_value: int) -> void:
@@ -116,23 +117,23 @@ func _plan_for(r: String) -> Array[Dictionary]:
 	var g: Array[Dictionary] = []
 	match r:
 		"route_host": # plant the car, open the vault, take Grow, high-five Phase, grab the prize, leave by the car
-			g = [{"go": "SpotCar", "check": "planted"}, {"go": "Switch_k1", "check": "switch"},
+			g = [{"go": "SpotCar", "check": "planted"}, {"go": "Keypad_k1", "check": "keypad"},
 				{"go": "Canister_grow", "check": "power"}, {"power": 0},
 				{"wait": "peer_near_vault"}, {"high_five": 0}, {"go": "VaultPrize", "check": "carry"},
-				{"exit": "getaway_car"}]
+				{"go": "GetawayTruck", "check": "once"}, {"wait": "won"}]
 		"route_cases": # case lever upstairs, then both gallery cases
 			g = [{"go": "Switch_L1", "check": "switch"}, {"go": "Canister_shrink", "check": "power"},
-				{"go": "Canister_stretch", "check": "power"}, {"power": 0}, {"wait": "getaway"}, {"exit": "getaway_car"}]
+				{"go": "Canister_stretch", "check": "power"}, {"power": 0}, {"wait": "getaway"}, {"go": "GetawayTruck", "check": "once"}, {"wait": "won"}]
 		"route_street": # Doodle on the street, then Phase in the vault once it is open, fuse with the host
 			g = [{"go": "Canister_doodle", "check": "power"}, {"power": 0}, {"drop": 0}, {"wait": "gate:vault_door"},
-				{"go": "Canister_phase", "check": "power"}, {"high_five": 1}, {"wait": "getaway"}, {"exit": "getaway_car"}]
+				{"go": "Canister_phase", "check": "power"}, {"high_five": 1}, {"wait": "getaway"}, {"go": "GetawayTruck", "check": "once"}, {"wait": "won"}]
 		"route_longway": # no plant: open the vault, grab the prize, carry it out the long way (gift shop window, street)
-			g = [{"go": "Switch_k1", "check": "switch"}, {"go": "VaultPrize", "check": "carry"}, {"exit": "long_way"}]
+			g = [{"go": "Keypad_k1", "check": "keypad"}, {"go": "VaultPrize", "check": "carry"}, {"exit": "long_way"}]
 		"idle":
 			g = []
 		"route_crown": # Swap off the statue crown from the mezzanine rail, then the dock lever
-			g = [{"go": "Canister_swap", "check": "power"}, {"power": 0}, {"go": "Switch_L2", "check": "switch"},
-				{"wait": "getaway"}, {"exit": "getaway_car"}]
+			g = [{"go": "Canister_swap", "check": "power", "min_y": 5.0}, {"power": 0}, {"go": "Switch_L2", "check": "switch"},
+				{"wait": "getaway"}, {"go": "GetawayTruck", "check": "once"}, {"wait": "won"}]
 		_:
 			g = []
 	return g
@@ -229,6 +230,12 @@ func _run_goal(delta: float) -> void:
 			_finish(true)
 			return
 		_retry_left -= delta
+		if str(_goal.get("check", "")) == "keypad" and _tries == 0 and it.has_method("submit"):
+			# The real player reads the code off the monitors; the bot cheats and types it (code is on every peer).
+			_tries = 1
+			_retry_left = 1.0
+			it.call("submit", str(it.get("code")))
+			return
 		if _retry_left <= 0.0:
 			if _tries >= INTERACT_TRIES:
 				_finish(false, "interact did nothing (in range %.1f m, can_interact=%s)" % [player.global_position.distance_to(target), it.can_interact(player)])
@@ -273,7 +280,7 @@ func _steer(delta: float, target: Vector3, reach: float) -> void:
 	if _path.is_empty() or _repath_left <= 0.0:
 		_repath_left = REPATH_EVERY
 		var from: Vector3 = NavigationServer3D.map_get_closest_point(_map(), pos)
-		var to: Vector3 = _approach_point(target)
+		var to: Vector3 = _approach_point(target, float(_goal.get("min_y", -100.0)))
 		_path = _gate_aware_path(from, to)
 		_path_i = 1 if _path.size() > 1 else 0
 		if _path.is_empty():
@@ -337,6 +344,10 @@ func _check_ok(it: Interactable) -> bool:
 			return Game.planted_escape != ""
 		"switch":
 			return bool(it.get("is_open"))
+		"keypad":
+			return level.has_method("is_gate_open") and level.is_gate_open(str(it.get("gate_id")))
+		"once":
+			return _tries >= 1
 		"power":
 			return player.power_slots.has(it.get("power_id"))
 		"carry":
@@ -345,6 +356,8 @@ func _check_ok(it: Interactable) -> bool:
 
 
 func _condition(c: String) -> bool:
+	if c == "won":
+		return Game.phase == Game.Phase.WON
 	if c == "getaway":
 		return Game.phase == Game.Phase.GETAWAY or Game.phase == Game.Phase.WON
 	if c.begins_with("gate:"):
@@ -421,10 +434,25 @@ func _reach_one(from: Vector3, what: String, at: Vector3, rng_m: float) -> void:
 
 ## Where to stand for `target`: the closest walkable point to it, or for things up in the air (the statue crown) the
 ## closest walkable point on each floor below it, whichever ends up nearest in 3D.
-func _approach_point(target: Vector3) -> Vector3:
+func _approach_point(target: Vector3, min_y: float = -100.0) -> Vector3:
 	var best: Vector3 = NavigationServer3D.map_get_closest_point(_map(), target)
+	if min_y > -50.0:
+		# A floor at or above min_y is required (Swap canister needs y >= 5): scan a grid around the target for walkable
+		# points on that floor and take the one nearest the target (cached per target).
+		if _scan_cache.has(target):
+			return _scan_cache[target]
+		var fy2: float = 6.0 if min_y < 11.0 else 12.0
+		var pick: Vector3 = Vector3(target.x, -100.0, target.z)
+		for dx: int in range(-12, 13):
+			for dz: int in range(-12, 13):
+				var q: Vector3 = NavigationServer3D.map_get_closest_point(_map(), Vector3(target.x + dx, fy2 + 0.5, target.z + dz))
+				if absf(q.y - (fy2 + 0.5)) < 0.7 and q.distance_to(target) < pick.distance_to(target):
+					pick = q
+		if pick.y > -50.0:
+			_scan_cache[target] = pick
+			return pick
 	for fy: float in [0.0, 6.0, 12.0]:
-		if fy > target.y + 0.5:
+		if fy > target.y + 0.5 or fy + 0.5 < min_y:
 			continue
 		var p: Vector3 = NavigationServer3D.map_get_closest_point(_map(), Vector3(target.x, fy + 0.5, target.z))
 		if absf(p.y - (fy + 0.5)) > 1.0:

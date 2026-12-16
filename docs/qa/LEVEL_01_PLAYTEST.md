@@ -7,7 +7,51 @@ localhost, headless) driven by navmesh bots. Re-run with `tools/playtest/run_pla
 Last run: 2026-12-15, commit `efd178c` (branch `claude/project-thread-ruot4w`), 7 runs (route, route with guards x2,
 long way, random explore x3). Positions are world metres `[x, y, z]`; cells are `[col, row]` on the 2 m grid.
 
-## Run numbers
+## Re-run 3 (commit `af2ca5e`, stakes fixes merged: heavy prize, holding cells, turnstile, front door shutter, laser alarm, Swap y >= 5)
+
+| run | result | exit | lair to exit s | prize carry s | collapse left s | max alarm | KOs | spotted | caught |
+|---|---|---|---|---|---|---|---|---|---|
+| route (guards off) | extracted | getaway_car (truck) | 79.6 | 36.0 | 54.3 | 2 | 2 | 0 | 0 |
+| long way (no plant) | extracted | long_way | 53.1 | 37.6 | 52.5 | 1 | 1 | 0 | 0 |
+| route + guards | not finished | | | | | 2 | 2 | 6 | 4 |
+| explore x2 (2 min) | not finished | | | | | 2 | 2 | 7 to 14 | 5 to 6 |
+
+One bot carries the prize (the bots do not use the second-holder grab), so these are solo-carry times at 3.8 m/s.
+Every route goal passes (31/31), including Swap from the mezzanine and the keypad.
+
+- Turnstile jump: **fixed**, no bot got past it. `_rpc_bark` errors: **fixed**.
+- Long way: carry went from 16 s to 37.6 s (solo), 52.5 s of collapse left.
+- Guards run: bots that get caught end up in the holding cells (`[70..78, 0, 4..8]`) and the others cannot finish
+  the route in time (no rescue scripted). Not a bug; the analyzer now ignores bots waiting in a cell.
+- **Open, serious: soft-lock on the terrace at `[47.3, 7.1, 36.6]` (cell 23,18 upper).** One explore bot stood there
+  (y 7.1, 1.1 m above the upper floor) and never got off for the rest of the run, 9 give-ups. Jumping and walking did not free it.
+- **Open, unconfirmed: position desync** in the guards run: a client saw another player 8.4 m from where that player was
+  for 1.5+ s at `[23.0, 0.0, 53.8]` (street, near spawn). Possibly a teleport (cell release or rescue) smoothing; seen once.
+- Low: `Parse JSON failed` from `meta_save.gd:32` appears when 4 test processes write the same `user://` profile at once.
+  Test setup only, not seen with one game per machine.
+
+## Re-run 2 (commit `6e13bd8`, after the gadgets, controls and art merges)
+
+Bots were updated for the new vault keypad (`Keypad_k1`, the bot types the code it reads from the node) and the getaway
+truck (`GetawayTruck`, interact to board, run ends on `extracted`).
+
+| run | result | exit | lair to exit s | prize carry s | collapse left s | max alarm | KOs |
+|---|---|---|---|---|---|---|---|
+| route (guards off) | extracted | getaway_car (truck ride) | 69.5 | 27.3 | 62.7 | 0 | 3 |
+| long way (no plant) | extracted | long_way | 31.6 | 16.1 | 74.0 | 0 | 1 |
+
+Status of the first findings:
+- 1 Turnstile jumpable: **still open** (long-way run, `[65.2, 1.3, 26.6]`).
+- 2 Long way too short: **still open**, 16.1 s carry. `carry_speed` is still not read by any `.gd`, and nothing closes the front door.
+- 3 `_rpc_bark` errors: **fixed**, 0 in every log.
+- 4 Swap canister from the plinth: **changed**. The route_crown bot now gets stuck at `[40.4, 0.4, 20.6]` (cell 20,10, 3 m short of the old spot)
+  and never reaches the canister, probably the new statue geometry. Check by hand that Stretch and Pocket Rocket still reach it.
+- Lasers still knock out without raising the alarm (3 KOs, alarm 0).
+- 9 (`Log` after disconnect) no longer printed.
+
+## First run (commit `efd178c`)
+
+### Run numbers
 
 | run | result | exit | planted | lair to exit s | prize carry s | collapse left s | max alarm | KOs | spotted | caught |
 |---|---|---|---|---|---|---|---|---|---|---|
