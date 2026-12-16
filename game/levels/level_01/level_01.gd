@@ -24,6 +24,17 @@ var data: Dictionary = {}
 var prize: VaultPrize
 var collapse: Collapse
 
+## The "memorable" modules (game/awards, jar, monologue, traits). All built on every peer in _build_memorable.
+const VILLAIN_ID: String = "collector" ## key into monologue_lines.json / jar pets.json / traits clues.json
+var run_stats: RunStats
+var jars: JarSystem
+var monologue: Monologue
+var journal: JournalState
+var awards_show: AwardsShow
+var villain_traits: Array[StringName] = [] ## host truth, rolled once at the first host tick
+
+var _guard_link: GuardSetup
+var _traits_rolled: bool = false
 var _gates_open: Dictionary = {}
 var _rooms: Array[Dictionary] = [] ## lair rooms (not outdoor): {rect: Rect2 (xz), y0, y1}
 var _exits: Array[Dictionary] = [] ## {escape: String, box: AABB, needs_plant: bool}
@@ -71,6 +82,7 @@ func _build() -> void:
 	data = GuardData.load_json(DATA_PATH)
 	DifficultyRules.configure(data.get("difficulty", {})) # heavy prize, hold times, alarm cooldown: docs/design/FUN_AND_DIFFICULTY.md 5b
 	Game.begin_run()
+	_build_memorable()
 	if Log.enabled and Cli.has("alarm-cooldown"): # test helper: a short cooldown so scenarios can watch the alarm cool
 		DifficultyRules.alarm_cooldown_s = float(Cli.get_value("alarm-cooldown"))
 	_build_canisters()
@@ -91,7 +103,81 @@ func _build() -> void:
 	Net.player_joined.connect(_on_joined)
 	TestWarps.install(self)
 	Level01Gadgets.install(self) # heist gadgets: vault code, keycards, display cases, zipline + truck (gadgets/README.md)
+	for i: int in Level01Gadgets.TVS.size(): # free a hero from THE MONOLOGUE at the lair TVs (the villain's "console")
+		var rescue: MonologueRescueProp = MonologueRescueProp.new()
+		rescue.name = "MonologueRescue_%d" % i
+		rescue.monologue = monologue
+		rescue.position = Level01Gadgets.TVS[i] - Vector3(0.0, 1.5, 0.0)
+		add_child(rescue)
 	Level01Story.attach(self) # story layer: levels/level_01/story/README.md
+
+
+## Awards, display jar, Monologue and Villain Traits (docs/design/HOOKS.md). Same node names on every peer, before Net.join.
+## Rule for downed heroes: a guard CATCH goes to the holding cell (after the Monologue); a KNOCKOUT (laser, fall,
+## failed high five) puts the hero in the display jar. Both count as down for BUSTED. See docs/DECISIONS.md.
+func _build_memorable() -> void:
+	run_stats = RunStats.new()
+	run_stats.name = "RunStats"
+	add_child(run_stats)
+	var watcher: RunStatsWatcher = RunStatsWatcher.new()
+	watcher.name = "RunStatsWatcher"
+	add_child(watcher)
+	watcher.attach(run_stats)
+	awards_show = AwardsShow.new()
+	awards_show.name = "AwardsShow"
+	add_child(awards_show)
+	jars = JarSystem.new()
+	jars.attach(self)
+	monologue = Monologue.new()
+	monologue.name = "Monologue"
+	add_child(monologue)
+	monologue.picked.connect(func(_kind: int, delta: float) -> void:
+		if delta > 0.0 and monologue.peer_id != 0:
+			run_stats.add(monologue.peer_id, &"monologue_saves")) # a flattery pick that bought him more time
+	journal = JournalState.new()
+	journal.name = "JournalState"
+	add_child(journal)
+	var journal_ui: VillainJournalUI = VillainJournalUI.new()
+	journal_ui.name = "VillainJournalUI"
+	add_child(journal_ui)
+	journal_ui.bind(journal)
+	var toast: TraitToast = TraitToast.new()
+	toast.name = "TraitToast"
+	add_child(toast)
+	toast.bind(journal)
+
+
+## Host, once: roll the villain's traits and give the journal its truth. Heat is 0 until a heat setting exists (--heat=N for tests).
+func _roll_traits() -> void:
+	_traits_rolled = true
+	var run_seed: int = Cli.get_int("run-seed", randi())
+	villain_traits = TraitRoller.roll(StringName(VILLAIN_ID), Cli.get_int("heat", 0), run_seed)
+	journal.setup(StringName(VILLAIN_ID), villain_traits)
+	if _guard_link != null:
+		_guard_link.villain_traits = villain_traits
+	Log.event("traits_rolled", {"traits": villain_traits.map(func(t: StringName) -> String: return String(t))})
+
+
+## Host, at WON/LOST (before Game.build_summary runs): the awards ceremony and the numbers the summary / HQ report carry.
+func _finish_memorable(p: Game.Phase) -> void:
+	if (p != Game.Phase.WON and p != Game.Phase.LOST) or not _is_host() or run_stats == null:
+		return
+	var snap: Dictionary = run_stats.snapshot()
+	awards_show.host_run(snap)
+	var awards: Array = []
+	awards.append_array(awards_show.get_results())
+	Game.stat_set("awards", awards)
+	Game.stat_set("traits", villain_traits.map(func(t: StringName) -> String: return String(t)))
+	var crew: Array = []
+	for peer: Variant in snap:
+		var raw: Dictionary = snap[peer]
+		var st: Dictionary = {}
+		for k: Variant in raw:
+			st[k] = raw[k]
+		st["busted"] = float(raw.get("times_caught", 0.0)) # HQ record names (game/meta/crew_records.gd)
+		st["revives"] = float(raw.get("revives_given", 0.0))
+		crew.append({"name": Net.get_player_name(int(peer)), "extracted": float(raw.get("extracted", 0.0)) > 0.0, "stats": st})
+	Game.stat_set("players", crew)
 
 
 func _markers(group: StringName) -> Array[Marker3D]:
@@ -235,6 +321,9 @@ func _build_collapse() -> void:
 func _build_guards() -> void:
 	var alert: Vector3 = prize.position if prize != null else Vector3.ZERO
 	var link: GuardSetup = GuardSetup.install(self, GuardData.defs_from_level(data), GuardNav.from_level(data), alert, 2)
+	_guard_link = link
+	if _is_host(): # the catch scene runs on the host only; every peer still has the Monologue node (see _build_memorable)
+		link.use_monologue(monologue, VILLAIN_ID, villain_traits)
 	var cell_m: float = float(data.get("units", {}).get("cell_m", 2.0))
 	var posts: Dictionary = data.get("difficulty", {}).get("getaway_guard_posts", {})
 	for id: String in posts: # on GETAWAY these two stand at their post instead of running to the vault
@@ -306,6 +395,7 @@ func _sync_gates(open_ids: Array[String]) -> void:
 
 
 func _on_phase(p: Game.Phase) -> void:
+	_finish_memorable(p)
 	_refresh_lockdown()
 	if p == Game.Phase.GETAWAY: # "shutter drops at collapse start": no walking out the front door (every peer, late joiners included)
 		set_gate_open(FRONT_DOOR_GATE, false)
@@ -327,6 +417,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _host_tick() -> void:
+	if not _traits_rolled:
+		_roll_traits()
 	var players: Array[Player] = []
 	for n: Node in get_tree().get_nodes_in_group(&"players"):
 		var p: Player = n as Player
@@ -354,6 +446,8 @@ func _host_tick() -> void:
 					Game.stat_set("exit", escape)
 					Game.set_phase(Game.Phase.WON)
 					break
+	for p: Player in players:
+		run_stats.register_peer(p.peer_id) # everybody appears in the snapshot, so everybody gets an award
 	_check_busted(players)
 	var spawn: Node3D = _spawn_points.get_child(0) as Node3D
 	for p: Player in players:

@@ -15,6 +15,7 @@ const LEVELS: Dictionary = {
 	"level_03": "res://levels/level_03/level_03.tscn",
 	"hq": "res://hq/hq.tscn",
 }
+const SUMMARY_WAIT: float = 0.4 ## seconds to wait for Game.run_summary before the HQ report is sent
 const HUD_SCENE: PackedScene = preload("res://ui/hud.tscn")
 
 var _level: Node
@@ -48,13 +49,31 @@ func _ready() -> void:
 		_show_menu()
 
 
-## Counts a finished heist for the HQ (Fame, trophies, scrapbook page). No run_summary dict exists yet, so the report
-## is built from Game state; richer fields (rank, score, loot, players) can be merged in once a summary exists.
+## Counts a finished heist for the HQ (Fame, trophies, scrapbook page). The numbers come from Game.run_summary (the host
+## builds it when the run ends and every peer receives it), so nothing is counted twice. The summary lands a moment after
+## the phase flips, so wait briefly for it; levels without run counters (labs) simply send the basics.
 func _submit_run(p: Game.Phase) -> void:
 	if (p != Game.Phase.WON and p != Game.Phase.LOST) or Game.level_name == "hq":
 		return
+	if Game.run_summary.is_empty():
+		await get_tree().create_timer(SUMMARY_WAIT).timeout
+	var s: Dictionary = Game.run_summary
 	var report: Dictionary = RunReport.make(p == Game.Phase.WON, "", Game.level_name)
-	report["stats"] = {"alarms": Game.alarm_level, "collapse_left_s": maxf(Game.collapse_time_left, 0.0)}
+	report["stats"] = {
+		"alarms": float(s.get("max_alarm", Game.max_alarm)), "collapse_left_s": float(s.get("collapse_left_s", maxf(Game.collapse_time_left, 0.0))),
+		"duration_s": float(s.get("duration_s", 0.0)), "fusions": float(s.get("fusions", 0)),
+		"spotted": float(s.get("spotted", 0)), "caught": float(s.get("caught", 0)), "rescued": float(s.get("rescued", 0)),
+	}
+	if s.get("awards") is Array: # Caper Awards, best first; the newspaper quotes the first
+		var awards: Array = []
+		for a: Variant in s["awards"]:
+			if a is Dictionary:
+				awards.append({"title": str(a.get("title", "")), "who": str(a.get("name", ""))})
+		report["awards"] = awards
+	if s.get("players") is Array:
+		report["players"] = s["players"]
+	if s.get("exit") is String and s["exit"] != "":
+		report["escape"] = s["exit"]
 	Meta.submit_run(RunReport.sanitize(report))
 
 

@@ -19,7 +19,7 @@ var level_name: String = "test_level"
 var lost_reason: String = "" ## why the run was lost: "collapsed", "busted" (set before phase LOST by lose())
 var alarm_floor: int = 0 ## host: the alarm never cools below this (a catch sets it to 1)
 var max_alarm: int = 0 ## highest alarm level this run (every peer)
-var stats: Dictionary = {} ## host: run counters (spotted, caught, rescued, fusions, powers, exit)
+var stats: Dictionary = {} ## host: run counters (spotted, caught, rescued, fusions, powers, exit, awards, traits, players)
 var run_summary: Dictionary = {} ## every peer: filled when the run ends
 var _run_start_msec: int = 0
 
@@ -47,7 +47,7 @@ func set_phase(p: Phase) -> void:
 
 ## Level start: clears the counters of the previous run (every peer; only the host's counters are ever read).
 func begin_run() -> void:
-	stats = {"spotted": 0, "caught": 0, "rescued": 0, "fusions": 0, "powers": {}, "exit": "", "carriers": 0}
+	stats = {"spotted": 0, "caught": 0, "rescued": 0, "fusions": 0, "powers": {}, "exit": "", "carriers": 0, "awards": [], "traits": [], "players": []}
 	run_summary = {}
 	lost_reason = ""
 	alarm_floor = 0
@@ -104,6 +104,9 @@ func build_summary() -> Dictionary:
 		"powers": (stats.get("powers", {}) as Dictionary).size(),
 		"fusions": int(stats.get("fusions", 0)),
 		"carriers_at_exit": carriers,
+		"awards": (stats.get("awards", []) as Array), ## Caper Awards results (game/awards), one per hero; levels with RunStats fill it
+		"traits": (stats.get("traits", []) as Array), ## the villain's rolled traits (game/traits), revealed at the end
+		"players": (stats.get("players", []) as Array), ## [{name, extracted, stats}] for the HQ report
 	}
 
 
