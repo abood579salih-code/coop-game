@@ -291,7 +291,7 @@ func _locomotion(delta: float) -> void:
 		var pick: Dictionary = Gait.pick_ground(speed, actor.crouching, have, m, _loco, _authored)
 		clip = pick["clip"]
 		rate = pick["rate"]
-	var fade: float = m.xfade_air if clip in [&"jump", &"jump_start", &"fall", &"mantle"] else m.xfade_loco
+	var fade: float = m.xfade_air if clip in [&"jump", &"jump_start", &"fall", &"mantle"] else Gait.crossfade_time(animator.assigned_animation, clip, m)
 	if animator.assigned_animation != clip:
 		_play_loop(clip, fade)
 	elif not animator.is_playing() and clip != &"jump":

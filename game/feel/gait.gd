@@ -11,10 +11,13 @@ static func stride_rate(speed: float, authored: float, lo: float, hi: float) -> 
 ## Which locomotion clip and rate to use at this ground speed. Pure, so tests can check the mapping.
 ## `have` = names of the available clips; `authored` = clip -> authored ground speed (m/s, measured per hero by
 ## tools/anim/retarget_ual.gd), falling back to the MovementTuning values. Returns {clip, rate}.
-## Bands: idle below `idle_speed`; walk up to where walk and jog would run at the same rate ratio (geometric mean of
-## their authored speeds); jog; sprint above the jog/sprint geometric mean; 0.3 m/s hysteresis on each split.
-## Crouched: crouch_idle, crouch_walk while its stride can keep up (rate <= crouch_rate_max), otherwise the old
-## `run` clip with the procedural crouch (PlayerFeel hips drop + CrewPose stride shortening), as before.
+## Bands: idle below `idle_speed`; walk up to `walk_rate_max` x its authored speed; jog from `jog_rate_min` x its
+## authored speed; the split sits at the geometric mean of those two ground speeds (walk's fastest and jog's slowest
+## give the same relative foot slide there, see walk_jog_split); sprint above the jog/sprint geometric mean;
+## 0.3 m/s hysteresis on each split. Callers crossfade walk <-> jog over `xfade_walk_jog` (see crossfade_time).
+## Crouched: crouch_idle, then crouch_walk at speed / authored clamped to rate_min..crouch_rate_max (crouch_speed
+## 1.2 m/s is inside it for every hero). Only a speed more than 0.5 m/s beyond what the clip can cover (a crouch
+## pressed in a sprint, before the deceleration finishes) or a missing clip falls back to `run` + procedural crouch.
 static func pick_ground(speed: float, crouching: bool, have: Array, m: MovementTuning, current: StringName = &"", authored: Dictionary = {}) -> Dictionary:
 	var sp: Dictionary = {
 		&"walk": float(authored.get(&"walk", m.walk_clip_speed)),
@@ -26,21 +29,44 @@ static func pick_ground(speed: float, crouching: bool, have: Array, m: MovementT
 	if speed < m.idle_speed:
 		return {"clip": &"crouch_idle" if crouching and &"crouch_idle" in have else &"idle", "rate": 1.0}
 	if crouching:
-		var cw_top: float = sp[&"crouch_walk"] * m.crouch_rate_max + (h if current == &"crouch_walk" else 0.0)
+		var cw_top: float = sp[&"crouch_walk"] * m.crouch_rate_max + 0.5 + (h if current == &"crouch_walk" else 0.0)
 		if &"crouch_walk" in have and speed <= cw_top:
 			return {"clip": &"crouch_walk", "rate": stride_rate(speed, sp[&"crouch_walk"], m.rate_min, m.crouch_rate_max)}
 		return {"clip": &"run", "rate": stride_rate(speed, m.run_clip_speed, m.run_rate_min, m.run_rate_max)}
 	if &"jog" in have and (&"walk" in have or &"sprint" in have):
-		var wj: float = sqrt(sp[&"walk"] * sp[&"jog"])
+		var wj: float = walk_jog_split(sp[&"walk"], sp[&"jog"], m)
 		var js: float = sqrt(sp[&"jog"] * sp[&"sprint"])
 		var clip: StringName = &"jog"
-		if &"walk" in have and speed < wj + (h if current == &"walk" else -h):
+		# Hysteresis only when already in walk or jog: a fresh pick (current empty) switches exactly at the split.
+		var hw: float = h if current == &"walk" else (-h if current == &"jog" else 0.0)
+		var hs: float = -h if current == &"sprint" else (h if current == &"jog" else 0.0)
+		if &"walk" in have and speed < wj + hw:
 			clip = &"walk"
-		elif &"sprint" in have and speed > js + (-h if current == &"sprint" else h):
+		elif &"sprint" in have and speed > js + hs:
 			clip = &"sprint"
+		var lo: float = m.jog_rate_min if clip == &"jog" else m.rate_min
 		var hi: float = m.walk_rate_max if clip == &"walk" else m.rate_max
-		return {"clip": clip, "rate": stride_rate(speed, sp[clip], m.rate_min, hi)}
+		return {"clip": clip, "rate": stride_rate(speed, sp[clip], lo, hi)}
 	return {"clip": &"run", "rate": stride_rate(speed, m.run_clip_speed, m.run_rate_min, m.run_rate_max)}
+
+
+## Ground speed (m/s) where walk hands over to jog: the geometric mean of the fastest speed walk can cover
+## (authored x walk_rate_max) and the slowest jog can cover (authored x jog_rate_min). Both clips are then off by the
+## same relative amount (walk too slow, jog too fast), the smallest worst-case foot slide the two clips allow.
+static func walk_jog_split(walk: float, jog: float, m: MovementTuning) -> float:
+	return sqrt(walk * m.walk_rate_max * jog * m.jog_rate_min)
+
+
+## Crossfade time between two ground clips: the longer `xfade_walk_jog` for walk <-> jog (their strides differ most
+## there, a short blend shows both foot patterns), `xfade_loco` otherwise.
+static func crossfade_time(from: StringName, to: StringName, m: MovementTuning) -> float:
+	return m.xfade_walk_jog if (from == &"walk" and to == &"jog") or (from == &"jog" and to == &"walk") else m.xfade_loco
+
+
+## Relative foot slide of a pick: (rate x authored speed) / ground speed - 1. 0 = feet planted, negative = feet
+## move slower than the body (skating backwards under it), positive = faster.
+static func slide_ratio(speed: float, pick: Dictionary, authored: float) -> float:
+	return float(pick["rate"]) * authored / maxf(speed, 0.01) - 1.0
 
 
 ## Clips that come from real motion capture-style libraries (tools/anim/retarget_ual.gd): CrewPose leaves their

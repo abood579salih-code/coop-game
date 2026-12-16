@@ -151,7 +151,7 @@ func _shake() -> void:
 
 ## UX_DIRECTION section 5 numbers, simulated with the same move_toward the Player uses.
 func _feel_targets(t: MovementTuning) -> void:
-	check(t.walk_speed == 5.0 and t.sprint_speed == 8.0 and t.crouch_speed == 2.5, "jog / sprint / crouch speed 5 / 8 / 2.5")
+	check(t.walk_speed == 5.0 and t.sprint_speed == 8.0 and t.crouch_speed == 1.2, "jog / sprint / crouch speed 5 / 8 / 1.2")
 	var src: String = FileAccess.get_file_as_string("res://player/player.gd") # Player cannot be parsed without the autoloads here
 	check(src.contains("WALK_SPEED: float = 5.0") and src.contains("SPRINT_SPEED: float = 8.0"), "Player speed mirrors match the tuning")
 	var tt: float = t.walk_speed / t.ground_accel
@@ -182,9 +182,12 @@ func _gait(t: MovementTuning) -> void:
 	for v: float in [1.6, 3.0, 4.0, 5.0, 7.0, 8.0]:
 		var pk: Dictionary = Gait.pick_ground(v, false, have, t)
 		var hi: float = t.walk_rate_max if pk["clip"] == &"walk" else t.rate_max
-		check(pk["rate"] >= t.rate_min and pk["rate"] <= hi, "rate in range at %.1f m/s" % v)
+		var lo: float = t.jog_rate_min if pk["clip"] == &"jog" else t.rate_min
+		check(pk["rate"] >= lo and pk["rate"] <= hi, "rate in range at %.1f m/s" % v)
 	check(Gait.pick_ground(0.8, true, [&"crouch_walk"], t)["clip"] == &"crouch_walk", "crouch walk clip when present")
-	check(Gait.pick_ground(2.5, true, [&"crouch_walk"], t)["clip"] == &"run", "fast crouch (2.5 m/s) keeps run + procedural crouch")
+	check(Gait.pick_ground(t.crouch_speed, true, [&"crouch_walk"], t)["clip"] == &"crouch_walk", "crouch speed plays crouch_walk")
+	check(Gait.pick_ground(t.crouch_speed, true, [], t)["clip"] == &"run", "no crouch clip: run + procedural crouch")
+	check(Gait.pick_ground(5.0, true, [&"crouch_walk"], t)["clip"] == &"run", "crouch pressed at a sprint: run until the speed drops")
 	var psrc: String = FileAccess.get_file_as_string("res://player/player.gd")
 	check(psrc.contains("signal sprint_blocked(reason: StringName)") and psrc.contains("static func sprint_block_text"), "Player exposes sprint_blocked and sprint_block_text")
 	check(old.size() == 3, "old clip set unchanged")
@@ -203,7 +206,7 @@ func _clips(t: MovementTuning) -> void:
 	check(absf(cw["rate"] * 0.46 / 0.6 - 1.0) < 0.01, "crouch_walk rate matches its stride (%.2f)" % cw["rate"])
 	check(Gait.pick_ground(5.0, false, have, t, &"", au)["clip"] == &"jog" and absf(Gait.pick_ground(5.0, false, have, t, &"", au)["rate"] - 5.0 / 5.1) < 0.001, "5 m/s jog at 5.0 / 5.1")
 	check(Gait.pick_ground(8.0, false, have, t, &"", au)["clip"] == &"sprint" and absf(Gait.pick_ground(8.0, false, have, t, &"", au)["rate"] - 8.0 / 7.14) < 0.001, "8 m/s sprint at 8 / 7.14")
-	var wj: float = sqrt(0.83 * 5.1)
+	var wj: float = Gait.walk_jog_split(0.83, 5.1, t)
 	check(Gait.pick_ground(wj + 0.1, false, have, t, &"walk", au)["clip"] == &"walk", "hysteresis keeps walk just above the split")
 	check(Gait.pick_ground(wj + 0.1, false, have, t, &"jog", au)["clip"] == &"jog", "hysteresis keeps jog just above the split")
 	check(Gait.pick_ground(wj - 0.1, false, have, t, &"jog", au)["clip"] == &"jog", "hysteresis keeps jog just below the split")
@@ -211,6 +214,7 @@ func _clips(t: MovementTuning) -> void:
 	check(Gait.pick_ground(5.0, false, have, t, &"", {&"walk": 0.75, &"jog": 4.44, &"sprint": 4.6})["clip"] == &"sprint", "per-hero authored speeds are used")
 	check(Gait.pick_ground(1.0, false, have, t)["clip"] == &"walk", "tuning defaults when no authored speeds")
 	check(Gait.pick_ground(5.0, false, [], t, &"", au)["clip"] == &"run", "no library: run fallback")
+	_walk_jog(t, have)
 	for c: StringName in [&"walk", &"jog", &"sprint", &"crouch_walk", &"fall", &"jump_start", &"land_hard", &"slide"]:
 		check(c in Gait.REAL_CLIPS, "%s is a real clip" % c)
 	check(not (&"run" in Gait.REAL_CLIPS) and not (&"idle" in Gait.REAL_CLIPS), "glb run/idle keep the procedural run layers")
@@ -231,6 +235,41 @@ func _clips(t: MovementTuning) -> void:
 		var j: float = float(lib.get_animation(&"jog").get_meta(&"authored_speed"))
 		var sp: float = float(lib.get_animation(&"sprint").get_meta(&"authored_speed"))
 		check(w < j and j < sp, "%s walk < jog < sprint (%.2f %.2f %.2f)" % [hero, w, j, sp])
+
+
+## Foot slide of the walk/jog hand-over and the crouch walk, per hero (measured authored speeds).
+func _walk_jog(t: MovementTuning, have: Array) -> void:
+	var heroes: Dictionary = {
+		"showoff": {&"walk": 0.83, &"jog": 5.10, &"sprint": 7.14, &"crouch_walk": 0.46},
+		"heavy": {&"walk": 0.87, &"jog": 5.28, &"sprint": 7.39, &"crouch_walk": 0.41},
+		"menace": {&"walk": 0.75, &"jog": 4.44, &"sprint": 6.22, &"crouch_walk": 0.32},
+		"professional": {&"walk": 0.85, &"jog": 5.16, &"sprint": 7.22, &"crouch_walk": 0.41},
+	}
+	check(t.walk_rate_max == 2.4 and t.jog_rate_min == 0.55 and t.xfade_walk_jog == 0.3, "walk to 2.4x, jog from 0.55x, 0.3 s hand-over blend")
+	for hero: String in heroes:
+		var au: Dictionary = heroes[hero]
+		var split: float = Gait.walk_jog_split(au[&"walk"], au[&"jog"], t)
+		check(split > au[&"walk"] * 2.0 and split < au[&"jog"] * 0.7, "%s walk/jog split %.2f m/s between the two clips' ranges" % [hero, split])
+		for v: float in [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0]:
+			var pk: Dictionary = Gait.pick_ground(v, false, have, t, &"", au)
+			var err: float = absf(Gait.slide_ratio(v, pk, au[pk["clip"]]))
+			var limit: float = 0.0
+			if v < 0.83 * 0.7 / 1.0 and pk["clip"] == &"walk":
+				limit = 0.45 # the walk clip cannot play slower than rate_min (0.7)
+			else:
+				limit = 0.2
+			check(err <= limit, "%s %.1f m/s %s slide %.0f percent" % [hero, v, pk["clip"], err * 100.0])
+		# Hand-over: both sides of the split slide the same relative amount (walk slow, jog fast).
+		var lo: Dictionary = Gait.pick_ground(split - 0.01, false, have, t, &"", au)
+		var hi: Dictionary = Gait.pick_ground(split + 0.01, false, have, t, &"", au)
+		check(lo["clip"] == &"walk" and hi["clip"] == &"jog", "%s switches walk -> jog at the split" % hero)
+		check(absf(Gait.slide_ratio(split, lo, au[&"walk"]) + Gait.slide_ratio(split, hi, au[&"jog"])) < 0.2, "%s slide balanced across the split" % hero)
+		# Crouch: crouch_walk everywhere at crouch_speed, rate within crouch_rate_max (menace clamps).
+		var cp: Dictionary = Gait.pick_ground(t.crouch_speed, true, have, t, &"", au)
+		check(cp["clip"] == &"crouch_walk" and cp["rate"] <= t.crouch_rate_max + 0.0001, "%s crouch_walk at %.1f m/s, rate %.2f" % [hero, t.crouch_speed, cp["rate"]])
+		check(absf(Gait.slide_ratio(t.crouch_speed, cp, au[&"crouch_walk"])) <= 0.1, "%s crouch slide %.0f percent" % [hero, Gait.slide_ratio(t.crouch_speed, cp, au[&"crouch_walk"]) * 100.0])
+	check(is_equal_approx(Gait.crossfade_time(&"walk", &"jog", t), 0.3) and is_equal_approx(Gait.crossfade_time(&"jog", &"walk", t), 0.3), "walk <-> jog blend 0.3 s")
+	check(is_equal_approx(Gait.crossfade_time(&"jog", &"sprint", t), t.xfade_loco) and is_equal_approx(Gait.crossfade_time(&"", &"walk", t), t.xfade_loco), "other ground blends stay 0.2 s")
 
 
 ## Procedural pose math (feel/gait.gd, CrewPose inputs) and the jump gravity rule.
