@@ -55,20 +55,20 @@ const PLAIN: Dictionary = {
 	"mug_getaway": "Go up the stairs. The Mug is on the desk. Then carry it down and out the fire exit.",
 }
 
-## Placeholder lines (story pass can replace them). Keys are used by Level00 and TutorialComms.
+## Aside lines (story pass done 2026-12-16). Keys are used by Level00 and TutorialComms.
 const ASIDES: Dictionary = {
-	"timeout": ["Brenda", "Caught! Please wait in the Time-Out Corner. It is on the honour system."],
-	"wrong_pair": ["Brenda", "Wrong samples. That is why we do not high-five."],
-	"failure": ["Brenda", "And that is what failure feels like. From the top."],
-	"buddy": ["Brenda", "This is BUDDY. BUDDY is a simulated hero. Please do not high-five BUDDY."],
-	"override": ["Brenda", "Fire exit override engaged. Please do not tell the boss."],
-	"boom_help": ["Brenda", "The gate has been feeling generous. Do not get used to it."],
-	"nudge": ["Brenda", "Still there? Follow the gold marker."],
-	"t5": ["Brenda", "The ceiling tiles are part of the exercise."],
-	"t10": ["Brenda", "The stairs are now a slide. Up is no longer an option."],
-	"t15": ["Coach Carl", "Still jogging! Nobody tell me anything!"],
-	"t22": ["Brenda", "Reception is sagging. The rope is free. So is everyone in it."],
-	"won": ["Brenda", "Congratulations on completing Henchman Orientation. Your certificate is in the post."],
+	"timeout": ["Brenda", "Caught! Time-Out Corner, please. It runs on the honour system. Mostly honour."],
+	"wrong_pair": ["Brenda", "Wrong samples. That is why HR bans high-fives. Mostly."],
+	"failure": ["Brenda", "And that is what failure feels like. Lovely. From the top."],
+	"buddy": ["Brenda", "This is BUDDY. BUDDY is a simulated hero. He has feelings. They are simulated."],
+	"override": ["Brenda", "Fire exit unlocked. I did not do that. Please do not tell the boss."],
+	"boom_help": ["Brenda", "The gate is feeling generous today. Do not get used to it."],
+	"nudge": ["Brenda", "Still with us? The gold marker is the shiny one."],
+	"t5": ["Brenda", "Those falling ceiling tiles are part of the exercise. Probably."],
+	"t10": ["Brenda", "The stairs are now a slide. Up is no longer on the menu."],
+	"t15": ["Coach Carl", "Still jogging! Nobody tell me where to! I am committed!"],
+	"t22": ["Brenda", "Reception is sagging. The rope is free. Everyone in it is also free."],
+	"won": ["Brenda", "Congratulations, you finished Orientation. Your certificate is in the post. It is not."],
 }
 
 var level: Level00
