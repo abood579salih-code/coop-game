@@ -10,6 +10,11 @@ func _ready() -> void:
 	prompt = "Revive"
 
 
+## A revive is a hold (docs/design/FUN_AND_DIFFICULTY.md 5b item 8), not a tap.
+func get_hold_time(_by: Node3D) -> float:
+	return DifficultyRules.revive_hold_s
+
+
 func can_interact(by: Node3D) -> bool:
 	return _player.knocked_out and by != _player
 

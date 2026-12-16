@@ -1,6 +1,6 @@
 Status: TODO
 
-# 006: Realistic environment assets, first batch (the "no more blocks" pass)
+# 018: Realistic environment assets, first batch (the "no more blocks" pass)
 
 **Why:** the person says the world looks blocky and "Roblox-like" next to your realistic heroes. Your heroes set the bar. The world must match them.
 
@@ -17,4 +17,4 @@ Status: TODO
 
 **Don't** edit anything else under `game/`. Claude wires the assets into the levels.
 
-**Done when:** every first-batch asset is present with its glb, meta.json and preview. Each must be within its triangle budget and import cleanly in Godot 4.8 (`godot --headless --path game --import` shows no errors for it). Then write `gpt-tasks/done/006.md` and open a PR into `claude/project-thread-ruot4w`.
+**Done when:** every first-batch asset is present with its glb, meta.json and preview. Each must be within its triangle budget and import cleanly in Godot 4.8 (`godot --headless --path game --import` shows no errors for it). Then write `gpt-tasks/done/018.md` and open a PR into `claude/project-thread-ruot4w`.

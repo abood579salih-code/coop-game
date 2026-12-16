@@ -10,6 +10,7 @@ const JSON_REL: String = "../docs/levels/level_01_opening_night.json"
 
 const C: float = 2.0 ## metres per cell
 const COLS: int = 40
+const TURNSTILE_H: float = 2.6
 const BUILDING_ROWS: int = 20 ## rows 0..19 are the lair, 20..27 the street
 const ROWS: int = 28
 const WALL_H: float = 6.0
@@ -572,7 +573,7 @@ func _build_props(props: Node3D) -> void:
 # --- gates (closed things the core game opens) -------------------------------
 
 func _build_gates(gates: Node3D) -> void:
-	var closed: Dictionary = {"shutter": "red", "vault_door": "gold", "cell_door": "white", "window": "glass"}
+	var closed: Dictionary = {"shutter": "red", "vault_door": "gold", "cell_door": "white", "window": "glass", "front_door": "red"}
 	for opens: Dictionary in [_open_ground, _open_upper]:
 		var grid: Dictionary = _ground if opens == _open_ground else _upper
 		var base: float = 0.0 if opens == _open_ground else 6.0
@@ -589,8 +590,9 @@ func _build_gates(gates: Node3D) -> void:
 				_cell_center(c, base + (1.0 if is_window else 0.0) + h * 0.5), size, closed[con["type"]], Basis.IDENTITY)
 			_tag_gate(g, con["id"], con["type"])
 	var ts: Dictionary = _connection("turnstile")
-	var tg: StaticBody3D = _box_centered(gates, "Gate_turnstile", _cell_center(_cell(ts["cell"]), 0.6),
-		Vector3(C, 1.2, 0.3), "orange", Basis.IDENTITY)
+	# Full height (2.6 m is above jump + mantle reach): the old 1.2 m bar could be hopped, so the keycard was optional.
+	var tg: StaticBody3D = _box_centered(gates, "Gate_turnstile", _cell_center(_cell(ts["cell"]), TURNSTILE_H * 0.5),
+		Vector3(C, TURNSTILE_H, 0.3), "orange", Basis.IDENTITY)
 	_tag_gate(tg, "turnstile", "turnstile")
 	for can: Dictionary in _data["canisters"]:
 		if String(can["gate"]).begins_with("case"):
@@ -812,7 +814,9 @@ func _build_zones(zones: Node3D) -> void:
 	_exit(exits, "Exit_getaway_car", car + Vector3(-4, 0, -2), Vector3(8, 3, 4), "getaway_car", true)
 	var zip: Vector3 = _cell_center(_cell(_find_marker("plant_zip")["cell"]), 6)
 	_exit(exits, "Exit_zipline", zip + Vector3(-2, 0, -2), Vector3(4, 3, 4), "zipline", true)
-	_exit(exits, "Exit_long_way", Vector3((COLS - 2) * C, 0, BUILDING_ROWS * C), Vector3(2 * C, 3, 8 * C), "long_way", false)
+	# The long way ends at the crew's van, the west end of the street (difficulty.long_way_exit_cells = [col0,row0,col1,row1]).
+	var lw: Rect2i = _rect(_data["difficulty"]["long_way_exit_cells"])
+	_exit(exits, "Exit_long_way", _rect_min(lw, 0.0), _rect_size(lw, 3.0), "long_way", false)
 
 	var col: Node3D = _group_node(zones, "Collapse")
 	# Rects are [col0,row0,col1,row1] on the named floor; where the design names only a room, its rect is used.

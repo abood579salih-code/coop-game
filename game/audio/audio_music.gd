@@ -10,8 +10,8 @@ extends RefCounted
 ##   ""       silence (heist over; the win / lose stinger plays on its own).
 ## Stingers and alarms duck all music by their "duck" dB and it swells back over ~1.5 s.
 
-const STATES: Array[StringName] = [&"menu", &"stealth", &"chase"]
-const FADE_IN: Dictionary = {&"menu": 1.5, &"stealth": 2.5, &"chase": 0.5}
+const STATES: Array[StringName] = [&"menu", &"hq", &"stealth", &"chase"]
+const FADE_IN: Dictionary = {&"menu": 1.5, &"hq": 1.5, &"stealth": 2.5, &"chase": 0.5}
 const FADE_OUT: float = 1.8
 const LPF_CALM: float = 5000.0
 const DUCK_RELEASE_DB_PER_S: float = 6.0

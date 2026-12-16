@@ -13,6 +13,7 @@ const LEVELS: Dictionary = {
 	"level_00": "res://levels/level_00/level_00.tscn",
 	"level_02": "res://levels/level_02/level_02.tscn",
 	"level_03": "res://levels/level_03/level_03.tscn",
+	"hq": "res://hq/hq.tscn",
 }
 const HUD_SCENE: PackedScene = preload("res://ui/hud.tscn")
 
@@ -26,6 +27,7 @@ func _ready() -> void:
 	Net.local_name = Cli.get_value("name", "Player")
 	Game.level_name = Cli.get_value("level", "test_level")
 	Net.disconnected_from_host.connect(_show_menu)
+	Game.phase_changed.connect(_submit_run)
 	Net.connection_failed.connect(_show_menu)
 	NetGuard.level_required.connect(func(_l: String) -> void:
 		_enter_level()
@@ -44,6 +46,16 @@ func _ready() -> void:
 		_start_join(Cli.get_value("join", "") if not Cli.get_value("join").is_empty() else "127.0.0.1", port)
 	else:
 		_show_menu()
+
+
+## Counts a finished heist for the HQ (Fame, trophies, scrapbook page). No run_summary dict exists yet, so the report
+## is built from Game state; richer fields (rank, score, loot, players) can be merged in once a summary exists.
+func _submit_run(p: Game.Phase) -> void:
+	if (p != Game.Phase.WON and p != Game.Phase.LOST) or Game.level_name == "hq":
+		return
+	var report: Dictionary = RunReport.make(p == Game.Phase.WON, "", Game.level_name)
+	report["stats"] = {"alarms": Game.alarm_level, "collapse_left_s": maxf(Game.collapse_time_left, 0.0)}
+	Meta.submit_run(RunReport.sanitize(report))
 
 
 func _start_host(port: int) -> void:
@@ -69,7 +81,7 @@ func _enter_level() -> void:
 	add_child(_level)
 	_hud = HUD_SCENE.instantiate()
 	add_child(_hud)
-	Sfx.music(&"stealth")
+	Sfx.music(&"hq" if Game.level_name == "hq" else &"stealth")
 
 
 func _show_menu() -> void:

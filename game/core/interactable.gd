@@ -9,6 +9,7 @@ const RANGE_SLACK: float = 0.75 ## host tolerance for owner-authoritative positi
 
 @export var interact_range: float = 2.5
 @export var prompt: String = "Interact"
+@export var hold_time: float = 0.0 ## > 0: the player must HOLD interact this long (host times it; Player owns the hold logic)
 
 
 func _ready() -> void:
@@ -23,6 +24,11 @@ func can_interact(_player: Node3D) -> bool:
 ## Override: runs on the host only, after validation.
 func interact(_player: Node3D) -> void:
 	pass
+
+
+## Seconds the given player must hold interact (0 = a plain press). Override for "instant when Grown" style rules.
+func get_hold_time(_player: Node3D) -> float:
+	return hold_time
 
 
 func in_range(player: Node3D, slack: float = 0.0) -> bool:

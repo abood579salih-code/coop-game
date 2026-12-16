@@ -12,6 +12,9 @@ var manager: GuardManager
 ## Highest alarm level a catch can raise to (level 01's table stops at 2 = lockdown, the slice allows 3).
 var max_alarm: int = 3
 
+## Guard id -> world position: on GETAWAY these guards walk to their post and stand alert there instead of running to the vault.
+var posts: Dictionary = {}
+
 var _log_accum: float = 0.0
 
 
@@ -74,22 +77,33 @@ func _on_bark(_guard_id: StringName, bark_id: StringName, _line: String) -> void
 
 func _on_spotted(guard_id: StringName, peer_id: int) -> void:
 	Log.event("guard_spotted", {"name": "Guard_%s" % guard_id, "id": peer_id})
+	Game.stat_add("spotted")
 	raise_alarm(1)
 
 
 func _on_caught(guard_id: StringName, peer_id: int) -> void:
 	Log.event("guard_caught", {"name": "Guard_%s" % guard_id, "id": peer_id})
+	Game.stat_add("caught")
 	for n: Node in get_tree().get_nodes_in_group(&"players"):
 		var p: Player = n as Player
 		if p != null and p.peer_id == peer_id:
-			p.knock_out()
+			if HoldingCells.has_cells(get_tree()):
+				if not p.caged and not p.knocked_out:
+					p.send_to_cell(HoldingCells.slot_position(get_tree()))
+					get_tree().call_group(HoldingCells.BARS_GROUP, &"close_bars")
+			else:
+				p.knock_out()
 	raise_alarm(mini(maxi(Game.alarm_level + 1, 2), max_alarm))
 
 
 func _on_phase(p: Game.Phase) -> void:
 	if p == Game.Phase.GETAWAY and _alert != Vector3.ZERO:
 		for b: GuardBrain in manager.brains: # every guard runs to the vault, whatever floor it is on
-			if b.state != GuardBrain.State.CHASE:
+			if posts.has(b.id):
+				var post: Vector3 = posts[b.id]
+				b.assign_post(post, 180.0) # face the street: the heroes come from the north
+				Log.event("guard_post", {"name": "Guard_%s" % b.id, "x": snappedf(post.x, 0.1), "z": snappedf(post.z, 0.1)})
+			elif b.state != GuardBrain.State.CHASE:
 				b.last_known = _alert
 				b.hear_noise(_alert, 1.0)
 

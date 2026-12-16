@@ -9,12 +9,14 @@ extends World
 ## Test helpers: --no-guards (every peer), --collapse-seconds=N, --warps=t:x,y,z;... (TestWarps, needs --test-log).
 
 const GATE_GROUP: StringName = &"gate"
+const FRONT_DOOR_GATE: String = "front_door" ## shutter in the lobby's south wall: drops at GETAWAY
 const DATA_PATH: String = "res://levels/level_01/level_01.json" ## copy of docs/levels/level_01_opening_night.json (test keeps them equal)
 const CANISTER_DROP: float = 1.15 ## PowerPedestal's canister floats this far above its origin
-const CROWN_REACH: float = 8.0 ## the Swap canister sits 10.5 m up the statue: grabbable from the mezzanine rail
+const CROWN_REACH: float = 9.0 ## the Swap canister sits 10.5 m up the statue: grabbable from the mezzanine rail (closest walkable point there is ~8.1 m away)
+const CROWN_MIN_FEET_Y: float = 5.0 ## ...but only from upstairs or higher: not by jumping onto the statue plinth (y 1.5)
+const BUSTED_GRACE: float = 2.0 ## every hero down this long (caged or knocked out) = BUSTED; shorter blips (a failed high five) do not count
 const FALL_Y: float = -8.0
 const TICK: float = 0.2
-const ALARM_COOLDOWN: float = 20.0
 const STRIP_GAP: float = 1.2 ## seconds between gallery strips falling (t=70 onward)
 const ESCAPE_KIND: Dictionary = {"getaway_car": "car", "zipline": "zipline"} ## JSON escape id -> Game.planted_escape
 
@@ -28,6 +30,8 @@ var _exits: Array[Dictionary] = [] ## {escape: String, box: AABB, needs_plant: b
 var _canisters: Array[Node3D] = []
 var _lasers: Array[LaserGrid] = []
 var _alarm_idle: float = 0.0
+var _shutters: Array[LockdownShutter] = [] ## lockdown shutters on the atrium doors
+var _down_time: float = 0.0 ## how long every hero has been caged or knocked out
 var _tick_accum: float = 0.0
 var _rescued: Dictionary = {}
 
@@ -35,6 +39,7 @@ var _rescued: Dictionary = {}
 ## Local only. GateSwitch (host RPC) calls it on every peer; late joiners are synced by _sync_gates.
 func set_gate_open(gate_id: String, open: bool) -> int:
 	_gates_open[gate_id] = open
+	Log.event("gate_state", {"id": gate_id, "open": open})
 	var changed: int = 0
 	for g: Node in get_tree().get_nodes_in_group(GATE_GROUP):
 		if not is_ancestor_of(g) or String(g.get_meta("gate_id", "")) != gate_id:
@@ -64,6 +69,10 @@ func is_gate_open(gate_id: String) -> bool:
 
 func _build() -> void:
 	data = GuardData.load_json(DATA_PATH)
+	DifficultyRules.configure(data.get("difficulty", {})) # heavy prize, hold times, alarm cooldown: docs/design/FUN_AND_DIFFICULTY.md 5b
+	Game.begin_run()
+	if Log.enabled and Cli.has("alarm-cooldown"): # test helper: a short cooldown so scenarios can watch the alarm cool
+		DifficultyRules.alarm_cooldown_s = float(Cli.get_value("alarm-cooldown"))
 	_build_canisters()
 	_build_switches()
 	_build_plant_spots()
@@ -71,9 +80,12 @@ func _build() -> void:
 	_build_lasers()
 	_collect_zones()
 	_build_collapse()
+	_build_stakes()
 	if not Cli.has("no-guards"):
 		_build_guards()
-	Game.alarm_level_changed.connect(func(level: int) -> void: Log.event("alarm", {"level": level}))
+	Game.alarm_level_changed.connect(func(level: int) -> void:
+		_alarm_idle = 0.0 # the cooldown counts from the last time it went up
+		Log.event("alarm", {"level": level}))
 	Game.planted_escape_changed.connect(func(id: String) -> void: Log.event("escape_state", {"planted": id}))
 	Game.phase_changed.connect(_on_phase)
 	Net.player_joined.connect(_on_joined)
@@ -115,6 +127,7 @@ func _build_canisters() -> void:
 		ped.position = m.global_position - Vector3(0.0, CANISTER_DROP, 0.0)
 		if power == &"swap":
 			ped.interact_range = CROWN_REACH
+			ped.min_feet_y = CROWN_MIN_FEET_Y
 		add_child(ped)
 		_canisters.append(ped)
 		var proxy: Node = m.get_node_or_null("Proxy")
@@ -168,6 +181,7 @@ func _build_lasers() -> void:
 			if c is CollisionShape3D and (c as CollisionShape3D).shape is BoxShape3D:
 				size = ((c as CollisionShape3D).shape as BoxShape3D).size
 		var grid: LaserGrid = LaserGrid.create("Laser_%s" % area.name, size)
+		grid.raises_alarm = true # walking through one is also noticed (+1 alarm, up to lockdown)
 		grid.position = area.global_position
 		add_child(grid)
 		_lasers.append(grid)
@@ -220,7 +234,52 @@ func _build_collapse() -> void:
 
 func _build_guards() -> void:
 	var alert: Vector3 = prize.position if prize != null else Vector3.ZERO
-	GuardSetup.install(self, GuardData.defs_from_level(data), GuardNav.from_level(data), alert, 2)
+	var link: GuardSetup = GuardSetup.install(self, GuardData.defs_from_level(data), GuardNav.from_level(data), alert, 2)
+	var cell_m: float = float(data.get("units", {}).get("cell_m", 2.0))
+	var posts: Dictionary = data.get("difficulty", {}).get("getaway_guard_posts", {})
+	for id: String in posts: # on GETAWAY these two stand at their post instead of running to the vault
+		link.posts[StringName(id)] = GuardData.cell_to_world(posts[id], cell_m, 0.0)
+
+
+## The "stakes" pieces: holding-cell bars, the gift shop window, and the front door shutter that drops at GETAWAY.
+func _build_stakes() -> void:
+	var bars: CellBars = CellBars.new()
+	bars.name = "CellBars"
+	bars.position = _connection_pos("d_lob_cells")
+	add_child(bars)
+	var window: WindowSmash = WindowSmash.new()
+	window.name = "WindowSmash"
+	window.position = _connection_pos("giftshop_window") + Vector3(0.0, 0.2, 0.0)
+	add_child(window)
+	set_gate_open(FRONT_DOOR_GATE, true) # open until the prize is lifted
+	for id: String in ["d_gal_atr", "d_atr_lob"]: # lockdown (alarm 2): shutters across both atrium doors
+		var shutter: LockdownShutter = LockdownShutter.make(id, _connection_pos(id), PI * 0.5)
+		add_child(shutter)
+		_shutters.append(shutter)
+	Game.alarm_level_changed.connect(func(_level: int) -> void: _refresh_lockdown())
+	if Log.enabled and Cli.has("alarm-at"): # test helper: --alarm-at=SECONDS:LEVEL raises the alarm on the host
+		var bits: PackedStringArray = Cli.get_value("alarm-at").split(":")
+		get_tree().create_timer(float(bits[0])).timeout.connect(func() -> void:
+			if _is_host():
+				GuardSetup.raise_alarm(int(bits[1])))
+
+
+## Lockdown state from the replicated alarm level (also called on phase changes, which every late joiner receives).
+func _refresh_lockdown() -> void:
+	var on: bool = Game.alarm_level >= 2 and (Game.phase == Game.Phase.CAPER or Game.phase == Game.Phase.GETAWAY)
+	for s: LockdownShutter in _shutters:
+		s.set_down(on)
+
+
+func _connection_pos(id: String) -> Vector3:
+	for m: Marker3D in _markers(&"connection"):
+		if str(m.get_meta("id", "")) == id:
+			return m.global_position
+	return Vector3.ZERO
+
+
+func _exit_tree() -> void:
+	DifficultyRules.reset()
 
 
 # --- state sync -------------------------------------------------------------------
@@ -247,6 +306,9 @@ func _sync_gates(open_ids: Array[String]) -> void:
 
 
 func _on_phase(p: Game.Phase) -> void:
+	_refresh_lockdown()
+	if p == Game.Phase.GETAWAY: # "shutter drops at collapse start": no walking out the front door (every peer, late joiners included)
+		set_gate_open(FRONT_DOOR_GATE, false)
 	if p == Game.Phase.GETAWAY: # "lasers switch off (they short out)"
 		for l: LaserGrid in _lasers:
 			l.visible = false
@@ -279,7 +341,7 @@ func _host_tick() -> void:
 					break
 		Game.Phase.CAPER:
 			_alarm_idle += TICK
-			if Game.alarm_level > 0 and _alarm_idle >= ALARM_COOLDOWN:
+			if Game.alarm_level > Game.alarm_floor and _alarm_idle >= DifficultyRules.alarm_cooldown_s:
 				_alarm_idle = 0.0
 				Game.set_alarm_level(Game.alarm_level - 1)
 		Game.Phase.GETAWAY:
@@ -289,8 +351,10 @@ func _host_tick() -> void:
 				var escape: String = _exit_reached(p.global_position)
 				if escape != "":
 					Log.event("extracted", {"by": p.peer_id, "escape": escape})
+					Game.stat_set("exit", escape)
 					Game.set_phase(Game.Phase.WON)
 					break
+	_check_busted(players)
 	var spawn: Node3D = _spawn_points.get_child(0) as Node3D
 	for p: Player in players:
 		if p.global_position.y < FALL_Y and Time.get_ticks_msec() - int(_rescued.get(p.peer_id, -10000)) > 3000:
@@ -298,6 +362,28 @@ func _host_tick() -> void:
 			Log.event("fell_out", {"id": p.peer_id})
 			p.powers.rpc_teleport.rpc_id(p.peer_id, spawn.global_position)
 			p.knock_out(5.0)
+
+
+## BUSTED: every hero in a cell or knocked out at the same time (for BUSTED_GRACE) during CAPER or GETAWAY ends the run.
+## A lone hero knocked out by a laser is not busted (nobody could ever have helped); only a cell closes the net there.
+func _check_busted(players: Array[Player]) -> void:
+	if (Game.phase != Game.Phase.CAPER and Game.phase != Game.Phase.GETAWAY) or players.is_empty():
+		_down_time = 0.0
+		return
+	var down: int = 0
+	var caged: int = 0
+	for p: Player in players:
+		if p.caged:
+			caged += 1
+		if p.caged or p.knocked_out:
+			down += 1
+	if down < players.size() or (players.size() == 1 and caged == 0):
+		_down_time = 0.0
+		return
+	_down_time += TICK
+	if _down_time >= BUSTED_GRACE:
+		Log.event("busted", {"caged": caged, "down": down, "heroes": players.size()})
+		Game.lose("busted")
 
 
 ## True when `pos` is inside a lair room (the street, terrace and roof do not count, so planting stays possible).

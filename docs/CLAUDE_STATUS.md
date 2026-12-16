@@ -5,11 +5,14 @@ Standing rule from the person (2026-12-15): every Claude task keeps one line her
 ## Active
 | Date | Thread | What | Owns (files/folders) | Status |
 |---|---|---|---|---|
-| 2026-12-15 | Build CAPERS co-op game in Godot (main) | Merging the waiting side PRs (#19, #20, #22-#28, #30) and GPT's #21 screens; then level 1 gameplay fixes from playtests (heavy prize, holding cells, BUSTED loss, turnstile, front door shutter, long-way exit, laser alarm); final QA | `game/main.gd`, `game/player/`, `game/world/`, `game/levels/level_01/level_01.gd`, `game/autoload/`, `game/ui/menu.gd`, `game/ui/hud.gd`, `game/render/`, `game/art/`, `game/feel/`, `tools/run_tests.sh`, `project.godot` | in progress |
+| 2026-12-15 | Build CAPERS co-op game in Godot (main) | Level 1 stakes (FUN_AND_DIFFICULTY 5b items 1-11) landed 2026-12-16: heavy prize, holding cells, BUSTED, hold interactions, front shutter, turnstile, long-way exit west, laser alarm, lockdown shutters, run_summary (`Game.run_summary`, signal `run_summary_ready`), df_* tests; next: full QA, tuning from playtests | `game/main.gd`, `game/player/`, `game/world/`, `game/levels/level_01/`, `game/autoload/`, `game/ui/menu.gd`, `game/ui/hud.gd`, `game/render/`, `game/art/`, `game/feel/`, `tools/run_tests.sh`, `project.godot` | in progress |
 | 2026-12-15 | Tune level 1 difficulty and fun | Fun/difficulty targets and tuning; waiting on main thread for stakes code | `docs/design/FUN_AND_DIFFICULTY.md`, `docs/design/LEVEL_01_EXPERIENCE_FLOW.md`, `docs/design/PLAYTEST_FEEDBACK_FORM.md`, the `difficulty` block in level 01 JSON, GuardConfig default values | PR #19, docs and tuning done |
 | 2026-12-15 | Playtest level 1 with 4 bots | Automated 4-player playtest of Level 01, re-run about hourly on the main branch; never edits game code | `game/tests/playtest/`, `tools/playtest/`, `docs/qa/LEVEL_01_PLAYTEST.md` | PR #28, next re-run ~22:20 UTC |
 | 2026-12-15 | Harden CAPERS online co-op | Rejoin, clear errors, version check, lag simulator | `game/net_extra/`, `game/tests/check_nq_logs.gd`, `docs/NETWORKING_QA.md` | PR #30, done |
+| 2026-12-16 | Finish CAPERS signature soundtrack | Full CAPERS OST: 16 cues + 12 stealth layers | `tools/audio/ost/`, `game/assets/audio/music/ost/` | PR #34 merged into main branch |
+| 2026-12-16 | HQ hub "The Daily Caper" + meta profile | Walkable HQ, Fame, trophies, scrapbook, newspaper | `game/hq/`, `game/meta/` | PR #33 merged into main branch |
 
+| 2026-12-15 | Finish CAPERS home base and keepsakes | HQ hub, trophy room, scrapbook, photo mode, records, cosmetics, save file | `game/meta/`, `game/hq/` | PR open from `claude/project-thread-pm7c2x` (see PR list) |
 | 2026-12-15 | Set up GPT overnight task queue | Wrote gpt-tasks 006-016 and standing loop instructions | `gpt-tasks/README.md`, `gpt-tasks/tasks/006-016*` | PR pending |
 
 ## Done (waiting to be merged into the main branch)

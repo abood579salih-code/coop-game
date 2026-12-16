@@ -11,7 +11,7 @@ That's it. Run several Codex tasks at once if you like: each task file is indepe
 ## For GPT / Codex (read this fully)
 0. Read `docs/CLAUDE_STATUS.md` first: it lists what Claude is working on right now and which files each Claude task owns. Don't edit those files; if your task needs them, say so in your done note.
 1. Read `docs/MASTER_PROMPT.md` first. It is your brief and your quality bar.
-2. Pick the lowest-numbered file in `gpt-tasks/tasks/` whose first line is `Status: TODO`. Change it to `Status: IN PROGRESS (codex)` in your first commit.
+2. **Suggested order:** 018 first (the person's top visual priority), then the lowest-numbered TODO. Pick the task the person names, otherwise follow that order. Pick the lowest-numbered file in `gpt-tasks/tasks/` whose first line is `Status: TODO`. Change it to `Status: IN PROGRESS (codex)` in your first commit.
 3. Do exactly what the task asks. Write only inside the output paths the task names. **Never edit anything under `game/` except the output paths listed**, because Claude is building the code there at the same time.
 4. Work on a branch named `gpt/<task-number>-<short-name>` and open a pull request into the default branch.
 5. When done, set the task's first line to `Status: DONE`, and add `gpt-tasks/done/<task-number>.md`: what you made, how you checked it, anything you'd change (under 15 lines).
@@ -33,7 +33,6 @@ Keep each session small: one task, one PR. Loop like this:
 | 002 | Big Guy henchman suit model | `game/assets/models/big_guy/` |
 | 003 | Lair modular kit (walls, vault, pedestals) | `game/assets/models/lair_kit/` |
 | 004 | Power + fusion icons | `game/assets/icons/` |
-| 006 | **Realistic environment assets, first batch (top priority)** | `game/assets/models/env/` |
 | 005 | Comedy writing pack (guard lines, Monologue, headlines) | `game/data/writing/` |
 | 006 | Hero animation set (12 clips, 4 personalities) | `game/assets/models/hero/hero_anims.glb` |
 | 007 | Villain: The Collector | `game/assets/models/villains/collector/` |
@@ -46,5 +45,7 @@ Keep each session small: one task, one PR. Loop like this:
 | 014 | Writing pack extensions (barks, intercom, tips, headlines) | `game/data/writing/` |
 | 015 | Item and status icons | `game/assets/icons/items/` |
 | 016 | Hero final polish (blend shapes, cape bones) | `game/assets/models/hero/hero_final.glb` |
+| 017 | Pets and display jar art (task file arrives with PR #31) | see `gpt-tasks/tasks/017-pets-jar-art.md` |
+| 018 | **Realistic environment assets, first batch (TOP PRIORITY: do this first)** | `game/assets/models/env/` |
 
-Suggested order if you have limited usage: 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).
+Suggested order if you have limited usage: 018, 014, 015, 006, 016, 012, 011, 007, 008, 009, 010, 013 (the Status line decides; the lowest-numbered TODO is the default).

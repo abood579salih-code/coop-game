@@ -65,7 +65,9 @@ fi
 # A bot spec is "file.json" or "file.json:--extra=arg --more" (extra process arguments, e.g. --give=shrink --carry=crate).
 # ONLY=regex runs just the matching scenarios (and skips the unit tests): ONLY=pl_ tools/run_tests.sh
 run_scenario() {
-	local name="$1" port=$((BASE_PORT + $2)) hq="$3" cq="$4" host_spec="$5"; shift 5
+	local name="$1" port=$((BASE_PORT + $2)) hq="$3" cq="$4" host_spec="$5"
+	[ "$2" -ge 19000 ] 2>/dev/null && port=$2 # an offset of 19000 or more is an absolute port (the df_* scenarios use 19500..19599)
+	shift 5
 	if [ -n "${ONLY:-}" ] && ! [[ "$name" =~ $ONLY ]]; then return; fi
 	local host_bot="${host_spec%%:*}" host_extra=""
 	[[ "$host_spec" == *:* ]] && host_extra="${host_spec#*:}"
@@ -101,7 +103,7 @@ run_scenario() {
 	done
 	for f in "$dir"/*.out; do scan_errors "$f" "$name" || ok=0; done
 	[ $ok -eq 1 ] || fail
-	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd; [[ "$name" == st_* ]] && checker=check_story_logs.gd
+	local checker=check_logs.gd; [[ "$name" == bg_* ]] && checker=check_bg_logs.gd; [[ "$name" == sl_* || "$name" == l1_* ]] && checker=check_sl_logs.gd; [[ "$name" == mv_* ]] && checker=check_mv_logs.gd; [[ "$name" == nq_* ]] && checker=check_nq_logs.gd; [[ "$name" == gd_* ]] && checker=check_gadget_logs.gd; [[ "$name" == st_* ]] && checker=check_story_logs.gd; [[ "$name" == df_* ]] && checker=check_df_logs.gd
 	timeout 60 "$GODOT" --headless --path "$GAME" -s res://tests/$checker -- "$name" "${logs[@]}" 2>&1 | grep -E "^(PASS|FAIL) " | tee "$dir/check.out"
 	grep -q "^FAIL" "$dir/check.out" && fail
 	[ -s "$dir/check.out" ] || { echo "FAIL $name: no assertion output"; fail; }
@@ -170,6 +172,29 @@ run_scenario nq_bad_ip 64 4 12 idle.json "idle.json:--port=9"
 LAG="delay=20 cut=1:5:10" run_scenario nq_rejoin 65 28 25 idle.json "walk_south.json:--give=shrink"
 LAG="delay=20 cut=1:5:10" run_scenario nq_rejoin_stale 67 28 25 "idle.json:--net-peer-timeout=30000" "walk_south.json:--give=shrink"
 LAG="delay=60 jitter=30 loss=1" run_scenario nq_lag_four 66 20 17 walk_south.json walk_south.json sprint_jump_south.json walk_south.json
+
+# Fun and difficulty (df_*, absolute ports 19500..19599), level 01, checker tests/check_df_logs.gd, see docs/design/FUN_AND_DIFFICULTY.md 5b.
+# df_carry: heavy prize speeds (one holder 3.6 m/s, two 6 m/s, sprint held throughout). df_rescue: cell + 2 s bars hold. df_busted: both heroes in the
+# cells = LOST "busted". df_shutter: front door shutter (late joiner) + unjumpable turnstile. df_laser: laser touch = alarm +1.
+DF="--level=level_01 --no-guards"
+run_scenario df_carry 19500 28 25 "df_carry_host.json:$DF --collapse-seconds=120 --warps=1.0:65,6.1,15;4.0:60,0.5,47;7.6:60,0.5,47" \
+	"df_carry_client.json:$DF --collapse-seconds=120 --warps=9.0:60,0.5,47.8"
+run_scenario df_rescue 19510 16 13.5 "df_rescue_host.json:$DF --warps=6.0:73,0.5,12.8" "idle.json:$DF --cage-at=2.0"
+run_scenario df_busted 19520 14 11.5 "idle.json:$DF --cage-at=3.0 --warps=0.5:65,6.1,15" "idle.json:$DF --cage-at=3.0 --warps=0.5:65,6.1,17"
+run_scenario df_shutter 19530 16 13.5 "df_shutter_host.json:$DF --warps=0.3:65,6.1,15;6.5:67,0.5,35" "df_turnstile_client.json:$DF --warps=3.0:65.1,0.3,29.5" \
+	"df_turnstile_north.json:$DF --warps=3.0:65.1,0.3,25.0"
+run_scenario df_laser 19540 10 7.5 "df_laser_host.json:$DF --warps=0.3:34.5,6.1,6" idle.json
+# df_window: the gift shop window is a 3 s hold (a tap does nothing), loud, and opens the way out. df_swap: the crown canister cannot be taken from the plinth,
+# only from upstairs. df_posts (guards on): on GETAWAY Gary and Shelly walk to their posts instead of the vault.
+run_scenario df_window 19550 12 9.5 "df_window_host.json:$DF --warps=0.3:61,0.3,3.0" idle.json
+run_scenario df_swap 19560 8 5.5 "df_swap_host.json:--level=level_01 --no-guards --warps=0.3:37.9,1.7,23.9;3.0:39.0,6.1,15.3" idle.json
+# df_lockdown: alarm 2 drops shutters on the atrium doors (a late joiner sees them): the host is stopped, a Phase hero walks through.
+run_scenario df_lockdown 19580 12 9.5 "df_lockdown_host.json:$DF --alarm-at=1.0:2 --warps=0.3:49.5,0.3,20.5;3.0:49.5,0.3,20.5" \
+	"df_lockdown_phase.json:$DF --give=phase --warps=3.0:49.5,0.3,21.6"
+# df_alarm_floor / df_alarm_cool: alarm 2 cools one level per cooldown (4 s here instead of 30); after a catch it stops at 1, otherwise it reaches 0.
+run_scenario df_alarm_floor 19590 18 15.5 "idle.json:$DF --alarm-cooldown=4 --alarm-at=4.0:2 --warps=0.3:65,6.1,15" "idle.json:$DF --alarm-cooldown=4 --cage-at=2.0"
+run_scenario df_alarm_cool 19591 18 15.5 "idle.json:$DF --alarm-cooldown=4 --alarm-at=4.0:2 --warps=0.3:65,6.1,15" idle.json
+run_scenario df_posts 19570 30 27.5 "df_posts_host.json:--level=level_01 --warps=0.3:65,6.1,15;2.0:6,0.5,50" idle.json
 
 # Controls (ping, quick chat, pause) over 4 real processes; see game/input/README.md.
 if [ -z "${ONLY:-}" ] || [[ "controls_mp" =~ $ONLY ]]; then

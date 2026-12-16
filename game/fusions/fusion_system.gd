@@ -115,6 +115,7 @@ func _resolve(a: Player, b: Player) -> void:
 		return
 	var d: FusionDef = m["def"] as FusionDef
 	Log.event("fusion", {"fusion": String(d.id), "a": a.peer_id, "b": b.peer_id})
+	Game.stat_add("fusions")
 	a.powers.rpc_fx.rpc(&"fusion_vfx", (a.global_position + b.global_position) * 0.5 + Vector3.UP, Vector3(a.color_index, b.color_index, 0))
 	a.powers.fusion_begin.rpc(d.id, m["role_a"], b.peer_id, d.duration)
 	b.powers.fusion_begin.rpc(d.id, m["role_b"], a.peer_id, d.duration)

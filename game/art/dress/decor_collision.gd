@@ -26,7 +26,6 @@ const SHAPES: Dictionary = {
 	"display_case": {"surface": "concrete", "boxes": [[Vector3(0, 0.95, 0), Vector3(1.28, 1.9, 1.28)]]},
 	"plinth": {"surface": "concrete", "boxes": [[Vector3(0, 0.55, 0), Vector3(1.1, 1.1, 1.1)]]},
 	"stanchion": {"surface": "metal", "boxes": [[Vector3(0, 0.52, 0), Vector3(0.5, 1.04, 0.5)]]},
-	"column": {"surface": "concrete", "boxes": [[Vector3(0, 2.75, 0), Vector3(0.62, 5.5, 0.62)]]},
 	"potted_plant": {"surface": "concrete", "boxes": [[Vector3(0, 0.45, 0), Vector3(0.7, 0.9, 0.7)]]},
 }
 
