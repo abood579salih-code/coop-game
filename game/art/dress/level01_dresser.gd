@@ -4,6 +4,8 @@ extends RefCounted
 ## roof clutter, skyline. All positions derive from the level's own metadata (room zones, markers, gates).
 
 
+const Details = preload("res://art/dress/museum_details.gd")
+
 static var batch: PropBatcher ## shadow-casting decor (cars, statues)
 static var batch_ns: PropBatcher ## small decor without shadows
 
@@ -169,30 +171,31 @@ static func _facade(world: Node3D, root: Node3D) -> void:
 	mi.visibility_range_end = 140.0
 	root.add_child(mi)
 	# entrance
-	var front: MeshInstance3D = PropFactory.instance("museum_front", 10, 0.0)
+	var front := (load("res://assets/models/env/museum_portico/museum_portico.glb") as PackedScene).instantiate() as Node3D
 	front.name = "MuseumFront"
 	front.position = Vector3(67.0, 0, 40.0)
 	root.add_child(front)
+	Details.entrance(root)
 	var title: Label3D = Label3D.new()
 	title.text = "THE COLLECTOR"
 	title.font_size = 160
-	title.pixel_size = 0.0065
+	title.pixel_size = 0.0037
 	title.modulate = Color("f5b800")
 	title.outline_modulate = Color("5a3a00")
-	title.outline_size = 26
+	title.outline_size = 8
 	title.shaded = false
-	title.position = Vector3(67.0, 5.62, 40.58)
+	title.position = Vector3(67.0, 5.91, 43.22)
 	title.visibility_range_end = 120.0
 	root.add_child(title)
 	var sub: Label3D = Label3D.new()
 	sub.text = "MUSEUM OF BORROWED GLORY"
 	sub.font_size = 72
-	sub.pixel_size = 0.0065
+	sub.pixel_size = 0.0026
 	sub.modulate = Color("f4e9c9")
 	sub.outline_size = 12
 	sub.outline_modulate = Color("1a1008")
 	sub.shaded = false
-	sub.position = Vector3(67.0, 4.78, 40.12)
+	sub.position = Vector3(67.0, 4.55, 40.48)
 	sub.visibility_range_end = 70.0
 	root.add_child(sub)
 
@@ -333,7 +336,12 @@ static func _museum(world: Node3D, root: Node3D) -> void:
 	var sc: Vector3 = Vector3(40.0, 0, 24.0)
 	# The Collector's colossus (variant 1 = full size) replaces the gameplay statue's boxes visually: the six bodies keep
 	# their collision and group, only their meshes are hidden. Nothing in the game shows or hides them.
-	_place(m, "statue", 1, sc, 0.0)
+	if DecorCollision.visuals:
+		var colossus := (load("res://assets/models/env/collector_statue/collector_statue.glb") as PackedScene).instantiate() as Node3D
+		colossus.position = sc
+		m.add_child(colossus)
+		Details.vault(m)
+		Details.lobby(m)
 	for sb: Node in world.get_tree().get_nodes_in_group("statue") if DecorCollision.visuals else []:
 		if sb is StaticBody3D and world.is_ancestor_of(sb):
 			for sm: Node in sb.get_children():
