@@ -14,7 +14,7 @@ Everything goes through `Sfx` (`core/sfx.gd`), which forwards to the `AudioDirec
 
 ## Already working with no other change
 
-- **Adaptive music.** `Game._pick_music()` already calls `Sfx.music()`. Stealth starts muffled (5 kHz low-pass) and opens up +2 dB as guards get suspicious. Chase cuts in within 0.5 s, and stealth picks up where it paused once the chase ends. In the getaway with under 20 s left, the chase runs 6% faster. Alarms, stingers and fusions duck the music, which then swells back.
+- **Adaptive music.** `Game._pick_music()` already calls `Sfx.music()`. Stealth starts softened (8 kHz low-pass) and opens up +2 dB as guards get suspicious. Chase cuts in within 0.5 s, and stealth picks up where it paused once the chase ends. In the getaway with under 20 s left, the chase runs 6% faster. Alarms, stingers and fusions duck the music, which then swells back.
 - **Ambience.** Museum room tone + distant night city start when the heist starts (`level_01`, `slice`; other levels get a quieter room tone). They fade out on the menu.
 - **3D loops.** Every `LaserGrid` hums and every `VaultPrize` has a vault hum, both added automatically.
 - **Guards, in 3D at the guard.** You hear "huh?" / "hey!" voices, radio search chatter, an "all clear" when they give up, a radio click when a chase starts and **guard footsteps** (within 22 m). There's also a 2D "hm?" sting the moment any guard starts investigating.
@@ -40,7 +40,7 @@ Each line is optional and independent. Paste it where described.
 | `powers/laser_grid.gd` `_on_body_entered()` when it trips | `Sfx.play_at(&"laser_zap", body.global_position)` |
 | `world/lever.gd` `interact()` | `Sfx.play_at(&"lever", global_position)` |
 | `world/vault_prize.gd` `interact()` on grab | `Sfx.play(&"prize_grab")` |
-| the vault door, when it opens | `Sfx.play_at(&"vault_open", global_position)` |
+| the vault door, when it opens | `Sfx.play_at(&"vault_open", global_position)` (the keypad already does this; it also drops the stealth music, `AudioDirector.vault_opened()` for any other door) |
 | `world/escape_car.gd` when the car starts | `Sfx.play_at(&"car_start", global_position)` then `Sfx.emitter(self, &"car_loop")` |
 | `world/escape_zipline.gd` when a rider starts / stops | `Sfx.emitter(rider, &"zipline_loop")` / `Sfx.remove_emitter(rider, &"zipline_loop")` |
 | `world/collapse.gd` where a section falls (replaces `Sfx.play(&"collapse")`) | `Sfx.play_at(&"collapse", section.global_position)` |

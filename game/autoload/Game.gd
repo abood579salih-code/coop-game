@@ -33,7 +33,8 @@ func _pick_music() -> void:
 	if phase == Phase.WON or phase == Phase.LOST:
 		Sfx.music(&"")
 	else:
-		Sfx.music(&"chase" if alarm_level >= 1 or phase == Phase.GETAWAY else &"stealth")
+		# Alarm 1 stays on the stealth stems (suspicion layer); the chase track is for lockdown (alarm 2) and the getaway.
+		Sfx.music(&"chase" if alarm_level >= 2 or phase == Phase.GETAWAY else &"stealth")
 
 
 func phase_name(p: Phase = phase) -> String:
