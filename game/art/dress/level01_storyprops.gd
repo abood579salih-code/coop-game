@@ -58,6 +58,7 @@ static func apply_interior(world: Node3D, m: Node3D, batch_ns: PropBatcher) -> v
 	Level01StoryMezzanine.build(holder)
 	Level01StoryVault.build(holder)
 	Level01StoryTerrace.build(holder)
+	Level01StoryText.build_interior(holder)
 	if DecorCollision.visuals:
 		print("[art] story props (interior): %d placed, %d labels, %d skipped for clearance" % [placed, label_count, dropped.size()])
 		if Cli.has("story-verbose"):
@@ -76,6 +77,7 @@ static func apply_street(world: Node3D, root: Node3D, batch_ns: PropBatcher) -> 
 	holder.add_child(labels)
 	Level01StoryStreet.build(holder)
 	Level01StoryRoof.build(holder)
+	Level01StoryText.build_outdoor()
 	print("[art] story props (street + roof): %d placed in total, %d labels, %d skipped" % [placed, label_count, dropped.size()])
 	if Cli.has("story-verbose"):
 		print("[art] skipped: ", ", ".join(dropped))
