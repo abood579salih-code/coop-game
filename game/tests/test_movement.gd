@@ -161,13 +161,13 @@ func _feel_targets(t: MovementTuning) -> void:
 	var tt: float = t.walk_speed / t.ground_accel
 	check(tt >= 0.18 and tt <= 0.22, "time to jog speed %.3f s in 0.18..0.22" % tt)
 	var ts: float = (t.sprint_speed - t.walk_speed) / t.sprint_accel
-	check(absf(ts - 0.35) < 0.02, "jog to sprint %.3f s is 0.35" % ts)
+	check(absf(ts - 0.1875) < 0.02, "jog to sprint %.3f s is 0.19" % ts)
 	var td: float = t.walk_speed / t.ground_decel
 	check(td >= 0.16 and td <= 0.20, "stop from jog %.3f s in 0.16..0.20" % td)
 	var tr: float = 2.0 * t.walk_speed / (t.ground_accel * t.turn_accel_mult)
 	check(absf(tr - 0.25) < 0.04, "reverse pivot %.3f s about 0.25" % tr)
 	check(t.turn_rate == 10.0 and t.lean_max == 0.2, "turn rate 10 rad/s, lean max 0.2")
-	check(t.cam_follow_h == 12.0 and t.cam_follow_v == 8.0 and t.cam_fov == 70.0 and t.cam_sprint_fov == 9.0, "camera follow 12/8, FOV 70 + 9")
+	check(t.cam_follow_h == 12.0 and t.cam_follow_v == 8.0 and t.cam_fov == 70.0 and t.cam_sprint_fov == 10.0 and t.cam_fov_in == 0.18 and t.cam_fov_out == 0.40, "camera follow 12/8, FOV 70 + 10, in 0.18 out 0.40")
 
 
 func _gait(t: MovementTuning) -> void:

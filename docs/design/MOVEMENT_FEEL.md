@@ -27,15 +27,15 @@ Pure math is covered by `game/tests/test_camera_clip.gd`.
 | `crouch_speed` | 2.5 m/s | |
 | `ground_accel` | 26.0 | 0 to jog about 0.19 s. |
 | `ground_decel` | 28.0 | Jog to stop about 0.18 s. |
-| `sprint_accel` | 8.6 | Jog to sprint about 0.35 s. |
+| `sprint_accel` | 16.0 | Jog to sprint about 0.19 s. |
 | `turn_accel_mult` | 1.5 | Reversal about 0.26 s. |
 | `turn_rate` | 10.0 rad/s | Facing smoothing. |
 | `coyote_time` | 0.08 s | About 5 frames at 60 Hz. |
 | `jump_buffer` | 0.12 s | |
-| `air_accel` / `air_decel` | 35.0 / 6.0 | Momentum kept in the air. |
+| `air_accel` / `air_decel` | 16.0 / 6.0 | Momentum kept in the air. |
 | `jump_velocity` / `gravity` | 9.0 / 26.0 | Fall gravity x1.4, cut-jump x2.2, apex x0.65. |
 | `cam_follow_h` / `cam_follow_v` | 12.0 / 8.0 per s | Follow lag. |
-| `cam_fov` / `cam_sprint_fov` | 70 / +9 | FOV kick eased in 0.35 s, out 0.5 s. |
+| `cam_fov` / `cam_sprint_fov` | 70 / +10 | FOV kick eased in 0.18 s, out 0.40 s. |
 | `cam_sprint_arm` | +0.4 m | Extra distance at full sprint. |
 
 ## Locomotion tuning pass (old / new / why)
@@ -48,6 +48,17 @@ Pure math is covered by `game/tests/test_camera_clip.gd`.
 | `cam_sprint_fov` | +8 | +9 | Within the 8 to 10 kick asked for. |
 | `ground_accel` / `ground_decel` | 26 / 28 | unchanged | Already 0.19 s to jog and decel >= accel (0.18 s stop), so no ice slide. |
 | `run_rate_min` / `run_rate_max` | 0.3 / 1.5 | 0.6 / 1.4 | The fallback `run` clip plays at speed / `run_clip_speed` (5.5), clamped to 0.6..1.4 (`feel/gait.gd`). Cross-fade stays `xfade_loco` 0.2 s. |
+
+## Director pass (old / new / why)
+
+| Value | Old | New | Why |
+|---|---|---|---|
+| `sprint_accel` | 8.6 | 16.0 | DIRECTOR_PLAN 1.3: 5 to 8 m/s in 0.19 s so sprint reads as an instant payoff. |
+| `cam_sprint_fov` | +9 | +10 | Director target. |
+| `cam_fov_in` / `cam_fov_out` | 0.35 / 0.5 s | 0.18 / 0.40 s | Kick lands with the speed ramp; release stays slower than the attack. |
+| `air_accel` | 35.0 | 16.0 | Less mid-air steering snap; `air_decel` 6.0 unchanged. |
+| Camera `h_offset` / `shoulder` | 0.7 | 0.55 | Player sits closer to screen centre (player.tscn Camera, player_camera.gd). |
+| `cam_bob_walk` / `cam_bob_sprint` | 0.012 / 0.032 | 0.004 / 0.0107 | One third: the bounce belongs to the character, not the camera. |
 
 Speed lines: `PlayerFeel.sprint_intensity_changed(k)` already exists for the HUD and DustFx puffs run while sprinting, so no new vfx was added. Landing squash already exists in `PlayerFeel._process` (a spring on the crew node scale, impulse scaled by fall speed, capped by `land_squash_max` 0.22); the collider is untouched.
 

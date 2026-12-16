@@ -82,7 +82,7 @@ shape = SubResource("arm_shape")
 spring_length = 3.2
 
 [node name="Camera" type="Camera3D" parent="CameraRig/Arm"]
-h_offset = 0.7
+h_offset = 0.55
 fov = 80.0
 
 [node name="MoveSync" type="MultiplayerSynchronizer" parent="."]

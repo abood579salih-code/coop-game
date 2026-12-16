@@ -21,7 +21,7 @@ const RELEASE_RATE: float = 4.0 ## slow: never pop back out
 const HEAD_FRAC: float = 0.875 ## head height as a fraction of HEIGHT (1.4 m)
 
 @export var zoom: float = 1.0 ## Grow > 1, Shrink < 1
-@export var shoulder: float = 0.7 ## camera h_offset: how far the player sits left of screen centre
+@export var shoulder: float = 0.55 ## camera h_offset: how far the player sits left of screen centre
 
 @onready var _arm: SpringArm3D = $Arm
 @onready var _cam: Camera3D = $Arm/Camera
