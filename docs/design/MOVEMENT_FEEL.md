@@ -24,7 +24,7 @@ Pure math is covered by `game/tests/test_camera_clip.gd`.
 |---|---|---|
 | `walk_speed` | 5.0 m/s | The "jog". |
 | `sprint_speed` | 8.0 m/s | |
-| `crouch_speed` | 2.5 m/s | |
+| `crouch_speed` | 1.2 m/s | Was 2.5; lets the real `crouch_walk` clip play at every crouch speed. |
 | `ground_accel` | 26.0 | 0 to jog about 0.19 s. |
 | `ground_decel` | 28.0 | Jog to stop about 0.18 s. |
 | `sprint_accel` | 16.0 | Jog to sprint about 0.19 s. |
@@ -97,19 +97,33 @@ Source: Universal Animation Library 1 and 2 Standard by Quaternius, CC0 1.0, tak
 
 | Clip | UAL source | Loop | Length | Authored speed (showoff / heavy / menace / professional, m/s) | When |
 |---|---|---|---|---|---|
-| `walk` | Walk | yes | 1.33 s | 0.83 / 0.87 / 0.75 / 0.85 | 0.3 m/s up to sqrt(walk x jog), about 2.1 m/s; rate up to `walk_rate_max` 1.8 |
-| `jog` | Jog_Fwd | yes | 0.93 s | 5.10 / 5.28 / 4.44 / 5.16 | between the splits (the 5 m/s "walk_speed" plays at rate about 1.0) |
+| `walk` | Walk | yes | 1.33 s | 0.83 / 0.87 / 0.75 / 0.85 | 0.3 m/s up to the walk/jog split (2.1 to 2.5 m/s, below); rate up to `walk_rate_max` 2.4 |
+| `jog` | Jog_Fwd | yes | 0.93 s | 5.10 / 5.28 / 4.44 / 5.16 | between the splits, rate down to `jog_rate_min` 0.55 (the 5 m/s "walk_speed" plays at rate about 1.0) |
 | `sprint` | Sprint | yes | 0.67 s | 7.14 / 7.39 / 6.22 / 7.22 (jog stride per cycle; the clip's stance cannot be measured) | above sqrt(jog x sprint), about 6 m/s |
 | `crouch_idle` | Crouch_Idle | yes | 2.93 s | - | crouched, below 0.3 m/s |
-| `crouch_walk` | Crouch_Fwd | yes | 2.00 s | 0.46 / 0.41 / 0.32 / 0.41 | crouched while rate <= `crouch_rate_max` 2.2 (about 1 m/s); faster crouching (crouch_speed 2.5) keeps `run` + procedural crouch |
+| `crouch_walk` | Crouch_Fwd | yes | 2.00 s | 0.46 / 0.41 / 0.32 / 0.41 | crouched, any speed up to 0.5 m/s past what `crouch_rate_max` 3.4 covers; `crouch_speed` 1.2 plays at rate 2.61 / 2.93 / 3.40 (clamped) / 2.93; `run` + procedural crouch only without the clip or when a crouch starts at sprint speed |
 | `jump_start` | Jump_Start 0.07-0.80 s | no | 0.73 s | - | airborne, rising faster than 1 m/s |
 | `fall` | Jump (air loop) | yes | 2.50 s | - | airborne otherwise |
 | `land_hard` | Jump_Land 0-0.9 s | no | 0.90 s | - | landing after more than `land_clip_air_time` 0.75 s in the air below 3 m/s (cancelled above 2.5 m/s); shorter landings keep the procedural knee bend |
 | `slide` | Slide (UAL2) | yes | 2.00 s | - | while sliding; PlayerFeel's 0.45 rad slide tilt is off when this clip exists |
 
-Rate = speed / authored speed, clamped `rate_min` 0.7 .. `rate_max` 1.4 (walk 1.8, crouch_walk 2.2), 0.3 m/s hysteresis on every split, `xfade_loco` 0.2 s between ground clips (`xfade_air` 0.1 s into air clips), gait phase carried between cyclic clips. On these clips CrewPose keeps the lean, turn lead, head counter, landing/push-off hip drop with leg IK and arm-raise; it drops the run-clip fixes (stride shortening, arm tuck, elbow pump, run bob, pelvis sway, shoulder counter) and keeps 85 percent of the arm swing capped at 45 degrees (was 62 percent / 34 for `run`) for the shoulder cap. While a crouch clip plays, PlayerFeel's crouch hip drop and torso bend fade out over 0.2 s; during `land_hard` its landing drop and torso bend are removed. `Player.crouching` is replicated (move_cfg, on change; NetGuard PROTOCOL 5) so remote peers pick the crouch clips.
+Rate = speed / authored speed, clamped `rate_min` 0.7 .. `rate_max` 1.4 (walk up to 2.4, jog from 0.55, crouch_walk up to 3.4), 0.3 m/s hysteresis on every split (none on the first pick), `xfade_loco` 0.2 s between ground clips, `xfade_walk_jog` 0.3 s for walk <-> jog (`xfade_air` 0.1 s into air clips), gait phase carried between cyclic clips. On these clips CrewPose keeps the lean, turn lead, head counter, landing/push-off hip drop with leg IK and arm-raise; it drops the run-clip fixes (stride shortening, arm tuck, elbow pump, run bob, pelvis sway, shoulder counter) and keeps 85 percent of the arm swing capped at 45 degrees (was 62 percent / 34 for `run`) for the shoulder cap. While a crouch clip plays, PlayerFeel's crouch hip drop and torso bend fade out over 0.2 s; during `land_hard` its landing drop and torso bend are removed. `Player.crouching` is replicated (move_cfg, on change; NetGuard PROTOCOL 5) so remote peers pick the crouch clips.
 
-Known gaps: between about 1.5 and 3.6 m/s neither walk nor jog can match the ground speed within its rate range (the player only passes through it while accelerating); crouch_speed 2.5 m/s is beyond the UAL crouch walk, so fast crouching uses the old run + procedural crouch (lowering crouch_speed to about 1 m/s would let the clip play everywhere). Not verified in live play.
+Walk/jog hand-over (foot slide, `Gait.pick_ground`, `Gait.walk_jog_split`): walk plays to 2.4x its authored speed, jog from 0.55x, and the switch sits at the geometric mean of those two ground speeds so both clips are off by the same relative amount there. Foot slide = rate x authored / ground speed - 1 (computed from the real functions with the measured per-hero speeds; `run`-free, no library fallback assumed):
+
+| m/s | showoff | heavy | menace | professional |
+|---|---|---|---|---|
+| split | 2.36 | 2.46 | 2.10 | 2.41 |
+| 1.0 | walk r1.20, 0% | walk r1.15, 0% | walk r1.33, 0% | walk r1.18, 0% |
+| 1.5 | walk r1.81, 0% | walk r1.72, 0% | walk r2.00, 0% | walk r1.76, 0% |
+| 2.0 | walk r2.40, 0% | walk r2.30, 0% | walk r2.40, -10% | walk r2.35, 0% |
+| 2.5 | jog r0.55, +12% | jog r0.55, +16% | jog r0.56, 0% | jog r0.55, +14% |
+| 3.0 | jog r0.59, 0% | jog r0.57, 0% | jog r0.68, 0% | jog r0.58, 0% |
+| 3.5 | jog r0.69, 0% | jog r0.66, 0% | jog r0.79, 0% | jog r0.68, 0% |
+| 4.0 | jog r0.78, 0% | jog r0.76, 0% | jog r0.90, 0% | jog r0.78, 0% |
+| crouch 1.2 | crouch_walk r2.61, 0% | r2.93, 0% | r3.40, -9% | r2.93, 0% |
+
+Worst case 16 percent just past the split (before: no clip could reach 1.5 to 3.6 m/s, up to 40 percent). Walk at 2.4x is a 0.55 s cycle and jog at 0.55x a 1.7 s cycle, so the hand-over is also blended for 0.3 s. Not verified in live play: that walk and jog share foot-contact phase (the gait phase is carried over by normalised time), and how the 2.4x walk and 3x crouch look. Guards: `GuardPerception` hears raw ground speed (silent below `walk_noise_speed` 1.0, so crouching at 1.2 is still heard at the walking radius; a shrunk hero crouching below 1.0 is now silent), no code reads `crouch_speed`.
 
 ## Sprint reasons
 

@@ -7,7 +7,7 @@ extends Resource
 @export_group("Ground")
 @export var walk_speed: float = 5.0 ## the "jog": normal movement speed (UX_DIRECTION section 5: 5.0)
 @export var sprint_speed: float = 8.0
-@export var crouch_speed: float = 2.5
+@export var crouch_speed: float = 1.2 ## the UAL crouch walk (0.3 to 0.5 m/s authored) plays at 2.6x to 3.8x here; 1.4 would be 3.0x to 4.4x
 @export var ground_accel: float = 26.0 ## 0 to jog in about 0.19 s (target 0.18 to 0.22)
 @export var ground_decel: float = 28.0 ## jog to stop in about 0.18 s (target 0.16 to 0.20)
 @export var sprint_accel: float = 16.0 ## acceleration above jog speed: jog to sprint in about 0.19 s (director plan 1.3)
@@ -90,8 +90,10 @@ extends Resource
 @export var idle_speed: float = 0.3 ## below this ground speed the idle clip plays
 @export var rate_min: float = 0.7
 @export var rate_max: float = 1.4
-@export var walk_rate_max: float = 1.8 ## the UAL walk is slow (0.83 m/s): allow a brisker walk before the jog takes over
-@export var crouch_rate_max: float = 2.2 ## crouch_walk up to about 1 m/s; faster crouching uses `run` + procedural crouch
+@export var walk_rate_max: float = 2.4 ## the UAL walk is slow (0.83 m/s): up to 2.0 m/s before the jog takes over
+@export var jog_rate_min: float = 0.55 ## the jog plays down to 55 percent speed (2.4 to 2.8 m/s) so it meets the walk's top speed
+@export var xfade_walk_jog: float = 0.3 ## longer blend at the walk <-> jog hand-over
+@export var crouch_rate_max: float = 3.4 ## crouch_walk at crouch_speed 1.2 needs 2.6x (showoff) to 3.75x (menace)
 @export var run_rate_min: float = 0.6 ## the fallback `run` stands in for walk (slow) and sprint (fast): speed / run_clip_speed clamped to 0.6..1.4
 @export var run_rate_max: float = 1.4
 @export var xfade_loco: float = 0.2
