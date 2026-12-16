@@ -163,12 +163,12 @@ func on_level_ready() -> void:
 	if state == State.LOADING:
 		_loaded = true
 		_level_ready_sig.emit()
+		if Net.is_online and not Net.is_host() and multiplayer.get_peers().has(1): # only the lobby handshake needs the ack
+			_rpc_loaded.rpc_id(1)
 	elif state != State.IN_GAME:
 		# level entered without the flow (--host / --join command line, rejoin after a drop): just get out of the way
 		_set_screen(null)
 		_set_state(State.IN_GAME)
-	if Net.is_online and not Net.is_host():
-		_rpc_loaded.rpc_id(1)
 
 
 func show_results(summary: RunSummary) -> void:
