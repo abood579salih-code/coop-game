@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #74)
 
 # 013: Level 2 and Level 3 hero props
 
@@ -13,7 +13,7 @@ Read first: `docs/MASTER_PROMPT.md`, `docs/CLAUDE_STATUS.md`, `docs/design/VISIO
 **Output paths:** `game/assets/models/level_02_props/*.glb`, `game/assets/models/level_03_props/*.glb`, `tools/blender/make_level23_props.py`, a preview.png in each folder.
 
 **Acceptance checklist**
-- [ ] Every prop listed in the level docs as a set piece has a model; each is within budget.
-- [ ] Only the output paths above were changed.
-- [ ] Branch `gpt/013-level23-props`, draft PR into `claude/project-thread-ruot4w`.
-- [ ] `Status: DONE` set, and `gpt-tasks/done/013.md` written (under 15 lines, with the PR number).
+- [x] Every prop listed in the level docs as a set piece has a model; each is within budget.
+- [x] Only the output paths above were changed.
+- [x] Branch `gpt/013-level23-props`, draft PR into `claude/project-thread-ruot4w`.
+- [x] `Status: DONE` set, and `gpt-tasks/done/013.md` written (under 15 lines, with the PR number).
