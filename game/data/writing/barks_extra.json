@@ -1,0 +1,362 @@
+[
+  {
+    "id": "guard_extra_001",
+    "variant": "patrol",
+    "mood": "idle",
+    "text": "Left turn, right turn, little squeak. That's my round."
+  },
+  {
+    "id": "guard_extra_002",
+    "variant": "patrol",
+    "mood": "idle",
+    "text": "I know every tile here. This one's new."
+  },
+  {
+    "id": "guard_extra_003",
+    "variant": "patrol",
+    "mood": "idle",
+    "text": "One more lap and I unlock lunch."
+  },
+  {
+    "id": "guard_extra_004",
+    "variant": "patrol",
+    "mood": "alert",
+    "text": "Someone's doing my route backwards!"
+  },
+  {
+    "id": "guard_extra_005",
+    "variant": "patrol",
+    "mood": "alert",
+    "text": "Those shoes aren't on the rota!"
+  },
+  {
+    "id": "guard_extra_006",
+    "variant": "patrol",
+    "mood": "search",
+    "text": "Check the corners. They've got two walls to hide behind."
+  },
+  {
+    "id": "guard_extra_007",
+    "variant": "patrol",
+    "mood": "search",
+    "text": "I can hear you trying to be quiet."
+  },
+  {
+    "id": "guard_extra_008",
+    "variant": "patrol",
+    "mood": "search",
+    "text": "Which way did the squeak go?"
+  },
+  {
+    "id": "guard_extra_009",
+    "variant": "patrol",
+    "mood": "lose-track",
+    "text": "I went round the block. They went through it."
+  },
+  {
+    "id": "guard_extra_010",
+    "variant": "patrol",
+    "mood": "lose-track",
+    "text": "Lost them at the bit I know by heart."
+  },
+  {
+    "id": "guard_extra_011",
+    "variant": "patrol",
+    "mood": "caught-player",
+    "text": "You're coming on my rounds. Keep up."
+  },
+  {
+    "id": "guard_extra_012",
+    "variant": "patrol",
+    "mood": "caught-player",
+    "text": "Got you! First stop, the little room with the bench."
+  },
+  {
+    "id": "guard_extra_013",
+    "variant": "heavy",
+    "mood": "idle",
+    "text": "I carried that bench in. Now I carry a grudge."
+  },
+  {
+    "id": "guard_extra_014",
+    "variant": "heavy",
+    "mood": "idle",
+    "text": "They gave me a folding chair. Optimists."
+  },
+  {
+    "id": "guard_extra_015",
+    "variant": "heavy",
+    "mood": "idle",
+    "text": "My lunch needs its own locker."
+  },
+  {
+    "id": "guard_extra_016",
+    "variant": "heavy",
+    "mood": "alert",
+    "text": "Heads up! I'm about to pick up speed!"
+  },
+  {
+    "id": "guard_extra_017",
+    "variant": "heavy",
+    "mood": "alert",
+    "text": "Someone just ducked behind my lunch!"
+  },
+  {
+    "id": "guard_extra_018",
+    "variant": "heavy",
+    "mood": "search",
+    "text": "Come on out. I bend at the knees now."
+  },
+  {
+    "id": "guard_extra_019",
+    "variant": "heavy",
+    "mood": "search",
+    "text": "I'll lift this end. You check underneath."
+  },
+  {
+    "id": "guard_extra_020",
+    "variant": "heavy",
+    "mood": "search",
+    "text": "Anyone hiding in here, mind your toes."
+  },
+  {
+    "id": "guard_extra_021",
+    "variant": "heavy",
+    "mood": "lose-track",
+    "text": "They took the stairs. Fair play."
+  },
+  {
+    "id": "guard_extra_022",
+    "variant": "heavy",
+    "mood": "lose-track",
+    "text": "By the time I stopped, they'd left."
+  },
+  {
+    "id": "guard_extra_023",
+    "variant": "heavy",
+    "mood": "caught-player",
+    "text": "Caught you! You weigh less than my sandwich bag."
+  },
+  {
+    "id": "guard_extra_024",
+    "variant": "heavy",
+    "mood": "caught-player",
+    "text": "Easy there. I've got a good grip and a bad back."
+  },
+  {
+    "id": "guard_extra_025",
+    "variant": "camera_tech",
+    "mood": "idle",
+    "text": "Camera six is watching camera five again."
+  },
+  {
+    "id": "guard_extra_026",
+    "variant": "camera_tech",
+    "mood": "idle",
+    "text": "I taped over the wedding. Excellent footage of a door."
+  },
+  {
+    "id": "guard_extra_027",
+    "variant": "camera_tech",
+    "mood": "idle",
+    "text": "Still waiting for the little red light to blink."
+  },
+  {
+    "id": "guard_extra_028",
+    "variant": "camera_tech",
+    "mood": "alert",
+    "text": "That's a live feed! I thought it was a rerun!"
+  },
+  {
+    "id": "guard_extra_029",
+    "variant": "camera_tech",
+    "mood": "alert",
+    "text": "Zoom in! No, that's my sleeve!"
+  },
+  {
+    "id": "guard_extra_030",
+    "variant": "camera_tech",
+    "mood": "search",
+    "text": "Rewind three seconds. Where'd the hat go?"
+  },
+  {
+    "id": "guard_extra_031",
+    "variant": "camera_tech",
+    "mood": "search",
+    "text": "Wave if you can see the lens."
+  },
+  {
+    "id": "guard_extra_032",
+    "variant": "camera_tech",
+    "mood": "search",
+    "text": "I'm checking the blind spot. By hand."
+  },
+  {
+    "id": "guard_extra_033",
+    "variant": "camera_tech",
+    "mood": "lose-track",
+    "text": "I followed the cursor instead."
+  },
+  {
+    "id": "guard_extra_034",
+    "variant": "camera_tech",
+    "mood": "lose-track",
+    "text": "All I've got is a lovely still of an elbow."
+  },
+  {
+    "id": "guard_extra_035",
+    "variant": "camera_tech",
+    "mood": "caught-player",
+    "text": "Hold that pose. I need a thumbnail."
+  },
+  {
+    "id": "guard_extra_036",
+    "variant": "camera_tech",
+    "mood": "caught-player",
+    "text": "Got you in focus AND in custody!"
+  },
+  {
+    "id": "guard_extra_037",
+    "variant": "dog_handler",
+    "mood": "idle",
+    "text": "He's on his break. I'm holding both ends of the lead."
+  },
+  {
+    "id": "guard_extra_038",
+    "variant": "dog_handler",
+    "mood": "idle",
+    "text": "Sit. Stay. Sorry, just practising."
+  },
+  {
+    "id": "guard_extra_039",
+    "variant": "dog_handler",
+    "mood": "idle",
+    "text": "He's employee of the month. I made the frame."
+  },
+  {
+    "id": "guard_extra_040",
+    "variant": "dog_handler",
+    "mood": "alert",
+    "text": "Both ears up! That's our siren!"
+  },
+  {
+    "id": "guard_extra_041",
+    "variant": "dog_handler",
+    "mood": "alert",
+    "text": "He dropped his biscuit. This is serious."
+  },
+  {
+    "id": "guard_extra_042",
+    "variant": "dog_handler",
+    "mood": "search",
+    "text": "Find the cape, pal. Leave the scarf."
+  },
+  {
+    "id": "guard_extra_043",
+    "variant": "dog_handler",
+    "mood": "search",
+    "text": "Give us a hint. Warm nose or cold?"
+  },
+  {
+    "id": "guard_extra_044",
+    "variant": "dog_handler",
+    "mood": "search",
+    "text": "We've sniffed this corner twice. What's the attraction?"
+  },
+  {
+    "id": "guard_extra_045",
+    "variant": "dog_handler",
+    "mood": "lose-track",
+    "text": "He's found a friend. We've lost a suspect."
+  },
+  {
+    "id": "guard_extra_046",
+    "variant": "dog_handler",
+    "mood": "lose-track",
+    "text": "Trail ends here. So does his attention span."
+  },
+  {
+    "id": "guard_extra_047",
+    "variant": "dog_handler",
+    "mood": "caught-player",
+    "text": "Good boy! Let go of the shoelace now."
+  },
+  {
+    "id": "guard_extra_048",
+    "variant": "dog_handler",
+    "mood": "caught-player",
+    "text": "That's a catch! We split the credit sixty-forty."
+  },
+  {
+    "id": "guard_extra_049",
+    "variant": "night_manager",
+    "mood": "idle",
+    "text": "I put myself down for a surprise inspection."
+  },
+  {
+    "id": "guard_extra_050",
+    "variant": "night_manager",
+    "mood": "idle",
+    "text": "The night shift voted. We're keeping the moon."
+  },
+  {
+    "id": "guard_extra_051",
+    "variant": "night_manager",
+    "mood": "idle",
+    "text": "I can authorise a nap. In theory."
+  },
+  {
+    "id": "guard_extra_052",
+    "variant": "night_manager",
+    "mood": "alert",
+    "text": "Who's running indoors without a booking?"
+  },
+  {
+    "id": "guard_extra_053",
+    "variant": "night_manager",
+    "mood": "alert",
+    "text": "That's overtime with legs!"
+  },
+  {
+    "id": "guard_extra_054",
+    "variant": "night_manager",
+    "mood": "search",
+    "text": "Everyone check your area. Mine's under this desk."
+  },
+  {
+    "id": "guard_extra_055",
+    "variant": "night_manager",
+    "mood": "search",
+    "text": "I need a name to put on this search."
+  },
+  {
+    "id": "guard_extra_056",
+    "variant": "night_manager",
+    "mood": "search",
+    "text": "If you're hiding, please sign out when you leave."
+  },
+  {
+    "id": "guard_extra_057",
+    "variant": "night_manager",
+    "mood": "lose-track",
+    "text": "Wonderful. Now I have to unring the bell."
+  },
+  {
+    "id": "guard_extra_058",
+    "variant": "night_manager",
+    "mood": "lose-track",
+    "text": "I'll file that under briefly present."
+  },
+  {
+    "id": "guard_extra_059",
+    "variant": "night_manager",
+    "mood": "caught-player",
+    "text": "You're the first thing I've ticked off all night."
+  },
+  {
+    "id": "guard_extra_060",
+    "variant": "night_manager",
+    "mood": "caught-player",
+    "text": "Got you. Do you need a receipt?"
+  }
+]

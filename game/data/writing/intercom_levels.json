@@ -1,0 +1,502 @@
+[
+  {
+    "id": "pa_001",
+    "level": "level_01",
+    "text": "Welcome to the Atrium of Me. The statue will be accepting compliments all evening."
+  },
+  {
+    "id": "pa_002",
+    "level": "level_01",
+    "text": "Please refrain from climbing the statue. His hair took six weeks."
+  },
+  {
+    "id": "pa_003",
+    "level": "level_01",
+    "text": "The crown is part of the exhibit. Please stop checking the fit."
+  },
+  {
+    "id": "pa_004",
+    "level": "level_01",
+    "text": "Guests wishing to launch a friend should make other arrangements."
+  },
+  {
+    "id": "pa_005",
+    "level": "level_01",
+    "text": "The Hall of Borrowed Glory closes whenever Mr. Mint says so."
+  },
+  {
+    "id": "pa_006",
+    "level": "level_01",
+    "text": "Please keep your fingers off the glass. We have lovely fingerprints already."
+  },
+  {
+    "id": "pa_007",
+    "level": "level_01",
+    "text": "The Shrink exhibit is present. Please lean closer. Closer than that."
+  },
+  {
+    "id": "pa_008",
+    "level": "level_01",
+    "text": "The Stretch exhibit has been given a generously extended display case."
+  },
+  {
+    "id": "pa_009",
+    "level": "level_01",
+    "text": "A brass plaque may be read aloud. The staff would love to hear it again."
+  },
+  {
+    "id": "pa_010",
+    "level": "level_01",
+    "text": "Our audio guide is voiced by the gentleman in the atrium. All nine hours."
+  },
+  {
+    "id": "pa_011",
+    "level": "level_01",
+    "text": "The gift shop stocks mugs in one portrait and two sizes."
+  },
+  {
+    "id": "pa_012",
+    "level": "level_01",
+    "text": "Collector plush toys are washable. Please do not test this at the till."
+  },
+  {
+    "id": "pa_013",
+    "level": "level_01",
+    "text": "All gift shop returns will be entered in the permanent collection."
+  },
+  {
+    "id": "pa_014",
+    "level": "level_01",
+    "text": "A reminder that the velvet ropes are also very expensive to replace."
+  },
+  {
+    "id": "pa_015",
+    "level": "level_01",
+    "text": "Please do not shake the snow globe. That is a whole city in there."
+  },
+  {
+    "id": "pa_016",
+    "level": "level_01",
+    "text": "Our city model contains a model of this museum. Yes, it is wearing a hat."
+  },
+  {
+    "id": "pa_017",
+    "level": "level_01",
+    "text": "Please leave the crown where you found it, including the little gold knob."
+  },
+  {
+    "id": "pa_018",
+    "level": "level_01",
+    "text": "The mezzanine offers a splendid view of the statue's parting."
+  },
+  {
+    "id": "pa_019",
+    "level": "level_01",
+    "text": "For a closer look at the statue's shoes, please use the floor."
+  },
+  {
+    "id": "pa_020",
+    "level": "level_01",
+    "text": "The loading dock is receiving forty crates of glass cleaner tonight."
+  },
+  {
+    "id": "pa_021",
+    "level": "level_01",
+    "text": "Delivery drivers may follow the sound of the ice cream truck."
+  },
+  {
+    "id": "pa_022",
+    "level": "level_01",
+    "text": "Please do not request ice cream from the laundry van."
+  },
+  {
+    "id": "pa_023",
+    "level": "level_01",
+    "text": "Staff suits should be returned with all four limbs accounted for."
+  },
+  {
+    "id": "pa_024",
+    "level": "level_01",
+    "text": "The front desk can answer questions about the museum or tonight's cake."
+  },
+  {
+    "id": "pa_025",
+    "level": "level_01",
+    "text": "Our doorman apologizes for any interruption caused by his nose."
+  },
+  {
+    "id": "pa_026",
+    "level": "level_01",
+    "text": "Please do not prop the gallery door open with a souvenir mug."
+  },
+  {
+    "id": "pa_027",
+    "level": "level_01",
+    "text": "The security office asks that snacks be kept away from the monitors."
+  },
+  {
+    "id": "pa_028",
+    "level": "level_01",
+    "text": "A doughnut found on the floor is not covered by the staff meal plan."
+  },
+  {
+    "id": "pa_029",
+    "level": "level_01",
+    "text": "The Laser Hall is closed to guests without a staff keycard."
+  },
+  {
+    "id": "pa_030",
+    "level": "level_01",
+    "text": "Please do not set off the lasers to see if they are decorative."
+  },
+  {
+    "id": "pa_031",
+    "level": "level_01",
+    "text": "The vault keypad is polished hourly. Kindly use a clean finger."
+  },
+  {
+    "id": "pa_032",
+    "level": "level_01",
+    "text": "The vault door is standard size. Please plan your grandeur accordingly."
+  },
+  {
+    "id": "pa_033",
+    "level": "level_01",
+    "text": "Guests in the holding cells may request a pamphlet through the bars."
+  },
+  {
+    "id": "pa_034",
+    "level": "level_01",
+    "text": "The holding cells are not included in the guided tour."
+  },
+  {
+    "id": "pa_035",
+    "level": "level_01",
+    "text": "Please leave the terrace railing free of coats and dangling relatives."
+  },
+  {
+    "id": "pa_036",
+    "level": "level_01",
+    "text": "The roof hatch is reserved for maintenance and exceptionally nosy pigeons."
+  },
+  {
+    "id": "pa_037",
+    "level": "level_01",
+    "text": "In the event of a siren, please proceed calmly past the gift shop."
+  },
+  {
+    "id": "pa_038",
+    "level": "level_01",
+    "text": "The gift shop will remain open until the shelves have other plans."
+  },
+  {
+    "id": "pa_039",
+    "level": "level_01",
+    "text": "Please do not use the statue as a ramp. It was commissioned upright."
+  },
+  {
+    "id": "pa_040",
+    "level": "level_01",
+    "text": "Mr. Mint thanks you for visiting. He recommends you come back with friends."
+  },
+  {
+    "id": "pa_041",
+    "level": "level_02",
+    "text": "The Slow Parlour wishes you a leisurely half good morning."
+  },
+  {
+    "id": "pa_042",
+    "level": "level_02",
+    "text": "Please refrain from thawing the ballroom guests without warning."
+  },
+  {
+    "id": "pa_043",
+    "level": "level_02",
+    "text": "Madame's gala entrance will be prompt. Her exit is still being timed."
+  },
+  {
+    "id": "pa_044",
+    "level": "level_02",
+    "text": "The Sprint Hall clock has already finished this announcement twice."
+  },
+  {
+    "id": "pa_045",
+    "level": "level_02",
+    "text": "All clocks are correct within their respective rooms."
+  },
+  {
+    "id": "pa_046",
+    "level": "level_02",
+    "text": "Please carry the mantle clocks upright and the gossip discreetly."
+  },
+  {
+    "id": "pa_047",
+    "level": "level_02",
+    "text": "Frank will finish his sentence when someone opens the door."
+  },
+  {
+    "id": "pa_048",
+    "level": "level_02",
+    "text": "The champagne tower remains midair pending further notice."
+  },
+  {
+    "id": "pa_049",
+    "level": "level_02",
+    "text": "Hank's yawn is scheduled to end shortly after tea."
+  },
+  {
+    "id": "pa_050",
+    "level": "level_02",
+    "text": "Sue reminds visitors that walking is permitted in the Sprint Hall."
+  },
+  {
+    "id": "pa_051",
+    "level": "level_02",
+    "text": "The ballroom is available for events of indefinite duration."
+  },
+  {
+    "id": "pa_052",
+    "level": "level_02",
+    "text": "Please consult the Grand Hall television for the actual situation."
+  },
+  {
+    "id": "pa_053",
+    "level": "level_02",
+    "text": "The bakery hoist is for sacks and discreetly dressed visitors."
+  },
+  {
+    "id": "pa_054",
+    "level": "level_02",
+    "text": "Our doorman accepts early arrivals with unusual enthusiasm."
+  },
+  {
+    "id": "pa_055",
+    "level": "level_02",
+    "text": "Tick and Tock share a watch but have separate opinions."
+  },
+  {
+    "id": "pa_056",
+    "level": "level_02",
+    "text": "The study cuckoo observes a strict thirty second schedule."
+  },
+  {
+    "id": "pa_057",
+    "level": "level_02",
+    "text": "Please let Snooze Sid sleep through the rest of this message."
+  },
+  {
+    "id": "pa_058",
+    "level": "level_02",
+    "text": "A donut has been approved as a temporary study visitor."
+  },
+  {
+    "id": "pa_059",
+    "level": "level_02",
+    "text": "The mail tube accepts parcels, including ambitious cake orders."
+  },
+  {
+    "id": "pa_060",
+    "level": "level_02",
+    "text": "Madame's dressmaker is standing by for news of the hem."
+  },
+  {
+    "id": "pa_061",
+    "level": "level_02",
+    "text": "Please stamp all parcels before sending refreshments to the gala."
+  },
+  {
+    "id": "pa_062",
+    "level": "level_02",
+    "text": "The Minute Hand requests that guests mind their ankles."
+  },
+  {
+    "id": "pa_063",
+    "level": "level_02",
+    "text": "Three clock chimes make a lovely code. Please note the order."
+  },
+  {
+    "id": "pa_064",
+    "level": "level_02",
+    "text": "The brass bob is a guest of every room it visits."
+  },
+  {
+    "id": "pa_065",
+    "level": "level_02",
+    "text": "For best results, park the bob when midnight draws near."
+  },
+  {
+    "id": "pa_066",
+    "level": "level_02",
+    "text": "The tower gears object to being held during office hours."
+  },
+  {
+    "id": "pa_067",
+    "level": "level_02",
+    "text": "Three brakes require three hands, or a very creative timetable."
+  },
+  {
+    "id": "pa_068",
+    "level": "level_02",
+    "text": "The Spare Minute has been gaining sand for some time."
+  },
+  {
+    "id": "pa_069",
+    "level": "level_02",
+    "text": "Madame appreciates compliments delivered in the correct mood."
+  },
+  {
+    "id": "pa_070",
+    "level": "level_02",
+    "text": "During the collapse, please proceed to your planted departure."
+  },
+  {
+    "id": "pa_071",
+    "level": "level_03",
+    "text": "Gerald is sleeping. Kindly keep your applause inside."
+  },
+  {
+    "id": "pa_072",
+    "level": "level_03",
+    "text": "The harbour rests on a very large employee."
+  },
+  {
+    "id": "pa_073",
+    "level": "level_03",
+    "text": "Please direct all rocking complaints to the harbour."
+  },
+  {
+    "id": "pa_074",
+    "level": "level_03",
+    "text": "The east bell is not a steering wheel."
+  },
+  {
+    "id": "pa_075",
+    "level": "level_03",
+    "text": "Ringing the east bell may steer us east."
+  },
+  {
+    "id": "pa_076",
+    "level": "level_03",
+    "text": "Loose crates have been advised to stay put."
+  },
+  {
+    "id": "pa_077",
+    "level": "level_03",
+    "text": "Loose crates have declined our advice."
+  },
+  {
+    "id": "pa_078",
+    "level": "level_03",
+    "text": "A quiet footstep is a gift to your colleagues."
+  },
+  {
+    "id": "pa_079",
+    "level": "level_03",
+    "text": "Harriet appreciates the sound of absolutely nothing."
+  },
+  {
+    "id": "pa_080",
+    "level": "level_03",
+    "text": "Boris has reserved the entire bunk for a nap."
+  },
+  {
+    "id": "pa_081",
+    "level": "level_03",
+    "text": "A rolling bunk remains a perfectly good bunk."
+  },
+  {
+    "id": "pa_082",
+    "level": "level_03",
+    "text": "Betty will inspect any unattended doughnuts."
+  },
+  {
+    "id": "pa_083",
+    "level": "level_03",
+    "text": "Biscuit is a crab with a very full schedule."
+  },
+  {
+    "id": "pa_084",
+    "level": "level_03",
+    "text": "Please do not confuse fish with spare tyres."
+  },
+  {
+    "id": "pa_085",
+    "level": "level_03",
+    "text": "Gerald's opinion of tyres is decidedly digestive."
+  },
+  {
+    "id": "pa_086",
+    "level": "level_03",
+    "text": "Clive has requested that all forms be completed."
+  },
+  {
+    "id": "pa_087",
+    "level": "level_03",
+    "text": "Clive is resting his teeth at his own request."
+  },
+  {
+    "id": "pa_088",
+    "level": "level_03",
+    "text": "The Dental Suite thanks you for minding the gate."
+  },
+  {
+    "id": "pa_089",
+    "level": "level_03",
+    "text": "Food must be served in the order on the menu."
+  },
+  {
+    "id": "pa_090",
+    "level": "level_03",
+    "text": "The menu is available upstairs for your convenience."
+  },
+  {
+    "id": "pa_091",
+    "level": "level_03",
+    "text": "The lullaby valves are accepting quiet requests."
+  },
+  {
+    "id": "pa_092",
+    "level": "level_03",
+    "text": "Please refrain from stomping to the lullaby."
+  },
+  {
+    "id": "pa_093",
+    "level": "level_03",
+    "text": "Our crane operator enjoys occasional naps."
+  },
+  {
+    "id": "pa_094",
+    "level": "level_03",
+    "text": "The tug is available by prior arrangement."
+  },
+  {
+    "id": "pa_095",
+    "level": "level_03",
+    "text": "The pearl is beach ball sized. Please hold tight."
+  },
+  {
+    "id": "pa_096",
+    "level": "level_03",
+    "text": "Released loot may rise beyond reach."
+  },
+  {
+    "id": "pa_097",
+    "level": "level_03",
+    "text": "The winch basket accommodates one treasure or Clive."
+  },
+  {
+    "id": "pa_098",
+    "level": "level_03",
+    "text": "Ceiling seating is available during gravity tests."
+  },
+  {
+    "id": "pa_099",
+    "level": "level_03",
+    "text": "The tug horn has only one song in its repertoire."
+  },
+  {
+    "id": "pa_100",
+    "level": "level_03",
+    "text": "Rising acid is digestion. Gerald thanks you for understanding."
+  }
+]
