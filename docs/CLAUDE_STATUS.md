@@ -75,7 +75,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 ## GPT/Codex work Claude knows about
 | Branch / PR | What | Claude's plan |
 |---|---|---|
-| `gpt/014-writing-extensions` (IN PROGRESS, codex) | 014 · Guard, intercom, tip and newspaper lines | Writing data only |
+| `gpt/014-writing-extensions` (DONE, PR #75) | 014 · Guard, intercom, tip and newspaper lines | Writing data only |
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/030-character-design-meshy-refs` (TODO, do next) | 030 · Design + Meshy reference images for all non-crew characters (guards, villains, NPCs); person uploads to Meshy | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |

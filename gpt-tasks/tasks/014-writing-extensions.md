@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #75)
 
 # 014: Comedy writing pack extensions
 
@@ -13,7 +13,7 @@ Read first: `docs/MASTER_PROMPT.md`, `docs/CLAUDE_STATUS.md`, `docs/design/VISIO
 **Output paths:** `game/data/writing/barks_extra.json`, `intercom_levels.json`, `tips.json`, `headlines_extra.json`, plus `game/data/writing/README.md` section describing schema (append only).
 
 **Acceptance checklist**
-- [ ] Valid JSON, counts met, spot-check 10 lines for tone and uniqueness.
-- [ ] Only the output paths above were changed.
-- [ ] Branch `gpt/014-writing-extensions`, draft PR into `claude/project-thread-ruot4w`.
-- [ ] `Status: DONE` set, and `gpt-tasks/done/014.md` written (under 15 lines, with the PR number).
+- [x] Valid JSON, counts met, spot-check 10 lines for tone and uniqueness.
+- [x] Only the output paths above were changed.
+- [x] Branch `gpt/014-writing-extensions`, draft PR into `claude/project-thread-ruot4w`.
+- [x] `Status: DONE` set, and `gpt-tasks/done/014.md` written (under 15 lines, with the PR number).
