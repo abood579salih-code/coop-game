@@ -75,7 +75,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 ## GPT/Codex work Claude knows about
 | Branch / PR | What | Claude's plan |
 |---|---|---|
-| `gpt/016-hero-polish` (IN PROGRESS, codex) | 016 · Standalone low-poly hero using the task 006 crew rig | No playable crew changes |
+| `gpt/016-hero-polish` (DONE, PR #77) | 016 · Standalone low-poly hero using the task 006 crew rig | No playable crew changes |
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/030-character-design-meshy-refs` (TODO, do next) | 030 · Design + Meshy reference images for all non-crew characters (guards, villains, NPCs); person uploads to Meshy | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |

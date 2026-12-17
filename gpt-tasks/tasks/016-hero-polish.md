@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #77)
 
 # 016: Hero model final polish
 
@@ -13,7 +13,7 @@ Read first: `docs/MASTER_PROMPT.md`, `docs/CLAUDE_STATUS.md`, `docs/design/VISIO
 **Output paths:** `game/assets/models/hero/hero_final.glb`, `tools/blender/polish_hero.py`, `game/assets/models/hero/preview_final.png` (4 colours).
 
 **Acceptance checklist**
-- [ ] Same bones as before, blend shapes present, under 5,000 tris, 4 colours in preview.
-- [ ] Only the output paths above were changed.
-- [ ] Branch `gpt/016-hero-polish`, draft PR into `claude/project-thread-ruot4w`.
-- [ ] `Status: DONE` set, and `gpt-tasks/done/016.md` written (under 15 lines, with the PR number).
+- [x] Same bones as before, blend shapes present, under 5,000 tris, 4 colours in preview.
+- [x] Only the output paths above were changed.
+- [x] Branch `gpt/016-hero-polish`, draft PR into `claude/project-thread-ruot4w`.
+- [x] `Status: DONE` set, and `gpt-tasks/done/016.md` written (under 15 lines, with the PR number).
