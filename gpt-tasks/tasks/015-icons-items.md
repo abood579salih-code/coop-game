@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #76)
 
 # 015: Item and power icons (second pack)
 
@@ -13,7 +13,7 @@ Read first: `docs/MASTER_PROMPT.md`, `docs/CLAUDE_STATUS.md`, `docs/design/VISIO
 **Output paths:** `game/assets/icons/items/*.png`, `game/assets/icons/items/atlas.png`, `game/assets/icons/items/ICONS.md` (name list).
 
 **Acceptance checklist**
-- [ ] 30 or more icons, consistent style, all legible at 48x48 on dark and light backgrounds.
-- [ ] Only the output paths above were changed.
-- [ ] Branch `gpt/015-icons-items`, draft PR into `claude/project-thread-ruot4w`.
-- [ ] `Status: DONE` set, and `gpt-tasks/done/015.md` written (under 15 lines, with the PR number).
+- [x] 30 or more icons, consistent style, all legible at 48x48 on dark and light backgrounds.
+- [x] Only the output paths above were changed.
+- [x] Branch `gpt/015-icons-items`, draft PR into `claude/project-thread-ruot4w`.
+- [x] `Status: DONE` set, and `gpt-tasks/done/015.md` written (under 15 lines, with the PR number).
