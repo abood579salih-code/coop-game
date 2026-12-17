@@ -1,4 +1,4 @@
-Status: TODO
+Status: IN PROGRESS (codex)
 
 # 015: Item and power icons (second pack)
 
