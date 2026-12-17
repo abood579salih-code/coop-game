@@ -158,3 +158,11 @@ Stills are in `screenshots/` (it has a `.gdignore`, so Godot does not import the
 - level_00 only has `van_arrival` and the flexible fusion anchors (no vault, collapse or getaway site was authored there); levels 02 and 03 have none (all five fall back to the isolated stage).
 - The batch-decor clumps (props merged into `Batch_*` chunks) only exist in windowed runs; the headless test cannot see them. Run the in-level test under xvfb too before a props change.
 - Never run on a GPU, so the frame rate is unmeasured.
+
+
+## Live co-op rules (from the PR #71 review)
+- Engine-wide slow motion is never applied online: `CineMoment` ignores `use_engine_time_scale` when `Net.is_online`. `CineHooks` also sets it false. Only the shot's own clock slows, so the host and other peers are not slowed.
+- Cinematics are local to the peer that triggers them: a cinematic must not move or freeze the shared simulation (alarm, collapse timer, guards). Only the local player's input is frozen (`rooted_left`) and restored in `finished`/`skip`.
+- High-five: play it only on a pair's FIRST discovery (Fusion Book entry not yet known), and only for the two fusing peers; repeats stay the normal in-game VFX so repeat fusions stay playable.
+- Each cue plays once per trigger: guard the hook with the trigger id. Skip is per peer; others finish normally.
+- Acceptance run for the integrator (four peers from the normal lobby): open the vault, trigger a new then a repeat fusion with a remote player; check once-only cues, sim speed, alarm/collapse state, HUD, camera and controls when one peer skips. Then re-run the anchor-clearance check (`level_cine --test --level=level_01 --cine=all`, headless and windowed) against the current museum geometry.

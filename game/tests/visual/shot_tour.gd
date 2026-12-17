@@ -41,6 +41,16 @@ func _run() -> void:
 		OS.kill(OS.get_process_id())
 		return
 	for s: Dictionary in shots:
+		if s.has("plant"): # {"plant": "car"}: plant that escape first (getaway marker review)
+			Game.set_planted_escape(String(s["plant"]))
+		if s.get("after_arrival", false): # first gameplay frame after the van arrival cinematic (hero hand-off check)
+			var hooks: CineHooks = CineHooks.new()
+			add_child(hooks)
+			hooks.play_van()
+			if hooks._current != null:
+				hooks._current.skip()
+			for i: int in 8:
+				await get_tree().process_frame
 		if s.get("player_view", false):
 			var vp_cam: Camera3D = get_viewport().get_camera_3d()
 			if vp_cam != null and vp_cam != cam:

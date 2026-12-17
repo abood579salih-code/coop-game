@@ -174,7 +174,7 @@ func seek(t: float) -> void:
 		(_events[_fired - 1][1] as Callable).call()
 	if playing:
 		var ts: float = _time_scale(clock)
-		if use_engine_time_scale:
+		if use_engine_time_scale and not _online_match():
 			_ts.set_scale(ts)
 		elif _tween != null:
 			_tween.set_speed_scale(ts)
@@ -333,3 +333,10 @@ func _time_scale(_t: float) -> float:
 
 func _on_finish() -> void:
 	pass
+
+
+## Engine-wide slow motion would slow the host and every peer, so it is never applied in an online match.
+## Only the cinematic's own clock slows (use_engine_time_scale = false behaviour).
+func _online_match() -> bool:
+	var net: Node = get_node_or_null(^"/root/Net")
+	return net != null and bool(net.get("is_online"))

@@ -21,6 +21,7 @@ var _sat: float = 1.0 ## world saturation, eased the same way
 var _env: Environment
 var _env_was: Array = [] ## [adjustment_enabled, adjustment_saturation] before we touched it
 var _local: Player
+var _bars_tw: Tween
 var demo_down: bool = false
 var demo_caged: bool = false
 
@@ -45,6 +46,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _bars_tw != null and _bars_tw.is_valid():
+		_bars_tw.kill()
 	_restore_env()
 
 
@@ -99,6 +102,8 @@ func _set_down(on: bool) -> void:
 
 
 func _set_down_deferred() -> void:
+	if not is_inside_tree() or _card == null:
+		return
 	Comic.slam(_card)
 
 
@@ -139,7 +144,10 @@ func _set_caged(on: bool) -> void:
 	if on and not Comic.reduce_motion():
 		_bars.modulate.a = 1.0
 		_bars.position.y = -canvas_size().y
+		if _bars_tw != null and _bars_tw.is_valid():
+			_bars_tw.kill()
 		var tw: Tween = create_tween()
+		_bars_tw = tw
 		tw.tween_property(_bars, "position:y", 0.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_interval(0.6)
 		tw.tween_property(_bars, "modulate:a", 0.35, 0.4)

@@ -137,6 +137,18 @@ func _place_lineup() -> void:
 		_land.append(to_local(want))
 
 
+## Where the hero wearing crew model `color_index` ends the cinematic, in world space, plus the yaw (Player convention:
+## forward is -Z) that faces the building behind the van. Gameplay puts the real hero exactly here when the cinematic ends,
+## so the camera hand-off lands on the pose the actors struck (CineHooks.hand_off). Valid once the cinematic is built.
+func hero_spot(color_index: int) -> Dictionary:
+	var order: Array = targets.get("crew", [2, 0, 1, 3])
+	var slot: int = order.find(color_index % 4)
+	if slot < 0 or slot >= _land.size():
+		slot = clampi(color_index, 0, _land.size() - 1)
+	var to_museum: Vector3 = global_basis * Vector3(0, 0, 1) ## local +Z: van lane, then the building
+	return {"pos": to_global(_land[slot]), "yaw": atan2(-to_museum.x, -to_museum.z)}
+
+
 func _shot(t: float) -> void:
 	# ---- van: brake, slide out, rock on its springs
 	var k: float = CineKit.seg(t, 0.95, 2.0)

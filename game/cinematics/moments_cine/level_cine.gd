@@ -181,6 +181,7 @@ func _run_level(lv: String, out: String, times: Array[float], test: bool, which:
 		print(lv, ": timeline checked, standalone=", c.standalone)
 		# HUD is hidden while playing, back when finished
 		_check(_hud_hidden(hud), lv + " HUD hidden while playing")
+		_check_hand_off(lv, c)
 		c.skip()
 		_check(not _hud_hidden(hud), lv + " HUD restored after skip")
 	if is_instance_valid(c):
@@ -223,6 +224,25 @@ func _check_anchor(lv: String, c: CineMoment, authored: Dictionary) -> void:
 	for dl: Node in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
 		if not c.is_ancestor_of(dl):
 			_check((dl as DirectionalLight3D).visible, lv + ": level sun still on")
+
+
+## Every hero's end spot (the real heroes are placed here after the cinematic): on the floor, 1.3 m apart, clear of
+## the parked van, facing the building behind the van.
+func _check_hand_off(lv: String, c: CineMoment) -> void:
+	if not c.has_method(&"hero_spot"):
+		return
+	var space: PhysicsDirectSpaceState3D = get_viewport().world_3d.direct_space_state
+	var spots: Array[Vector3] = []
+	for ci: int in 4:
+		var s: Dictionary = c.call(&"hero_spot", ci)
+		var pos: Vector3 = s["pos"] as Vector3
+		var gy: float = CineStage.ground_y(space, pos + Vector3(0, 0.5, 0), pos.y)
+		_check(absf(gy - pos.y) < 0.15, lv + ": hero %d spot is on the floor (spot y %.2f, floor %.2f)" % [ci, pos.y, gy])
+		var fwd: Vector3 = Vector3(-sin(float(s["yaw"])), 0, -cos(float(s["yaw"])))
+		_check(fwd.dot(c.global_basis * Vector3(0, 0, 1)) > 0.99, lv + ": hero %d faces the building behind the van" % ci)
+		for o: Vector3 in spots:
+			_check(o.distance_to(pos) >= 1.29, lv + ": hero %d spot overlaps another hero (%.2f m)" % [ci, o.distance_to(pos)])
+		spots.append(pos)
 
 
 func _hud_hidden(hud: Node) -> bool:
