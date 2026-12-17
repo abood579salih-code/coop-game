@@ -1,4 +1,4 @@
-Status: TODO
+Status: IN PROGRESS (codex)
 
 # 018: Realistic environment assets, first batch (the "no more blocks" pass)
 
