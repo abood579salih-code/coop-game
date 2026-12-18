@@ -86,7 +86,7 @@ It teaches, in order: move, jump, sprint, quick-chat, stealth, ping, split infor
 | 1 | Staff Car Park | Move, look, jump, sprint, plant an escape, quick-chat | WASD, mouse, Space, Shift, E, T | 1.5 min |
 | 2 | Hallway of Sneaking | Vision cones, cover, timing, ping | Middle mouse | 1 min |
 | 3 | Trust Exercise Room | Split information: one reads, one acts | Middle mouse, E | 0.5 min |
-| 4 | Sample Lab | Pick up and drop powers, Shrink, Stretch | E, Q, left / right mouse | 1.5 min |
+| 4 | Sample Lab | Pick up and drop powers, Shrink, Stretch | E, G, keys 1 / 2 | 1.5 min |
 | 5 | Gymnasium | High-five fusion (Pocket Rocket) | F | 1 min |
 | 6 | Arts & Crafts | Doodle, Swap | left / right mouse | 1.5 min |
 | 7 | Heavy Lifting Bay | Grow, Phase, and their quirks | left / right mouse | 1 min |
@@ -128,7 +128,7 @@ Five levers on the north wall. A monitor in the far corner shows which one is li
 A wrong lever opens a wall flap and delivers a cream pie. No alarm. Brenda: *"Henchmen fail this for hours."*
 
 ### 4. Sample Lab
-Two dispensers: **Shrink** and **Stretch**. Press E to take one; each hero has two slots, on left and right mouse. Q drops one. The door to the gym has two locks:
+Two dispensers: **Shrink** and **Stretch**. Press E to take one; each hero has two slots, on keys 1 and 2. G drops one. The door to the gym has two locks:
 
 - **Shrink:** a vent in the south wall, 0.5 m high, with a button at the end. Quirk on show: teammates can step on you in the doorway, and will.
 - **Stretch:** a pull handle on the ceiling, 5 m up, past any jump. Quirk on show: two stretchers grabbing it together tangle and have to walk apart.

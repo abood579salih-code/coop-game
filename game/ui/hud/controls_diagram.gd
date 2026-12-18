@@ -7,7 +7,7 @@ const KEY_LABELS: Array[Array] = [
 	[&"jump", "JUMP"], [&"sprint", "SPRINT"], [&"crouch", "CROUCH / SLIDE"], [&"interact", "INTERACT / REVIVE"],
 	[&"high_five", "HIGH-FIVE"], [&"drop_power", "DROP POWER"], [&"quick_chat", "QUICK CHAT"],
 ]
-const MOUSE_LABELS: Array[Array] = [[&"power_1", "POWER 1"], [&"power_2", "POWER 2"], [&"ping", "PING"]]
+const MOUSE_LABELS: Array[Array] = [[&"fire", "FIRE"], [&"aim", "AIM / PEEK"], [&"ping", "PING"]]
 
 var _font: Font
 var _bold: Font

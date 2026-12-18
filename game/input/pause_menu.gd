@@ -164,7 +164,7 @@ func _toggle_controls() -> void:
 static func key_card() -> String:
 	var lines: PackedStringArray = ["YOUR KEYS", ""]
 	lines.append("%s %s %s %s  move" % [Bindings.glyph(&"move_forward"), Bindings.glyph(&"move_left"), Bindings.glyph(&"move_back"), Bindings.glyph(&"move_right")])
-	for a: StringName in [&"jump", &"sprint", &"crouch", &"interact", &"fire", &"aim", &"element_1", &"element_2", &"lean_left", &"lean_right", &"power_1", &"power_2", &"drop_power", &"high_five", &"ping", &"quick_chat"]:
+	for a: StringName in [&"jump", &"sprint", &"crouch", &"interact", &"fire", &"aim", &"element_1", &"element_2", &"power_1", &"power_2", &"drop_power", &"high_five", &"ping", &"quick_chat"]:
 		lines.append("%s  %s" % [Bindings.glyphs(a), Bindings.label_of(a).to_lower()])
 	lines.append("")
 	lines.append("Fusion: stand next to a teammate,")

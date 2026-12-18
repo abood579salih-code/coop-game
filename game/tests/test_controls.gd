@@ -16,8 +16,8 @@ func _initialize() -> void:
 	Bindings.path = "user://test_controls_tmp.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Bindings.path))
 	Bindings.ensure_loaded()
-	check(Bindings.glyph(&"power_1") == "1" and Bindings.glyph(&"power_2") == "2", "powers on 1 / 2"
-	check(Bindings.glyph(&"fire") == "LMB" and Bindings.glyph(&"aim") == "RMB" and Bindings.glyph(&"element_1") == "Q" and Bindings.glyph(&"lean_left") == "Z", "fire LMB, aim RMB, element Q, lean Z")
+	check(Bindings.glyph(&"power_1") == "1" and Bindings.glyph(&"power_2") == "2", "powers on 1 / 2")
+	check(Bindings.glyph(&"fire") == "LMB" and Bindings.glyph(&"aim") == "RMB" and Bindings.glyph(&"element_1") == "Q" and Bindings.glyph(&"element_2") == "R" and Bindings.glyph(&"drop_power") == "G", "fire LMB, aim RMB, element Q/R, drop G")
 	check(Bindings.glyph(&"interact") == "E" and Bindings.glyph(&"jump") == "Space", "interact E, jump Space")
 	check(Bindings.glyphs(&"crouch") == "Ctrl / C", "crouch shows both keys (%s)" % Bindings.glyphs(&"crouch"))
 	check(Bindings.glyph(&"ping") == "MMB" and Bindings.glyph(&"quick_chat") == "T", "ping MMB, chat T")

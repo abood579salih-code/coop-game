@@ -115,6 +115,47 @@ func _build() -> void:
 		add_child(rescue)
 	Level01Story.attach(self) # story layer: levels/level_01/story/README.md
 	CaperObjectives.attach(self) # objective line + waypoint target + hint chips (game/objectives/, UX_DIRECTION 4)
+	tag_cover()
+
+
+const COVER_NAME_HINTS: Array[String] = ["desk", "table", "counter", "bench", "plinth", "pedestal"]
+const COVER_MIN_H: float = 0.6
+const COVER_MAX_H: float = 1.3
+
+## Puts waist-high furniture (desks, tables, counters, benches, plinths, pedestals) in group "cover" without touching the
+## generated greybox: a StaticBody3D qualifies when its name matches and its tallest box top is 0.6-1.3 m above its floor.
+## Returns the tagged bodies (docs/design/COMBAT_AND_POWERS_V2.md, Cover and peek).
+func tag_cover() -> Array[StaticBody3D]:
+	var out: Array[StaticBody3D] = []
+	var floors: Array = (data.get("units", {}).get("floors", {}) as Dictionary).values()
+	for n: Node in find_children("*", "StaticBody3D", true, false):
+		var body: StaticBody3D = n as StaticBody3D
+		var lname: String = String(body.name).to_lower()
+		var hit: bool = false
+		for h: String in COVER_NAME_HINTS:
+			hit = hit or lname.contains(h)
+		if not hit:
+			continue
+		var top: float = -INF
+		var bottom: float = INF
+		for c: Node in body.get_children():
+			var cs: CollisionShape3D = c as CollisionShape3D
+			if cs != null and cs.shape is BoxShape3D:
+				var half: float = (cs.shape as BoxShape3D).size.y * 0.5
+				top = maxf(top, cs.global_position.y + half)
+				bottom = minf(bottom, cs.global_position.y - half)
+		if top == -INF:
+			continue
+		var floor_y: float = 0.0
+		for f: Variant in floors:
+			if float(f) <= bottom + 0.1:
+				floor_y = maxf(floor_y, float(f))
+		var h_above: float = top - floor_y
+		if h_above >= COVER_MIN_H and h_above <= COVER_MAX_H:
+			body.add_to_group(&"cover")
+			out.append(body)
+	Log.event("cover_tagged", {"count": out.size()})
+	return out
 
 
 ## Awards, display jar, Monologue and Villain Traits (docs/design/HOOKS.md). Same node names on every peer, before Net.join.

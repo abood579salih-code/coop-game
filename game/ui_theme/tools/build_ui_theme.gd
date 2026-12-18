@@ -678,8 +678,8 @@ func _hud() -> Control:
 	# Bottom center: power slots
 	var slots := _hbox(r, 18, "PowerSlots")
 	_anchor(slots, Control.PRESET_CENTER_BOTTOM, Vector2(0, -18))
-	_power_slot(slots, 1, "LMB", "power_shrink", "SHRINK", 100)
-	_power_slot(slots, 2, "RMB", "power_stretch", "STRETCH", 40)
+	_power_slot(slots, 1, "1", "power_shrink", "SHRINK", 100)
+	_power_slot(slots, 2, "2", "power_stretch", "STRETCH", 40)
 
 	# Bottom left: loot + package, bottom right: fps
 	var loot := _panel(r, &"HudPanel", "Loot")

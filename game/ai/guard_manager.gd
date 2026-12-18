@@ -129,7 +129,7 @@ func stun_guard(guard_id: StringName, seconds: float) -> void:
 
 ## Combat (host only). Hit points live on the brain (hp / knocked_out). Returns true if this hit knocked the guard out.
 ## from_pos is where the shooter stood: the guard walks over to look. Emits guard_hit, and guard_down at 0 hp.
-func damage_guard(guard_id: StringName, amount: float, from_peer: int, from_pos: Vector3 = Vector3.INF) -> bool:
+func damage_guard(guard_id: StringName, amount: float, from_peer: int, from_pos: Vector3 = Vector3.INF, kind: StringName = &"hit") -> bool:
 	var b: GuardBrain = get_guard(guard_id)
 	if b == null or not is_host():
 		return false
@@ -140,10 +140,71 @@ func damage_guard(guard_id: StringName, amount: float, from_peer: int, from_pos:
 		guard_down.emit(guard_id, from_peer)
 	var i: int = _index[guard_id]
 	if i < agents.size():
-		_apply_hit_fx(i, b.hp / GuardBrain.MAX_HP, down)
+		_apply_hit_fx(i, b.hp / GuardBrain.MAX_HP, down, kind)
 	if multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
-		_rpc_hit.rpc(i, b.hp / GuardBrain.MAX_HP, down)
+		_rpc_hit.rpc(i, b.hp / GuardBrain.MAX_HP, down, kind)
 	return down
+
+# --- statuses (host only) -----------------------------------------------------
+
+const BURN_DPS: float = 5.0
+const BURN_TICK: float = 0.25 ## burn damage is applied in chunks this long so signals and RPCs stay cheap
+## guard id -> {"burn_left", "burn_acc", "burn_from" (peer), "burn_pos", "stagger"}; host only.
+var statuses: Dictionary = {}
+
+func get_status(guard_id: StringName) -> Dictionary:
+	return statuses.get(guard_id, {})
+
+## Burning: BURN_DPS for `seconds` (refreshes, never stacks). A knocked-out guard cannot burn.
+func apply_burn(guard_id: StringName, seconds: float, from_peer: int, from_pos: Vector3 = Vector3.INF) -> void:
+	var b: GuardBrain = get_guard(guard_id)
+	if b == null or not is_host() or b.knocked_out:
+		return
+	var st: Dictionary = statuses.get(guard_id, {})
+	st["burn_left"] = maxf(float(st.get("burn_left", 0.0)), seconds)
+	st["burn_acc"] = float(st.get("burn_acc", 0.0))
+	st["burn_from"] = from_peer
+	st["burn_pos"] = from_pos
+	statuses[guard_id] = st
+
+func apply_blind(guard_id: StringName, seconds: float) -> void:
+	var b: GuardBrain = get_guard(guard_id)
+	if b != null and is_host():
+		b.blind(seconds)
+
+## Stagger: the guard is stunned `seconds` (brain stun; blind and cannot catch). Does nothing to a knocked-out guard.
+func apply_stagger(guard_id: StringName, seconds: float) -> void:
+	var b: GuardBrain = get_guard(guard_id)
+	if b == null or not is_host() or b.knocked_out:
+		return
+	var st: Dictionary = statuses.get(guard_id, {})
+	st["stagger"] = maxf(float(st.get("stagger", 0.0)), seconds)
+	statuses[guard_id] = st
+	b.stun(seconds)
+
+## Host tick for statuses. Called from step().
+func tick_statuses(delta: float) -> void:
+	if statuses.is_empty():
+		return
+	for gid: Variant in statuses.keys():
+		var st: Dictionary = statuses[gid]
+		var b: GuardBrain = get_guard(gid)
+		if b == null or b.knocked_out:
+			statuses.erase(gid)
+			continue
+		if float(st.get("stagger", 0.0)) > 0.0:
+			st["stagger"] = maxf(0.0, float(st["stagger"]) - delta)
+		var burn: float = float(st.get("burn_left", 0.0))
+		if burn > 0.0:
+			var dt: float = minf(delta, burn)
+			st["burn_left"] = burn - dt
+			st["burn_acc"] = float(st["burn_acc"]) + dt
+			if float(st["burn_acc"]) >= BURN_TICK or burn - dt <= 0.0:
+				var amount: float = BURN_DPS * float(st["burn_acc"])
+				st["burn_acc"] = 0.0
+				damage_guard(gid, amount, int(st["burn_from"]), st["burn_pos"], &"burn")
+		if float(st.get("burn_left", 0.0)) <= 0.0 and float(st.get("stagger", 0.0)) <= 0.0:
+			statuses.erase(gid)
 
 func get_hp(guard_id: StringName) -> float:
 	var b: GuardBrain = get_guard(guard_id)
@@ -161,11 +222,11 @@ func _ready() -> void:
 	add_to_group(&"guard_manager") # CombatController finds the manager through this group
 
 ## Every peer: flash and, on a knockout, slump the body. The slump clears itself when the state leaves STUNNED.
-func _apply_hit_fx(i: int, _hp_frac: float, down: bool) -> void:
+func _apply_hit_fx(i: int, _hp_frac: float, down: bool, kind: StringName = &"hit") -> void:
 	if i < 0 or i >= agents.size():
 		return
 	if agents[i].has_method(&"hit_react"):
-		agents[i].call(&"hit_react", down)
+		agents[i].call(&"hit_react", down, kind)
 
 # --- main loop ---------------------------------------------------------------
 
@@ -178,6 +239,7 @@ func _physics_process(delta: float) -> void:
 
 ## Host tick. Public so tests can drive it without a running scene.
 func step(delta: float) -> void:
+	tick_statuses(delta)
 	var interval: float = 1.0 / sense_hz
 	var fresh: bool = false
 	for i: int in range(_lures.size() - 1, -1, -1):
@@ -268,6 +330,8 @@ func _default_targets() -> Array:
 		if p.get("crouching") == true: # Player.crouching (player.gd:92)
 			t.flags |= GuardTarget.CROUCHED
 		t.refresh()
+		if p.get("in_cover") == true:
+			t.vis_mult *= 0.5 # Player.in_cover: crouched at cover, not peeking
 		t.noise_mult *= BoothLoadout.noise_mult(get_tree(), t.id) # Phone Booth comfy_shoes
 		if t.flags & GuardTarget.DISGUISED:
 			t.vis_mult *= BoothLoadout.disguise_vis_mult(get_tree(), t.id) # emergency_wig
@@ -343,8 +407,8 @@ func _rpc_snapshot(data: PackedByteArray) -> void:
 	apply_snapshot(data)
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_hit(guard_index: int, hp_frac: float, down: bool) -> void:
-	_apply_hit_fx(guard_index, hp_frac, down)
+func _rpc_hit(guard_index: int, hp_frac: float, down: bool, kind: StringName) -> void:
+	_apply_hit_fx(guard_index, hp_frac, down, kind)
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_bark(i: int, bark_id: StringName, line_index: int) -> void:

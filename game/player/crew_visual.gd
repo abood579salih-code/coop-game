@@ -13,6 +13,7 @@ const MODELS: Array[PackedScene] = [
 	preload("res://assets/models/crew/menace.glb"),
 	preload("res://assets/models/crew/professional.glb"),
 ]
+const PEEK_TILT: float = 0.25 ## radians about the forward axis at full lean
 const RADII := [0.071, 0.113, 0.076, 0.061]
 ## Quaternius UAL locomotion clips retargeted per hero (tools/anim/retarget_ual.gd); optional, same order as MODELS.
 const LOCO_LIBS: Array[String] = [
@@ -153,6 +154,14 @@ func play_high_five() -> void:
 		_special(&"high_five")
 
 
+## Tilt the whole model about its forward axis when peeking out of cover (Player.lean is replicated, so every peer sees it).
+func _apply_peek_tilt(delta: float) -> void:
+	if model == null or actor == null:
+		return
+	var want: float = -clampf(actor.lean, -1.0, 1.0) * PEEK_TILT if not actor.knocked_out else 0.0
+	model.rotation.z = lerpf(model.rotation.z, want, 1.0 - exp(-12.0 * delta))
+
+
 func _special(clip: StringName) -> void:
 	animator.speed_scale = 1.0
 	animator.play(clip, 0.08)
@@ -160,6 +169,7 @@ func _special(clip: StringName) -> void:
 
 
 func _process(delta: float) -> void:
+	_apply_peek_tilt(delta)
 	if pose != null:
 		pose.active = not actor.knocked_out
 		pose.special = _special_time > 0.0

@@ -1,0 +1,163 @@
+class_name ElementDefs
+extends RefCounted
+## Per-element combat numbers (tunable, no scene needed) plus the pure maths the host and the tests share.
+## Slice: Ember and Stone. Every player gets an element from color_index: even = Ember, odd = Stone.
+
+const EMBER: StringName = &"ember"
+const STONE: StringName = &"stone"
+const ALL: Array[StringName] = [EMBER, STONE]
+
+const AIM_RANGE: float = 40.0        ## crosshair ray length
+const ORIGIN_TOLERANCE: float = 2.0  ## host: owner's reported origin must be this close to the host's head position
+const HEAD_HEIGHT: float = 1.4       ## times body scale
+const GUARD_RADIUS: float = 0.45     ## vertical capsule used for ray-vs-guard
+const GUARD_HEIGHT: float = 1.8
+const MAX_BULWARKS: int = 2
+const BULWARK_SIZE: Vector3 = Vector3(4.0, 1.2, 0.6)
+const BULWARK_HP: float = 150.0
+const BULWARK_LIFETIME: float = 20.0
+
+## kind: "ray" (instant line, range m), "rock" is the same ray with a different tracer.
+const DEFS: Dictionary = {
+	EMBER: {
+		"label": "Ember",
+		"primary": {"name": "Bolt", "damage": 10.0, "rate": 0.22, "range": 14.0, "heat_per_shot": 0.08, "cool_rate": 0.3,
+			"overheat_at": 1.0, "lockout": 2.0, "burn_time": 3.0, "stagger": 0.0},
+		"q": {"name": "Flame Wall", "cooldown": 12.0, "duration": 5.0, "length": 6.0, "thickness": 1.0, "ahead": 3.0,
+			"dps": 5.0, "blind": 0.6},
+		"r": {"name": "Flare", "cooldown": 18.0, "damage": 35.0, "radius": 3.0, "max_range": 40.0},
+	},
+	STONE: {
+		"label": "Stone",
+		"primary": {"name": "Rock", "damage": 20.0, "rate": 1.0, "range": 18.0, "heat_per_shot": 0.0, "cool_rate": 0.0,
+			"overheat_at": 1.0, "lockout": 0.0, "burn_time": 0.0, "stagger": 0.8},
+		"q": {"name": "Bulwark", "cooldown": 8.0, "ahead": 2.5},
+		"r": {"name": "Slam", "cooldown": 14.0, "radius": 5.0, "damage": 10.0, "stagger": 1.5},
+	},
+}
+
+const BURN_DPS: float = 5.0
+
+
+static func element_for_color(color_index: int) -> StringName:
+	return EMBER if color_index % 2 == 0 else STONE
+
+
+static func get_def(element: StringName) -> Dictionary:
+	return DEFS.get(element, DEFS[EMBER])
+
+
+static func primary(element: StringName) -> Dictionary:
+	return get_def(element)["primary"]
+
+
+static func tracer_color(element: StringName) -> Color:
+	return Color(1.0, 0.55, 0.12) if element == EMBER else Color(0.55, 0.45, 0.38)
+
+
+## Number of shots of `element` needed to knock a guard with `hp` out (direct damage only).
+static func shots_to_ko(element: StringName, hp: float) -> int:
+	return int(ceil(hp / float(primary(element)["damage"])))
+
+
+# --- heat (Ember). state = {"heat": float, "lock": float}; owner predicts, host is the judge ---------------------
+
+static func new_heat() -> Dictionary:
+	return {"heat": 0.0, "lock": 0.0}
+
+
+static func heat_can_fire(state: Dictionary) -> bool:
+	return float(state["lock"]) <= 0.0
+
+
+## Add one shot of heat. Returns true when this shot overheated (lockout starts).
+static func heat_fire(state: Dictionary, p: Dictionary) -> bool:
+	if float(p["heat_per_shot"]) <= 0.0:
+		return false
+	state["heat"] = minf(float(state["heat"]) + float(p["heat_per_shot"]), float(p["overheat_at"]))
+	if float(state["heat"]) >= float(p["overheat_at"]):
+		state["lock"] = float(p["lockout"])
+		return true
+	return false
+
+
+static func heat_tick(state: Dictionary, p: Dictionary, delta: float) -> void:
+	state["heat"] = maxf(0.0, float(state["heat"]) - float(p["cool_rate"]) * delta)
+	if float(state["lock"]) > 0.0:
+		state["lock"] = maxf(0.0, float(state["lock"]) - delta)
+
+
+# --- aim maths -------------------------------------------------------------------------------------------------
+
+## Host: keep a client-sent direction usable. Normalised, never zero, pitch limited to about 80 degrees.
+static func clamp_dir(dir: Vector3, fallback: Vector3 = Vector3.FORWARD) -> Vector3:
+	if not is_finite(dir.x) or not is_finite(dir.y) or not is_finite(dir.z) or dir.length_squared() < 0.0001:
+		return fallback
+	var d: Vector3 = dir.normalized()
+	if absf(d.y) > 0.985:
+		var flat: Vector3 = Vector3(d.x, 0.0, d.z)
+		flat = flat.normalized() if flat.length_squared() > 0.0001 else fallback
+		d = (flat * 0.1736 + Vector3(0.0, signf(d.y) * 0.9848, 0.0)).normalized()
+	return d
+
+
+## Host: origin must be near the host's copy of the head, else it snaps to the head.
+static func clean_origin(origin: Vector3, head: Vector3) -> Vector3:
+	if not origin.is_finite() or origin.distance_to(head) > ORIGIN_TOLERANCE:
+		return head
+	return origin
+
+
+## Distance along the ray (origin, unit dir) to a vertical capsule standing on `base` (feet), or -1.0 for a miss.
+## Radius r, total height h. Hits closer than max_len only.
+static func ray_vs_capsule(origin: Vector3, dir: Vector3, max_len: float, base: Vector3, r: float = GUARD_RADIUS, h: float = GUARD_HEIGHT) -> float:
+	var best: float = INF
+	var y0: float = base.y + r
+	var y1: float = base.y + h - r
+	# side cylinder (xz), only where y lies between the sphere centres
+	var ox: float = origin.x - base.x
+	var oz: float = origin.z - base.z
+	var a: float = dir.x * dir.x + dir.z * dir.z
+	if a > 0.000001:
+		var b: float = 2.0 * (ox * dir.x + oz * dir.z)
+		var c: float = ox * ox + oz * oz - r * r
+		var disc: float = b * b - 4.0 * a * c
+		if disc >= 0.0:
+			var sq: float = sqrt(disc)
+			for t: float in [(-b - sq) / (2.0 * a), (-b + sq) / (2.0 * a)]:
+				if t >= 0.0:
+					var y: float = origin.y + dir.y * t
+					if y >= y0 and y <= y1:
+						best = minf(best, t)
+						break
+	# caps
+	for cy: float in [y0, y1]:
+		var t: float = _ray_sphere(origin, dir, Vector3(base.x, cy, base.z), r)
+		if t >= 0.0:
+			best = minf(best, t)
+	if best == INF or best > max_len:
+		return -1.0
+	return best
+
+
+static func _ray_sphere(origin: Vector3, dir: Vector3, centre: Vector3, r: float) -> float:
+	var oc: Vector3 = origin - centre
+	var b: float = oc.dot(dir)
+	var c: float = oc.dot(oc) - r * r
+	var disc: float = b * b - c
+	if disc < 0.0:
+		return -1.0
+	var sq: float = sqrt(disc)
+	var t: float = -b - sq
+	if t < 0.0:
+		t = -b + sq
+	return t if t >= 0.0 else -1.0
+
+
+## Is point p inside the flame wall box? centre on the floor, `right` the unit vector along its length.
+static func in_wall(p: Vector3, centre: Vector3, right: Vector3, half_len: float, half_thick: float, height: float = 2.2) -> bool:
+	var d: Vector3 = p - centre
+	var along: float = d.dot(right)
+	var fwd: Vector3 = right.cross(Vector3.UP)
+	var across: float = d.dot(fwd)
+	return absf(along) <= half_len and absf(across) <= half_thick and d.y >= -0.5 and d.y <= height

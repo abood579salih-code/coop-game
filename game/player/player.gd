@@ -15,6 +15,7 @@ signal sprint_blocked(reason: StringName)
 const SPRINT_BLOCK_CROUCH: StringName = &"crouching"
 const SPRINT_BLOCK_CARRY: StringName = &"carrying"
 const COVER_RANGE: float = 1.0
+const LEAN_RATE: float = 9.0 ## peek smoothing, per second
 const SPRINT_BLOCK_SUIT: StringName = &"big_guy_suit"
 const SPRINT_BLOCK_TUTORIAL: StringName = &"tutorial_gate"
 const SPRINT_BLOCK_FROZEN: StringName = &"frozen"
@@ -33,6 +34,8 @@ const MAX_COLLIDER_HEIGHT: float = 3.8 ## a Grown player's collider stops growin
 ## Set by World's spawn function before the node enters the tree.
 var peer_id: int = 1
 var color_index: int = 0
+var element: StringName = &"ember" ## combat element: color_index even = ember, odd = stone (set in _ready; F9 / --element= override)
+var combat: CombatController
 var display_name: String = "Player"
 
 var power_slots: Array[StringName] = [&"", &""]:
@@ -99,7 +102,9 @@ var look_pitch: float = -0.25
 var tuning: MovementTuning = TUNING
 var face_yaw_target: float = 0.0 ## yaw the body is turning toward (owner only; remote peers derive it from velocity)
 var crouching: bool = false ## owner side, drives the collider height and the crouch pose; replicated (move_cfg) for the crouch clips
-var lean: float = 0.0 ## -1 (left) .. 1 (right), owner smoothed from lean_left / lean_right; replicated (move_cfg)
+var lean: float = 0.0 ## -1 (left) .. 1 (right), owner side: peek out of cover while aiming (see _update_lean); replicated (move_cfg)
+var _cover_hit: Dictionary = {} ## Cover.nearest() result while crouching, {} otherwise
+var _peek_side: float = 0.0 ## +1 / -1 chosen when the peek starts, 0 while not peeking
 var in_cover: bool = false ## crouching within 1 m of Cover; computed locally on every peer (crouching is replicated), not replicated itself
 var sliding: bool = false
 var mantling: bool = false
@@ -157,6 +162,10 @@ func _ready() -> void:
 	powers = PowerController.new()
 	powers.name = "Powers"
 	add_child(powers)
+	element = ElementDefs.element_for_color(color_index)
+	combat = CombatController.new()
+	combat.name = "Combat"
+	add_child(combat)
 	_body.material_override = Mats.player_mat(color_index)
 	$Body/Nose.material_override = Mats.get_mat("white")
 	_setup_crew()
@@ -223,21 +232,27 @@ func _physics_process(delta: float) -> void:
 
 # --- lean and cover --------------------------------------------------------
 
-## Owner side: ease `lean` toward the lean_right - lean_left axis; no leaning while sprinting, down, caged or carrying.
+## Owner side: peek. In cover (crouched within COVER_RANGE of Cover) holding aim pops out toward the open edge of the cover;
+## otherwise lean eases back to 0. No peeking while sprinting, down, caged, sliding, mantling or carrying.
 func _update_lean(delta: float) -> void:
 	var want: float = 0.0
 	var blocked: bool = knocked_out or caged or Game.lobby_hold or sliding or mantling \
 			or input_source.is_pressed(&"sprint") and not crouching or _carry_slowed()
-	if not blocked:
-		want = float(input_source.is_pressed(&"lean_right")) - float(input_source.is_pressed(&"lean_left"))
-	lean = move_toward(lean, want, delta * 9.0) if want == 0.0 else lerpf(lean, want, 1.0 - exp(-9.0 * delta))
-	if absf(lean) < 0.002 and want == 0.0:
-		lean = 0.0
+	if not blocked and crouching and input_source.is_pressed(&"aim") and not _cover_hit.is_empty():
+		if _peek_side == 0.0:
+			_peek_side = Cover.open_side(_cover_hit, look_yaw)
+		want = _peek_side
+	else:
+		_peek_side = 0.0
+	lean = lerpf(lean, want, 1.0 - exp(-LEAN_RATE * delta))
+	if absf(lean - want) < 0.002:
+		lean = want
 
 
-## True while crouching within COVER_RANGE of a Cover node (guards use it to see you less). Leaning out removes it.
+## True while crouching within COVER_RANGE of a Cover node (guards use it to see you less). Peeking out removes it.
 func _update_cover() -> void:
-	in_cover = crouching and absf(lean) < 0.35 and not Cover.nearest(global_position, COVER_RANGE).is_empty()
+	_cover_hit = Cover.nearest(global_position, COVER_RANGE) if crouching else {}
+	in_cover = not _cover_hit.is_empty() and absf(lean) < 0.35
 
 
 # --- movement --------------------------------------------------------------

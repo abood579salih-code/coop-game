@@ -36,8 +36,8 @@ var target_id: int = -1
 var last_known: Vector3
 
 # Combat (host only, see GuardManager.damage_guard). hp is locked at 0 while knocked_out; wakeup refills WAKE_HP.
-const MAX_HP: float = 30.0
-const WAKE_HP: float = 15.0
+const MAX_HP: float = 40.0
+const WAKE_HP: float = 20.0
 var hp: float = MAX_HP
 var knocked_out: bool = false
 
@@ -100,6 +100,10 @@ func assign_post(at: Vector3, facing_deg: float, sweep_deg: float = 50.0) -> voi
 	sweep_rad = deg_to_rad(sweep_deg)
 	if state != State.CHASE and state != State.STUNNED:
 		_enter(State.RETURN)
+
+## Blind the guard for `seconds` (smoke, flame wall). Never shortens an existing blind.
+func blind(seconds: float) -> void:
+	_blind_left = maxf(_blind_left, seconds)
 
 func is_blind() -> bool:
 	return _blind_left > 0.0 or state == State.STUNNED

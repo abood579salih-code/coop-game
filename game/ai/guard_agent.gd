@@ -264,7 +264,7 @@ func show_bark(_bark_id: StringName, line: String) -> void:
 
 ## Hit feedback (every peer, via GuardManager._rpc_hit): a short white flash, and on a knockout the body slumps 80 degrees
 ## about X until the guard wakes (GuardManager calls clear_slump when the state leaves STUNNED).
-func hit_react(down: bool) -> void:
+func hit_react(down: bool, kind: StringName = &"hit") -> void:
 	_flash_left = 0.12
 	if _flash == null:
 		_flash = MeshInstance3D.new()
@@ -279,8 +279,11 @@ func hit_react(down: bool) -> void:
 		_flash.mesh = sm
 		_flash.position.y = 1.1
 		_flash.scale = Vector3(1.0, 1.7, 1.0)
-		_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_OFF
+		_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_flash)
+	var fm2: StandardMaterial3D = (_flash.mesh as SphereMesh).material as StandardMaterial3D
+	if fm2 != null:
+		fm2.albedo_color = Color(1.0, 0.5, 0.1, 0.55) if kind == &"burn" else Color(1, 1, 1, 0.55)
 	_flash.visible = true
 	if down:
 		_slump_target = deg_to_rad(80.0)

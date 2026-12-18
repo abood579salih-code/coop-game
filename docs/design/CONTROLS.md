@@ -29,7 +29,7 @@ Owner of this doc: the controls pass. Code for everything marked **done** lives 
 | Interact / revive | E | nearest usable thing in range, shown on screen |
 | Fire / Aim | LMB / RMB | hold RMB to tighten the camera |
 | Element skill 1 / 2 | Q / R | |
-| Lean left / right | Z / X | hold; camera and body shift, no sprinting |
+| Peek out of cover | hold RMB (aim) while crouched at cover | camera and body shift toward the open edge, tighter zoom; no peek while sprinting or carrying |
 | Canister power 1 / 2 | 1 / 2 | slot panels show the key, icon, READY / ACTIVE / recharge bar |
 | Drop power | G | drops the **last used** slot; also leaves the Big Guy suit |
 | High-five (fusion) | F | both players within 0.5 s and 2 m |
@@ -54,8 +54,8 @@ Severity: **P0** blocks play or confuses every new player, **P1** costs runs or 
 | A7 | Power on cooldown or empty slot: press does nothing, no sound, no text. | P1 | **done**: toast + error sound |
 | A8 | Stretch and Swap pick a target in a 37 degree cone with no preview; a miss spends the full cooldown (8 s for Swap) silently. | P1 | preview **done** (target name over their head, crosshair turns yellow). Refund + "no target" = main thread |
 | A9 | Doodle needs a doodle wall within 6 m and a pitch above 0.35 rad for a ladder; nothing tells you either. | P1 | **done**: "LMB: doodle a door (look up for a ladder)" when a wall is in reach |
-| A10 | Pedestal with both slots full: the prompt just disappears. | P1 | **done**: "[Q] Hands full: drop a power to take Grow" |
-| A11 | Q drops the *last used* slot, easy to drop the wrong one. | P2 | proposed: Q tap = last used, hold Q then LMB/RMB picks a slot (main thread) |
+| A10 | Pedestal with both slots full: the prompt just disappears. | P1 | **done**: "[G] Hands full: drop a power to take Grow" |
+| A11 | G drops the *last used* slot, easy to drop the wrong one. | P2 | proposed: G tap = last used, hold G then 1/2 picks a slot (main thread) |
 | A12 | GateSwitch shows the raw `gate_id` when done ("vault_gate (done)"); EscapeRide default prompt is "Interact". | P2 | EscapeRide **done** ("Ride out"); GateSwitch text = main thread |
 | A13 | Knocked-out player: only "KNOCKED OUT - wait for a teammate". | P2 | **done**: names the revive key; "Help, revive me!" chat line |
 | A14 | Fusion actor/passenger split is unexplained (only one partner has a button). | P2 | **done**: status line "FUSION POCKET ROCKET with Moth, you fire it: LMB" |
@@ -92,7 +92,7 @@ Severity: **P0** blocks play or confuses every new player, **P1** costs runs or 
    0.5 s window is catchable. Consider widening WINDOW to 0.6 s.
 8. `levels/level_01/gate_switch.gd:48`: done text "Gate open" instead of the raw id.
 9. `player/player.gd` `_request_interact`: on refusal, RPC a reason back to the owner (PromptHud has `toast()`).
-10. Drop: tap Q = last used slot (today), hold Q + LMB/RMB = that slot.
+10. Drop: tap G = last used slot (today), hold G + 1/2 = that slot.
 11. `tools/run_tests.sh`: add `game/input/tests/run_controls_mp.sh` (4-process ping, chat and pause check).
 
 ## 6. Open questions for the person

@@ -126,7 +126,7 @@ AC: no cyan; briefing goals match tracker text word for word; win screen shows p
 | 1:10 | Sprint | A long ramp with a shutter slowly closing at the far end, in view from the start. Chip "HOLD SHIFT SPRINT". Speed lines, sprint clip and footstep change make it obvious. Missing it just reopens the shutter |
 | 1:30 | Interact | Staff door needs a hold-E on a badge reader: first hold ring |
 | 1:50 | Sneak | One guard, one crate. Chip "CTRL CROUCH". Being seen = sent back 10 m |
-| 2:20 | First power | Sample dispenser on a spotlit plinth: "E TAKE SHRINK", then a vent: "LMB SHRINK". Objective updates on the walkie with its chirp |
+| 2:20 | First power | Sample dispenser on a spotlit plinth: "E TAKE SHRINK", then a vent: "1 SHRINK". Objective updates on the walkie with its chirp |
 | 3:00 | First real goal | Walkie: "Grab the boss's MUG" with waypoint; the player now knows how to read objective, waypoint, prompt and slot |
 
 **Level 00 redesign: "Orientation Day" in 8 steps (from 18).** Each step: one goal line, one waypoint, one hint chip, a physical gate that only the taught action opens. Each player must do steps 1 to 5 themselves (per-player flags; today "any hero" completes for all).
