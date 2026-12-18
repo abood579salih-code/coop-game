@@ -75,7 +75,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 ## GPT/Codex work Claude knows about
 | Branch / PR | What | Claude's plan |
 |---|---|---|
-| `gpt/018-realistic-environment` (IN PROGRESS, codex) | 018 · Environment batch A1–A12, A1 Collector statue built and instantiated in Godot 4.8 at 6 × 10.5 × 6 m. Select one LOD at a time. A2 portico next, A3–A12 pending | Standalone env assets only. Coordinate A3–A5 with 032. |
+| `gpt/018-realistic-environment` (IN PROGRESS, codex) | 018 · Environment batch A1–A12, A1 Collector statue built and instantiated in Godot 4.8 at 6 × 10.5 × 6 m. Select one LOD at a time. A2 museum portico imported and instantiated at 27,816 / 12,516 / 4,140 triangles. Anchor (67,0,40), flush approach. A3 sedan next, A4–A12 pending | Standalone env assets only. Coordinate A3–A5 with 032. |
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/030-character-design-meshy-refs` (TODO, do next) | 030 · Design + Meshy reference images for all non-crew characters (guards, villains, NPCs); person uploads to Meshy | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |
