@@ -116,6 +116,7 @@ func _build() -> void:
 	Level01Story.attach(self) # story layer: levels/level_01/story/README.md
 	CaperObjectives.attach(self) # objective line + waypoint target + hint chips (game/objectives/, UX_DIRECTION 4)
 	tag_cover()
+	Level01Stealth.install(self) # barricade, flagstones, fuse box + banner events (game/stealth/)
 
 
 const COVER_NAME_HINTS: Array[String] = ["desk", "table", "counter", "bench", "plinth", "pedestal"]

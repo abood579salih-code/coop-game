@@ -264,6 +264,7 @@ func resolve_shot(o: Vector3, d: Vector3, p: Dictionary, from_peer: int) -> Dict
 				best_d = t
 				best_id = b.id
 	var down: bool = false
+	ElementInteractable.try_hit(o + d * best_d, element(), &"bolt") # barricade / fuse box (game/stealth/)
 	if gm != null:
 		gm.shot_noise(player.global_position)
 		if best_id != &"":
@@ -313,6 +314,7 @@ func request_r(origin: Vector3, dir: Vector3) -> void:
 	else:
 		centre = player.global_position
 	var radius: float = float(d["radius"])
+	ElementInteractable.try_hit(centre, el, &"flare", radius)
 	if gm != null:
 		gm.shot_noise(centre, 22.0, 0.3)
 		for b: GuardBrain in gm.brains:
@@ -328,10 +330,13 @@ func request_r(origin: Vector3, dir: Vector3) -> void:
 
 
 func _wall_effect(w: Dictionary) -> void:
+	var d: Dictionary = ElementDefs.DEFS[ElementDefs.EMBER]["q"]
+	var half_len: float = float(d["length"]) * 0.5
+	for i: int in range(-int(half_len), int(half_len) + 1): # sample the wall every metre (barricades smoulder)
+		ElementInteractable.try_hit(w["centre"] + (w["right"] as Vector3) * float(i), ElementDefs.EMBER, &"wall", 0.4)
 	var gm: GuardManager = _guards()
 	if gm == null:
 		return
-	var d: Dictionary = ElementDefs.DEFS[ElementDefs.EMBER]["q"]
 	for b: GuardBrain in gm.brains:
 		if b.knocked_out:
 			continue
@@ -386,6 +391,7 @@ func rpc_bulwark(seq: int, pos: Vector3, yaw: float) -> void:
 	var n: StaticBody3D = CombatFx.make_bulwark("Bulwark_%d_%d" % [player.peer_id, seq], pos, yaw)
 	var parent: Node = get_tree().current_scene if get_tree().current_scene != null else player.get_parent()
 	parent.add_child(n)
+	ElementInteractable.on_bulwark_spawned(n) # flagstones: adds a 1 m step (game/stealth/)
 	_bulwarks.append(n)
 	while _bulwarks.size() > ElementDefs.MAX_BULWARKS:
 		var old: Node = _bulwarks.pop_front()
