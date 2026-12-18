@@ -16,6 +16,7 @@ func _ready() -> void:
 	# Visual passes: materials and set dressing first, then lights/sky/post (see docs/GRAPHICS.md).
 	LevelDressing.apply(self, Game.level_name)
 	LevelLighting.apply(self, Game.level_name)
+	ShaderWarmup.run(self) # loading-time shader compile (skipped headless)
 	Net.player_joined.connect(_on_player_joined)
 	Net.player_left.connect(_on_player_left)
 	if Net.is_host():
