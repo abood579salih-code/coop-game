@@ -23,7 +23,9 @@ func _process(_delta: float) -> void:
 	var me: Player = PromptHud.find_local_player(get_tree())
 	var seen: Dictionary = {}
 	if cam != null:
-		for n: Node in get_tree().get_nodes_in_group(&"players"):
+		for n: Node in _cached_players():
+			if not is_instance_valid(n):
+				continue
 			var p: Player = n as Player
 			if p == null or not p.is_inside_tree():
 				continue
@@ -36,6 +38,19 @@ func _process(_delta: float) -> void:
 		if not seen.has(p) or not is_instance_valid(p):
 			(_plates[p]["box"] as Control).queue_free()
 			_plates.erase(p)
+
+
+## Cached "players" group (refreshed at most every 0.25 s; entries may have been freed since, so callers skip invalid ones).
+var _pl_cache: Array[Node] = []
+var _pl_at_msec: int = -1000
+
+
+func _cached_players() -> Array[Node]:
+	var now: int = Time.get_ticks_msec()
+	if now - _pl_at_msec >= 250 or _pl_cache.is_empty():
+		_pl_cache = get_tree().get_nodes_in_group(&"players")
+		_pl_at_msec = now
+	return _pl_cache
 
 
 func _hide_label3d(p: Player) -> void:

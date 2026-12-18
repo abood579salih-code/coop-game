@@ -12,10 +12,18 @@ const PRESET_NAMES: Array[String] = ["low", "medium", "high", "ultra"]
 const DEFAULT_PRESET: String = "high"
 const FPS_CHOICES: Array[int] = [0, 60, 120, 144, 165, 240]
 ## Anti-aliasing modes selectable in Settings; "" keeps the preset's own AA. Same names as `--aa=`.
+## Upscaler presets (all FSR2; off = native, bilinear). "" keeps the quality preset's own upscaler and scale.
+const UPSCALE_PRESETS: Dictionary = {
+	"off": {"upscaler": 0, "scale": 1.0},
+	"quality": {"upscaler": 2, "scale": 0.667},
+	"balanced": {"upscaler": 2, "scale": 0.59},
+	"performance": {"upscaler": 2, "scale": 0.5},
+}
+const UPSCALE_NAMES: Array[String] = ["", "off", "quality", "balanced", "performance"]
 const AA_MODES: Array[String] = ["", "none", "fxaa", "smaa", "taa", "fsr2", "msaa"]
 
 ## msaa: 0 off, 1 2x, 2 4x, 3 8x. fxaa / smaa: post AA (SMAA 1x is 4.5+). taa: temporal AA. upscaler: 0 off (bilinear), 1 FSR1,
-## 2 FSR2 (temporal, brings its own AA: keep taa on with it).
+## 2 FSR2 (temporal, brings its own AA: apply() turns taa off while FSR2 is the active scaler, double TAA smears and costs time).
 ## finish: ScreenFinish film pass, 0 off, 1 vignette + light grain, 2 + edge aberration. rain: wet-street ripples (0 off, 1 on).
 ## contact: directional contact shadows on the moon (4.8). area: AreaLight3D ceiling panels (4.7+). shafts: lamp/skylight FogVolumes.
 ## shadow_lights: how many omni/spot lights may cast shadows. lod: mesh_lod_threshold (pixels; higher = coarser LODs).
@@ -36,7 +44,7 @@ const PRESETS: Dictionary = {
 		"finish": 1, "rain": 0, "contact": false, "area": false, "shafts": false,
 	},
 	"high": {
-		"msaa": 0, "fxaa": false, "smaa": false, "taa": true, "upscaler": 2, "scale": 0.77,
+		"msaa": 0, "fxaa": false, "smaa": false, "taa": true, "upscaler": 2, "scale": 0.667,
 		"atlas": 4096, "dir_atlas": 4096, "soft_shadow": 2, "shadow_lights": 8, "dir_splits": 2, "dir_distance": 90.0,
 		"ssao": 2, "ssil": 1, "ssr": 1, "glow": true, "fog": true, "vfog": 1, "sdfgi": false,
 		"lod": 1.0, "probes": true, "light_fade": 1.0,
@@ -60,6 +68,8 @@ var render_scale: float = 0.0
 var cli_override: bool = false
 ## One of AA_MODES; "" means the preset's anti-aliasing.
 var aa_mode: String = ""
+## One of UPSCALE_NAMES; "" means the quality preset's own upscaler and scale.
+var upscale_preset: String = ""
 
 
 func _ready() -> void:
@@ -92,6 +102,8 @@ func load_settings() -> void:
 	render_scale = clampf(float(cfg.get_value("graphics", "render_scale", 0.0)), 0.0, 1.0)
 	var am: String = String(cfg.get_value("graphics", "aa_mode", ""))
 	aa_mode = am if AA_MODES.has(am) else ""
+	var up: String = String(cfg.get_value("graphics", "upscale_preset", ""))
+	upscale_preset = up if UPSCALE_NAMES.has(up) else ""
 
 
 func save_settings() -> void:
@@ -102,6 +114,7 @@ func save_settings() -> void:
 	cfg.set_value("graphics", "max_fps", max_fps)
 	cfg.set_value("graphics", "render_scale", render_scale)
 	cfg.set_value("graphics", "aa_mode", aa_mode)
+	cfg.set_value("graphics", "upscale_preset", upscale_preset)
 	cfg.save(PATH)
 
 
@@ -115,12 +128,19 @@ func set_options(opts: Dictionary) -> void:
 	render_scale = clampf(float(opts.get("render_scale", render_scale)), 0.0, 1.0)
 	var am: String = String(opts.get("aa_mode", aa_mode))
 	aa_mode = am if AA_MODES.has(am) else aa_mode
+	var up: String = String(opts.get("upscale_preset", upscale_preset))
+	upscale_preset = up if UPSCALE_NAMES.has(up) else upscale_preset
 	save_settings()
 	apply()
 
 
+## Render scale in effect: the manual Render scale, else the Upscaler preset's, else the quality preset's.
 func effective_scale() -> float:
-	return render_scale if render_scale > 0.0 else float(data()["scale"])
+	if render_scale > 0.0:
+		return render_scale
+	if UPSCALE_PRESETS.has(upscale_preset):
+		return float(UPSCALE_PRESETS[upscale_preset]["scale"])
+	return float(data()["scale"])
 
 
 ## Applies the viewport and server level settings. Environment features follow via the `changed` signal.
@@ -130,6 +150,8 @@ func apply() -> void:
 		return
 	var d: Dictionary = data().duplicate()
 	_apply_aa_override(d)
+	if UPSCALE_PRESETS.has(upscale_preset) and Cli.get_value("aa", "").is_empty():
+		d["upscaler"] = int(UPSCALE_PRESETS[upscale_preset]["upscaler"])
 	var vp: Viewport = get_tree().root
 	vp.msaa_3d = int(d["msaa"]) as Viewport.MSAA
 	if d["smaa"]:
@@ -138,7 +160,6 @@ func apply() -> void:
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 	else:
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
-	vp.use_taa = bool(d["taa"])
 	var s: float = effective_scale()
 	match int(d["upscaler"]):
 		1: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
@@ -146,6 +167,8 @@ func apply() -> void:
 		_: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	if s >= 0.999:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	# FSR2 is itself temporal AA: running TAA on top smears and costs time, so TAA only stays on for the other modes.
+	vp.use_taa = bool(d["taa"]) and vp.scaling_3d_mode != Viewport.SCALING_3D_MODE_FSR2
 	vp.scaling_3d_scale = s
 	vp.positional_shadow_atlas_size = int(d["atlas"])
 	vp.positional_shadow_atlas_quad_0 = Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
@@ -176,7 +199,7 @@ func _apply_aa_override(d: Dictionary) -> void:
 	d["taa"] = m == "taa" or m == "fsr2"
 	d["msaa"] = 1 if m == "msaa" else int(d["msaa"]) if m == "" else 0
 	d["upscaler"] = 2 if m == "fsr2" else 0
-	d["scale"] = 0.77 if m == "fsr2" else 1.0
+	d["scale"] = 0.667 if m == "fsr2" else 1.0
 
 
 static func _soft_quality(i: int) -> RenderingServer.ShadowQuality:

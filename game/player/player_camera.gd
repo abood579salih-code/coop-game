@@ -55,7 +55,7 @@ func _ready() -> void:
 
 func setup(target: PhysicsBody3D) -> void:
 	_target = target
-	_refresh_excluded()
+	_refresh_excluded(true)
 	_cam.current = true
 	global_position = target.global_position + Vector3.UP * HEIGHT
 	_smoothed = global_position
@@ -113,8 +113,15 @@ func update_view(target_pos: Vector3, yaw: float, pitch: float, delta: float) ->
 	_update_fade(p, target_pos, delta)
 
 
+var _excluded_at_msec: int = -1000
+
+
 ## Keep the arm in sync with who is a teammate: other players never push the camera.
-func _refresh_excluded() -> void:
+func _refresh_excluded(force: bool = false) -> void:
+	var now: int = Time.get_ticks_msec()
+	if not force and now - _excluded_at_msec < 250:
+		return
+	_excluded_at_msec = now
 	var ids: Array[int] = []
 	var rids: Array[RID] = []
 	for n: Node in get_tree().get_nodes_in_group(&"players"):

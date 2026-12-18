@@ -7,11 +7,13 @@ extends Control
 signal closed
 
 const AA_LABELS: Dictionary = {"": "Preset default", "none": "Off", "fxaa": "FXAA", "smaa": "SMAA", "taa": "TAA", "fsr2": "FSR 2 (upscaled TAA)", "msaa": "MSAA 2x"}
+const UPSCALE_LABELS: Array[String] = ["Preset default", "Off (native)", "Quality (FSR 2, 67%)", "Balanced (FSR 2, 59%)", "Performance (FSR 2, 50%)"]
 const SCALE_CHOICES: Array[float] = [0.0, 0.5, 0.67, 0.75, 0.85, 1.0]
 
 var _preset: OptionButton
 var _fps: OptionButton
 var _scale: OptionButton
+var _upscale: OptionButton
 var _aa: OptionButton
 var _vsync: CheckBox
 var _info: Label
@@ -74,6 +76,16 @@ func _ready() -> void:
 	_preset.item_selected.connect(func(_i: int) -> void: _commit())
 	box.add_child(_preset)
 
+	_label(box, "Upscaler preset")
+	_upscale = OptionButton.new()
+	for u: String in UPSCALE_LABELS:
+		_upscale.add_item(u)
+	_upscale.select(maxi(Gfx.UPSCALE_NAMES.find(Gfx.upscale_preset), 0))
+	_upscale.item_selected.connect(func(_i: int) -> void:
+		_scale.select(0) # the preset brings its own scale
+		_commit())
+	box.add_child(_upscale)
+
 	_label(box, "Render scale")
 	_scale = OptionButton.new()
 	for s: float in SCALE_CHOICES:
@@ -129,6 +141,7 @@ func _commit() -> void:
 		"render_scale": SCALE_CHOICES[_scale.selected],
 		"max_fps": Gfx.FPS_CHOICES[_fps.selected],
 		"aa_mode": Gfx.AA_MODES[_aa.selected],
+		"upscale_preset": Gfx.UPSCALE_NAMES[_upscale.selected],
 		"vsync": _vsync.button_pressed,
 	})
 	_refresh_info()
