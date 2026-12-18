@@ -70,7 +70,7 @@ Story cards, then one polaroid per heist from `profile.history` + `photos` + `pa
 
 ## Open questions
 
-- Developer names are a placeholder ("The CAPERS team") in `endings.json` `developer_credits`: who gets credit?
+- Developer credit: "H1Bomba" in `endings.json` `developer_credits` (set by the person 2026-12-18).
 - No audio cues exist yet. Ids used: `party_waltz`, `silence`, `sting_beret`, `coin_clink`, `theme_soft_piano`, `city_roar`, `sting_encore`, `slow_clap`, `theme_full_band`. The audio thread should map them.
 - Where does the crew name live? This module reads `profile["crew_name"]`; the name-your-crew screen must write it.
 - Mime tips must be copied from the per-machine ConfigFile into profile flags (hook 4), or `standing_ovation` never fires. Tips made on an old save are invisible to this module.
