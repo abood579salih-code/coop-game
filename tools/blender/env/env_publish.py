@@ -30,6 +30,8 @@ warp = .46*np.sin(3*x+y)+.19*np.sin(7*y-4*x)+.045*np.cos(21*x+13*y)
 vein = np.exp(-25*np.abs(np.sin(x+2*y+warp)))
 haze = .5+.5*np.sin(4*x-3*y+5*warp)
 v = .975-.21*vein-.045*haze
+if sys.argv[-1] in ("sedan_a","box_van"):
+    v = .984-.015*haze
 stone = texture('Calcite', (v,v,v),False)
 normal = texture('Micro relief',(.5+.08*(v-np.roll(v,1,1)),.5+.08*(v-np.roll(v,1,0)),np.ones_like(v)))
 orm = texture('OcclusionRoughnessMetallic',(np.ones_like(v),.65+.1*haze+.08*vein,np.ones_like(v)))
@@ -122,6 +124,10 @@ def publish(name,anchor,boxes,limit,target,camera,levels=3):
         graph = bpy.data.materials[mat['name']].node_tree
         tint = next(node for node in graph.nodes if node.type=='MIX_RGB').inputs[2].default_value
         mat['pbrMetallicRoughness']['baseColorFactor'] = list(tint)
+        if mat['name']=='paint':
+            doc.setdefault('extensionsUsed',[]).append('KHR_materials_clearcoat')
+            mat.setdefault('extensions',{})['KHR_materials_clearcoat'] = {
+                'clearcoatFactor':.85,'clearcoatRoughnessFactor':.23}
     packed = json.dumps(doc,separators=(',',':')).encode()
     packed += b' '*(-len(packed)%4)
     path.write_bytes(raw[:8]+struct.pack('<II',20+len(packed)+len(raw)-end,len(packed))+b'JSON'+packed+raw[end:])
