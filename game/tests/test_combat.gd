@@ -31,6 +31,7 @@ func _initialize() -> void:
 	test_burn()
 	test_stagger_and_wake()
 	test_aim_clamp()
+	test_aim_point()
 	print("test_combat: %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	quit(1 if failures > 0 else 0)
 
@@ -175,3 +176,18 @@ func test_aim_clamp() -> void:
 	var head := Vector3(0, 1.4, 0)
 	check(ElementDefs.clean_origin(Vector3(1, 1.4, 0), head) == Vector3(1, 1.4, 0), "origin within 2 m kept")
 	check(ElementDefs.clean_origin(Vector3(5, 1.4, 0), head) == head, "far origin snapped to the head")
+
+func test_aim_point() -> void:
+	# camera 0.55 m beside the head line, guard 10 m ahead under the crosshair, head at y 1.5
+	var cam := Vector3(0.55, 1.6, 3.0)
+	var base := Vector3(0, 0, -10)
+	var cdir := (Vector3(0, 1.0, -10) - cam).normalized()
+	var tgt: Vector3 = ElementDefs.aim_point(cam, cdir, -1.0, [base])
+	check(cam.distance_to(tgt) < 20.0, "guard hit used as aim point, not 40 m")
+	var head := Vector3(0, 1.5, 0)
+	var d: Vector3 = (tgt - head).normalized()
+	check(ElementDefs.ray_vs_capsule(head, d, 40.0, base) > 0.0, "shot from head toward aim point hits the guard")
+	var far: Vector3 = ElementDefs.aim_point(cam, cdir, -1.0, [])
+	check(absf(cam.distance_to(far) - 40.0) < 0.01, "no hit gives 40 m")
+	check(absf(cam.distance_to(ElementDefs.aim_point(cam, cdir, 2.0, [])) - 6.0) < 0.01, "near wall clamped to 6 m")
+	check(cam.distance_to(ElementDefs.aim_point(cam, cdir, 5.0, [base])) < 6.01, "wall before guard wins")

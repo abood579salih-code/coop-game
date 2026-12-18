@@ -130,7 +130,14 @@ func compute_aim() -> Dictionary:
 	from += cdir * maxf(from.distance_to(head) - 0.2, 0.0) # start the ray level with the head: ignore stuff behind the player
 	var to: Vector3 = from + cdir * ElementDefs.AIM_RANGE
 	var hit: Dictionary = _wall_hit(from, to)
-	var target: Vector3 = hit["position"] if not hit.is_empty() else to
+	var wall_d: float = from.distance_to(hit["position"]) if not hit.is_empty() else -1.0
+	var bases: Array = []
+	var gm: GuardManager = _guards()
+	if gm != null:
+		for b: GuardBrain in gm.brains:
+			if not b.knocked_out:
+				bases.append(b.pos)
+	var target: Vector3 = ElementDefs.aim_point(from, cdir, wall_d, bases)
 	return {"origin": head, "dir": ElementDefs.clamp_dir(target - head, cdir)}
 
 

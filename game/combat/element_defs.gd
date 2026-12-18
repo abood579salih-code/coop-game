@@ -161,3 +161,18 @@ static func in_wall(p: Vector3, centre: Vector3, right: Vector3, half_len: float
 	var fwd: Vector3 = right.cross(Vector3.UP)
 	var across: float = d.dot(fwd)
 	return absf(along) <= half_len and absf(across) <= half_thick and d.y >= -0.5 and d.y <= height
+
+
+## Aim point for a camera ray: nearest of wall hit (or NaN-free `wall_d` < 0 = none) and guard capsule hits, at least min_d along the ray.
+## guard_bases: Array[Vector3] capsule base positions. Returns the world-space point.
+static func aim_point(from: Vector3, cdir: Vector3, wall_d: float, guard_bases: Array, max_d: float = AIM_RANGE, min_d: float = 6.0) -> Vector3:
+	var best: float = wall_d if wall_d >= 0.0 else max_d
+	var found: bool = wall_d >= 0.0
+	for base: Vector3 in guard_bases:
+		var t: float = ray_vs_capsule(from, cdir, best, base)
+		if t >= 0.0 and t < best:
+			best = t
+			found = true
+	if not found:
+		best = max_d
+	return from + cdir * maxf(best, min_d)

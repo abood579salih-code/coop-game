@@ -27,6 +27,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | Make level 1 sound immersive | Level 1 audio (`game/audio/`, `docs/audio/`) | Music composition outside L1 |
 | Bring level 1 characters to life | Character shaders and import | Movement code |
 | Scout references and assets for CAPERS | Research (`docs/research/`) | Game files |
+| 2026-12-18 | Add elemental powers, combat and cover | Ember+Stone kits, element shooting, guard hp/KO, cover snap + RMB peek; next: stealth interactables per docs/design/STEALTH_HEIST_V2.md | `game/combat/`, `game/ai/` hp+status additions, lean in player.gd/camera | PR open |
 | GPT / Codex | 3D assets, animations, second-opinion design reviews (`gpt-tasks/`) | Files a Claude owner holds |
 
 ### Status log (previous Active rows, kept for history)
