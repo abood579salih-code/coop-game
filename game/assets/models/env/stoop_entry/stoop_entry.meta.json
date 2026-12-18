@@ -1,0 +1,35 @@
+{
+  "collision": [
+    {
+      "type": "box",
+      "center": [
+        0,
+        0.255,
+        0.525
+      ],
+      "size": [
+        2.4,
+        0.51,
+        1.05
+      ],
+      "rotY": 0
+    }
+  ],
+  "bounds": [
+    2.44,
+    4.0,
+    1.06
+  ],
+  "pivot": [
+    0,
+    0,
+    0
+  ],
+  "tris": 2032,
+  "tris_per_lod": [
+    2032,
+    914
+  ],
+  "lods": 2,
+  "footstep": "default"
+}
