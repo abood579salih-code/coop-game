@@ -4,11 +4,14 @@ extends RefCounted
 ## with identical names so the interactables' RPC paths match. Coordinates: world x = col*2+1, z = row*2+1, ground floor y = 0.
 ##   Barricade   : in the Gift Shop doorway d_lob_gift (cell 30,5 = 61, 11). The shop is a dead-end side room with no objective in it.
 ##   Flagstones  : Atrium of Me, north-east floor beside the walkway, 4 x 4 m centred on (45, 0, 10): away from the d_atr_lob (53, 21) route.
+##   Terminal    : Security Office (upper floor) at TERMINAL_AT, see SecurityTerminal.
 ##   Fuse box    : Lobby north wall east of the shop door, (67, 1.6, 12.2) on the lobby face, lights = room_lights near it.
 
 const BARRICADE_FALLBACK: Vector3 = Vector3(61.0, 0.0, 11.0)
 const FLAGSTONES_AT: Vector3 = Vector3(45.0, 0.0, 10.0)
 const FUSE_BOX_AT: Vector3 = Vector3(67.0, 1.6, 12.2)
+## Security Office (upper floor, cols 1-12 x rows 1-8 = x 2..26, z 2..18, y 6): terminal against the north wall, clear of the back stair at the west end.
+const TERMINAL_AT: Vector3 = Vector3(14.0, 6.0, 4.0)
 const LOBBY_LIGHT_AT: Vector3 = Vector3(66.0, 4.5, 20.0)
 
 
@@ -27,6 +30,20 @@ static func install(level: Node3D) -> void:
 	_place(level, ElementInteractable.make(&"flagstones", "Flagstones_Atrium"), FLAGSTONES_AT + Vector3(0.0, 0.03, 0.0))
 	_place(level, ElementInteractable.make(&"fuse_box", "FuseBox_Lobby"), FUSE_BOX_AT)
 	_lights(level)
+	_terminal(level)
+
+
+## Security terminal (camera wall + 3 pips). door_positions feeds its "lock a door" power with the lockdown shutter doors.
+static func _terminal(level: Node3D) -> void:
+	var t: SecurityTerminal = SecurityTerminal.new()
+	t.name = SecurityTerminal.NODE_NAME
+	t.position = TERMINAL_AT
+	if level.has_method("_connection_pos"):
+		for id: String in SecurityTerminal.DOOR_IDS:
+			var m: Vector3 = level.call("_connection_pos", id)
+			if m != Vector3.ZERO:
+				t.door_positions[id] = m
+	level.add_child(t)
 
 
 static func _place(level: Node3D, n: ElementInteractable, pos: Vector3) -> void:
