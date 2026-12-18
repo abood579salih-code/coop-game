@@ -4,6 +4,7 @@ extends StaticBody3D
 ##   barricade  3 x 2 x 0.3 m timber, layer 1. Ember Bolt/Flare: burns at once (noise + one alarm pip). Flame Wall: smoulders 8 s, smoke draws guards within 6 m.
 ##   fuse_box   wall box. Any bolt or Flare: sparks, lights out, guards within 8 m blinded 4 s.
 ##   flagstones 4 x 4 m marked floor patch (no collision). A Stone Bulwark spawned on it gets a 1 m step on its player side.
+##   breaker    wall panel (inside-man seal, see InsideManSeal). Any shot or Flare, or a Tide jet / lifeline, pulls it once; the host then emits `triggered`.
 ## Hits come from the host paths of CombatController through ElementInteractable.try_hit(). Cosmetics go to every peer through this node's own RPCs,
 ## so the node must have the same name/path on every peer (Level01Stealth.install does that). Late joiners are not synced (slice).
 
@@ -23,16 +24,20 @@ const STEP_DEPTH: float = 1.0
 
 enum State { INTACT, SMOULDER, GONE }
 
+signal triggered(kind: StringName) ## host only: a hit changed this object (the breaker uses it to release the inside man)
+
 const SIZES: Dictionary = {
 	&"barricade": Vector3(3.0, 2.0, 0.3),
 	&"fuse_box": Vector3(0.6, 0.8, 0.25),
 	&"flagstones": Vector3(4.0, 0.05, 4.0),
+	&"breaker": Vector3(0.3, 1.2, 0.9),
 }
-const NEEDS: Dictionary = {&"barricade": &"ember", &"fuse_box": &"tide", &"flagstones": &"stone"}
+const NEEDS: Dictionary = {&"barricade": &"ember", &"fuse_box": &"tide", &"flagstones": &"stone", &"breaker": &"tide"}
 const LABELS: Dictionary = {
 	&"barricade": "Timber barricade. Fire would clear it.",
 	&"fuse_box": "Fuse box. Water would short it.",
 	&"flagstones": "Loose flagstones. Stone can build here.",
+	&"breaker": "Main breaker. Any hit pulls it.",
 }
 
 @export var kind: StringName = &"barricade"
@@ -81,7 +86,7 @@ static func contains_xz(centre: Vector3, patch_size: Vector3, p: Vector3) -> boo
 	return absf(p.x - centre.x) <= patch_size.x * 0.5 and absf(p.z - centre.z) <= patch_size.z * 0.5
 
 
-## Changes the state for a hit and returns what happened: &"" (nothing), &"smoulder", &"burn_instant" or &"blackout".
+## Changes the state for a hit and returns what happened: &"" (nothing), &"smoulder", &"burn_instant", &"blackout" or &"breaker".
 func apply_hit(element: StringName, hit_kind: StringName) -> StringName:
 	match kind:
 		&"barricade":
@@ -100,6 +105,11 @@ func apply_hit(element: StringName, hit_kind: StringName) -> StringName:
 			if state == State.INTACT and (hit_kind == &"bolt" or hit_kind == &"flare" or shorts):
 				state = State.GONE
 				return &"blackout"
+		&"breaker": # any element: a bolt, a flare, or Tide water pulls it
+			var any_hit: bool = hit_kind == &"bolt" or hit_kind == &"flare" or (element == &"tide" and (hit_kind == &"jet" or hit_kind == &"lifeline"))
+			if state == State.INTACT and any_hit:
+				state = State.GONE
+				return &"breaker"
 	return &""
 
 
@@ -152,6 +162,10 @@ func hit(world_pos: Vector3, element: StringName, hit_kind: StringName, radius: 
 			_blind_nearby()
 			rpc_blackout.rpc()
 			StealthEvents.say(get_tree(), "Fuse box blown. Lights out.")
+		&"breaker":
+			rpc_breaker.rpc()
+			StealthEvents.say(get_tree(), "Breaker pulled.")
+	triggered.emit(kind)
 	return true
 
 
@@ -230,6 +244,13 @@ func rpc_blackout() -> void:
 				l.light_energy = float(l.get_meta(&"energy_on")))
 
 
+@rpc("authority", "call_local", "reliable")
+func rpc_breaker() -> void:
+	state = State.GONE
+	CombatFx.spark(get_tree(), global_position, Color(0.7, 0.85, 1.0))
+	_set_glow(Color(0.1, 0.1, 0.1), 0.0)
+
+
 func _vanish() -> void:
 	collision_layer = 0
 	if _shape != null:
@@ -289,7 +310,7 @@ func _ready() -> void:
 	match kind:
 		&"barricade":
 			_mat.albedo_color = Color(0.42, 0.28, 0.15)
-		&"fuse_box":
+		&"fuse_box", &"breaker":
 			_mat.albedo_color = Color(0.3, 0.32, 0.34)
 		_:
 			_mat.albedo_color = Color(0.4, 0.37, 0.33)

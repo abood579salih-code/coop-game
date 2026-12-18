@@ -66,7 +66,7 @@ func _physics_process(delta: float) -> void:
 		_cd[k] = maxf(float(_cd[k]) - delta, 0.0)
 	var p: Dictionary = ElementDefs.primary(element())
 	ElementDefs.heat_tick(heat, p, delta)
-	if not (player.knocked_out or player.caged):
+	if not (player.knocked_out or player.caged or player.sealed):
 		if _pressed(&"fire") and _fire_cd <= 0.0 and ElementDefs.heat_can_fire(heat):
 			_owner_fire(p)
 		if _just(&"element_1"):
@@ -206,7 +206,7 @@ func _sender() -> int:
 
 
 func _valid_sender() -> bool:
-	return multiplayer.is_server() and player != null and _sender() == player.peer_id and not player.knocked_out and not player.caged
+	return multiplayer.is_server() and player != null and _sender() == player.peer_id and not player.knocked_out and not player.caged and not player.sealed
 
 
 @rpc("any_peer", "call_local", "reliable")

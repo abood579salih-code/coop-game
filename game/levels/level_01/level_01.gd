@@ -119,6 +119,11 @@ func _build() -> void:
 	Level01Stealth.install(self) # barricade, flagstones, fuse box + banner events (game/stealth/)
 
 
+## Per-slot spawn sides (docs/design/STEALTH_HEIST_V2.md "Spawns and inside man"): see Level01Stealth.SPAWN_SLOTS.
+func spawn_pos_for(color_index: int, player_count: int) -> Vector3:
+	return Level01Stealth.spawn_for(color_index, player_count)
+
+
 const COVER_NAME_HINTS: Array[String] = ["desk", "table", "counter", "bench", "plinth", "pedestal"]
 const COVER_MIN_H: float = 0.6
 const COVER_MAX_H: float = 1.3

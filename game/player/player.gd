@@ -72,6 +72,7 @@ var carried_id: StringName = &"": ## what this player is holding (host-authorita
 		if v != carried_id:
 			carried_id = v
 			Log.event("carried", {"id": peer_id, "what": String(v)})
+var sealed: bool = false ## Level 1 inside man: locked in the security office, element abilities off (host broadcast by InsideManSeal, not MoveSync)
 var caged: bool = false: ## in the holding cell (host-authoritative, PowerSync): frozen until a teammate opens the bars
 	set(v):
 		if v != caged:

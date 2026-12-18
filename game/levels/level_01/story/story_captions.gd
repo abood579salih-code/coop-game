@@ -94,9 +94,13 @@ func _end_bark(plate: Variant) -> void:
 	if not is_instance_valid(plate) or plate.is_queued_for_deletion():
 		return
 	Comic.fade_out(plate)
-	get_tree().create_timer(0.3).timeout.connect(func() -> void:
-		if is_instance_valid(plate):
-			plate.queue_free())
+	# bind(), not a lambda: a lambda capturing the plate errors when the plate is freed first (MAX_BARKS overflow drops it mid-fade).
+	get_tree().create_timer(0.3).timeout.connect(_free_bark.bind(plate))
+
+
+func _free_bark(plate: Variant) -> void:
+	if is_instance_valid(plate):
+		plate.queue_free()
 
 
 ## Clears everything on screen and queued (e.g. when the debrief takes over).

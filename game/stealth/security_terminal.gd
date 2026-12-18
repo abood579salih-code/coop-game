@@ -11,6 +11,7 @@ extends Interactable
 const NODE_NAME: String = "SecurityTerminal"
 const PIP_MAX: float = 3.0
 const REGEN_S: float = 20.0
+const SEALED_REGEN_S: float = 10.0
 const RADIUS: float = 12.0
 const BLIND_TIME: float = 6.0
 const LOCK_TIME: float = 10.0
@@ -23,6 +24,7 @@ const CAM_NAMES: Array[String] = ["Lobby", "Atrium", "Gallery", "Vault"]
 const DOOR_IDS: Array[String] = ["d_atr_lob", "d_gal_atr"]
 
 var pips: float = PIP_MAX ## host
+var regen_s: float = REGEN_S ## host: seconds per pip; InsideManSeal drops it to SEALED_REGEN_S while the inside man is locked in
 var viewer_peer: int = 0 ## host: peer using the terminal, 0 = free
 var door_positions: Dictionary = {} ## door id -> world pos; filled by Level01Stealth.install (host uses it)
 
@@ -32,8 +34,8 @@ var _wall: CameraWall ## the viewing peer only
 
 # --- pure logic (tests drive these) -----------------------------------------------------------------------------------
 
-static func regen(p: float, delta: float) -> float:
-	return minf(PIP_MAX, p + delta / REGEN_S)
+static func regen(p: float, delta: float, period: float = REGEN_S) -> float:
+	return minf(PIP_MAX, p + delta / period)
 
 
 static func can_spend(p: float) -> bool:
@@ -146,7 +148,7 @@ func interact(player: Node3D) -> void:
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
-	pips = regen(pips, delta)
+	pips = regen(pips, delta, regen_s)
 	if viewer_peer == 0:
 		return
 	if viewer_peer != 1 and not multiplayer.get_peers().has(viewer_peer):

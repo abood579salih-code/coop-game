@@ -32,8 +32,14 @@ func _on_player_joined(peer_id: int, info: Dictionary) -> void:
 	if not Net.is_host() or _players.has_node(str(peer_id)):
 		return
 	var idx: int = info["color_index"]
-	var spawn: Node3D = _spawn_points.get_child(idx % _spawn_points.get_child_count())
-	_spawner.spawn({"peer": peer_id, "color_index": idx, "name": info["name"], "pos": spawn.global_position})
+	_spawner.spawn({"peer": peer_id, "color_index": idx, "name": info["name"], "pos": spawn_pos_for(idx, Net.players.size())})
+
+
+## Where the host puts the player with `color_index` when `player_count` players are registered. Default: the SpawnPoints child with
+## that index (wrapping). Levels override this for per-slot spawn sides (Level 1: Level01Stealth.SPAWN_SLOTS).
+func spawn_pos_for(color_index: int, _player_count: int) -> Vector3:
+	var spawn: Node3D = _spawn_points.get_child(color_index % _spawn_points.get_child_count())
+	return spawn.global_position
 
 
 func _on_player_left(peer_id: int) -> void:
