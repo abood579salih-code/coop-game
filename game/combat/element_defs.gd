@@ -1,11 +1,20 @@
 class_name ElementDefs
 extends RefCounted
 ## Per-element combat numbers (tunable, no scene needed) plus the pure maths the host and the tests share.
-## Slice: Ember and Stone. Every player gets an element from color_index: even = Ember, odd = Stone.
+## Four elements. Every player gets one from color_index mod 4: Ember, Stone, Tide, Gale.
 
 const EMBER: StringName = &"ember"
 const STONE: StringName = &"stone"
-const ALL: Array[StringName] = [EMBER, STONE]
+const TIDE: StringName = &"tide"
+const GALE: StringName = &"gale"
+const ALL: Array[StringName] = [EMBER, STONE, TIDE, GALE]
+
+const SOAK_TIME: float = 4.0         ## Tide Jet
+const STEAM_RADIUS: float = 3.0      ## Soaked + any Ember damage: guards this close to the soaked one are blinded
+const STEAM_BLIND: float = 5.0
+const FREEZE_STAGGER: float = 3.0    ## Soaked + Gale Gust
+const LIFELINE_PICK_RADIUS: float = 1.3 ## how near the aim ray must pass a knocked-out mate (they lie down, the capsule is vertical)
+const PUSH_MARGIN: float = 0.5       ## a pushed guard stops this far short of a wall
 
 const AIM_RANGE: float = 40.0        ## crosshair ray length
 const ORIGIN_TOLERANCE: float = 2.0  ## host: owner's reported origin must be this close to the host's head position
@@ -34,13 +43,27 @@ const DEFS: Dictionary = {
 		"q": {"name": "Bulwark", "cooldown": 8.0, "ahead": 2.5},
 		"r": {"name": "Slam", "cooldown": 14.0, "radius": 5.0, "damage": 10.0, "stagger": 1.5},
 	},
+	TIDE: {
+		"label": "Tide",
+		"primary": {"name": "Jet", "damage": 5.0, "rate": 0.12, "range": 12.0, "heat_per_shot": 0.0, "cool_rate": 0.0,
+			"overheat_at": 1.0, "lockout": 0.0, "burn_time": 0.0, "stagger": 0.0, "soak": SOAK_TIME, "push": 0.0},
+		"q": {"name": "Slick", "cooldown": 10.0, "duration": 8.0, "diameter": 5.0, "ahead": 4.0, "stagger": 1.5},
+		"r": {"name": "Lifeline", "cooldown": 20.0, "range": 15.0, "radius": 3.0},
+	},
+	GALE: {
+		"label": "Gale",
+		"primary": {"name": "Puff", "damage": 4.0, "rate": 0.2, "range": 12.0, "heat_per_shot": 0.0, "cool_rate": 0.0,
+			"overheat_at": 1.0, "lockout": 0.0, "burn_time": 0.0, "stagger": 0.0, "soak": 0.0, "push": 2.0},
+		"q": {"name": "Gust", "cooldown": 6.0, "range": 8.0, "half_angle": 35.0, "shove": 3.0, "stagger": 0.6},
+		"r": {"name": "Updraft", "cooldown": 14.0, "lift": 6.0, "ally_range": 6.0, "glide": 3.0, "launch_speed": 12.0, "launch_time": 0.5},
+	},
 }
 
 const BURN_DPS: float = 5.0
 
 
 static func element_for_color(color_index: int) -> StringName:
-	return EMBER if color_index % 2 == 0 else STONE
+	return ALL[posmod(color_index, ALL.size())]
 
 
 static func get_def(element: StringName) -> Dictionary:
@@ -52,12 +75,59 @@ static func primary(element: StringName) -> Dictionary:
 
 
 static func tracer_color(element: StringName) -> Color:
-	return Color(1.0, 0.55, 0.12) if element == EMBER else Color(0.55, 0.45, 0.38)
+	match element:
+		EMBER: return Color(1.0, 0.55, 0.12)
+		TIDE: return Color(0.25, 0.6, 1.0)
+		GALE: return Color(0.8, 0.95, 0.9)
+	return Color(0.55, 0.45, 0.38)
 
 
 ## Number of shots of `element` needed to knock a guard with `hp` out (direct damage only).
 static func shots_to_ko(element: StringName, hp: float) -> int:
 	return int(ceil(hp / float(primary(element)["damage"])))
+
+
+# --- combos and area maths (pure; the host applies the results) --------------------------------------------------
+
+## Steam: a Soaked guard hit by any Ember damage.
+static func steam_triggers(soaked_left: float, source_element: StringName) -> bool:
+	return soaked_left > 0.0 and source_element == EMBER
+
+
+## Freeze: a Soaked guard caught in a Gale Gust.
+static func freeze_triggers(soaked_left: float, source_element: StringName, ability: StringName) -> bool:
+	return soaked_left > 0.0 and source_element == GALE and ability == &"gust"
+
+
+## Is p (xz) inside the cone from `origin` along flat unit `fwd`, reaching `range_m`, half-angle in degrees?
+static func in_cone(origin: Vector3, fwd: Vector3, p: Vector3, range_m: float, half_angle_deg: float) -> bool:
+	var d: Vector3 = Vector3(p.x - origin.x, 0.0, p.z - origin.z)
+	var len: float = d.length()
+	if len > range_m:
+		return false
+	if len < 0.001:
+		return true
+	return d.normalized().dot(Vector3(fwd.x, 0.0, fwd.z).normalized()) >= cos(deg_to_rad(half_angle_deg))
+
+
+## Is p inside the round slick puddle (xz)?
+static func in_puddle(p: Vector3, centre: Vector3, diameter: float) -> bool:
+	return Vector2(p.x - centre.x, p.z - centre.z).length() <= diameter * 0.5
+
+
+## How far a pushed guard actually travels: `push` m, or up to `margin` short of a wall `free_dist` m ahead (-1 = no wall).
+static func push_travel(push: float, free_dist: float, margin: float = PUSH_MARGIN) -> float:
+	if free_dist < 0.0:
+		return push
+	return clampf(free_dist - margin, 0.0, push)
+
+
+## Distance along the ray (origin, unit dir) to the point on it closest to p when that passes within `radius` of p and is within max_len, else -1.
+static func ray_near_point(origin: Vector3, dir: Vector3, max_len: float, p: Vector3, radius: float) -> float:
+	var t: float = (p - origin).dot(dir)
+	if t < 0.0 or t > max_len:
+		return -1.0
+	return t if (origin + dir * t).distance_to(p) <= radius else -1.0
 
 
 # --- heat (Ember). state = {"heat": float, "lock": float}; owner predicts, host is the judge ---------------------

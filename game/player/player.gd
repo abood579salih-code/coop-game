@@ -34,7 +34,8 @@ const MAX_COLLIDER_HEIGHT: float = 3.8 ## a Grown player's collider stops growin
 ## Set by World's spawn function before the node enters the tree.
 var peer_id: int = 1
 var color_index: int = 0
-var element: StringName = &"ember" ## combat element: color_index even = ember, odd = stone (set in _ready; F9 / --element= override)
+var element: StringName = &"ember" ## combat element: color_index mod 4 = ember, stone, tide, gale (set in _ready; F9 / --element= override)
+var glide_left: float = 0.0 ## Gale Updraft: while > 0, falling with jump held uses 25% gravity
 var combat: CombatController
 var display_name: String = "Player"
 
@@ -433,6 +434,10 @@ func _move(delta: float) -> void:
 	if on_floor and velocity.y <= 0.0:
 		_air_from_jump = false
 	var g: float = MovementTuning.gravity_for(t, velocity.y, input_source.is_pressed(&"jump"), _air_from_jump)
+	if glide_left > 0.0:
+		glide_left = maxf(glide_left - delta, 0.0)
+		if velocity.y < 0.0 and input_source.is_pressed(&"jump"):
+			g *= 0.25
 	if ladder_contacts > 0 and move_in.y < -0.1:
 		velocity.y = CLIMB_SPEED # drawn ladders: push forward to climb
 	elif not on_floor:

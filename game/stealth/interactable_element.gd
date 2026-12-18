@@ -96,7 +96,8 @@ func apply_hit(element: StringName, hit_kind: StringName) -> StringName:
 				smoulder_left = SMOULDER_TIME
 				return &"smoulder"
 		&"fuse_box":
-			if state == State.INTACT and (hit_kind == &"bolt" or hit_kind == &"flare"):
+			var shorts: bool = element == &"tide" and (hit_kind == &"jet" or hit_kind == &"lifeline")
+			if state == State.INTACT and (hit_kind == &"bolt" or hit_kind == &"flare" or shorts):
 				state = State.GONE
 				return &"blackout"
 	return &""

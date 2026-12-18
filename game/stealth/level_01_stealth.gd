@@ -31,6 +31,9 @@ static func install(level: Node3D) -> void:
 	_place(level, ElementInteractable.make(&"fuse_box", "FuseBox_Lobby"), FUSE_BOX_AT)
 	_lights(level)
 	_terminal(level)
+	var director: EventDirector = EventDirector.new()
+	director.name = EventDirector.NODE_NAME
+	level.add_child(director)
 
 
 ## Security terminal (camera wall + 3 pips). door_positions feeds its "lock a door" power with the lockdown shutter doors.

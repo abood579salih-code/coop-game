@@ -22,6 +22,7 @@ var _host_heat: Dictionary = ElementDefs.new_heat()
 var _host_fire_cd: float = 0.0
 var _host_cd: Dictionary = {"q": 0.0, "r": 0.0}
 var _walls: Array = []        ## host: {"centre", "right", "left", "peer", "next"}
+var _slicks: Array = []       ## host: {"centre", "left", "inside": Dictionary guard id -> true}
 var _bulwarks: Array = []     ## every peer: StaticBody3D, oldest first
 var _bulwark_seq: int = 0     ## host counter, sent in the spawn RPC so names match everywhere
 var _ray: PhysicsRayQueryParameters3D
@@ -49,7 +50,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if player == null or not player.is_multiplayer_authority():
 		return
 	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).physical_keycode == KEY_F9:
-		_request_set_element(ElementDefs.STONE if element() == ElementDefs.EMBER else ElementDefs.EMBER)
+		var i: int = ElementDefs.ALL.find(element())
+		_request_set_element(ElementDefs.ALL[(i + 1) % ElementDefs.ALL.size()])
 
 
 func _physics_process(delta: float) -> void:
@@ -182,6 +184,7 @@ func _host_tick(delta: float) -> void:
 	for k: String in _host_cd:
 		_host_cd[k] = maxf(float(_host_cd[k]) - delta, 0.0)
 	ElementDefs.heat_tick(_host_heat, ElementDefs.primary(element()), delta)
+	_slick_tick(delta)
 	for i: int in range(_walls.size() - 1, -1, -1):
 		var w: Dictionary = _walls[i]
 		w["left"] = float(w["left"]) - delta
@@ -264,12 +267,22 @@ func resolve_shot(o: Vector3, d: Vector3, p: Dictionary, from_peer: int) -> Dict
 				best_d = t
 				best_id = b.id
 	var down: bool = false
-	ElementInteractable.try_hit(o + d * best_d, element(), &"bolt") # barricade / fuse box (game/stealth/)
+	var el: StringName = element()
+	var hit_kind: StringName = &"jet" if el == ElementDefs.TIDE else (&"puff" if el == ElementDefs.GALE else &"bolt")
+	ElementInteractable.try_hit(o + d * best_d, el, hit_kind) # barricade / fuse box (game/stealth/)
 	if gm != null:
 		gm.shot_noise(player.global_position)
 		if best_id != &"":
+			if ElementDefs.steam_triggers(gm.soaked_left(best_id), el):
+				_steam(gm, best_id)
 			down = gm.damage_guard(best_id, float(p["damage"]), from_peer, player.global_position)
 			if not down:
+				if float(p.get("soak", 0.0)) > 0.0:
+					gm.apply_soaked(best_id, float(p["soak"]))
+				if float(p.get("push", 0.0)) > 0.0:
+					var gb: GuardBrain = gm.get_guard(best_id)
+					if gb != null:
+						push_guard(gb, _flat(d), float(p["push"]))
 				if float(p["burn_time"]) > 0.0:
 					gm.apply_burn(best_id, float(p["burn_time"]), from_peer, player.global_position)
 				if float(p["stagger"]) > 0.0:
@@ -290,6 +303,12 @@ func request_q(_origin: Vector3, dir: Vector3) -> void:
 		var right: Vector3 = fwd.cross(Vector3.UP).normalized()
 		_walls.append({"centre": centre, "right": right, "left": float(d["duration"]), "peer": _sender(), "next": 0.0})
 		rpc_wall.rpc(centre, right, float(d["duration"]), float(d["length"]))
+	elif el == ElementDefs.TIDE:
+		var c: Vector3 = player.global_position + fwd * float(d["ahead"])
+		_slicks.append({"centre": c, "left": float(d["duration"]), "inside": {}})
+		rpc_puddle.rpc(c, float(d["diameter"]), float(d["duration"]))
+	elif el == ElementDefs.GALE:
+		_gust(fwd, d)
 	else:
 		_bulwark_seq += 1
 		var pos: Vector3 = player.global_position + fwd * float(d["ahead"]) + Vector3.UP * (ElementDefs.BULWARK_SIZE.y * 0.5)
@@ -306,6 +325,12 @@ func request_r(origin: Vector3, dir: Vector3) -> void:
 	var o: Vector3 = ElementDefs.clean_origin(origin, head_pos())
 	var cd: Vector3 = ElementDefs.clamp_dir(dir, Vector3.FORWARD)
 	var gm: GuardManager = _guards()
+	if el == ElementDefs.TIDE:
+		_lifeline(o, cd, d)
+		return
+	if el == ElementDefs.GALE:
+		_updraft(o, cd, d)
+		return
 	var centre: Vector3
 	if el == ElementDefs.EMBER:
 		var reach: float = float(d["max_range"])
@@ -320,6 +345,8 @@ func request_r(origin: Vector3, dir: Vector3) -> void:
 		for b: GuardBrain in gm.brains:
 			if b.knocked_out or b.pos.distance_to(centre) > radius + 0.3:
 				continue
+			if ElementDefs.steam_triggers(gm.soaked_left(b.id), el):
+				_steam(gm, b.id)
 			var dmg: bool = gm.damage_guard(b.id, float(d["damage"]), _sender(), player.global_position)
 			if el == ElementDefs.STONE and not dmg:
 				gm.apply_stagger(b.id, float(d["stagger"]))
@@ -341,8 +368,116 @@ func _wall_effect(w: Dictionary) -> void:
 		if b.knocked_out:
 			continue
 		if ElementDefs.in_wall(b.pos, w["centre"], w["right"], float(d["length"]) * 0.5, float(d["thickness"]) * 0.5):
+			if ElementDefs.steam_triggers(gm.soaked_left(b.id), ElementDefs.EMBER):
+				_steam(gm, b.id)
 			gm.apply_burn(b.id, WALL_TICK + 0.8, int(w["peer"]), w["centre"])
 			gm.apply_blind(b.id, float(d["blind"]))
+
+
+## Host: Soaked + Ember damage. Clears Soaked on that guard and blinds every guard within STEAM_RADIUS of it.
+func _steam(gm: GuardManager, guard_id: StringName) -> void:
+	var src: GuardBrain = gm.get_guard(guard_id)
+	if src == null:
+		return
+	gm.clear_soaked(guard_id)
+	for b: GuardBrain in gm.brains:
+		if not b.knocked_out and b.pos.distance_to(src.pos) <= ElementDefs.STEAM_RADIUS:
+			gm.apply_blind(b.id, ElementDefs.STEAM_BLIND)
+	rpc_burst.rpc(src.pos, ElementDefs.STEAM_RADIUS, false)
+	StealthEvents.say(get_tree(), "Steam! Guards blinded.")
+
+
+## Host: move a guard `dist` m along flat unit `dir`, stopping short of walls (mask 1 ray at chest height).
+func push_guard(b: GuardBrain, dir: Vector3, dist: float) -> void:
+	var from: Vector3 = b.pos + Vector3.UP
+	var wh: Dictionary = _wall_hit(from, from + dir * (dist + ElementDefs.PUSH_MARGIN))
+	var free: float = from.distance_to(wh["position"]) if not wh.is_empty() else -1.0
+	var travel: float = ElementDefs.push_travel(dist, free)
+	b.pos += dir * travel
+
+
+func _slick_tick(delta: float) -> void:
+	if _slicks.is_empty():
+		return
+	var gm: GuardManager = _guards()
+	var d: Dictionary = ElementDefs.DEFS[ElementDefs.TIDE]["q"]
+	for i: int in range(_slicks.size() - 1, -1, -1):
+		var s: Dictionary = _slicks[i]
+		s["left"] = float(s["left"]) - delta
+		if float(s["left"]) <= 0.0:
+			_slicks.remove_at(i)
+			continue
+		if gm == null:
+			continue
+		var inside: Dictionary = s["inside"]
+		for b: GuardBrain in gm.brains:
+			var in_now: bool = not b.knocked_out and ElementDefs.in_puddle(b.pos, s["centre"], float(d["diameter"]))
+			if in_now and not inside.has(b.id):
+				inside[b.id] = true
+				gm.apply_stagger(b.id, float(d["stagger"])) # once per entry
+			elif not in_now:
+				inside.erase(b.id)
+
+
+func _gust(fwd: Vector3, d: Dictionary) -> void:
+	var gm: GuardManager = _guards()
+	var o: Vector3 = player.global_position
+	rpc_burst.rpc(o + fwd * float(d["range"]) * 0.5, float(d["range"]) * 0.3, false)
+	if gm == null:
+		return
+	gm.shot_noise(o, 10.0, 0.15)
+	for b: GuardBrain in gm.brains:
+		if b.knocked_out or not ElementDefs.in_cone(o, fwd, b.pos, float(d["range"]), float(d["half_angle"])):
+			continue
+		var away: Vector3 = _flat(b.pos - o)
+		push_guard(b, away, float(d["shove"]))
+		if ElementDefs.freeze_triggers(gm.soaked_left(b.id), ElementDefs.GALE, &"gust"):
+			gm.clear_soaked(b.id)
+			gm.apply_stagger(b.id, ElementDefs.FREEZE_STAGGER)
+		else:
+			gm.apply_stagger(b.id, float(d["stagger"]))
+
+
+## Host: Tide R. Aim ray (range 15 m, walls stop it) finds a knocked-out teammate (revive) and shorts fuse boxes near the aim point.
+func _lifeline(o: Vector3, dir: Vector3, d: Dictionary) -> void:
+	var reach: float = float(d["range"])
+	var wh: Dictionary = _wall_hit(o, o + dir * reach)
+	var wall_d: float = o.distance_to(wh["position"]) if not wh.is_empty() else reach
+	var best: float = wall_d
+	var target: Player = null
+	for n: Node in get_tree().get_nodes_in_group(&"players"):
+		var q: Player = n as Player
+		if q == null or q == player or not q.knocked_out:
+			continue
+		var t: float = ElementDefs.ray_near_point(o, dir, best, q.global_position + Vector3.UP * 0.4, ElementDefs.LIFELINE_PICK_RADIUS)
+		if t >= 0.0 and t <= best:
+			best = t
+			target = q
+	var point: Vector3 = o + dir * best
+	if target != null:
+		target.revive(_sender())
+	ElementInteractable.try_hit(point, ElementDefs.TIDE, &"lifeline", float(d["radius"]))
+	rpc_shot_fx.rpc(o, point, ElementDefs.TIDE)
+	rpc_burst.rpc(point, 1.0, false)
+
+
+## Host: Gale R. Launches the caster, or the nearest ally on the aim ray within ally_range, and starts their glide.
+func _updraft(o: Vector3, dir: Vector3, d: Dictionary) -> void:
+	var who: Player = player
+	var best: float = INF
+	for n: Node in get_tree().get_nodes_in_group(&"players"):
+		var q: Player = n as Player
+		if q == null or q == player or q.knocked_out or q.caged or q.global_position.distance_to(player.global_position) > float(d["ally_range"]):
+			continue
+		var t: float = ElementDefs.ray_near_point(o, dir, float(d["ally_range"]) + 2.0, q.global_position + Vector3.UP, 1.2)
+		if t >= 0.0 and t < best:
+			best = t
+			who = q
+	if who.powers != null:
+		who.powers.rpc_launch.rpc_id(who.peer_id, Vector3.UP * float(d["launch_speed"]), float(d["launch_time"]))
+	if who.combat != null:
+		who.combat.rpc_glide.rpc_id(who.peer_id, float(d["glide"]))
+	rpc_burst.rpc(who.global_position, 1.5, false)
 
 
 func _flat(v: Vector3) -> Vector3:
@@ -370,6 +505,21 @@ func rpc_hit_confirm(down: bool) -> void:
 	hit_confirmed.emit(down)
 
 
+## Host -> the launched player's owner: start a glide (Player.glide_left).
+@rpc("any_peer", "call_local", "reliable")
+func rpc_glide(seconds: float) -> void:
+	if _sender() != 1 or player == null or not player.is_multiplayer_authority():
+		return
+	player.glide_left = seconds
+
+
+@rpc("any_peer", "call_local", "reliable")
+func rpc_puddle(centre: Vector3, diameter: float, seconds: float) -> void:
+	if _sender() != 1:
+		return
+	CombatFx.puddle(get_tree(), centre, diameter, seconds)
+
+
 @rpc("any_peer", "call_local", "reliable")
 func rpc_wall(centre: Vector3, right: Vector3, seconds: float, length: float) -> void:
 	if _sender() != 1:
@@ -381,7 +531,7 @@ func rpc_wall(centre: Vector3, right: Vector3, seconds: float, length: float) ->
 func rpc_burst(centre: Vector3, radius: float, fire: bool) -> void:
 	if _sender() != 1:
 		return
-	CombatFx.burst(get_tree(), centre, radius, Color(1.0, 0.5, 0.1) if fire else Color(0.6, 0.5, 0.4))
+	CombatFx.burst(get_tree(), centre, radius, Color(1.0, 0.5, 0.1) if fire else ElementDefs.tracer_color(element()))
 
 
 @rpc("any_peer", "call_local", "reliable")

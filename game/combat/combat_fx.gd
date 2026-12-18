@@ -97,6 +97,23 @@ static func flame_wall(tree: SceneTree, centre: Vector3, right: Vector3, seconds
 	_free_after(tree, root, seconds)
 
 
+## Tide Slick: a flat translucent blue disc on the floor for `seconds`.
+static func puddle(tree: SceneTree, at: Vector3, diameter: float, seconds: float) -> void:
+	var m := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = diameter * 0.5
+	c.bottom_radius = diameter * 0.5
+	c.height = 0.04
+	var mat := _unshaded(Color(0.25, 0.55, 1.0, 0.45))
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	c.material = mat
+	m.mesh = c
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_root(tree).add_child(m)
+	m.global_position = Vector3(at.x, at.y + 0.03, at.z)
+	_free_after(tree, m, seconds)
+
+
 ## Expanding ring + flash for Flare / Slam.
 static func burst(tree: SceneTree, at: Vector3, radius: float, color: Color) -> void:
 	var m := MeshInstance3D.new()

@@ -28,6 +28,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	InputGate.hold(GATE)
+	add_to_group(&"modal_overlay")
 	_map = Control.new()
 	_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -182,6 +182,22 @@ func apply_stagger(guard_id: StringName, seconds: float) -> void:
 	statuses[guard_id] = st
 	b.stun(seconds)
 
+## Tide: Soaked for `seconds` (refreshes). Combos read it through soaked_left(): Ember = Steam, Gale Gust = freeze.
+func apply_soaked(guard_id: StringName, seconds: float) -> void:
+	var b: GuardBrain = get_guard(guard_id)
+	if b == null or not is_host() or b.knocked_out:
+		return
+	var st: Dictionary = statuses.get(guard_id, {})
+	st["soaked"] = maxf(float(st.get("soaked", 0.0)), seconds)
+	statuses[guard_id] = st
+
+func soaked_left(guard_id: StringName) -> float:
+	return float(statuses.get(guard_id, {}).get("soaked", 0.0))
+
+func clear_soaked(guard_id: StringName) -> void:
+	if statuses.has(guard_id):
+		statuses[guard_id]["soaked"] = 0.0
+
 ## Host tick for statuses. Called from step().
 func tick_statuses(delta: float) -> void:
 	if statuses.is_empty():
@@ -194,6 +210,8 @@ func tick_statuses(delta: float) -> void:
 			continue
 		if float(st.get("stagger", 0.0)) > 0.0:
 			st["stagger"] = maxf(0.0, float(st["stagger"]) - delta)
+		if float(st.get("soaked", 0.0)) > 0.0:
+			st["soaked"] = maxf(0.0, float(st["soaked"]) - delta)
 		var burn: float = float(st.get("burn_left", 0.0))
 		if burn > 0.0:
 			var dt: float = minf(delta, burn)
@@ -203,7 +221,7 @@ func tick_statuses(delta: float) -> void:
 				var amount: float = BURN_DPS * float(st["burn_acc"])
 				st["burn_acc"] = 0.0
 				damage_guard(gid, amount, int(st["burn_from"]), st["burn_pos"], &"burn")
-		if float(st.get("burn_left", 0.0)) <= 0.0 and float(st.get("stagger", 0.0)) <= 0.0:
+		if float(st.get("burn_left", 0.0)) <= 0.0 and float(st.get("stagger", 0.0)) <= 0.0 and float(st.get("soaked", 0.0)) <= 0.0:
 			statuses.erase(gid)
 
 func get_hp(guard_id: StringName) -> float:

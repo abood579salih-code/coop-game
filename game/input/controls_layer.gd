@@ -62,8 +62,8 @@ static func upgrade_input(p: Player) -> void:
 func _input(event: InputEvent) -> void:
 	if _pause != null or not event.is_action_pressed(&"ui_cancel"):
 		return
-	if PromptHud.find_local_player(get_tree()) == null:
-		return
+	if PromptHud.find_local_player(get_tree()) == null or get_tree().get_first_node_in_group(&"modal_overlay") != null:
+		return # a modal overlay (CameraWall) owns Esc
 	if ping_chat.chat_open:
 		ping_chat.close_chat()
 		get_viewport().set_input_as_handled()

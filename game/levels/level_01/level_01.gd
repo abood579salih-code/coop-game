@@ -437,8 +437,11 @@ func _build_stakes() -> void:
 ## Lockdown state from the replicated alarm level (also called on phase changes, which every late joiner receives).
 func _refresh_lockdown() -> void:
 	var on: bool = Game.alarm_level >= 2 and (Game.phase == Game.Phase.CAPER or Game.phase == Game.Phase.GETAWAY)
+	var gm: GuardManager = get_tree().get_first_node_in_group(&"guard_manager") as GuardManager
 	for s: LockdownShutter in _shutters:
 		s.set_down(on)
+		if gm != null and gm.nav != null: # guards path around / stop at a closed shutter's door cell
+			gm.nav.set_shutter(s.position.y, Vector2i(floori(s.position.x / gm.nav.cell_m), floori(s.position.z / gm.nav.cell_m)), on)
 
 
 func _connection_pos(id: String) -> Vector3:

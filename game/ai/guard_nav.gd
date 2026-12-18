@@ -9,6 +9,7 @@ const WALKABLE_CONNECTIONS: Array = ["door", "front_door", "turnstile", "vault_d
 
 var cell_m: float = 2.0
 var _grids: Dictionary = {} # floor y (float) -> AStarGrid2D
+var _shut: Dictionary = {} # "floor_y:col:row" -> true while a shutter holds that door cell closed
 
 static func from_level(level: Dictionary) -> GuardNav:
 	var nav := GuardNav.new()
@@ -43,6 +44,16 @@ func set_cell_solid(floor_y: float, cell: Vector2i, solid: bool) -> void:
 	if grid != null and grid.is_in_boundsv(cell):
 		grid.set_point_solid(cell, solid)
 
+## A lockdown shutter closes/opens a door cell. While any is closed, a request with no route returns an empty path
+## (the guard holds position) instead of the usual straight-line fallback that would walk it through the shutter.
+func set_shutter(floor_y: float, cell: Vector2i, closed: bool) -> void:
+	set_cell_solid(floor_y, cell, closed)
+	var key: String = "%s:%d:%d" % [floor_y, cell.x, cell.y]
+	if closed:
+		_shut[key] = true
+	else:
+		_shut.erase(key)
+
 func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var grid: AStarGrid2D = _grid_for(from.y)
 	var out := PackedVector3Array()
@@ -56,6 +67,8 @@ func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 		return out
 	var pts: PackedVector2Array = grid.get_point_path(a, b)
 	if pts.size() < 2:
+		if pts.is_empty() and not _shut.is_empty():
+			return out # no route and a shutter is down: hold position
 		out.append(to)
 		return out
 	# Skip the first point (the cell we are already in) and drop points that lie on a straight run.

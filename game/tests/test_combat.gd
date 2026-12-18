@@ -32,12 +32,15 @@ func _initialize() -> void:
 	test_stagger_and_wake()
 	test_aim_clamp()
 	test_aim_point()
+	test_tide_gale()
 	print("test_combat: %s (%d failures)" % ["PASS" if failures == 0 else "FAIL", failures])
 	quit(1 if failures > 0 else 0)
 
 func test_defs() -> void:
-	check(ElementDefs.element_for_color(0) == ElementDefs.EMBER and ElementDefs.element_for_color(2) == ElementDefs.EMBER, "even color is ember")
-	check(ElementDefs.element_for_color(1) == ElementDefs.STONE and ElementDefs.element_for_color(3) == ElementDefs.STONE, "odd color is stone")
+	check(ElementDefs.element_for_color(0) == ElementDefs.EMBER and ElementDefs.element_for_color(4) == ElementDefs.EMBER, "color 0 mod 4 is ember")
+	check(ElementDefs.element_for_color(1) == ElementDefs.STONE and ElementDefs.element_for_color(5) == ElementDefs.STONE, "color 1 mod 4 is stone")
+	check(ElementDefs.element_for_color(2) == ElementDefs.TIDE and ElementDefs.element_for_color(3) == ElementDefs.GALE and ElementDefs.element_for_color(4) == ElementDefs.EMBER, "colors 2/3/4 cycle tide, gale, ember")
+	check(ElementDefs.ALL.size() == 4 and ElementDefs.ALL.has(ElementDefs.TIDE) and ElementDefs.ALL.has(ElementDefs.GALE), "ALL has four elements")
 	for el: StringName in ElementDefs.ALL:
 		var d: Dictionary = ElementDefs.get_def(el)
 		var p: Dictionary = d["primary"]
@@ -54,6 +57,39 @@ func test_defs() -> void:
 	check(ElementDefs.shots_to_ko(ElementDefs.STONE, GuardBrain.MAX_HP) == 2, "40 hp = 2 rocks")
 	check(ElementDefs.in_wall(Vector3(0, 0, 0.2), Vector3.ZERO, Vector3.RIGHT, 3.0, 0.5), "point inside wall box")
 	check(not ElementDefs.in_wall(Vector3(4, 0, 0), Vector3.ZERO, Vector3.RIGHT, 3.0, 0.5), "point beyond wall end")
+
+func test_tide_gale() -> void:
+	var t: Dictionary = ElementDefs.get_def(ElementDefs.TIDE)
+	check(is_equal_approx(float(t["primary"]["damage"]), 5.0) and is_equal_approx(float(t["primary"]["soak"]), 4.0), "tide jet 5 dmg, soaked 4 s")
+	check(is_equal_approx(float(t["q"]["diameter"]), 5.0) and is_equal_approx(float(t["q"]["duration"]), 8.0) and is_equal_approx(float(t["q"]["stagger"]), 1.5) and is_equal_approx(float(t["q"]["cooldown"]), 10.0), "slick 5 m, 8 s, 1.5 s, 10 s cd")
+	check(is_equal_approx(float(t["r"]["range"]), 15.0) and is_equal_approx(float(t["r"]["cooldown"]), 20.0) and is_equal_approx(float(t["r"]["radius"]), 3.0), "lifeline 15 m, 20 s cd, 3 m short radius")
+	var g: Dictionary = ElementDefs.get_def(ElementDefs.GALE)
+	check(is_equal_approx(float(g["primary"]["damage"]), 4.0) and is_equal_approx(float(g["primary"]["push"]), 2.0), "gale puff 4 dmg, push 2 m")
+	check(is_equal_approx(float(g["q"]["range"]), 8.0) and is_equal_approx(float(g["q"]["shove"]), 3.0) and is_equal_approx(float(g["q"]["stagger"]), 0.6) and is_equal_approx(float(g["q"]["cooldown"]), 6.0), "gust 8 m, shove 3, stagger 0.6, 6 s cd")
+	check(is_equal_approx(float(g["r"]["lift"]), 6.0) and is_equal_approx(float(g["r"]["glide"]), 3.0), "updraft 6 m lift, 3 s glide")
+	check(is_equal_approx(float(g["r"]["launch_speed"]) * float(g["r"]["launch_time"]), 6.0), "updraft launch speed x time = 6 m")
+	check(ElementDefs.steam_triggers(2.0, ElementDefs.EMBER) and not ElementDefs.steam_triggers(0.0, ElementDefs.EMBER) and not ElementDefs.steam_triggers(2.0, ElementDefs.STONE), "steam: soaked + ember only")
+	check(ElementDefs.freeze_triggers(1.0, ElementDefs.GALE, &"gust") and not ElementDefs.freeze_triggers(1.0, ElementDefs.GALE, &"puff") and not ElementDefs.freeze_triggers(0.0, ElementDefs.GALE, &"gust"), "freeze: soaked + gale gust only")
+	check(is_equal_approx(ElementDefs.STEAM_BLIND, 5.0) and is_equal_approx(ElementDefs.STEAM_RADIUS, 3.0) and is_equal_approx(ElementDefs.FREEZE_STAGGER, 3.0), "combo numbers")
+	check(ElementDefs.in_cone(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, -7), 8.0, 35.0) and not ElementDefs.in_cone(Vector3.ZERO, Vector3.FORWARD, Vector3(0, 0, -9), 8.0, 35.0) and not ElementDefs.in_cone(Vector3.ZERO, Vector3.FORWARD, Vector3(5, 0, -2), 8.0, 35.0), "cone range and angle")
+	check(ElementDefs.in_puddle(Vector3(2.0, 0, 0), Vector3.ZERO, 5.0) and not ElementDefs.in_puddle(Vector3(2.6, 0, 0), Vector3.ZERO, 5.0), "puddle is 5 m across")
+	check(is_equal_approx(ElementDefs.push_travel(2.0, -1.0), 2.0) and is_equal_approx(ElementDefs.push_travel(2.0, 1.2), 0.7) and ElementDefs.push_travel(2.0, 0.2) == 0.0, "push stops short of walls")
+	check(ElementDefs.ray_near_point(Vector3.ZERO, Vector3.FORWARD, 15.0, Vector3(0.5, 0, -10), 1.3) > 0.0 and ElementDefs.ray_near_point(Vector3.ZERO, Vector3.FORWARD, 15.0, Vector3(0, 0, -16), 1.3) < 0.0, "lifeline ray pick")
+	# soaked status on the manager: ticks down, steam clears it, freeze staggers
+	var m: GuardManager = make_manager(2)
+	m.apply_soaked(&"g0", 4.0)
+	check(is_equal_approx(m.soaked_left(&"g0"), 4.0), "soaked applied")
+	m.tick_statuses(1.0)
+	check(is_equal_approx(m.soaked_left(&"g0"), 3.0), "soaked ticks down")
+	check(ElementDefs.steam_triggers(m.soaked_left(&"g0"), ElementDefs.EMBER), "soaked guard + ember = steam")
+	m.clear_soaked(&"g0")
+	check(m.soaked_left(&"g0") == 0.0 and not ElementDefs.steam_triggers(m.soaked_left(&"g0"), ElementDefs.EMBER), "steam consumes soaked")
+	m.apply_soaked(&"g1", 4.0)
+	if ElementDefs.freeze_triggers(m.soaked_left(&"g1"), ElementDefs.GALE, &"gust"):
+		m.clear_soaked(&"g1")
+		m.apply_stagger(&"g1", ElementDefs.FREEZE_STAGGER)
+	check(is_equal_approx(float(m.get_status(&"g1")["stagger"]), 3.0) and m.soaked_left(&"g1") == 0.0, "soaked + gust = 3 s stagger")
+	m.queue_free()
 
 func test_capsule() -> void:
 	var base := Vector3(0, 0, -5)
