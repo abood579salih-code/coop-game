@@ -136,6 +136,19 @@ func add_bubble(peer: int, text: String, color: Color) -> void:
 	_bubbles.append({"panel": panel, "peer": peer, "left": 3.0, "color": color})
 
 
+## Cached "players" group (refreshed at most every 0.25 s; entries may have been freed since, so callers skip invalid ones).
+var _pl_cache: Array[Node] = []
+var _pl_at_msec: int = -1000
+
+
+func _cached_players() -> Array[Node]:
+	var now: int = Time.get_ticks_msec()
+	if now - _pl_at_msec >= 250 or _pl_cache.is_empty():
+		_pl_cache = get_tree().get_nodes_in_group(&"players")
+		_pl_at_msec = now
+	return _pl_cache
+
+
 func _tick_bubbles(delta: float) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	for b: Dictionary in _bubbles.duplicate():
@@ -147,7 +160,9 @@ func _tick_bubbles(delta: float) -> void:
 			_bubbles.erase(b)
 			continue
 		var head: Vector3 = Vector3.INF
-		for n: Node in get_tree().get_nodes_in_group(&"players"):
+		for n: Node in _cached_players():
+			if not is_instance_valid(n):
+				continue
 			var p: Player = n as Player
 			if p != null and p.peer_id == int(b["peer"]):
 				head = p.global_position + Vector3.UP * (2.7 * p.body_scale)

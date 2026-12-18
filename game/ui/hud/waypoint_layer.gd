@@ -81,6 +81,19 @@ func _draw_gem() -> void:
 			_gem.draw_colored_polygon(PackedVector2Array([f * base + n * h, f * tip, f * base - n * h]), col)
 
 
+## Cached "players" group (refreshed at most every 0.25 s; entries may have been freed since, so callers skip invalid ones).
+var _pl_cache: Array[Node] = []
+var _pl_at_msec: int = -1000
+
+
+func _cached_players() -> Array[Node]:
+	var now: int = Time.get_ticks_msec()
+	if now - _pl_at_msec >= 250 or _pl_cache.is_empty():
+		_pl_cache = get_tree().get_nodes_in_group(&"players")
+		_pl_at_msec = now
+	return _pl_cache
+
+
 ## What to point at and how it looks: {"node": Node3D, "kind": "goal" | "revive"} or {} for nothing.
 func pick_target() -> Dictionary:
 	if _local == null or not is_instance_valid(_local):
@@ -88,7 +101,9 @@ func pick_target() -> Dictionary:
 	if _local != null and _local.knocked_out: # you are down: point at the nearest standing teammate
 		var best: Player = null
 		var best_d: float = INF
-		for n: Node in get_tree().get_nodes_in_group(&"players"):
+		for n: Node in _cached_players():
+			if not is_instance_valid(n):
+				continue
 			var q: Player = n as Player
 			if q != null and q != _local and not q.knocked_out and q.is_inside_tree():
 				var d: float = q.global_position.distance_squared_to(_local.global_position)
@@ -99,7 +114,9 @@ func pick_target() -> Dictionary:
 			return {"node": best, "kind": "mate"}
 		return {}
 	if _local != null and not _local.knocked_out:
-		for n: Node in get_tree().get_nodes_in_group(&"players"):
+		for n: Node in _cached_players():
+			if not is_instance_valid(n):
+				continue
 			var p: Player = n as Player
 			if p != null and p != _local and p.knocked_out and p.is_inside_tree():
 				return {"node": p, "kind": "revive"}
