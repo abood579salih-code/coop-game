@@ -27,8 +27,11 @@ Owner of this doc: the controls pass. Code for everything marked **done** lives 
 | Sprint | Shift | hold, or toggle (option) |
 | Crouch | Ctrl or C | hold, or toggle (option). Sprint + crouch = slide |
 | Interact / revive | E | nearest usable thing in range, shown on screen |
-| Power slot 1 / 2 | LMB / RMB | slot panels show the key, icon, READY / ACTIVE / recharge bar |
-| Drop power | Q | drops the **last used** slot; also leaves the Big Guy suit |
+| Fire / Aim | LMB / RMB | hold RMB to tighten the camera |
+| Element skill 1 / 2 | Q / R | |
+| Lean left / right | Z / X | hold; camera and body shift, no sprinting |
+| Canister power 1 / 2 | 1 / 2 | slot panels show the key, icon, READY / ACTIVE / recharge bar |
+| Drop power | G | drops the **last used** slot; also leaves the Big Guy suit |
 | High-five (fusion) | F | both players within 0.5 s and 2 m |
 | Ping | MMB | everyone sees it for 8 s; guards red, items yellow |
 | Quick chat | T, then 1 to 6 | six lines, feed on the left + bubble over your head |

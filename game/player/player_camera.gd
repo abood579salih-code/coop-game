@@ -18,6 +18,11 @@ const CEIL_MARGIN: float = 0.3 ## pivot stays this far below a ceiling
 const MIN_ARM: float = 0.3
 const PULL_IN_RATE: float = 30.0 ## fast: never show the wall
 const RELEASE_RATE: float = 4.0 ## slow: never pop back out
+const LEAN_SHIFT: float = 0.6 ## metres the pivot slides sideways at full lean
+const LEAN_ROLL: float = 0.06 ## radians
+const AIM_SHOULDER: float = 0.75
+const AIM_ARM: float = 2.2
+const AIM_FOV_DROP: float = 12.0
 const HEAD_FRAC: float = 0.875 ## head height as a fraction of HEIGHT (1.4 m)
 
 @export var zoom: float = 1.0 ## Grow > 1, Shrink < 1
@@ -39,6 +44,8 @@ var _bob_amp: float = 0.0
 var _bob_roll: float = 0.0
 var _limit: float = INF ## smoothed arm length cap from the head -> camera ray
 var _ceil_drop: float = 0.0 ## smoothed metres the pivot is lowered under a ceiling
+var _lean: float = 0.0 ## smoothed lean input (-1..1)
+var _aim: float = 0.0 ## smoothed 0..1 aim blend
 var _fade: float = 0.0 ## current model transparency from camera proximity (0 visible .. 1 hidden)
 var _excluded_ids: Array[int] = []
 var _excluded_rids: Array[RID] = []
@@ -67,7 +74,7 @@ func add_dip(amount: float) -> void:
 	_dip_v -= amount * 14.0
 
 
-func update_view(target_pos: Vector3, yaw: float, pitch: float, delta: float) -> void:
+func update_view(target_pos: Vector3, yaw: float, pitch: float, delta: float, lean: float = 0.0, aiming: bool = false) -> void:
 	_refresh_excluded()
 	var p: Player = _target as Player
 	var crouch: float = p.crouch_amount if p != null else 0.0
@@ -86,8 +93,10 @@ func update_view(target_pos: Vector3, yaw: float, pitch: float, delta: float) ->
 		_smoothed.x = lerpf(_smoothed.x, want.x, 1.0 - exp(-rh * delta))
 		_smoothed.z = lerpf(_smoothed.z, want.z, 1.0 - exp(-rh * delta))
 		_smoothed.y = lerpf(_smoothed.y, want.y, 1.0 - exp(-rv * delta))
+	_lean = lerpf(_lean, clampf(lean, -1.0, 1.0), 1.0 - exp(-14.0 * delta))
+	_aim = lerpf(_aim, 1.0 if aiming else 0.0, 1.0 - exp(-10.0 * delta))
 	var bob: Vector2 = _head_bob(p, delta)
-	var pivot: Vector3 = _smoothed + Vector3.UP * (_dip + bob.x)
+	var pivot: Vector3 = _smoothed + Vector3.UP * (_dip + bob.x) + Basis(Vector3.UP, yaw) * Vector3.RIGHT * (_lean * LEAN_SHIFT)
 	# The lagging pivot must stay on the player's side of any wall between it and the head.
 	if p != null and p.suit == null:
 		var head: Vector3 = target_pos + Vector3.UP * (HEIGHT * zoom * 0.8)
@@ -98,18 +107,18 @@ func update_view(target_pos: Vector3, yaw: float, pitch: float, delta: float) ->
 	pivot = _ceiling_adjust(pivot, delta)
 	global_position = pivot
 	var shake: Vector3 = CameraShake.sample(delta)
-	rotation = Vector3(pitch + shake.x, yaw + shake.y, shake.z + bob.y)
+	rotation = Vector3(pitch + shake.x, yaw + shake.y, shake.z + bob.y - _lean * LEAN_ROLL)
 	# Sprint: FOV widens and the arm pulls back a little (both follow the eased sprint intensity).
 	var t2: MovementTuning = p.tuning if p != null else null
 	var k: float = p.feel.sprint_intensity if p != null and p.feel != null else 0.0
 	var base_fov: float = t2.cam_fov if t2 != null else BASE_FOV
 	var kick: float = k * (t2.cam_sprint_fov if t2 != null else 8.0) * FeelSettings.fov_kick
-	_fov = base_fov + kick # PlayerFeel.sprint_intensity is already eased over cam_fov_in / cam_fov_out
+	_fov = base_fov + kick - AIM_FOV_DROP * _aim # PlayerFeel.sprint_intensity is already eased over cam_fov_in / cam_fov_out
 	_cam.fov = _fov
 	_arm_extra = k * (t2.cam_sprint_arm if t2 != null else 0.4)
-	var desired: float = (_base_length + _arm_extra) * zoom
+	var desired: float = lerpf(_base_length + _arm_extra, AIM_ARM, _aim) * zoom
 	_arm.spring_length = minf(desired, _clear_arm(target_pos, desired, delta))
-	_cam.h_offset = shoulder * zoom
+	_cam.h_offset = lerpf(shoulder, AIM_SHOULDER, _aim) * zoom
 	_update_fade(p, target_pos, delta)
 
 

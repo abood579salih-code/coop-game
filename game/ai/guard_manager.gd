@@ -8,6 +8,8 @@ signal bark(guard_id: StringName, bark_id: StringName, line: String) ## every pe
 signal guard_state_changed(guard_id: StringName, state: int)         ## every peer
 signal player_spotted(guard_id: StringName, peer_id: int)            ## host only: a chase started
 signal player_caught(guard_id: StringName, peer_id: int)             ## host only: guard reached the hero
+signal guard_hit(guard_id: StringName, hp: float, from_peer: int)    ## host only: a shot or element damaged a guard
+signal guard_down(guard_id: StringName, from_peer: int)              ## host only: hp reached 0, guard knocked out
 
 @export var sense_hz: float = 10.0          ## ARCHITECTURE.md: vision at 10 Hz, not every frame
 @export var snapshot_hz: float = 10.0
@@ -124,6 +126,46 @@ func stun_guard(guard_id: StringName, seconds: float) -> void:
 	var b: GuardBrain = get_guard(guard_id)
 	if b != null:
 		b.stun(seconds)
+
+## Combat (host only). Hit points live on the brain (hp / knocked_out). Returns true if this hit knocked the guard out.
+## from_pos is where the shooter stood: the guard walks over to look. Emits guard_hit, and guard_down at 0 hp.
+func damage_guard(guard_id: StringName, amount: float, from_peer: int, from_pos: Vector3 = Vector3.INF) -> bool:
+	var b: GuardBrain = get_guard(guard_id)
+	if b == null or not is_host():
+		return false
+	var look_at: Vector3 = b.pos if from_pos == Vector3.INF else from_pos
+	var down: bool = b.take_damage(amount, look_at, KO_SECONDS)
+	guard_hit.emit(guard_id, b.hp, from_peer)
+	if down:
+		guard_down.emit(guard_id, from_peer)
+	var i: int = _index[guard_id]
+	if i < agents.size():
+		_apply_hit_fx(i, b.hp / GuardBrain.MAX_HP, down)
+	if multiplayer.has_multiplayer_peer() and not multiplayer.get_peers().is_empty():
+		_rpc_hit.rpc(i, b.hp / GuardBrain.MAX_HP, down)
+	return down
+
+func get_hp(guard_id: StringName) -> float:
+	var b: GuardBrain = get_guard(guard_id)
+	return b.hp if b != null else 0.0
+
+## Host: a gunshot at `at` that guards within `radius` hear (small strength: fights have a clock, not an instant alarm).
+func shot_noise(at: Vector3, radius: float = SHOT_NOISE_RADIUS, strength: float = SHOT_NOISE_STRENGTH) -> void:
+	emit_noise(at, radius, strength)
+
+const KO_SECONDS: float = 25.0
+const SHOT_NOISE_RADIUS: float = 18.0
+const SHOT_NOISE_STRENGTH: float = 0.12
+
+func _ready() -> void:
+	add_to_group(&"guard_manager") # CombatController finds the manager through this group
+
+## Every peer: flash and, on a knockout, slump the body. The slump clears itself when the state leaves STUNNED.
+func _apply_hit_fx(i: int, _hp_frac: float, down: bool) -> void:
+	if i < 0 or i >= agents.size():
+		return
+	if agents[i].has_method(&"hit_react"):
+		agents[i].call(&"hit_react", down)
 
 # --- main loop ---------------------------------------------------------------
 
@@ -301,6 +343,10 @@ func _rpc_snapshot(data: PackedByteArray) -> void:
 	apply_snapshot(data)
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_hit(guard_index: int, hp_frac: float, down: bool) -> void:
+	_apply_hit_fx(guard_index, hp_frac, down)
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_bark(i: int, bark_id: StringName, line_index: int) -> void:
 	if i >= 0 and i < brains.size():
 		_show_bark(i, bark_id, line_index)
@@ -348,6 +394,8 @@ func _emit_bark(i: int, bark_id: StringName, line_index: int) -> void:
 
 func _on_brain_state(new_state: int, i: int) -> void:
 	if i < agents.size():
+		if new_state != GuardBrain.State.STUNNED and agents[i].has_method(&"clear_slump"):
+			agents[i].call(&"clear_slump")
 		agents[i].set_guard_state(new_state, brains[i].suspicion)
 	guard_state_changed.emit(brains[i].id, new_state)
 

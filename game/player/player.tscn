@@ -40,6 +40,9 @@ properties/5/replication_mode = 2
 properties/6/path = NodePath(".:crouching")
 properties/6/spawn = true
 properties/6/replication_mode = 2
+properties/7/path = NodePath(".:lean")
+properties/7/spawn = true
+properties/7/replication_mode = 2
 
 [sub_resource type="SceneReplicationConfig" id="power_cfg"]
 properties/0/path = NodePath(".:power_slots")

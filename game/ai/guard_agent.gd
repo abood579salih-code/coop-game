@@ -77,6 +77,9 @@ var _clip_t: float = -1.0
 var _ray: PhysicsRayQueryParameters3D
 var _meter_mat: ShaderMaterial
 var _pulse_t: float = 0.0
+var _flash: MeshInstance3D
+var _flash_left: float = 0.0
+var _slump_target: float = 0.0
 
 func _ready() -> void:
 	add_to_group(&"guard_agents")
@@ -259,7 +262,39 @@ func show_bark(_bark_id: StringName, line: String) -> void:
 	_speech.text = line
 	_speech_left = 3.0
 
+## Hit feedback (every peer, via GuardManager._rpc_hit): a short white flash, and on a knockout the body slumps 80 degrees
+## about X until the guard wakes (GuardManager calls clear_slump when the state leaves STUNNED).
+func hit_react(down: bool) -> void:
+	_flash_left = 0.12
+	if _flash == null:
+		_flash = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.5
+		sm.height = 1.0
+		var fm := StandardMaterial3D.new()
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fm.albedo_color = Color(1, 1, 1, 0.55)
+		fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.material = fm
+		_flash.mesh = sm
+		_flash.position.y = 1.1
+		_flash.scale = Vector3(1.0, 1.7, 1.0)
+		_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_OFF
+		add_child(_flash)
+	_flash.visible = true
+	if down:
+		_slump_target = deg_to_rad(80.0)
+
+func clear_slump() -> void:
+	_slump_target = 0.0
+
 func tick(delta: float) -> void:
+	if _flash_left > 0.0:
+		_flash_left -= delta
+		if _flash_left <= 0.0 and _flash != null:
+			_flash.visible = false
+	if not is_equal_approx(rotation.x, _slump_target):
+		rotation.x = move_toward(rotation.x, _slump_target, 5.0 * delta)
 	if cone != null and cone.visible:
 		if _clip_t < 0.0:
 			_clip_t = fmod(float(get_instance_id() % 997) / 997.0, 1.0) / CLIP_HZ # stagger per guard

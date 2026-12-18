@@ -16,7 +16,8 @@ func _initialize() -> void:
 	Bindings.path = "user://test_controls_tmp.cfg"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(Bindings.path))
 	Bindings.ensure_loaded()
-	check(Bindings.glyph(&"power_1") == "LMB" and Bindings.glyph(&"power_2") == "RMB", "powers on LMB / RMB")
+	check(Bindings.glyph(&"power_1") == "1" and Bindings.glyph(&"power_2") == "2", "powers on 1 / 2"
+	check(Bindings.glyph(&"fire") == "LMB" and Bindings.glyph(&"aim") == "RMB" and Bindings.glyph(&"element_1") == "Q" and Bindings.glyph(&"lean_left") == "Z", "fire LMB, aim RMB, element Q, lean Z")
 	check(Bindings.glyph(&"interact") == "E" and Bindings.glyph(&"jump") == "Space", "interact E, jump Space")
 	check(Bindings.glyphs(&"crouch") == "Ctrl / C", "crouch shows both keys (%s)" % Bindings.glyphs(&"crouch"))
 	check(Bindings.glyph(&"ping") == "MMB" and Bindings.glyph(&"quick_chat") == "T", "ping MMB, chat T")
@@ -35,8 +36,8 @@ func _initialize() -> void:
 	q.physical_keycode = KEY_Q
 	q.pressed = true
 	var swapped: StringName = Bindings.rebind(&"interact", q)
-	check(swapped == &"drop_power", "rebinding interact to Q reports drop_power (%s)" % swapped)
-	check(Bindings.glyph(&"interact") == "Q" and Bindings.glyph(&"drop_power") == "E", "interact and drop swapped keys")
+	check(swapped == &"element_1", "rebinding interact to Q reports element_1 (%s)" % swapped)
+	check(Bindings.glyph(&"interact") == "Q" and Bindings.glyph(&"element_1") == "E", "interact and drop swapped keys")
 	# Gamepad bindings survive a keyboard rebind.
 	var pad: bool = false
 	for ev: InputEvent in InputMap.action_get_events(&"interact"):
@@ -68,7 +69,7 @@ func _initialize() -> void:
 	check(Bindings.glyph(&"interact") == "E" and Bindings.glyph(&"high_five") == "F" and not Bindings.sprint_toggle, "reset_all restores defaults")
 	Bindings._loaded = false
 	Bindings.ensure_loaded()
-	check(Bindings.glyph(&"interact") == "Q" and Bindings.glyph(&"drop_power") == "E", "swap survives save/load")
+	check(Bindings.glyph(&"interact") == "Q" and Bindings.glyph(&"element_1") == "E", "swap survives save/load")
 	check(Bindings.glyph(&"high_five") == "Mouse 4" and Bindings.sprint_toggle, "mouse binding and toggle survive save/load")
 	check(Bindings.decode(Bindings.encode(m4)) is InputEventMouseButton, "encode/decode mouse")
 	check(Bindings.decode("junk") == null, "bad saved value ignored")
@@ -107,7 +108,7 @@ func _initialize() -> void:
 	root.add_child(menu)
 	await process_frame
 	check(InputGate.blocked(), "Controls screen holds input")
-	check((menu._buttons[&"power_1"] as Button).text == "LMB", "Controls screen shows LMB for power 1")
+	check((menu._buttons[&"power_1"] as Button).text == "1", "Controls screen shows 1 for power 1")
 	menu.close()
 	await process_frame
 	check(not InputGate.blocked(), "closing Controls releases input")

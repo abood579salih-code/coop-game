@@ -262,7 +262,7 @@ func _process(delta: float) -> void:
 	var k: float = 1.0 - exp(-3.0 * delta / maxf(m.lean_smooth, 0.02))
 	_lean_roll = lerpf(_lean_roll, want_roll, k)
 	_lean_pitch = lerpf(_lean_pitch, want_pitch, k)
-	crew.rotation = Vector3(_lean_pitch * whole, 0.0, _lean_roll)
+	crew.rotation = Vector3(_lean_pitch * whole, 0.0, _lean_roll - clampf(player.lean, -1.0, 1.0) * 0.25) # replicated Player.lean: tilt toward the lean side
 	body_lean = Vector2(-_lean_pitch * whole, _lean_roll)
 	# Torso: the rest of the lean, plus absorbing a landing and the push-off and the crouch bend.
 	land_torso_part = maxf(_comp.x, 0.0) * m.land_torso

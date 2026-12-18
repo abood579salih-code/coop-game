@@ -35,6 +35,12 @@ var likes: Array = []          ## lure kinds this guard lingers at twice as long
 var target_id: int = -1
 var last_known: Vector3
 
+# Combat (host only, see GuardManager.damage_guard). hp is locked at 0 while knocked_out; wakeup refills WAKE_HP.
+const MAX_HP: float = 30.0
+const WAKE_HP: float = 15.0
+var hp: float = MAX_HP
+var knocked_out: bool = false
+
 var _wp: int = 0
 var _wait_left: float = 0.0
 var _path: PackedVector3Array = PackedVector3Array()
@@ -194,6 +200,22 @@ func on_swap(peer_a: int, peer_b: int) -> void:
 func stun(seconds: float) -> void:
 	_stun(seconds, State.RETURN if state != State.CHASE else State.CHASE)
 
+## Take damage. Returns true only on the hit that knocks the guard out (hp 0, stunned `ko_seconds` and blind, cannot catch).
+## A knocked-out guard ignores further damage. A hit makes a calm guard walk over to `from` (the shooter).
+func take_damage(amount: float, from: Vector3, ko_seconds: float = 25.0) -> bool:
+	if knocked_out or amount <= 0.0:
+		return false
+	hp = maxf(0.0, hp - amount)
+	if hp <= 0.0:
+		knocked_out = true
+		_stun(ko_seconds, State.RETURN)
+		return true
+	if state == State.PATROL or state == State.RETURN or state == State.SEARCH or state == State.INVESTIGATE:
+		suspicion = maxf(suspicion, cfg.investigate_at + 0.1)
+		last_known = from
+		_start_investigate(from, &"heard_noise")
+	return false
+
 # --- movement (call every physics tick) --------------------------------------
 
 ## nav: Callable(from: Vector3, to: Vector3) -> PackedVector3Array, or empty for straight lines.
@@ -209,6 +231,10 @@ func move(dt: float, alarm: int, nav: Callable) -> void:
 		State.STUNNED:
 			_stun_left -= dt
 			if _stun_left <= 0.0:
+				if knocked_out:
+					knocked_out = false
+					hp = WAKE_HP
+					suspicion = 0.0
 				_enter(_after_stun)
 		State.PATROL:
 			if blind_period > 0.0:

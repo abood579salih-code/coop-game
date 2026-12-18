@@ -14,6 +14,7 @@ signal sprint_blocked(reason: StringName)
 
 const SPRINT_BLOCK_CROUCH: StringName = &"crouching"
 const SPRINT_BLOCK_CARRY: StringName = &"carrying"
+const COVER_RANGE: float = 1.0
 const SPRINT_BLOCK_SUIT: StringName = &"big_guy_suit"
 const SPRINT_BLOCK_TUTORIAL: StringName = &"tutorial_gate"
 const SPRINT_BLOCK_FROZEN: StringName = &"frozen"
@@ -98,6 +99,8 @@ var look_pitch: float = -0.25
 var tuning: MovementTuning = TUNING
 var face_yaw_target: float = 0.0 ## yaw the body is turning toward (owner only; remote peers derive it from velocity)
 var crouching: bool = false ## owner side, drives the collider height and the crouch pose; replicated (move_cfg) for the crouch clips
+var lean: float = 0.0 ## -1 (left) .. 1 (right), owner smoothed from lean_left / lean_right; replicated (move_cfg)
+var in_cover: bool = false ## crouching within 1 m of Cover; computed locally on every peer (crouching is replicated), not replicated itself
 var sliding: bool = false
 var mantling: bool = false
 var crouch_amount: float = 0.0 ## 0 standing .. 1 fully crouched (smoothed), read by the camera and the pose
@@ -200,6 +203,7 @@ func _physics_process(delta: float) -> void:
 	_log_position(delta)
 	if multiplayer.is_server():
 		_tick_host(delta)
+	_update_cover()
 	if not is_multiplayer_authority():
 		return
 	input_source.poll(delta)
@@ -211,9 +215,29 @@ func _physics_process(delta: float) -> void:
 		reset_physics_interpolation() # teleport (Swap, warp, respawn): do not smear the render over the gap
 	_update_look()
 	_move(delta)
+	_update_lean(delta)
 	_handle_actions(delta)
-	_camera.update_view(global_position, look_yaw, look_pitch, delta)
+	_camera.update_view(global_position, look_yaw, look_pitch, delta, lean, input_source.is_pressed(&"aim"))
 	_last_pos = global_position
+
+
+# --- lean and cover --------------------------------------------------------
+
+## Owner side: ease `lean` toward the lean_right - lean_left axis; no leaning while sprinting, down, caged or carrying.
+func _update_lean(delta: float) -> void:
+	var want: float = 0.0
+	var blocked: bool = knocked_out or caged or Game.lobby_hold or sliding or mantling \
+			or input_source.is_pressed(&"sprint") and not crouching or _carry_slowed()
+	if not blocked:
+		want = float(input_source.is_pressed(&"lean_right")) - float(input_source.is_pressed(&"lean_left"))
+	lean = move_toward(lean, want, delta * 9.0) if want == 0.0 else lerpf(lean, want, 1.0 - exp(-9.0 * delta))
+	if absf(lean) < 0.002 and want == 0.0:
+		lean = 0.0
+
+
+## True while crouching within COVER_RANGE of a Cover node (guards use it to see you less). Leaning out removes it.
+func _update_cover() -> void:
+	in_cover = crouching and absf(lean) < 0.35 and not Cover.nearest(global_position, COVER_RANGE).is_empty()
 
 
 # --- movement --------------------------------------------------------------

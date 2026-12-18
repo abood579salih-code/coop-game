@@ -8,45 +8,30 @@ Four-person crew robs the museum. Every player is an element. Loop per room: **s
 - Loud: shoot or burn guards. Fights are fine but a fight raises guard alertness (fight noise alerts nearby guards), so loud has a clock.
 - Heist stays the spine; combat is an option, never removal of stealth.
 
-## Controls (new)
-| Action | Default |
-|---|---|
-| fire (basic shot) | LMB |
-| aim (zoom, over-shoulder tighten) | RMB |
-| element_1 / element_2 | Q / R |
-| lean_left / lean_right | Z / X |
-| canister power 1 / 2 (was LMB/RMB) | 1 / 2 |
-| drop_power (was Q) | G |
+## Fable review changes (2026-12-18)
+Adopted: no shared gun (each element's primary attack IS the gun); Tide = control not medic; no Z/X lean (use cover snap + RMB pop-out peek); first slice = Ember + Stone; counters soft not hard (works with 2 players); statuses do the work, not click-spam.
+Proposed for the owner to approve (not done by this thread): hide pickup powers, fusions, awards, scrapbook, jar and collapse timer until the core is fun; text rules below.
 
-## Shooting model
-Everyone carries a **Zap Gauntlet**: hitscan, 8 damage, 0.28 s between shots, 14 m, 40 pellets of heat before a short overheat (2 s lockout; no ammo hunting). Server-authoritative: owner sends `request_fire(origin, dir)`, host re-raycasts from the player's own position, applies damage, broadcasts a tracer effect. Aim (RMB) tightens spread and camera.
+## Controls
+fire = LMB (element primary), aim/peek = RMB, element_1/2 = Q/R, crouch = Ctrl/C (near cover = snaps into cover), canister powers 1/2 = keys 1/2 (were LMB/RMB), drop_power = G (was Q).
 
-## Guards
-Guards get `hp` (30 normal, GuardData override), host-only. Damage plus knockdown: at 0 hp a guard is **knocked out** (STUNNED, long, blind) and cannot catch anyone. A hit makes a guard investigate the shooter (alerted). Guard knockout is synced via existing 10 Hz snapshot (STUNNED state) plus a reliable hit/KO effect RPC.
+## Cover and peek
+Group "cover" (waist-high bodies). Crouch within 1 m of cover: in_cover (guards see you at 0.5x). Hold RMB while in cover: pop out to the side with the open edge (camera + body shift 0.7 m, tighter zoom) and aim; release returns. Replicated as `lean` float for other players.
 
-## Cover, lean, peek
-- `Cover` group (StaticBody3D with `cover = true` metadata or group "cover"): tables, desks, plinths, walls to waist height.
-- While crouching next to cover (within 1 m) the player is "in cover": detection vis_mult 0.5 and a hit-chance penalty for guard shots.
-- Lean (Z/X): camera and upper-body offset sideways 0.6 m and a small roll while held; if aiming, peek out to fire. Leaning is replicated as a float on MoveSync so teammates see it. Leaning out of cover removes the cover bonus.
+## Kits (LMB primary + Q + R)
+| Kit | Role | LMB | Q | R |
+|---|---|---|---|---|
+| Ember | damage | Bolt 10 dmg, heat bar | Flame Wall 6 m, 5 s, 12 s cd, burns 5/s | Flare 35 dmg 3 m blast, 18 s cd, melts locks |
+| Stone | anchor | Rock 20 dmg, 1/s, staggers | Bulwark 4 m cover wall 150 hp, 8 s cd | Slam 5 m knock-up, 14 s cd |
+| Tide | control | Jet 5 dmg, Soaked 4 s | Slick 5 m puddle 8 s, guards fall 1.5 s | Lifeline 15 m revive; shorts electronics |
+| Gale | mover | Puff 4 dmg, push 2 m | Gust 8 m cone | Updraft lift 6 m + glide |
+Combos: Steam (Soaked + fire, blinds 5 s), Freeze (Soaked + Gust, 3 s; rock shatters = KO), Firestorm (Gust through Flame Wall), Battering Ram (Gust/Slam on Bulwark), Meteor (Updraft + Slam).
 
-## Elemental kits (permanent per crew slot, 2 skills each)
-| Element | Role | Skill 1 (Q) | Skill 2 (R) |
-|---|---|---|---|
-| Ember (fire) | damage | Fire bolt: projectile, 20 dmg, burns 3 s (5 dps); cd 4 s | Flame wall: line of fire 6 s, burns guards crossing, blocks sight; cd 14 s |
-| Tide (water) | support | Splash: soaks targets in a small area, slows 30%, 0 dmg; cd 5 s | Mend: heals 40 hp over 3 s to self/ally in aim, also revives from range; cd 12 s |
-| Stone (earth) | tank | Raise cover wall in front of you (instant cover for the team) | Ground slam: stagger guards nearby |
-| Gale (air) | control | Gust pushes guards/props | Glide dash |
-(Stone and Gale: designed, not in first playable.)
+## Guards and enemies
+Knocked out, never killed. Night Guard 40 hp (fodder). Later: Shield Warden (Gust/Slick), Alarm Drone (Tide), Taser Marksman (Stone cover + Updraft), Vault Sentinel mini-boss.
 
-## Combos (status tags on a guard)
-- **Soaked + Burn = Steam cloud**: 5 s cloud, blinds guards inside, hides the team (first playable).
-- Soaked + Gale = frozen gust (guards stuck 4 s). Stone + Gale = rock volley. Stone + Ember = lava pool. (later)
+## Stealth blend
+Slick, Steam, Freeze work quietly. Shots are loud (nearby guards investigate). Signature: lifting the prize trips the alarm, then a 90 s escorted getaway.
 
-## Enemy types
-1. Patrol guard: 30 hp, normal.
-2. Shield guard (later): front blocks shots, Tide/Gale or flank.
-3. Heavy (later): 90 hp, resists direct fire, weak to Soaked.
-4. Camera/turret: disabled by water (short circuit).
-
-## Not now
-New HUD health bars beyond a minimal crosshair + heat bar (HUD owner restyles). Animations for aim/lean/cast: GPT task `gpt-tasks/tasks/` added; we use pose offsets until they land.
+## Text rules
+One message at a time, queued, min 2.5 s + 60 ms per char; one objective line, rest in a Tab log; toasts under 8 words; humour from physics, not quips; narrator at most one line per 90 s.
