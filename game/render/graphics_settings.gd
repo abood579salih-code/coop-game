@@ -31,7 +31,7 @@ const PRESETS: Dictionary = {
 	"medium": {
 		"msaa": 0, "fxaa": false, "smaa": true, "taa": false, "upscaler": 0, "scale": 1.0,
 		"atlas": 4096, "dir_atlas": 4096, "soft_shadow": 1, "shadow_lights": 5, "dir_splits": 2, "dir_distance": 70.0,
-		"ssao": 1, "ssil": 0, "ssr": 1, "glow": true, "fog": true, "vfog": 0, "sdfgi": false,
+		"ssao": 1, "ssil": 0, "ssr": 0, "glow": true, "fog": true, "vfog": 0, "sdfgi": false,
 		"lod": 2.0, "probes": true, "light_fade": 0.8,
 		"finish": 1, "rain": 0, "contact": false, "area": false, "shafts": false,
 	},
