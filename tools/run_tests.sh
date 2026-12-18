@@ -166,7 +166,7 @@ run_scenario l1_doors 19900 10 8 "l1_door_east.json:$L1 --no-guards --warps=0.5:
 # Level 01 story layer (st_*, ports +44..+46), checker tests/check_story_logs.gd. st_full: 4 peers through the whole loop
 # with a 10 s collapse (statue ramp + plush wave), car plant, a launch at the statue, the busker tipped. st_beats: bonk and
 # grown at the vault door, the other beats via --story-beats. st_guard: a catch starts the Monologue.
-ST="--level=level_01 --no-guards"
+ST="--level=level_01 --no-guards --spawn-legacy"
 # The truck drives 3 s after boarding + 4 s: board 2.3 s after the grab (3 s depart delay + 5 s drive) so it arrives between the plush wave (8/9 of 11 s) and the end.
 run_scenario st_full 44 24 21.5 "st_host.json:$ST --collapse-seconds=11 --vault-code=472 --pad-entry=472 --warps=5.0:50.5,6.1,5.5;6.4:57.5,6.1,7.5;7.6:65,6.1,15;9.9:9,0.5,44" \
 	"l1_client.json:$ST --warps=0.5:24,0.5,52;1.6:9,0.3,44.5" "st_tipper.json:$ST --warps=1.0:33,0.5,47" \

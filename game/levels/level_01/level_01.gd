@@ -121,6 +121,8 @@ func _build() -> void:
 
 ## Per-slot spawn sides (docs/design/STEALTH_HEIST_V2.md "Spawns and inside man"): see Level01Stealth.SPAWN_SLOTS.
 func spawn_pos_for(color_index: int, player_count: int) -> Vector3:
+	if Cli.has("spawn-legacy"): # scenario tests: the old SpawnPoints markers, no inside man (see tools/run_tests.sh)
+		return super.spawn_pos_for(color_index, player_count)
 	return Level01Stealth.spawn_for(color_index, player_count)
 
 

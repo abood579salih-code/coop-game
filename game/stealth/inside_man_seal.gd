@@ -90,8 +90,12 @@ func _apply_barriers(on: bool) -> void:
 # --- host --------------------------------------------------------------------------------------------------------------
 
 func _host_start() -> void:
+	if not multiplayer.is_server(): # re-check at fire time: _ready can run before a client's peer is attached (is_server() is true while offline)
+		return
 	var net: Node = get_tree().root.get_node_or_null("Net") # autoload by name, so tests that load Level01Stealth still compile
 	var peer: int = Level01Stealth.inside_man_peer(net.get("players") if net != null else {})
+	if Cli.has("spawn-legacy") and not Cli.has("inside-man"):
+		return # scenario tests keep the old spawns, so nobody is locked in
 	if peer == 0 and Cli.has("inside-man"): # test helper: seal the host alone (solo smoke runs)
 		peer = 1
 	if peer == 0:

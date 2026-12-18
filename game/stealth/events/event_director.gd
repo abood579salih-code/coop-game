@@ -121,6 +121,9 @@ func _ready() -> void:
 	if not multiplayer.is_server():
 		set_physics_process(false)
 		return
+	if Cli.has("no-events"): # scenario tests that must not see a power cut / event banner
+		set_physics_process(false)
+		return
 	if event_seed == 0:
 		event_seed = Cli.get_int("run-seed", randi())
 	_target_count = 2 + (absi(event_seed) % 2)
