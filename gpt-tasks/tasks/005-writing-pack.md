@@ -1,4 +1,4 @@
-Status: TODO
+Status: DONE (PR #40)
 
 # 005: Comedy writing pack
 

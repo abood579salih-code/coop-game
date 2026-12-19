@@ -1,0 +1,302 @@
+[
+  {
+    "id": "news_01",
+    "outcome": "clean_win",
+    "text": "{package} Slips Past {villain}. City Applauds the Vanishing Act"
+  },
+  {
+    "id": "news_02",
+    "outcome": "clean_win",
+    "text": "{villain} Checks Vault, Finds Only a Draft"
+  },
+  {
+    "id": "news_03",
+    "outcome": "clean_win",
+    "text": "City Gets {package} Back Without a Single Dramatic Explosion"
+  },
+  {
+    "id": "news_04",
+    "outcome": "clean_win",
+    "text": "{escape} Delivers Heroes Before Alarm Clock Rings"
+  },
+  {
+    "id": "news_05",
+    "outcome": "clean_win",
+    "text": "{power_left_behind} Left in Vault as Heroes Make Quiet Exit"
+  },
+  {
+    "id": "news_06",
+    "outcome": "clean_win",
+    "text": "Vault Door Closes Softly on {villain}'s Worst Morning"
+  },
+  {
+    "id": "news_07",
+    "outcome": "clean_win",
+    "text": "{city_opinion} as {package} Returns Without a Scratch"
+  },
+  {
+    "id": "news_08",
+    "outcome": "clean_win",
+    "text": "Quiet Capers Leave {villain} Blaming the Janitor's Mop"
+  },
+  {
+    "id": "news_09",
+    "outcome": "clean_win",
+    "text": "{package} Returns Wearing a Disguise"
+  },
+  {
+    "id": "news_10",
+    "outcome": "clean_win",
+    "text": "{escape} Beats Alarm System to the Punch"
+  },
+  {
+    "id": "news_11",
+    "outcome": "messy_win",
+    "text": "{package} Recovered. {villain} Has Questions About the Roof"
+  },
+  {
+    "id": "news_12",
+    "outcome": "messy_win",
+    "text": "{escape} Sprints Through City in Cloud of Confetti"
+  },
+  {
+    "id": "news_13",
+    "outcome": "messy_win",
+    "text": "Heroes Bring Home {package} and Half a Door"
+  },
+  {
+    "id": "news_14",
+    "outcome": "messy_win",
+    "text": "{villain}'s Vault Now Features Unscheduled Skylight"
+  },
+  {
+    "id": "news_15",
+    "outcome": "messy_win",
+    "text": "City Cheers as {power_left_behind} Stays Behind to Haunt the Vault"
+  },
+  {
+    "id": "news_16",
+    "outcome": "messy_win",
+    "text": "{city_opinion} After Heroes Escape Via the Furniture"
+  },
+  {
+    "id": "news_17",
+    "outcome": "messy_win",
+    "text": "Recovered {package} Arrives With Complimentary Ceiling Tile"
+  },
+  {
+    "id": "news_18",
+    "outcome": "messy_win",
+    "text": "{escape} Wins Race Against Falling Chandeliers"
+  },
+  {
+    "id": "news_19",
+    "outcome": "messy_win",
+    "text": "{villain} Files Complaint Against Gravity"
+  },
+  {
+    "id": "news_20",
+    "outcome": "messy_win",
+    "text": "Vault Alarm Performs Encore for Departing {escape}"
+  },
+  {
+    "id": "news_21",
+    "outcome": "last_stand",
+    "text": "{package} Makes It Home as Heroes Hold the Line"
+  },
+  {
+    "id": "news_22",
+    "outcome": "last_stand",
+    "text": "Last Stand Leaves {villain} Waiting for the Credits"
+  },
+  {
+    "id": "news_23",
+    "outcome": "last_stand",
+    "text": "{city_opinion} as Heroes Turn the Exit Into a Stage"
+  },
+  {
+    "id": "news_24",
+    "outcome": "last_stand",
+    "text": "{power_left_behind} Misses Last Ride as Heroes Dig In"
+  },
+  {
+    "id": "news_25",
+    "outcome": "last_stand",
+    "text": "{escape} Takes Final Bow at the Vault Door"
+  },
+  {
+    "id": "news_26",
+    "outcome": "last_stand",
+    "text": "{villain} Demands a Rematch After Heroes' Final Stand"
+  },
+  {
+    "id": "news_27",
+    "outcome": "last_stand",
+    "text": "{city_opinion} as Heroes Buy Time With Everything They Have"
+  },
+  {
+    "id": "news_28",
+    "outcome": "last_stand",
+    "text": "Heroes Hold Vault Exit Long Enough to Save {package}"
+  },
+  {
+    "id": "news_29",
+    "outcome": "last_stand",
+    "text": "{city_opinion} as Last Stand Stretches Into a Very Long Minute"
+  },
+  {
+    "id": "news_30",
+    "outcome": "last_stand",
+    "text": "Vault Corridor Named After Heroes Who Saved {package}"
+  },
+  {
+    "id": "news_31",
+    "outcome": "wipe",
+    "text": "{villain} Announces Victory to an Empty Press Balcony"
+  },
+  {
+    "id": "news_32",
+    "outcome": "wipe",
+    "text": "{package} Still Missing. City Orders Another Cape Search"
+  },
+  {
+    "id": "news_33",
+    "outcome": "wipe",
+    "text": "Vault Beats {escape}, Demands Its Own Trophy"
+  },
+  {
+    "id": "news_34",
+    "outcome": "wipe",
+    "text": "{escape} Runs Out of Road Before the Morning Edition"
+  },
+  {
+    "id": "news_35",
+    "outcome": "wipe",
+    "text": "{villain} Finds Four Dramatic Poses in Vault"
+  },
+  {
+    "id": "news_36",
+    "outcome": "wipe",
+    "text": "{power_left_behind} Remains in Vault With the Dust Bunnies"
+  },
+  {
+    "id": "news_37",
+    "outcome": "wipe",
+    "text": "{city_opinion} as City Puts Hero Search Back on the Map"
+  },
+  {
+    "id": "news_38",
+    "outcome": "wipe",
+    "text": "{villain}'s Victory Speech Interrupted by a Locked Exit"
+  },
+  {
+    "id": "news_39",
+    "outcome": "wipe",
+    "text": "{villain} Celebrates With Cake Shaped Like a Door"
+  },
+  {
+    "id": "news_40",
+    "outcome": "wipe",
+    "text": "City Reserves Front Page for {package} Rescue"
+  },
+  {
+    "id": "news_41",
+    "outcome": "package_left",
+    "text": "Heroes Escape. {package} Still Awaits Pickup"
+  },
+  {
+    "id": "news_42",
+    "outcome": "package_left",
+    "text": "{villain} Finds Note Where {package} Should Have Been"
+  },
+  {
+    "id": "news_43",
+    "outcome": "package_left",
+    "text": "City Welcomes Heroes Back, Asks About {package}"
+  },
+  {
+    "id": "news_44",
+    "outcome": "package_left",
+    "text": "{escape} Arrives Early. {package} Misses the Ride"
+  },
+  {
+    "id": "news_45",
+    "outcome": "package_left",
+    "text": "Vault Guest List Still Includes {package}"
+  },
+  {
+    "id": "news_46",
+    "outcome": "package_left",
+    "text": "{city_opinion} as Heroes Recall One Tiny Detail"
+  },
+  {
+    "id": "news_47",
+    "outcome": "package_left",
+    "text": "City Adds 'Check for {package}' to Next Heist Checklist"
+  },
+  {
+    "id": "news_48",
+    "outcome": "package_left",
+    "text": "{villain} Sets Extra Place for Abandoned {package}"
+  },
+  {
+    "id": "news_49",
+    "outcome": "package_left",
+    "text": "Heroes Win Footrace, Lose {package}"
+  },
+  {
+    "id": "news_50",
+    "outcome": "package_left",
+    "text": "{power_left_behind} and {package} Enjoy Unplanned Vault Stay"
+  },
+  {
+    "id": "news_51",
+    "outcome": "greedy",
+    "text": "Heroes Take {package} and Ask Vault for Seconds"
+  },
+  {
+    "id": "news_52",
+    "outcome": "greedy",
+    "text": "{villain} Returns to Find Even the Coat Hooks Missing"
+  },
+  {
+    "id": "news_53",
+    "outcome": "greedy",
+    "text": "{escape} Doubles as an Unlicensed Moving Service"
+  },
+  {
+    "id": "news_54",
+    "outcome": "greedy",
+    "text": "City Welcomes {package} and Several Unrequested Tables"
+  },
+  {
+    "id": "news_55",
+    "outcome": "greedy",
+    "text": "{city_opinion} as Heroes Empty Vault Down to the Carpet"
+  },
+  {
+    "id": "news_56",
+    "outcome": "greedy",
+    "text": "Heroes Grab {power_left_behind}. Vault Furniture Files Appeal"
+  },
+  {
+    "id": "news_57",
+    "outcome": "greedy",
+    "text": "{villain} Searches for Silverware After Record Haul"
+  },
+  {
+    "id": "news_58",
+    "outcome": "greedy",
+    "text": "City Opens Lost and Found for {package} and Entire Vault"
+  },
+  {
+    "id": "news_59",
+    "outcome": "greedy",
+    "text": "Heroes Pack {package} and Refuse to Leave Without Vault Mascot"
+  },
+  {
+    "id": "news_60",
+    "outcome": "greedy",
+    "text": "{package} Shares Getaway Ride With a Decorative Fountain"
+  }
+]

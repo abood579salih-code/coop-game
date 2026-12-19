@@ -1,0 +1,202 @@
+[
+  {
+    "id": "head_01",
+    "text": "Routine four-person lift inspection. I'm the part with the clipboard.",
+    "suspicion_delta": -8
+  },
+  {
+    "id": "head_02",
+    "text": "New suit. The old one had a waist.",
+    "suspicion_delta": -6
+  },
+  {
+    "id": "head_03",
+    "text": "Just taking the scenic route to the break room.",
+    "suspicion_delta": -7
+  },
+  {
+    "id": "head_04",
+    "text": "That's the emergency elbow. Scheduled for replacement.",
+    "suspicion_delta": -6
+  },
+  {
+    "id": "head_05",
+    "text": "Yes, my boots squeak in stereo. Company upgrade.",
+    "suspicion_delta": -8
+  },
+  {
+    "id": "head_06",
+    "text": "The bulge? Lunch for the whole department.",
+    "suspicion_delta": -5
+  },
+  {
+    "id": "head_07",
+    "text": "I'm testing the hat retention system. Hat stays here, I go there.",
+    "suspicion_delta": -4
+  },
+  {
+    "id": "head_08",
+    "text": "Fire drill for the knees. Upper floors remain open.",
+    "suspicion_delta": -5
+  },
+  {
+    "id": "head_09",
+    "text": "That was my pocket asking for a transfer.",
+    "suspicion_delta": -3
+  },
+  {
+    "id": "head_10",
+    "text": "Night shift. We get an extra shoulder.",
+    "suspicion_delta": -7
+  },
+  {
+    "id": "head_11",
+    "text": "I'm here to sign the form that says I signed the form.",
+    "suspicion_delta": -8
+  },
+  {
+    "id": "head_12",
+    "text": "The limp is a union benefit. Please don't make me explain it.",
+    "suspicion_delta": -5
+  },
+  {
+    "id": "head_13",
+    "text": "I can take the stairs. We have a whole meeting about it.",
+    "suspicion_delta": -4
+  },
+  {
+    "id": "head_14",
+    "text": "Company policy says one boot on each floor at all times.",
+    "suspicion_delta": -3
+  },
+  {
+    "id": "head_15",
+    "text": "Just a little lateral stretching before the quarterly review.",
+    "suspicion_delta": -5
+  },
+  {
+    "id": "head_16",
+    "text": "That noise was the zipper applauding your diligence.",
+    "suspicion_delta": -2
+  },
+  {
+    "id": "head_17",
+    "text": "My belt and I are going through a rough patch.",
+    "suspicion_delta": -2
+  },
+  {
+    "id": "head_18",
+    "text": "Could you hold the door? The back half has feedback.",
+    "suspicion_delta": 0
+  },
+  {
+    "id": "head_19",
+    "text": "Please ignore the hand waving from my collar. It's on break.",
+    "suspicion_delta": 5
+  },
+  {
+    "id": "head_20",
+    "text": "My left foot would like to amend that statement.",
+    "suspicion_delta": 6
+  },
+  {
+    "id": "head_21",
+    "text": "I'm one employee with a very ambitious posture.",
+    "suspicion_delta": 7
+  },
+  {
+    "id": "head_22",
+    "text": "No, the other voice is me reviewing my own performance.",
+    "suspicion_delta": 7
+  },
+  {
+    "id": "head_23",
+    "text": "Give me a second. Someone's sitting on the answer.",
+    "suspicion_delta": 9
+  },
+  {
+    "id": "head_24",
+    "text": "I'm authorized to be tall. The paperwork is in my lower shirt.",
+    "suspicion_delta": 6
+  },
+  {
+    "id": "head_25",
+    "text": "That was a normal hug between my knees.",
+    "suspicion_delta": 10
+  },
+  {
+    "id": "head_26",
+    "text": "We agreed nobody would say 'we' in front of visitors.",
+    "suspicion_delta": 14
+  },
+  {
+    "id": "head_27",
+    "text": "I can't turn around until the meeting adjourns.",
+    "suspicion_delta": 11
+  },
+  {
+    "id": "head_28",
+    "text": "The person under my hat has asked me to duck.",
+    "suspicion_delta": 15
+  },
+  {
+    "id": "head_29",
+    "text": "That's my spare hand. The others are in a meeting.",
+    "suspicion_delta": 13
+  },
+  {
+    "id": "head_30",
+    "text": "Who said 'lift with your legs'? We're all on legs!",
+    "suspicion_delta": 18
+  },
+  {
+    "id": "head_31",
+    "text": "Nobody panic. The jacket has lost its lower management.",
+    "suspicion_delta": 19
+  },
+  {
+    "id": "head_32",
+    "text": "Sir, please stop counting us out loud.",
+    "suspicion_delta": 22
+  },
+  {
+    "id": "head_33",
+    "text": "The top employee accepts full responsibility for the bottom employee.",
+    "suspicion_delta": 16
+  },
+  {
+    "id": "head_34",
+    "text": "That wasn't a salute. My elbow hit the ceiling again.",
+    "suspicion_delta": 12
+  },
+  {
+    "id": "head_35",
+    "text": "Please direct all questions to the face currently falling off.",
+    "suspicion_delta": 20
+  },
+  {
+    "id": "head_36",
+    "text": "I said left! Your left! There are too many lefts!",
+    "suspicion_delta": 21
+  },
+  {
+    "id": "head_37",
+    "text": "The suit is leaving without me. Put that in the report.",
+    "suspicion_delta": 23
+  },
+  {
+    "id": "head_38",
+    "text": "We can explain the extra shoes after the emergency dismount.",
+    "suspicion_delta": 25
+  },
+  {
+    "id": "head_39",
+    "text": "I have a badge somewhere between the second and third ribs.",
+    "suspicion_delta": 18
+  },
+  {
+    "id": "head_40",
+    "text": "Congratulations. You've been promoted to witness all four of us.",
+    "suspicion_delta": 25
+  }
+]
