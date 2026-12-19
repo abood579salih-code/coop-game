@@ -31,12 +31,12 @@ static func spawn(scene: PackedScene, parent: Node, world_pos: Vector3) -> Power
 
 ## Anticipation flash (about 0.12 s): a quick white ring plus a few converging sparks, then it frees itself.
 ## Reuse before an impact effect; pure cosmetic, nothing waits for it.
-static func windup(parent: Node, world_pos: Vector3, color: Color, radius: float = 1.4, time: float = 0.12) -> PowerVFX:
+static func windup(parent: Node, world_pos: Vector3, color: Color, radius: float = 1.4, time: float = 0.12, gain: float = 2.0, thickness: float = 0.12) -> PowerVFX:
 	var fx: PowerVFX = PowerVFX.new()
 	parent.add_child(fx)
 	fx.global_position = world_pos
-	fx.burst_ring(radius, time, Color(1, 1, 1, 0.9), 0.0, 0.08)
-	fx.burst_ring(radius * 0.6, time, color, 12.0, 0.1)
+	fx.burst_ring(radius, time, Color(1, 1, 1, 0.9), 0.0, 0.08, thickness, 0.0, gain)
+	fx.burst_ring(radius * 0.6, time, color, 12.0, 0.1, thickness, 0.0, gain)
 	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
 	pm.emission_sphere_radius = radius * 0.8
