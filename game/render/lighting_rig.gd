@@ -49,6 +49,8 @@ var _alarm_target: float = 0.0
 var _route_lights: Array[Light3D] = []
 var _route: float = 0.0
 var _route_target: float = 0.0
+var _last_look_a: float = -1.0
+var _last_look_r: float = -1.0
 var _zones: Array[Dictionary] = [] ## [{box: AABB, exposure: float}], first match wins; no match = EXPOSURE_STREET
 var _exposure: float = EXPOSURE_STREET
 var _look: int = 0
@@ -399,6 +401,11 @@ func _apply_alarm_look() -> void:
 	if env == null:
 		return
 	var a: float = _alarm
+	# Skip all the light/env writes when nothing moved: touching light params every frame can invalidate shadow caches.
+	if is_equal_approx(a, _last_look_a) and is_equal_approx(_route, _last_look_r) and (a <= 0.0 and _route <= 0.0):
+		return
+	_last_look_a = a
+	_last_look_r = _route
 	env.ambient_light_color = _base_ambient.lerp(ALARM_AMBIENT, a * 0.8)
 	# Every practical light bleeds toward villain red as the alarm rises (route lights stay gold).
 	for l: Light3D in _lights:

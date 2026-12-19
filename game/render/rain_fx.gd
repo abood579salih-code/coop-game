@@ -32,9 +32,9 @@ void fragment() {
 
 func _init() -> void:
 	name = "RainFX"
-	_far = _streaks("RainFar", 3400, 0.95, Vector3(26, 0.2, 26), Vector2(0.010, 0.62), 0.45, 1.5,
+	_far = _streaks("RainFar", 2400, 0.95, Vector3(26, 0.2, 26), Vector2(0.010, 0.62), 0.45, 1.5,
 			Color(0.62, 0.72, 0.95, 0.16), Color(0.75, 0.85, 1.0, 0.45), false, 21.0, 27.0)
-	_near = _streaks("RainNear", 700, 0.9, Vector3(9, 0.2, 9), Vector2(0.016, 0.9), 0.6, 1.7,
+	_near = _streaks("RainNear", 450, 0.9, Vector3(9, 0.2, 9), Vector2(0.016, 0.9), 0.6, 1.7,
 			Color(0.75, 0.82, 1.0, 0.18), Color(0.85, 0.90, 1.0, 0.42), true, 22.0, 28.0)
 	_ripples = _ripple_emitter()
 	add_child(_far)
@@ -50,6 +50,7 @@ func _streaks(nm: String, count: int, life: float, extents: Vector3, size: Vecto
 	g.lifetime = life
 	g.preprocess = 1.0
 	g.local_coords = false
+	g.fixed_fps = 45 # cap simulation cost; streaks are fast enough that the step is not visible
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.visibility_aabb = AABB(-extents - Vector3(2, 14, 2), extents * 2.0 + Vector3(4, 28, 4))
 	var pm: ParticleProcessMaterial = ParticleProcessMaterial.new()
@@ -98,7 +99,7 @@ func _streaks(nm: String, count: int, life: float, extents: Vector3, size: Vecto
 func _ripple_emitter() -> GPUParticles3D:
 	var g: GPUParticles3D = GPUParticles3D.new()
 	g.name = "Ripples"
-	g.amount = 420
+	g.amount = 260
 	g.lifetime = 0.7
 	g.preprocess = 1.0
 	g.local_coords = false
