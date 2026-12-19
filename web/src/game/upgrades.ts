@@ -21,7 +21,7 @@ export const EVOLUTIONS: Record<El, Upgrade[]> = {
   [El.Fire]: [
     { id: 'evo1', name: 'Triple Lash', desc: 'Ember Lash splits into three ribbons of flame', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
     { id: 'evo2', name: 'Ring of Fire', desc: 'Finish a Firebreak where you started it to close it into a burning ring', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
-    { id: 'evo3', name: 'Flashpoint', desc: 'Flare Dash explodes where it ends', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
+    { id: 'evo3', name: 'Flashpoint', desc: 'Flame Jet explodes where you let go', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
   ],
   [El.Water]: [
     { id: 'evo1', name: 'Splitting Stream', desc: 'Your stream crashes into three extra water bolts', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
