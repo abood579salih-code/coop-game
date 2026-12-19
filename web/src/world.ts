@@ -1,11 +1,13 @@
 import * as THREE from 'three/webgpu';
-import { color, float, mix, mx_fractal_noise_float, positionLocal, positionWorld, sin, smoothstep, time, vec2, vec3 } from 'three/tsl';
-import { BOSS_SPIRE, BRIDGES, ISLANDS, PADS, PILLARS, POOLS } from './game/level';
+import { attribute, clamp, color, float, mix, mx_fractal_noise_float, normalWorld, positionLocal, positionWorld, sin, smoothstep, time, vec3 } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BOSS_SPIRE, BRIDGES, ISLANDS, PILLARS, POOLS, gateSpot, groundAt, noise2, regionAt, segT } from './game/level';
+import { stoneMaterial, waterMaterial } from './game/materials';
 import { mulberry32 } from './util';
 
 /**
- * Level 1 visuals: floating islands above a sea of clouds at golden hour.
- * Stylized and bright so the four element colours read clearly against it.
+ * Level 1 visuals: a sunny coastal valley in a bright, hand-painted hero-shooter style.
+ * Saturated and clean so the element effects read clearly against it.
  */
 export interface World {
   update: (dt: number, focus: THREE.Vector3) => void;
@@ -23,14 +25,14 @@ export function buildWorld(scene: THREE.Scene): World {
   const h = positionLocal.normalize().y;
   const sunDir = vec3(0.45, 0.18, -0.87).normalize();
   const sunAmt = positionLocal.normalize().dot(sunDir).max(0).pow(64);
-  skyMat.colorNode = mix(color(0xffd2a1), color(0x3f7cc8), smoothstep(-0.05, 0.55, h)).add(vec3(1.4, 0.9, 0.5).mul(sunAmt));
+  skyMat.colorNode = mix(color(0xfbe3c4), color(0x2f8be0), smoothstep(-0.05, 0.55, h)).add(vec3(1.4, 0.9, 0.5).mul(sunAmt));
   const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), skyMat);
   sky.renderOrder = -1;
   scene.add(sky);
-  scene.fog = new THREE.Fog(0xf2c9a2, 90, 520);
+  scene.fog = new THREE.Fog(0xcfe3ef, 120, 620);
 
-  scene.add(new THREE.HemisphereLight(0xbcd8ff, 0x6b5a48, 1.1));
-  const sun = new THREE.DirectionalLight(0xffe0b8, 2.6);
+  scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x8a6a4a, 1.25));
+  const sun = new THREE.DirectionalLight(0xfff0d6, 2.9);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const sc = sun.shadow.camera;
@@ -38,125 +40,197 @@ export function buildWorld(scene: THREE.Scene): World {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
   scene.add(sun, sun.target);
 
-  // Cloud sea far below: cheap animated noise, fogged into the horizon.
-  const cloudMat = new THREE.MeshBasicNodeMaterial({ fog: true });
-  const uv2 = positionWorld.xz.mul(0.006).add(vec2(time.mul(0.004), time.mul(0.002)));
-  const n = mx_fractal_noise_float(vec3(uv2.x, uv2.y, time.mul(0.01)), 4, 2.0, 0.5, 1.0).mul(0.5).add(0.5);
-  cloudMat.colorNode = mix(color(0xb7a6c9), color(0xfff1e0), smoothstep(0.3, 0.75, n));
-  const clouds = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), cloudMat);
-  clouds.rotation.x = -Math.PI / 2;
-  clouds.position.y = -70;
-  scene.add(clouds);
-
-  // Islands: grassy top, layered rock underside that tapers into a jagged point.
-  const grassMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.92 });
-  const gn = mx_fractal_noise_float(positionWorld.xz.mul(0.09), 3, 2.0, 0.5, 1.0).mul(0.5).add(0.5);
-  grassMat.colorNode = mix(color(0x4e8a3c), color(0x9cc25a), gn).mul(mix(float(0.85), float(1.08), sin(positionWorld.x.mul(0.5)).mul(sin(positionWorld.z.mul(0.43))).mul(0.5).add(0.5)));
-  const rockMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, flatShading: true });
-  const rn = mx_fractal_noise_float(positionWorld.mul(0.18), 2, 2.0, 0.5, 1.0).mul(0.5).add(0.5);
-  rockMat.colorNode = mix(color(0x6f5b4a), color(0xa88c6c), rn).mul(mix(float(0.55), float(1.0), smoothstep(-40.0, 5.0, positionWorld.y)));
-
-  for (const isl of ISLANDS) {
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(isl.r, isl.r * 0.97, 1.2, 64, 1), grassMat);
-    top.position.set(isl.x, isl.y - 0.6, isl.z);
-    top.receiveShadow = true;
-    scene.add(top);
-    const depth = isl.r * 1.6 + 10;
-    const under = new THREE.ConeGeometry(isl.r * 0.98, depth, 18, 6);
-    jitter(under, 1.3, rnd);
-    under.rotateX(Math.PI);
-    const u = new THREE.Mesh(under, rockMat);
-    u.position.set(isl.x, isl.y - 1.2 - depth / 2, isl.z);
-    u.castShadow = true;
-    scene.add(u);
-    // a rim of boulders breaks the perfect circle
-    const rim = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), rockMat, Math.floor(isl.r * 1.6));
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
-    for (let i = 0; i < rim.count; i++) {
-      const a = (i / rim.count) * Math.PI * 2 + rnd() * 0.2;
-      const size = 0.6 + rnd() * 1.3;
-      q.setFromEuler(new THREE.Euler(rnd() * 3, rnd() * 3, rnd() * 3));
-      m.compose(new THREE.Vector3(isl.x + Math.cos(a) * (isl.r + 0.2), isl.y - 0.3, isl.z + Math.sin(a) * (isl.r + 0.2)), q, s.set(size, size * 0.7, size));
-      rim.setMatrixAt(i, m);
+  // ---- Terrain: one connected valley. Walkable ground is flat per area; outside it rise canyon walls
+  // (and on the beach side the sand runs down into the sea). Heights come from the same regionAt()
+  // that walking uses, so what you see is what you stand on.
+  const allOpen = () => true;
+  const X0 = -80, X1 = 100, Z0 = -262, Z1 = 60, STEP = 1.25;
+  const nx = Math.round((X1 - X0) / STEP), nz = Math.round((Z1 - Z0) / STEP);
+  const tGeo = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, nx, nz);
+  tGeo.rotateX(-Math.PI / 2);
+  tGeo.translate((X0 + X1) / 2, 0, (Z0 + Z1) / 2);
+  const tp = tGeo.attributes.position;
+  const beachSide = (x: number, z: number) => smoothstep01((z - 2) / 10) * smoothstep01(1 - Math.abs(x) / 70);
+  const heightAt = (x: number, z: number): number => {
+    const r = regionAt(x, z, allOpen);
+    if (r.d <= 0) return r.y;
+    const cliffT = smoothstep01(r.d / 6);
+    const ridge = 9 + noise2(x * 0.035, z * 0.035) * 6 + noise2(x * 0.12, z * 0.12) * 2.2;
+    const cliff = r.y + cliffT * ridge + Math.max(0, r.d - 6) * 0.35 + smoothstep01((r.d - 14) / 30) * 14;
+    const beach = r.y - smoothstep01(r.d / 9) * 3.2;
+    const b = beachSide(x, z);
+    return cliff * (1 - b) + beach * b;
+  };
+  const tCol = new Float32Array(tp.count * 3);
+  for (let i = 0; i < tp.count; i++) tp.setY(i, heightAt(tp.getX(i), tp.getZ(i)));
+  tGeo.computeVertexNormals();
+  const tn = tGeo.attributes.normal;
+  const cGrass = new THREE.Color(0x6fb34a), cGrass2 = new THREE.Color(0x9ccc58), cSand = new THREE.Color(0xf0d9a4), cPath = new THREE.Color(0xd2b48a);
+  const cRock = new THREE.Color(0xc28f62), cRock2 = new THREE.Color(0xe3b98a), cTopGrass = new THREE.Color(0x7fb850), tmpC = new THREE.Color();
+  for (let i = 0; i < tp.count; i++) {
+    const x = tp.getX(i), y = tp.getY(i), z = tp.getZ(i), ny = tn.getY(i);
+    const r = regionAt(x, z, allOpen);
+    const n = noise2(x * 0.15, z * 0.15) * 0.5 + 0.5;
+    if (r.d <= 0.3) {
+      tmpC.copy(cGrass).lerp(cGrass2, n);
+      // worn dirt down the middle of each path
+      let onPath = 1e9;
+      for (const b of BRIDGES) {
+        const t = segT(x, z, b.ax, b.az, b.bx, b.bz);
+        onPath = Math.min(onPath, Math.hypot(x - (b.ax + (b.bx - b.ax) * t), z - (b.az + (b.bz - b.az) * t)) - b.w * 0.28);
+      }
+      tmpC.lerp(cPath, smoothstep01(-onPath / 1.5) * 0.85);
+      tmpC.lerp(cSand, beachSide(x, z) * smoothstep01((z + 4) / 6));
+    } else if (ny > 0.82 && r.d > 6) {
+      tmpC.copy(cTopGrass).lerp(cGrass2, n * 0.6);
+    } else {
+      // warm sandstone with horizontal strata, like sunlit canyon walls
+      const strata = Math.sin(y * 1.1 + noise2(x * 0.05, z * 0.05) * 3) * 0.5 + 0.5;
+      tmpC.copy(cRock).lerp(cRock2, strata * 0.7 + n * 0.3);
     }
-    rim.castShadow = true; rim.receiveShadow = true;
+    const b = beachSide(x, z);
+    if (r.d > 0.3 && b > 0.3 && y < 1.2) tmpC.lerp(cSand, Math.min(1, b * 1.4));
+    tCol.set([tmpC.r, tmpC.g, tmpC.b], i * 3);
+  }
+  tGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
+  const terrainMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92 });
+  const pn = mx_fractal_noise_float(positionWorld.mul(0.22), 2, 2.0, 0.5, 1.0).mul(0.5).add(0.5);
+  terrainMat.colorNode = attribute('color', 'vec3').mul(mix(float(0.86), float(1.1), pn));
+  const terrain = new THREE.Mesh(tGeo, terrainMat);
+  terrain.receiveShadow = true; terrain.castShadow = true;
+  scene.add(terrain);
+
+  // Sea beyond the beach.
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 500, 1, 1), waterMaterial({ opacity: 0.9, flow: 0.35, foam: 0.6, scale: 0.08 }));
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.set(0, -0.7, 255);
+  scene.add(sea);
+
+  const rockMat = stoneMaterial(0x9a7656, 0xd9b48a);
+
+  // Boulders along the foot of the walls: breaks up the edge and sells the scale.
+  const bGeo = new THREE.DodecahedronGeometry(1, 0);
+  jitter(bGeo, 0.35, rnd);
+  const boulders = new THREE.InstancedMesh(bGeo, rockMat, 260);
+  {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3();
+    let i = 0, tries = 0;
+    while (i < boulders.count && tries++ < 20000) {
+      const x = X0 + rnd() * (X1 - X0), z = Z0 + rnd() * (Z1 - Z0);
+      const r = regionAt(x, z, allOpen);
+      if (r.d < 0.6 || r.d > 4 || beachSide(x, z) > 0.4) continue;
+      const s = 0.7 + rnd() * 1.8;
+      q.setFromEuler(new THREE.Euler(rnd() * 3, rnd() * 3, rnd() * 3));
+      m.compose(new THREE.Vector3(x, heightAt(x, z) - s * 0.3, z), q, sv.set(s * (1 + rnd() * 0.5), s * 0.8, s));
+      boulders.setMatrixAt(i++, m);
+    }
+    boulders.count = i;
+  }
+  boulders.castShadow = true; boulders.receiveShadow = true;
+  scene.add(boulders);
+
+  // Stylized trees: rounded canopies on the cliff tops and in the hollows next to the paths.
+  {
+    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.38, 3, 6); trunkGeo.translate(0, 1.5, 0);
+    const blob = (x: number, y: number, z: number, s: number) => { const g = new THREE.IcosahedronGeometry(s, 1); g.translate(x, y, z); return g; };
+    const canopyGeo = mergeGeometries([blob(0, 3.6, 0, 1.7), blob(0.9, 3.1, 0.3, 1.2), blob(-0.8, 3.2, -0.4, 1.25), blob(0.1, 4.6, 0.2, 1.1)]);
+    jitter(canopyGeo, 0.15, rnd);
+    const leafMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.85, flatShading: true });
+    const ln = mx_fractal_noise_float(positionWorld.mul(0.5), 2, 2.0, 0.5, 1.0).mul(0.5).add(0.5);
+    leafMat.colorNode = mix(color(0x3f8a3a), color(0x9fd45a), clamp(ln.mul(0.6).add(normalWorld.y.mul(0.5)), 0, 1));
+    const barkMat = new THREE.MeshStandardNodeMaterial({ color: 0x7a5236, roughness: 0.9 });
+    const N = 170;
+    const trunks = new THREE.InstancedMesh(trunkGeo, barkMat, N), canopies = new THREE.InstancedMesh(canopyGeo, leafMat, N);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3();
+    let i = 0, tries = 0;
+    while (i < N && tries++ < 30000) {
+      const x = X0 + rnd() * (X1 - X0), z = Z0 + rnd() * (Z1 - Z0);
+      const r = regionAt(x, z, allOpen);
+      if (r.d < 2.5 || r.d > 40 || beachSide(x, z) > 0.2) continue;
+      const y = heightAt(x, z);
+      const s = 0.8 + rnd() * 0.9;
+      q.setFromEuler(new THREE.Euler(0, rnd() * 6, 0));
+      m.compose(new THREE.Vector3(x, y - 0.2, z), q, sv.set(s, s * (0.9 + rnd() * 0.4), s));
+      trunks.setMatrixAt(i, m); canopies.setMatrixAt(i, m);
+      i++;
+    }
+    trunks.count = canopies.count = i;
+    trunks.castShadow = canopies.castShadow = true;
+    canopies.receiveShadow = true;
+    scene.add(trunks, canopies);
+  }
+
+  // Grass tufts and flowers on the walkable ground.
+  scatterGrass(scene, rnd);
+
+  // Ruins: fluted columns with capitals (cover in Pillar Court and on the terrace).
+  const marble = stoneMaterial(0xd8cbb4, 0xf6efe2, false);
+  const colGeo = new THREE.CylinderGeometry(0.85, 0.95, 1, 12, 1); colGeo.translate(0, 0.5, 0);
+  const capGeo = new THREE.BoxGeometry(2.4, 0.45, 2.4);
+  const baseGeo = new THREE.BoxGeometry(2.3, 0.4, 2.3);
+  for (const p of PILLARS) {
+    const isl = ISLANDS[p.island];
+    const broken = rnd() < 0.35;
+    const h = broken ? p.h * (0.45 + rnd() * 0.3) : p.h;
+    const col = new THREE.Mesh(colGeo, marble);
+    col.position.set(p.x, isl.y + 0.35, p.z);
+    col.scale.set(p.r * 0.95, h, p.r * 0.95);
+    const base = new THREE.Mesh(baseGeo, marble);
+    base.position.set(p.x, isl.y + 0.2, p.z); base.scale.setScalar(p.r * 0.95);
+    scene.add(col, base);
+    for (const o of [col, base]) { o.castShadow = true; o.receiveShadow = true; }
+    if (!broken) {
+      const cap = new THREE.Mesh(capGeo, marble);
+      cap.position.set(p.x, isl.y + 0.35 + h + 0.2, p.z); cap.scale.setScalar(p.r * 0.95);
+      cap.castShadow = true; scene.add(cap);
+    } else {
+      // fallen drum lying next to it
+      const drum = new THREE.Mesh(colGeo, marble);
+      drum.scale.set(p.r * 0.9, 1.6, p.r * 0.9);
+      drum.rotation.set(Math.PI / 2, 0, rnd() * 6);
+      drum.position.set(p.x + 2.2, isl.y + p.r * 0.85, p.z + 1);
+      drum.castShadow = true; scene.add(drum);
+    }
+  }
+
+  // Water pools: stylized living water.
+  const poolMat = waterMaterial({ opacity: 0.88, flow: 0.6, scale: 0.5, disc: true });
+  for (const p of POOLS) {
+    const isl = ISLANDS[p.island];
+    const w = new THREE.Mesh(new THREE.CircleGeometry(p.r, 40), poolMat);
+    w.rotation.x = -Math.PI / 2;
+    w.position.set(p.x, isl.y + 0.04, p.z);
+    scene.add(w);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(p.r, 0.22, 6, 40), rockMat);
+    rim.rotation.x = Math.PI / 2; rim.position.set(p.x, isl.y + 0.02, p.z); rim.scale.z = 0.5;
     scene.add(rim);
   }
 
-  // Grass tufts and flowers: thousands of tiny instanced blades, gently swaying, for life and scale.
-  scatterGrass(scene, rnd);
-
-  // Rock pillars for cover.
-  const pillarGeo = new THREE.CylinderGeometry(0.8, 1, 1, 7, 3);
-  jitter(pillarGeo, 0.08, rnd);
-  pillarGeo.translate(0, 0.5, 0);
-  for (const p of PILLARS) {
-    const isl = ISLANDS[p.island];
-    const mesh = new THREE.Mesh(pillarGeo, rockMat);
-    mesh.position.set(p.x, isl.y, p.z);
-    mesh.scale.set(p.r * 1.15, p.h, p.r * 1.15);
-    mesh.rotation.y = rnd() * 6;
-    mesh.castShadow = true; mesh.receiveShadow = true;
-    scene.add(mesh);
-    const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(p.r * 1.1, 0), rockMat);
-    cap.position.set(p.x, isl.y + p.h, p.z);
-    cap.scale.y = 0.5;
-    cap.castShadow = true;
-    scene.add(cap);
-  }
-
-  // Water pools: animated ripples, clearly blue so players learn "pools soak enemies".
-  const waterMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.08, metalness: 0.1, transparent: true });
-  const ripple = sin(positionWorld.x.mul(2.2).add(time.mul(1.7))).mul(sin(positionWorld.z.mul(2.0).sub(time.mul(1.3)))).mul(0.5).add(0.5);
-  waterMat.colorNode = mix(color(0x1e7fc4), color(0x7fe0ff), ripple.mul(0.6));
-  waterMat.emissiveNode = vec3(0.05, 0.25, 0.45).mul(ripple);
-  waterMat.opacity = 0.88;
-  for (const p of POOLS) {
-    const isl = ISLANDS[p.island];
-    const w = new THREE.Mesh(new THREE.CircleGeometry(p.r, 40), waterMat);
-    w.rotation.x = -Math.PI / 2;
-    w.position.set(p.x, isl.y + 0.03, p.z);
-    w.receiveShadow = true;
-    scene.add(w);
-  }
-
-  // Bridges: stone slabs. Gated bridges stay hidden until the island before them is won.
-  const slabMat = new THREE.MeshStandardNodeMaterial({ color: 0xb59b7c, roughness: 0.9, flatShading: true });
-  const slabGeo = new THREE.BoxGeometry(1, 0.5, 1.1);
-  const bridgeGroups: THREE.Group[] = [];
+  // Rock gates: a wall of stacked boulders across each gated path; it sinks into the ground when opened.
+  const gates: { gate: number; group: THREE.Group; open: boolean; t: number }[] = [];
   for (const b of BRIDGES) {
+    if (b.gate < 0) continue;
+    const s = gateSpot(b);
     const g = new THREE.Group();
-    const len = Math.hypot(b.bx - b.ax, b.bz - b.az);
-    const slabs = Math.ceil(len / 1.25);
-    for (let i = 0; i < slabs; i++) {
-      const t = (i + 0.5) / slabs;
-      const slab = new THREE.Mesh(slabGeo, slabMat);
-      slab.scale.x = b.w;
-      slab.position.set(b.ax + (b.bx - b.ax) * t, b.ay + (b.by - b.ay) * t - 0.25 + (rnd() - 0.5) * 0.05, b.az + (b.bz - b.az) * t);
-      slab.rotation.y = Math.atan2(b.bx - b.ax, b.bz - b.az) + (rnd() - 0.5) * 0.04;
-      slab.castShadow = true; slab.receiveShadow = true;
-      g.add(slab);
+    const across = b.w + 5;
+    for (let k = 0; k < 16; k++) {
+      const r = 1.4 + rnd() * 1.3;
+      const mesh = new THREE.Mesh(bGeo, rockMat);
+      mesh.position.set(-across / 2 + (k % 8) * (across / 7) + (rnd() - 0.5), r * 0.6 + Math.floor(k / 8) * 2.4, (rnd() - 0.5) * 1.5);
+      mesh.scale.set(r * 1.2, r, r);
+      mesh.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      g.add(mesh);
     }
-    g.visible = b.gate < 0;
+    // glowing seal so players know it will open
+    const seal = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.16, 6, 32), new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(1.6, 0.5, 2.4) }));
+    seal.position.set(0, 3.2, 1.6);
+    g.add(seal);
+    g.position.set(s.x, s.y, s.z);
+    g.rotation.y = s.yaw;
     scene.add(g);
-    bridgeGroups.push(g);
+    gates.push({ gate: b.gate, group: g, open: false, t: 0 });
   }
-
-  // Launch pads: glowing rune rings, dim until their island is won.
-  const padMats: THREE.MeshBasicNodeMaterial[] = [];
-  for (const p of PADS) {
-    const isl = ISLANDS[p.island];
-    const mat = new THREE.MeshBasicNodeMaterial();
-    mat.colorNode = vec3(0.15, 0.2, 0.25);
-    padMats.push(mat);
-    const disc = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.12, 6, 32), mat);
-    disc.rotation.x = Math.PI / 2;
-    disc.position.set(p.x, isl.y + 0.1, p.z);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.25, 24), slabMat);
-    base.position.set(p.x, isl.y + 0.02, p.z);
-    scene.add(disc, base);
-  }
-
   // Arena barriers: shimmering walls around an island while its fight is on.
   const barrierMat = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
   barrierMat.colorNode = vec3(1.6, 0.3, 1.2);
@@ -198,33 +272,36 @@ export function buildWorld(scene: THREE.Scene): World {
   storm.position.set(BOSS_SPIRE.x, BOSS_SPIRE.y + 42, BOSS_SPIRE.z);
   scene.add(storm);
 
-  // Distant floating rocks for depth.
-  const farGeo = new THREE.ConeGeometry(1, 2.4, 7, 2);
-  jitter(farGeo, 0.12, rnd);
-  farGeo.rotateX(Math.PI);
-  const far = new THREE.InstancedMesh(farGeo, rockMat, 40);
+  // Distant mountains: big soft cones fading into the haze.
+  const farGeo = new THREE.ConeGeometry(1, 1, 9, 3);
+  jitter(farGeo, 0.08, rnd);
+  const farMat = new THREE.MeshStandardNodeMaterial({ roughness: 1, flatShading: true });
+  farMat.colorNode = mix(color(0x8f7a8a), color(0xd9c3b0), smoothstep(0.0, 80.0, positionWorld.y));
+  const far = new THREE.InstancedMesh(farGeo, farMat, 36);
   const fm = new THREE.Matrix4();
   for (let i = 0; i < far.count; i++) {
-    const a = rnd() * Math.PI * 2, d = 220 + rnd() * 300, s = 3 + rnd() * 9;
-    fm.compose(new THREE.Vector3(Math.cos(a) * d, -25 + rnd() * 45, -100 + Math.sin(a) * d), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6, 0)), new THREE.Vector3(s, s, s));
+    const a = Math.PI * (1.05 + rnd() * 0.9), d = 300 + rnd() * 250, s = 60 + rnd() * 90;
+    fm.compose(new THREE.Vector3(Math.cos(a) * d, s * 0.35 - 10, -100 + Math.sin(a) * d), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6, 0)), new THREE.Vector3(s * 1.4, s, s * 1.4));
     far.setMatrixAt(i, fm);
   }
   scene.add(far);
 
-  // Floating motes of light drifting around the islands.
-  const MOTES = 500;
+  // Pollen and sparkles drifting through the valley.
+  const MOTES = 400;
   const pos = new Float32Array(MOTES * 3);
   for (let i = 0; i < MOTES; i++) {
     const isl = ISLANDS[Math.floor(rnd() * ISLANDS.length)];
     const a = rnd() * Math.PI * 2, d = rnd() * (isl.r + 8);
-    pos.set([isl.x + Math.cos(a) * d, isl.y + rnd() * 10 - 3, isl.z + Math.sin(a) * d], i * 3);
+    pos.set([isl.x + Math.cos(a) * d, isl.y + rnd() * 8 + 0.5, isl.z + Math.sin(a) * d], i * 3);
   }
   const moteGeo = new THREE.BufferGeometry();
   moteGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const moteMat = new THREE.PointsNodeMaterial({ size: 2.5, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const moteMat = new THREE.PointsNodeMaterial({ size: 2, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
   moteMat.positionNode = positionLocal.add(vec3(sin(time.mul(0.5).add(positionLocal.z)).mul(0.6), sin(time.mul(0.3).add(positionLocal.x)).mul(1.2), 0));
-  moteMat.colorNode = vec3(2.2, 1.8, 1.1).mul(sin(time.mul(2).add(positionLocal.x.mul(3))).mul(0.4).add(0.6));
+  moteMat.colorNode = vec3(1.6, 1.5, 1.0).mul(sin(time.mul(2).add(positionLocal.x.mul(3))).mul(0.4).add(0.6));
   scene.add(new THREE.Points(moteGeo, moteMat));
+  function gateBaseY(g: { group: THREE.Group }): number { return g.group.userData.y as number; }
+  for (const g of gates) { g.group.userData.y = g.group.position.y; g.group.userData.x = g.group.position.x; }
 
   const sunOffset = new THREE.Vector3(30, 60, 25);
   return {
@@ -233,19 +310,25 @@ export function buildWorld(scene: THREE.Scene): World {
       sun.target.position.copy(focus);
       storm.rotation.z += dt * 0.05;
       big.rotation.y += dt * 0.15;
+      for (const g of gates) {
+        if (!g.open || g.t >= 1) continue;
+        g.t = Math.min(1, g.t + dt / 1.6);
+        g.group.position.y = gateBaseY(g) - g.t * g.t * 9;
+        g.group.position.x = g.group.userData.x + (g.t < 1 ? (Math.random() - 0.5) * 0.25 : 0);
+        if (g.t >= 1) g.group.visible = false;
+      }
     },
     setGate(gate, open) {
-      BRIDGES.forEach((b, i) => { if (b.gate === gate) bridgeGroups[i].visible = open; });
-      PADS.forEach((p, i) => { if (p.gate === gate) padMats[i].colorNode = open ? vec3(0.6, 2.4, 3.2).mul(sin(time.mul(5)).mul(0.3).add(1)) : vec3(0.15, 0.2, 0.25); padMats[i].needsUpdate = true; });
+      for (const g of gates) if (g.gate === gate && g.open !== open) { g.open = open; g.t = open ? 0 : 1; if (!open) { g.group.visible = true; g.group.position.y = gateBaseY(g); } }
     },
     setBarrier(island, on) { barriers[island].visible = on; },
   };
 }
 
 function scatterGrass(scene: THREE.Scene, rnd: () => number): void {
-  const blade = new THREE.ConeGeometry(0.06, 0.55, 3);
+  const blade = new THREE.ConeGeometry(0.11, 0.6, 3);
   blade.translate(0, 0.27, 0);
-  const COUNT = 9000;
+  const COUNT = 16000;
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
   const sway = sin(time.mul(1.8).add(positionWorld.x.mul(0.6)).add(positionWorld.z.mul(0.4))).mul(positionLocal.y).mul(0.25);
   mat.positionNode = positionLocal.add(vec3(sway, 0, sway.mul(0.5)));
@@ -254,12 +337,14 @@ function scatterGrass(scene: THREE.Scene, rnd: () => number): void {
   let i = 0;
   while (i < COUNT) {
     const isl = ISLANDS[Math.floor(rnd() * ISLANDS.length)];
-    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * (isl.r - 0.5);
+    const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * (isl.r + 6);
     const x = isl.x + Math.cos(a) * d, z = isl.z + Math.sin(a) * d;
+    const gy = groundAt(x, z, () => true);
+    if (gy === null || (z > 2 && Math.abs(x) < 40)) continue;
     if (POOLS.some((p) => (x - p.x) ** 2 + (z - p.z) ** 2 < (p.r + 0.3) ** 2)) continue;
     const s = 0.45 + rnd() * 0.45;
     q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.4, rnd() * 6, (rnd() - 0.5) * 0.4));
-    m.compose(new THREE.Vector3(x, isl.y, z), q, new THREE.Vector3(s, s * (0.7 + rnd() * 0.8), s));
+    m.compose(new THREE.Vector3(x, gy, z), q, new THREE.Vector3(s, s * (0.7 + rnd() * 0.8), s));
     im.setMatrixAt(i, m);
     const flower = rnd() < 0.03;
     im.setColorAt(i, flower ? c.setHSL(rnd(), 0.8, 0.65) : c.setHex(GRASS[Math.floor(rnd() * GRASS.length)]).multiplyScalar(0.8 + rnd() * 0.4));
@@ -268,6 +353,8 @@ function scatterGrass(scene: THREE.Scene, rnd: () => number): void {
   im.receiveShadow = true;
   scene.add(im);
 }
+
+function smoothstep01(t: number): number { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
 
 function jitter(g: THREE.BufferGeometry, amt: number, rnd: () => number): void {
   const p = g.attributes.position;

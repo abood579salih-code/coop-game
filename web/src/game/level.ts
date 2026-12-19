@@ -1,43 +1,84 @@
 /**
- * Level 1 layout: "The Shattered Isles".
- * A chain of floating islands. Each island teaches or tests one thing, then a gate opens.
- * The storm spire on the boss island is visible from the start, so players always know where to go.
+ * Level 1 layout: "Sunreach Valley".
+ * One connected place you walk through: a beach cove, tide pools, old ruins, a cliff terrace
+ * and the storm summit. Wide paths join the areas; a rock gate blocks each path until the
+ * area before it is won. Canyon walls surround everything, so there is nothing to fall off.
  *
- *   0 Landing      safe; pick element, practice on crystal dummies
+ *   0 Landing      beach cove; pick element, practice on crystal dummies
  *   1 Tide Pools   first fight; water pools soak enemies, so every element can trigger a combo
- *   2 Pillar Court spitters shoot from range, pillars give cover
- *   3 The Rise     brute introduction on a high plateau, reached by a launch pad
- *   4 Stormheart   boss arena
+ *   2 Pillar Court ruins; spitters shoot from range, columns give cover
+ *   3 The Rise     cliff terrace, brute introduction
+ *   4 Stormheart   boss arena on the summit
  *
- * Coordinates: forward is -z. All shapes are flat circles or straight bridges, so walking,
- * enemy movement and networking stay simple and cheap.
+ * Coordinates: forward is -z. Areas are flat; paths are ramps between them.
  */
 
 export interface Island { name: string; x: number; z: number; r: number; y: number; theme: number }
+/** A walkable path (ramp) between areas. `gate` = area whose fight opens it (-1 = always open). */
 export interface Bridge { ax: number; az: number; bx: number; bz: number; w: number; ay: number; by: number; gate: number }
 export interface Pool { x: number; z: number; r: number; island: number }
 export interface Pillar { x: number; z: number; r: number; h: number; island: number }
-export interface Pad { x: number; z: number; island: number; tx: number; tz: number; gate: number }
 
 export const ISLANDS: Island[] = [
-  { name: 'Landing', x: 0, z: 0, r: 11, y: 0, theme: 0 },
+  { name: 'Landing', x: 0, z: 0, r: 14, y: 0, theme: 0 },
   { name: 'Tide Pools', x: 0, z: -44, r: 17, y: 1, theme: 1 },
   { name: 'Pillar Court', x: 30, z: -92, r: 19, y: 3, theme: 2 },
   { name: 'The Rise', x: 2, z: -146, r: 17, y: 7, theme: 3 },
   { name: 'Stormheart', x: 0, z: -206, r: 26, y: 9, theme: 4 },
 ];
 
-/** Bridges. `gate` = index of the island whose fight must be won before this bridge opens (-1 = always open). */
+/** Paths. Each starts inside one area and ends inside the next, so the ground is continuous. */
 export const BRIDGES: Bridge[] = [
-  { ax: 0, az: -10, bx: 0, bz: -28, w: 4.5, ay: 0, by: 1, gate: -1 },
-  { ax: 9, az: -58, bx: 22, bz: -75, w: 4, ay: 1, by: 3, gate: 1 },
-  { ax: 1, az: -162, bx: 0, bz: -181, w: 6, ay: 7, by: 9, gate: 3 },
+  { ax: 0, az: -8, bx: 0, bz: -32, w: 11, ay: 0, by: 1, gate: -1 },
+  { ax: 6, az: -54, bx: 24, bz: -78, w: 10, ay: 1, by: 3, gate: 1 },
+  { ax: 24, az: -105, bx: 8, bz: -134, w: 10, ay: 3, by: 7, gate: 2 },
+  { ax: 1, az: -158, bx: 0, bz: -186, w: 12, ay: 7, by: 9, gate: 3 },
 ];
 
-export const PADS: Pad[] = [
-  // Launch pad at the far edge of Pillar Court throws you up onto The Rise.
-  { x: 24, z: -108, island: 2, tx: 6, tz: -136, gate: 2 },
-];
+/** Where each gated path leaves its area: the rock gate stands here, across the path. */
+export function gateSpot(b: Bridge): { x: number; z: number; y: number; yaw: number } {
+  const isl = ISLANDS[b.gate];
+  const len = Math.hypot(b.bx - b.ax, b.bz - b.az);
+  const dx = (b.bx - b.ax) / len, dz = (b.bz - b.az) / len;
+  // walk along the path until we leave the area circle
+  let t = 0;
+  while (t < len && (b.ax + dx * t - isl.x) ** 2 + (b.az + dz * t - isl.z) ** 2 < (isl.r - 0.5) ** 2) t += 0.5;
+  return { x: b.ax + dx * t, z: b.az + dz * t, y: b.ay + (b.by - b.ay) * (t / len), yaw: Math.atan2(dx, dz) };
+}
+
+/** Smooth value noise in [-1, 1], shared by walking and visuals so edges match exactly. */
+export function noise2(x: number, z: number): number {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const h = (a: number, b: number) => { const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return (n - Math.floor(n)) * 2 - 1; };
+  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+  const a = h(xi, zi), b = h(xi + 1, zi), c = h(xi, zi + 1), d = h(xi + 1, zi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+/** Wobble added to every edge so areas are not perfect circles. */
+export function edgeWobble(x: number, z: number): number {
+  return noise2(x * 0.11, z * 0.11) * 2.2 + noise2(x * 0.31 + 7, z * 0.31) * 0.8;
+}
+
+/**
+ * Distance outside the walkable ground (negative = inside) and the height of the nearest walkable piece.
+ * Closed gated paths are left out.
+ */
+export function regionAt(x: number, z: number, open: (gate: number) => boolean): { d: number; y: number } {
+  let d = 1e9, y = 0;
+  for (const i of ISLANDS) {
+    const di = Math.hypot(x - i.x, z - i.z) - i.r;
+    if (di < d) { d = di; y = i.y; }
+  }
+  for (const b of BRIDGES) {
+    if (b.gate >= 0 && !open(b.gate)) continue;
+    const t = segT(x, z, b.ax, b.az, b.bx, b.bz);
+    const px = b.ax + (b.bx - b.ax) * t, pz = b.az + (b.bz - b.az) * t;
+    const di = Math.hypot(x - px, z - pz) - b.w / 2;
+    if (di < d) { d = di; y = b.ay + (b.by - b.ay) * t; }
+  }
+  return { d: d - edgeWobble(x, z), y };
+}
 
 export const POOLS: Pool[] = [
   { x: 5, z: -3, r: 2.6, island: 0 },
@@ -75,7 +116,7 @@ export function spawnPoint(checkpoint: number): { x: number; z: number; y: numbe
 export const DYN_PILLARS: { id: number; x: number; z: number; r: number; top: number }[] = [];
 
 /**
- * Ground height at (x, z), or null if there is nothing to stand on. `open(gate)` says if a gated bridge is open.
+ * Ground height at (x, z), or null outside the walkable ground (canyon walls: you can't go there). `open(gate)` says if a gated bridge is open.
  * Pass `y` (feet height) so raised pillars count as ground only when you are on top of them.
  */
 export function groundAt(x: number, z: number, open: (gate: number) => boolean, y = -1e9): number | null {
@@ -83,16 +124,8 @@ export function groundAt(x: number, z: number, open: (gate: number) => boolean, 
   for (const p of DYN_PILLARS) {
     if ((x - p.x) ** 2 + (z - p.z) ** 2 <= p.r * p.r && y >= p.top - 1.2) best = Math.max(best ?? -1e9, p.top);
   }
-  for (const i of ISLANDS) {
-    const dx = x - i.x, dz = z - i.z;
-    if (dx * dx + dz * dz <= i.r * i.r) best = Math.max(best ?? -1e9, i.y);
-  }
-  for (const b of BRIDGES) {
-    if (b.gate >= 0 && !open(b.gate)) continue;
-    const t = segT(x, z, b.ax, b.az, b.bx, b.bz);
-    const px = b.ax + (b.bx - b.ax) * t, pz = b.az + (b.bz - b.az) * t;
-    if (Math.hypot(x - px, z - pz) <= b.w / 2) best = Math.max(best ?? -1e9, b.ay + (b.by - b.ay) * t);
-  }
+  const r = regionAt(x, z, open);
+  if (r.d <= 0) best = Math.max(best ?? -1e9, r.y);
   return best;
 }
 

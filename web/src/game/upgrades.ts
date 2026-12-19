@@ -14,33 +14,39 @@ const BOOSTS: Upgrade[] = [
   { id: 'battery', name: 'Battery', desc: 'Ultimate charges 50% faster', kind: 'boost', apply: (s) => { s.ultGain *= 1.5; } },
 ];
 
-export const EVOLUTIONS: Record<El, [Upgrade, Upgrade]> = {
+/** Three per element, taken in order. Each changes what an ability does, not just its numbers. */
+export const EVOLUTIONS: Record<El, Upgrade[]> = {
   [El.Fire]: [
-    { id: 'evo1', name: 'Twin Flames', desc: 'Your fire darts fly in pairs', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
-    { id: 'evo2', name: 'Nova', desc: 'Flare Burst becomes a ring of fire all around you', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo1', name: 'Triple Lash', desc: 'Ember Lash splits into three ribbons of flame', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
+    { id: 'evo2', name: 'Ring of Fire', desc: 'Finish a Firebreak where you started it to close it into a burning ring', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo3', name: 'Flashpoint', desc: 'Flare Dash explodes where it ends', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
   ],
   [El.Water]: [
-    { id: 'evo1', name: 'Wave Lash', desc: 'Lashes become wide waves that sweep crowds away', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
-    { id: 'evo2', name: 'Riptide', desc: 'Tide Ring pulses three times', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo1', name: 'Splitting Orb', desc: 'The guided orb bursts into three water bolts', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
+    { id: 'evo2', name: 'Wake', desc: 'Wave Ride leaves a trail of puddles', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo3', name: 'Undertow', desc: 'Tide Push rolls back, dragging enemies toward you', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
   ],
   [El.Earth]: [
-    { id: 'evo1', name: 'Shatter', desc: 'Boulders burst into flying shards', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
-    { id: 'evo2', name: 'Spire Line', desc: 'Stone Spire erupts in a line of four', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo1', name: 'Rockfall', desc: 'Kicked boulders split into three on their first hit', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
+    { id: 'evo2', name: 'Bedrock', desc: 'Stone Step pillars are wider and last longer', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo3', name: 'Forked Fissure', desc: 'Fissures fork in two at their end', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
   ],
   [El.Lightning]: [
-    { id: 'evo1', name: 'Fork', desc: 'Bolts jump to 3 more enemies', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
-    { id: 'evo2', name: 'Sky Strike', desc: 'Every 5th bolt calls lightning from the sky', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo1', name: 'Triangle', desc: 'A third rod; three rods form an electric field', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
+    { id: 'evo2', name: 'Afterimage', desc: 'Blink leaves a rod behind', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo3', name: 'Jumping Tether', desc: 'Tether jumps to a new enemy when its target dies', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
   ],
   [El.Air]: [
-    { id: 'evo1', name: 'Twin Blades', desc: 'Your wind blades fly in pairs', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
-    { id: 'evo2', name: 'Cyclone', desc: 'Tornadoes are bigger and last longer', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo1', name: 'Steered Cyclone', desc: 'Your Cyclone follows your crosshair', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
+    { id: 'evo2', name: 'Boomerang', desc: 'Cutters fly back to you', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo3', name: 'Second Wind', desc: 'Kills refill your hover fuel', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
   ],
 };
 
 /** Three offers. Your next evolution is always one of them, so every pick moment feels like growth. */
 export function offers(el: El, s: Stats, taken: string[]): Upgrade[] {
   const out: Upgrade[] = [];
-  const evo = !s.evo1 ? EVOLUTIONS[el][0] : !s.evo2 ? EVOLUTIONS[el][1] : null;
+  const evo = !s.evo1 ? EVOLUTIONS[el][0] : !s.evo2 ? EVOLUTIONS[el][1] : !s.evo3 ? EVOLUTIONS[el][2] : null;
   if (evo) out.push(evo);
   const pool = BOOSTS.filter((b) => taken.filter((t) => t === b.id).length < 2).sort(() => Math.random() - 0.5);
   while (out.length < 3 && pool.length) out.push(pool.pop()!);

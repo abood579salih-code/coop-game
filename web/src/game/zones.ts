@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
-import { float, mix, mx_noise_float, positionLocal, positionWorld, sin, smoothstep, time, uv, vec3 } from 'three/tsl';
+import { color, float, mix, mx_noise_float, positionLocal, positionWorld, sin, smoothstep, time, uv, vec3 } from 'three/tsl';
 import { DYN_PILLARS } from './level';
+import { waterMaterial } from './materials';
 
 /**
  * Things elements leave in the world: puddles, fire trails, charged ground, steam, tornadoes and stone pillars.
@@ -10,7 +11,7 @@ import { DYN_PILLARS } from './level';
  *   fire on a puddle       -> steam (burns, hides)
  *   a tornado over a zone  -> carries that element (fire tornado, water spout, storm)
  */
-export type ZoneKind = 'fire' | 'water' | 'shock' | 'charged' | 'steam' | 'wind' | 'pillar';
+export type ZoneKind = 'fire' | 'water' | 'shock' | 'charged' | 'steam' | 'wind' | 'pillar' | 'rubble' | 'mud';
 export interface ZoneMsg { k: ZoneKind; x: number; y: number; z: number; r: number; life: number; vx?: number; vz?: number }
 export interface Zone extends ZoneMsg { id: number; max: number; carry: ZoneKind | null; mesh: THREE.Object3D; vx: number; vz: number }
 
@@ -22,6 +23,16 @@ function discMat(a: [number, number, number], b: [number, number, number], speed
   const edge = smoothstep(1.0, 0.75, uv().sub(0.5).length().mul(2));
   m.colorNode = mix(vec3(...a), vec3(...b), n);
   m.opacityNode = edge.mul(n.mul(0.6).add(0.4)).mul(alpha);
+  return m;
+}
+
+/** Opaque-ish ground patch (rubble, mud): broken stone or wet earth with a soft edge. */
+function groundMat(a: number, b: number, alpha: number): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 0.85 });
+  const n = mx_noise_float(vec3(positionWorld.x.mul(2.2), positionWorld.z.mul(2.2), 0)).mul(0.5).add(0.5);
+  const chunks = smoothstep(0.45, 0.55, n);
+  m.colorNode = mix(color(a), color(b), chunks);
+  m.opacityNode = smoothstep(1.0, 0.75, uv().sub(0.5).length().mul(2).add(n.mul(0.15))).mul(alpha);
   return m;
 }
 
@@ -38,16 +49,11 @@ export class Zones {
   constructor(private scene: THREE.Scene) {
     this.mats = {
       fire: discMat([1.6, 0.35, 0.05], [2.4, 0.9, 0.15], 1.6, 1.3, 0.6),
-      water: (() => {
-        const m = new THREE.MeshStandardNodeMaterial({ transparent: true, roughness: 0.05, metalness: 0.2, depthWrite: false });
-        const rip = sin(positionWorld.x.mul(3).add(time.mul(2))).mul(sin(positionWorld.z.mul(3).sub(time.mul(1.6)))).mul(0.5).add(0.5);
-        m.colorNode = mix(vec3(0.1, 0.45, 0.8), vec3(0.5, 0.9, 1.0), rip);
-        m.opacityNode = smoothstep(1.0, 0.7, uv().sub(0.5).length().mul(2)).mul(0.75);
-        m.emissiveNode = vec3(0.05, 0.2, 0.4).mul(rip);
-        return m;
-      })(),
+      water: waterMaterial({ opacity: 0.78, flow: 0.9, scale: 0.8, foam: 0.8, disc: true }),
       shock: discMat([1.5, 1.2, 4], [3, 2.6, 5], 6, 2.5, 0.9),
       charged: discMat([0.6, 1.4, 4.5], [3.2, 2.8, 6], 7, 2.2, 1.0),
+      rubble: groundMat(0x6b5440, 0xa88a66, 0.9),
+      mud: groundMat(0x3d2c1e, 0x6a4b30, 0.92),
       steam: discMat([1.8, 1.8, 2.0], [3.0, 3.0, 3.2], 0.8, 0.7, 0.5),
     };
     // Tornado: a tapered open cone with spiralling stripes.
@@ -97,7 +103,13 @@ export class Zones {
       if (steamed) return null;
     }
     if (m.k === 'water') {
+      for (const f of this.list) if (f.k === 'rubble' && this.touch(f, m)) { this.retype(f, 'mud'); f.life = Math.max(f.life, 6); }
       for (const f of this.list) if (f.k === 'fire' && this.touch(f, m)) { this.retype(f, 'steam'); f.life = 3; f.max = 3; this.onSteam(f.x, f.y, f.z, f.r); }
+    }
+    if (m.k === 'rubble') {
+      let mud = false;
+      for (const w of this.list) if (w.k === 'water' && this.touch(w, m)) { this.retype(w, 'mud'); w.life = Math.max(w.life, 6); mud = true; }
+      if (mud) return null;
     }
     let mesh: THREE.Object3D;
     if (m.k === 'pillar') {

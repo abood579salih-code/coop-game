@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { vec3 } from 'three/tsl';
 import type { AvatarState } from './net';
 import { El, INFO } from './game/elements';
-import { ISLANDS, PADS, islandAt, pushOutOfPillars } from './game/level';
+import { pushOutOfPillars } from './game/level';
 import { attachHero, type HeroRig } from './game/heroes';
 
 /** Stand-in hero: rounded body, element-coloured cloak band and a glowing orb at the hand. */
@@ -67,7 +67,7 @@ export class LocalPlayer {
   readonly vel = new THREE.Vector3();
   camYaw = 0;
   camPitch = 0.05;
-  private flying = false; // launch-pad flight: no steering loss until you land
+  private flying = false; // forced flight (knockback): no steering loss until you land
   hp = 100;
   down = false;
   dashT = 0;
@@ -76,6 +76,9 @@ export class LocalPlayer {
   gliding = false;
   sliding = 0;
   slamming = false;
+  riding = false;
+  private rideOn = false;
+  private rideH = 1;
   private slideCd = 0;
   private bounceT = 0;
   private airJumps = 1;
@@ -84,16 +87,16 @@ export class LocalPlayer {
   private dashDir = new THREE.Vector3();
   private dashSpeed = 0;
   private tmp = new THREE.Vector3();
-  private padT = 0;
+  private tmp2 = new THREE.Vector3();
+  private tmp3 = new THREE.Vector3();
   private eye = 1.62;
   lastSafe = new THREE.Vector3(0, 0, 4);
   onFall: () => void = () => {};
-  onPad: () => void = () => {};
   onSlam: (x: number, y: number, z: number, fall: number) => void = () => {};
   speedMul = 1;
   shake = 0;
 
-  constructor(public avatar: THREE.Group, private camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, private ground: (x: number, z: number, y: number) => number | null, private padOpen: (gate: number) => boolean) {
+  constructor(public avatar: THREE.Group, private camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, private ground: (x: number, z: number, y: number) => number | null) {
     canvas.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
       this.camYaw -= e.movementX * 0.0022;
@@ -119,6 +122,9 @@ export class LocalPlayer {
     if (y > 0) { this.grounded = false; this.pos.y += 0.05; }
     this.slamming = false; this.flying = false; this.sliding = 0;
   }
+
+  /** Water's Wave Ride: call every frame while riding. */
+  ride(): void { this.rideOn = true; }
 
   /** A short powered burst in a direction (rocket dash). */
   dash(dir: THREE.Vector3, speed: number, time: number): void {
@@ -171,22 +177,50 @@ export class LocalPlayer {
     }
 
     const jump = can && isDown('Space');
-    if (jump && !this.jumpHeld) {
-      if (this.grounded) {
-        const bounce = this.bounceT > 0;
-        this.vel.y = bounce ? 13.5 : 8.5; this.grounded = false; this.sliding = 0;
-        if (bounce) this.bounceT = 0;
-      } else if (this.airJumps > 0) { this.vel.y = Math.max(this.vel.y, 7.5); this.airJumps--; }
+    if (this.rideOn) {
+      // riding a surge of water: fast, steerable, hold Space to build the column higher
+      this.rideOn = false; this.riding = true;
+      const fwd2 = this.look(this.tmp2); fwd2.y = 0; fwd2.normalize();
+      const dir = want.lengthSq() > 0 ? this.tmp3.copy(want).normalize() : fwd2;
+      const sp = 12.5 * this.speedMul;
+      const k = Math.min(1, dt * 5);
+      this.vel.x += (dir.x * sp - this.vel.x) * k; this.vel.z += (dir.z * sp - this.vel.z) * k;
+      this.rideH = jump ? Math.min(6, this.rideH + dt * 5) : Math.max(1, this.rideH - dt * 2.2);
+      const g = this.ground(this.pos.x, this.pos.z, this.pos.y - this.rideH) ?? this.pos.y - this.rideH;
+      this.vel.y = (g + this.rideH - this.pos.y) * 8;
+      this.grounded = false; this.slamming = false; this.sliding = 0; this.dashT = 0;
+      this.jumpHeld = jump;
+    } else {
+      if (this.riding) {
+        // leaving the wave: high up, you lob forward off the column
+        this.riding = false;
+        if (this.rideH > 2) { this.vel.y = 5 + this.rideH; this.vel.x *= 1.15; this.vel.z *= 1.15; }
+        this.rideH = 1; this.airJumps = 1;
+      }
+      if (jump && !this.jumpHeld) {
+        if (this.grounded) {
+          const bounce = this.bounceT > 0;
+          this.vel.y = bounce ? 13.5 : 8.5; this.grounded = false; this.sliding = 0;
+          if (bounce) this.bounceT = 0;
+        } else if (this.airJumps > 0) { this.vel.y = Math.max(this.vel.y, 7.5); this.airJumps--; }
+      }
+      this.jumpHeld = jump;
+      this.gliding = this.canGlide && !this.grounded && jump && this.vel.y < 0 && !this.slamming;
+      this.vel.y -= (this.slamming ? 40 : 24) * dt;
+      if (this.gliding) this.vel.y = Math.max(this.vel.y, -2.6);
     }
-    this.jumpHeld = jump;
-    this.gliding = this.canGlide && !this.grounded && jump && this.vel.y < 0 && !this.slamming;
-    this.vel.y -= (this.slamming ? 40 : 24) * dt;
-    if (this.gliding) this.vel.y = Math.max(this.vel.y, -2.6);
     this.bounceT -= dt;
 
     const hcap = 26, h2 = Math.hypot(this.vel.x, this.vel.z);
     if (h2 > hcap) { this.vel.x *= hcap / h2; this.vel.z *= hcap / h2; }
+    // canyon walls: you can't leave the walkable ground; slide along the edge instead
+    const ox = this.pos.x, oz = this.pos.z;
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    if (this.ground(this.pos.x, this.pos.z, this.pos.y) === null) {
+      if (this.ground(this.pos.x, oz, this.pos.y) !== null) { this.pos.z = oz; this.vel.z = 0; }
+      else if (this.ground(ox, this.pos.z, this.pos.y) !== null) { this.pos.x = ox; this.vel.x = 0; }
+      else { this.pos.x = ox; this.pos.z = oz; this.vel.x = 0; this.vel.z = 0; }
+    }
     pushOutOfPillars(this.pos, 0.4, this.pos.y);
     const fallSpeed = -this.vel.y;
     this.pos.y += this.vel.y * dt;
@@ -196,28 +230,9 @@ export class LocalPlayer {
       if (!this.grounded && fallSpeed > 14) this.shake = Math.max(this.shake, 0.15);
       this.pos.y = g; this.vel.y = 0; this.grounded = true; this.airJumps = 1;
       this.flying = false;
-      const k = islandAt(this.pos.x, this.pos.z);
-      // remember a safe spot, pulled 2.5 m toward the island centre and never on a launch pad
-      if (k >= 0 && Math.abs(g - ISLANDS[k].y) < 0.1 && !PADS.some((p) => (this.pos.x - p.x) ** 2 + (this.pos.z - p.z) ** 2 < 9)) {
-        const isl = ISLANDS[k], dx = isl.x - this.pos.x, dz = isl.z - this.pos.z, d = Math.hypot(dx, dz);
-        this.lastSafe.set(this.pos.x + (d > 2.5 ? (dx / d) * 2.5 : 0), this.pos.y, this.pos.z + (d > 2.5 ? (dz / d) * 2.5 : 0));
-      }
+      this.lastSafe.copy(this.pos);
     } else if (g === null || this.pos.y > g + 0.05) this.grounded = false;
     if (this.pos.y < -30) { this.teleport(this.lastSafe.x, this.lastSafe.y + 0.5, this.lastSafe.z); this.onFall(); }
-
-    // launch pads: a big arcing jump to the next island
-    this.padT -= dt;
-    for (const p of PADS) {
-      if (this.padT > 0 || !this.padOpen(p.gate)) continue;
-      const isl = ISLANDS[p.island];
-      if ((this.pos.x - p.x) ** 2 + (this.pos.z - p.z) ** 2 < 1.6 * 1.6 && Math.abs(this.pos.y - isl.y) < 0.5) {
-        const T = 1.6, gy = 24;
-        const target = ISLANDS[islandAt(p.tx, p.tz)] ?? isl;
-        this.vel.set((p.tx - this.pos.x) / T, ((target.y - isl.y) + 0.5 * gy * T * T) / T, (p.tz - this.pos.z) / T);
-        this.grounded = false; this.padT = 2; this.dashT = 0; this.flying = true; this.slamming = false;
-        this.onPad();
-      }
-    }
 
     this.avatar.position.copy(this.pos);
     this.avatar.rotation.y = this.camYaw;
@@ -237,7 +252,7 @@ export class LocalPlayer {
 
   state(): AvatarState {
     const r = (v: number) => Math.round(v * 100) / 100;
-    return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], yaw: r(this.camYaw), anim: this.down ? 2 : this.grounded ? 0 : 1, t: performance.now(), hp: Math.round(this.hp) };
+    return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], yaw: r(this.camYaw), anim: this.down ? 2 : this.riding ? 3 : this.grounded ? 0 : 1, t: performance.now(), hp: Math.round(this.hp) };
   }
 }
 

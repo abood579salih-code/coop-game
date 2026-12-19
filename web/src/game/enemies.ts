@@ -20,7 +20,7 @@ export interface Enemy {
   x: number; z: number; y: number; vx: number; vz: number; yaw: number;
   hp: number; max: number;
   status: number; burnT: number; soakT: number; staggerT: number; shockT: number;
-  cd: number; state: number; stateT: number; spawnT: number; phase: number; summoned: number; second: boolean; dummy: boolean; lift: number; vy: number;
+  cd: number; state: number; stateT: number; spawnT: number; phase: number; summoned: number; second: boolean; dummy: boolean; lift: number; vy: number; slowT?: number;
 }
 
 export interface Orb { id: number; x: number; y: number; z: number; vx: number; vz: number; life: number; dmg: number; big: number }
@@ -108,7 +108,7 @@ export class EnemySim {
   /** Ground effects, applied by the host a few times a second. */
   zoneTick(zones: Zone[], dt: number): void {
     for (const z of zones) {
-      if (z.k === 'pillar') continue;
+      if (z.k === 'pillar' || z.k === 'rubble') continue;
       for (const e of this.enemies) {
         if (e.hp <= 0 || e.dummy && z.k === 'wind') continue;
         const dx = z.x - e.x, dz = z.z - e.z, d2 = dx * dx + dz * dz, rr = z.r + FOES[e.type].r * 0.5;
@@ -119,6 +119,7 @@ export class EnemySim {
           case 'shock': this.apply(e, El.Lightning); this.damage(e, 8 * dt); break;
           case 'charged': this.apply(e, El.Water); this.apply(e, El.Lightning); this.damage(e, 22 * dt); break;
           case 'steam': this.damage(e, 16 * dt); break;
+          case 'mud': { this.apply(e, El.Water); const f = Math.exp(-7 * dt); e.vx *= f; e.vz *= f; e.slowT = Math.max(e.slowT ?? 0, 0.4); break; }
           case 'wind': {
             if (e.type !== Foe.Boss) {
               const d = Math.sqrt(d2) || 1;
@@ -240,7 +241,8 @@ export class EnemySim {
       e.cd -= dt;
       if (e.lift > 0.4) { mx = 0; mz = 0; } else this.think(e, def, tgt, dist, dt, difficulty);
 
-      const sp = def.speed * slow * (e.type === Foe.Boss && e.phase ? 1.35 : 1);
+      if (e.slowT) e.slowT = Math.max(0, e.slowT - dt);
+      const sp = def.speed * slow * (e.slowT ? 0.35 : 1) * (e.type === Foe.Boss && e.phase ? 1.35 : 1);
       e.x += (mx * sp + e.vx) * dt;
       e.z += (mz * sp + e.vz) * dt;
       const damp = Math.exp(-6 * dt);
