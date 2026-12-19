@@ -6,6 +6,9 @@ extends Node3D
 const MARKS: Array = ["", "?", "!", "?", "", "@"] # indexed by GuardBrain.State
 const CLIP_HZ: float = 5.0 ## wall clipping rate of the cone, only while it is visible
 const CONE_SEGMENTS: int = 16
+const CONE_CULL_M: float = 45.0 ## cone and clip raycasts are skipped beyond this distance from every local camera / player
+const LIGHT_CULL_M: float = 30.0 ## guard flashlight SpotLight3D is switched off beyond this distance
+const REF_REFRESH_MS: int = 500 ## the camera / player position cache is rebuilt at most this often (shared by all guards)
 const CONE_Y: float = 0.06
 const REACTION_SUSPICION: float = 0.5 ## STUNNED with at least this suspicion is the "!" reaction beat (spot sets 1.0, a catch sets 0.0)
 const METER_RED_AT: float = 0.7
@@ -74,6 +77,11 @@ var los_mask: int = 1 ## physics layers that clip the cone, same as GuardManager
 var cone_radii := PackedFloat32Array() ## 17 values 0..1, reused, pushed to the shader
 var ray_func: Callable ## optional override (from: Vector3, to: Vector3) -> float hit distance or -1.0; tests / headless stubs
 var _clip_t: float = -1.0
+static var _ref_pos := PackedVector3Array() ## camera + player positions, shared by every guard
+static var _ref_msec: int = -100000
+var _far: bool = false ## beyond CONE_CULL_M of every reference position: no cone, no clip rays
+var _dark: bool = false ## flashlight forced off (far away or knocked out)
+var _near_t: float = 0.0
 var _ray: PhysicsRayQueryParameters3D
 var _meter_mat: ShaderMaterial
 var _pulse_t: float = 0.0
@@ -190,7 +198,7 @@ func _apply_cone_color(pulse: float) -> void:
 	if cone == null:
 		return
 	var c: Color = cone_color_for(_last_state, suspicion_view, is_reaction(), pulse)
-	cone.visible = c.a > 0.0 and show_cone
+	cone.visible = c.a > 0.0 and show_cone and not _far
 	if c != cone_color:
 		cone_color = c
 		_cone_mat.set_shader_parameter("color", c)
@@ -298,6 +306,10 @@ func tick(delta: float) -> void:
 			_flash.visible = false
 	if not is_equal_approx(rotation.x, _slump_target):
 		rotation.x = move_toward(rotation.x, _slump_target, 5.0 * delta)
+	_near_t -= delta
+	if _near_t <= 0.0:
+		_near_t = float(REF_REFRESH_MS) / 1000.0
+		_update_distance_cull()
 	if cone != null and cone.visible:
 		if _clip_t < 0.0:
 			_clip_t = fmod(float(get_instance_id() % 997) / 997.0, 1.0) / CLIP_HZ # stagger per guard
@@ -312,6 +324,36 @@ func tick(delta: float) -> void:
 		_speech_left -= delta
 		if _speech_left <= 0.0:
 			_speech.text = ""
+
+## Distances to the cached camera / player positions (rebuilt every REF_REFRESH_MS, not per guard per frame).
+## With no camera or players (headless tests) nothing is culled.
+func _update_distance_cull() -> void:
+	if not is_inside_tree():
+		return
+	var now: int = Time.get_ticks_msec()
+	if now - _ref_msec >= REF_REFRESH_MS:
+		_ref_msec = now
+		_ref_pos.clear()
+		var cam: Camera3D = get_viewport().get_camera_3d()
+		if cam != null:
+			_ref_pos.append(cam.global_position)
+		for n: Node in get_tree().get_nodes_in_group(&"players"):
+			if n is Node3D:
+				_ref_pos.append((n as Node3D).global_position)
+	var nearest: float = INF
+	for p: Vector3 in _ref_pos:
+		nearest = minf(nearest, global_position.distance_to(p))
+	var far: bool = not _ref_pos.is_empty() and nearest > CONE_CULL_M
+	var knocked: bool = _last_state == GuardBrain.State.STUNNED
+	var dark: bool = knocked or (not _ref_pos.is_empty() and nearest > LIGHT_CULL_M)
+	if far != _far:
+		_far = far
+		_apply_cone_color(sin(_pulse_t * 4.0) * 0.5 + 0.5)
+	if dark != _dark:
+		_dark = dark
+		var v: Node = get_node_or_null("GuardVisual")
+		if v is GuardVisual and (v as GuardVisual).flashlight != null:
+			(v as GuardVisual).flashlight.visible = not dark
 
 func _label(y: float, size: int) -> Label3D:
 	var l := Label3D.new()
