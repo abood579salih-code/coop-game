@@ -1,0 +1,609 @@
+import * as THREE from 'three/webgpu';
+import type { Aim, Combat, Input } from '../combat';
+import { El, INFO } from '../elements';
+import { AirFx, Swarm, type Center, type Cone, type Storm } from './air-fx';
+import type { Kit } from './kit';
+
+/**
+ * AIR, "The Drifter": mobility, grouping, spreading other elements. Stay aloft, gather enemies, carry other elements.
+ *  LMB tap   Cutter: a wide, fast crescent of compressed air that pierces. (evo2 Boomerang: it flies back, hitting again.)
+ *  LMB hold  Gale: a 10 m push stream that herds enemies away; 3 s meter that refills when not used.
+ *  RMB       Cyclone: a 5 s tornado ahead that drifts forward, pulls enemies in and picks up fire/water/shock it crosses.
+ *            (evo1 Steered Cyclone: it follows your crosshair.)
+ *  Shift     Gust Leap: 3 charges, a burst along your look (works in the air).
+ *  Space     Hold in the air to hover on a 2.5 s fuel meter (refills on the ground). One extra air jump per airtime.
+ *            (evo3 Second Wind: kills refill hover fuel.)
+ *  C         Downburst: a quick slam pulls enemies to you; a long fall (> 18 m/s) blows them outward.
+ *  Q         Eye of the Storm: a 13 m cyclone at the crosshair lifts every non-boss enemy for 4 s and swallows any element thrown in.
+ */
+
+const TAP = 0.2;
+const GALE_MAX = 3;
+const HOVER_MAX = 2.5;
+const CUT_RANGE = 26;
+const CUT_SPEED = 44;
+
+const AIR_GLOW = INFO[El.Air].glow;
+// streak tints: wind, fire, water, shock
+const TINTS: Record<string, [number, number, number]> = {
+  none: [1, 1, 1], fire: [2.2, 0.75, 0.25], water: [0.45, 0.9, 1.6], shock: [1.2, 1.0, 2.2],
+};
+
+interface Cutter { live: boolean; mine: boolean; x: number; y: number; z: number; dx: number; dy: number; dz: number; d: number; back: boolean; backT: number; boom: boolean; roll: number; s: number; ox: number; oy: number; oz: number; hit: Set<number> }
+interface Cyc { live: boolean; id: number; mine: boolean; ctr: Center; vx: number; vz: number; t: number; life: number; r: number; steer: boolean; reT: number; carry: string; carryT: number; zapT: number }
+interface Trail { t: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }
+interface Peer { ctr: Center; seen: number; cone: Cone | null; hx: number; hy: number; hz: number; dx: number; dy: number; dz: number; gSeen: number }
+
+export function airKit(c: Combat, remote: boolean): Kit {
+  const fx = new AirFx(c.scene, (x, z) => c.groundY(x, z));
+  const S = fx.streaks, L = fx.leaves, B = fx.bits;
+  const nid = (Math.random() * 1e6) | 0;
+  const rnd = Math.random;
+  const v = new THREE.Vector3();
+
+  // ------------------------------------------------------------------ small fx helpers
+  const streak = (x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, w: number, len: number, drag = 0, tint = TINTS.none) =>
+    Swarm.tint(S.add(x, y, z, vx, vy, vz, life, w, len, drag), tint[0], tint[1], tint[2]);
+  const leaf = (x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size = 0.14) => {
+    const p = L.add(x, y, z, vx, vy, vz, life, size * (0.7 + rnd() * 0.6), 1, 1.2, 3);
+    p.spin = 8 + rnd() * 10;
+    const k = rnd();
+    return k < 0.6 ? Swarm.tint(p, 1, 1, 1) : k < 0.85 ? Swarm.tint(p, 1.25, 1.15, 0.6) : Swarm.tint(p, 1.6, 0.9, 0.45);
+  };
+  const sand = (x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size = 0.05) => {
+    const p = B.add(x, y, z, vx, vy, vz, life, size * (0.6 + rnd() * 0.8), 1, 1.5, 6);
+    p.spin = 10;
+    return Swarm.tint(p, 1.1, 1.05, 0.95);
+  };
+  /** A flat ring of streaks blowing outward from a point, perpendicular to (nx, ny, nz). */
+  const ringBurst = (x: number, y: number, z: number, nx: number, ny: number, nz: number, n: number, speed: number, len: number) => {
+    // two axes perpendicular to n
+    let ax = -nz, ay = 0, az = nx;
+    if (Math.abs(ny) > 0.9) { ax = 1; ay = 0; az = 0; }
+    const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
+    const bx = ny * az - nz * ay, by = nz * ax - nx * az, bz = nx * ay - ny * ax;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rnd() * 0.3, ca = Math.cos(a), sa = Math.sin(a);
+      const ox = ax * ca + bx * sa, oy = ay * ca + by * sa, oz = az * ca + bz * sa;
+      const sp = speed * (0.8 + rnd() * 0.4);
+      streak(x + ox * 0.4, y + oy * 0.4, z + oz * 0.4, ox * sp - nx * 3, oy * sp - ny * 3, oz * sp - nz * 3, 0.3 + rnd() * 0.15, 0.09, len, 4);
+    }
+  };
+  const dustRing = (x: number, y: number, z: number, r: number, n: number, out: number) => {
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      c.vfx.dust.add(x + ca * r, y + 0.25, z + sa * r, ca * out * (0.7 + rnd() * 0.6), 0.4 + rnd() * 0.6, sa * out * (0.7 + rnd() * 0.6), 0.7 + rnd() * 0.4, 0.45 + rnd() * 0.35, -0.2, 2.4, 1.8);
+    }
+  };
+
+  // ------------------------------------------------------------------ hits (Second Wind tracks who I hit)
+  const recent = new Map<number, number>();
+  let clock = 0;
+  const hit = (id: number, dmg: number, knock: number, sx: number, sz: number, x: number, y: number, z: number, up = 0) => {
+    c.dealt(id, dmg, knock, sx, sz, x, y, z, up);
+    if (c.stats.evo3) recent.set(id, clock);
+  };
+  /** Pull an enemy toward (cx, cz): knock is applied away from sx/sz, so put that point on the enemy's far side. */
+  const pullHit = (o: { id: number; x: number; y: number; z: number; h: number }, cx: number, cz: number, dmg: number, knock: number, up = 0) => {
+    const dx = o.x - cx, dz = o.z - cz, d = Math.hypot(dx, dz) || 1;
+    hit(o.id, dmg, knock, o.x + (dx / d) * 2, o.z + (dz / d) * 2, o.x, o.y + o.h, o.z, up);
+  };
+
+  // ------------------------------------------------------------------ Cutter
+  const cutters: Cutter[] = [];
+  for (let i = 0; i < 28; i++) cutters.push({ live: false, mine: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, d: 0, back: false, backT: 0, boom: false, roll: 0, s: 1, ox: 0, oy: 0, oz: 0, hit: new Set() });
+  let rollSign = 1;
+  const spawnCutter = (mine: boolean, x: number, y: number, z: number, dx: number, dy: number, dz: number, roll: number, boom: boolean, s: number) => {
+    const cu = cutters.find((q) => !q.live) ?? cutters[0];
+    cu.live = true; cu.mine = mine; cu.x = x; cu.y = y; cu.z = z; cu.dx = dx; cu.dy = dy; cu.dz = dz; cu.d = 0;
+    cu.back = false; cu.backT = 0; cu.boom = boom; cu.roll = roll; cu.s = s; cu.ox = x; cu.oy = y; cu.oz = z; cu.hit.clear();
+    // release puff at the hand
+    for (let i = 0; i < 5; i++) streak(x, y, z, dx * 14 + (rnd() - 0.5) * 6, dy * 14 + (rnd() - 0.5) * 3, dz * 14 + (rnd() - 0.5) * 6, 0.18, 0.06, 0.9, 6);
+  };
+  const turnBack = (cu: Cutter) => { cu.back = true; cu.backT = 0; cu.hit.clear(); };
+  const endCutter = (cu: Cutter) => {
+    cu.live = false;
+    ringBurst(cu.x, cu.y, cu.z, cu.dx, cu.dy, cu.dz, 8, 7, 0.8);
+  };
+  const tickCutters = (dt: number) => {
+    fx.bladesBegin();
+    let targets: ReturnType<typeof c.foes.targets> | null = null;
+    for (const cu of cutters) {
+      if (!cu.live) continue;
+      const px = cu.x, pz = cu.z;
+      let sp = CUT_SPEED;
+      if (cu.back) {
+        // fly back to the thrower's hand (remote copies return to where it was thrown from)
+        cu.backT += dt;
+        const tx = cu.mine ? c.body.pos.x : cu.ox, ty = cu.mine ? c.body.pos.y + 1.3 : cu.oy, tz = cu.mine ? c.body.pos.z : cu.oz;
+        let ex = tx - cu.x, ey = ty - cu.y, ez = tz - cu.z;
+        const l = Math.hypot(ex, ey, ez) || 1;
+        if (l < 1.4 || cu.backT > 2) { cu.live = false; ringBurst(cu.x, cu.y, cu.z, cu.dx, cu.dy, cu.dz, 6, 5, 0.7); continue; }
+        ex /= l; ey /= l; ez /= l;
+        const k = Math.min(1, dt * 10);
+        cu.dx += (ex - cu.dx) * k; cu.dy += (ey - cu.dy) * k; cu.dz += (ez - cu.dz) * k;
+        const dl = Math.hypot(cu.dx, cu.dy, cu.dz) || 1; cu.dx /= dl; cu.dy /= dl; cu.dz /= dl;
+        sp = CUT_SPEED * 1.05;
+      }
+      cu.x += cu.dx * sp * dt; cu.y += cu.dy * sp * dt; cu.z += cu.dz * sp * dt;
+      cu.d += sp * dt;
+      const gy = c.groundY(cu.x, cu.z);
+      // ground or wall: kick dust, then end (or come back)
+      if (gy < -50 || cu.y < gy + 0.15) {
+        const ky = Math.max(cu.y, gy > -50 ? gy : cu.y);
+        dustRing(cu.x, ky, cu.z, 0.3, 4, 3);
+        for (let i = 0; i < 4; i++) sand(cu.x, ky + 0.2, cu.z, (rnd() - 0.5) * 5, 3 + rnd() * 3, (rnd() - 0.5) * 5, 0.8);
+        if (cu.boom && !cu.back) { turnBack(cu); cu.y = Math.max(cu.y, gy + 0.4); }
+        else { endCutter(cu); continue; }
+      }
+      if (!cu.back && cu.d > CUT_RANGE) { if (cu.boom) turnBack(cu); else { endCutter(cu); continue; } }
+      // hits: a wide blade (segment test on the ground plane)
+      if (cu.mine) {
+        const sx = cu.x - px, sz = cu.z - pz, l2 = sx * sx + sz * sz || 1, half = 1.05 * cu.s;
+        targets ??= c.foes.targets();
+        for (const o of targets) {
+          if (cu.hit.has(o.id) || cu.y < o.y - 0.5 || cu.y > o.y + o.h + 0.6) continue;
+          const t = Math.max(0, Math.min(1, ((o.x - px) * sx + (o.z - pz) * sz) / l2));
+          if (Math.hypot(o.x - (px + sx * t), o.z - (pz + sz * t)) > half + o.r) continue;
+          cu.hit.add(o.id);
+          hit(o.id, c.info.basic.dmg * (cu.back ? 0.8 : 1), 3.5, o.x - cu.dx, o.z - cu.dz, o.x, o.y + o.h * 0.7, o.z);
+          c.vfx.impact(El.Air, o.x, cu.y, o.z, 0.5, 0.4);
+          for (let i = 0; i < 4; i++) c.vfx.dust.add(o.x + (rnd() - 0.5), o.y + 0.2, o.z + (rnd() - 0.5), cu.dx * 2, 0.6, cu.dz * 2, 0.5, 0.3 + rnd() * 0.2, -0.3, 2.5, 1.6);
+          ringBurst(o.x, cu.y, o.z, cu.dx, cu.dy, cu.dz, 6, 6, 0.7);
+        }
+      }
+      // draw: blade + two afterimages
+      const s = cu.s * 1.15;
+      fx.blade(cu.x, cu.y, cu.z, cu.dx, cu.dy, cu.dz, cu.roll, s, 1);
+      fx.blade(cu.x - cu.dx * 0.9, cu.y - cu.dy * 0.9, cu.z - cu.dz * 0.9, cu.dx, cu.dy, cu.dz, cu.roll * 0.8, s * 0.88, 0.45);
+      fx.blade(cu.x - cu.dx * 1.9, cu.y - cu.dy * 1.9, cu.z - cu.dz * 1.9, cu.dx, cu.dy, cu.dz, cu.roll * 0.6, s * 0.74, 0.2);
+      // streak lines peeling off both tips and the middle
+      const rx = cu.dz, rz = -cu.dx, rl = Math.hypot(rx, rz) || 1;
+      for (const side of [-1, 1]) {
+        const tx = cu.x + (rx / rl) * side * s * 0.95 - cu.dx * 0.5, tz = cu.z + (rz / rl) * side * s * 0.95 - cu.dz * 0.5;
+        streak(tx, cu.y - cu.dy * 0.5, tz, -cu.dx * 4 + (rx / rl) * side * 2, -cu.dy * 4, -cu.dz * 4 + (rz / rl) * side * 2, 0.22, 0.05, 1.6, 3);
+      }
+      if (rnd() < 0.6) streak(cu.x - cu.dx, cu.y + (rnd() - 0.5) * 0.3, cu.z - cu.dz, -cu.dx * 2, 0, -cu.dz * 2, 0.25, 0.06, 2.2);
+      // low over the ground: grass and dust get flicked up along its path
+      if (gy > -50 && cu.y - gy < 1.8) {
+        const side = (rnd() - 0.5) * 2 * s;
+        const gx = cu.x + (rx / rl) * side, gz = cu.z + (rz / rl) * side;
+        const p = L.add(gx, gy + 0.1, gz, cu.dx * 6 + (rnd() - 0.5) * 2, 2.5 + rnd() * 3, cu.dz * 6 + (rnd() - 0.5) * 2, 0.6, 0.07 + rnd() * 0.05, 1, 2, 7);
+        p.spin = 14;
+        if (rnd() < 0.35) c.vfx.dust.add(gx, gy + 0.15, gz, cu.dx * 3, 0.5, cu.dz * 3, 0.5, 0.3, -0.2, 2.5, 1.5);
+      }
+    }
+    fx.bladesEnd();
+  };
+
+  // ------------------------------------------------------------------ Gale (visuals shared by local and remote)
+  const galeFx = (hx: number, hy: number, hz: number, dx: number, dy: number, dz: number, dt: number) => {
+    const n = Math.round(dt * 90 + rnd());
+    for (let i = 0; i < n; i++) {
+      const t = 0.5 + rnd() * 2, j = 0.25 + t * 0.3;
+      streak(hx + dx * t + (rnd() - 0.5) * j, hy + dy * t + (rnd() - 0.5) * j, hz + dz * t + (rnd() - 0.5) * j,
+        dx * 30 + (rnd() - 0.5) * 7, dy * 30 + (rnd() - 0.5) * 4, dz * 30 + (rnd() - 0.5) * 7, 0.28 + rnd() * 0.12, 0.06 + rnd() * 0.04, 1.8 + rnd() * 1.4, 1.5);
+    }
+    if (rnd() < dt * 14) { const t = 1.5 + rnd() * 3; leaf(hx + dx * t + (rnd() - 0.5), hy + dy * t + (rnd() - 0.5), hz + dz * t + (rnd() - 0.5), dx * 16 + (rnd() - 0.5) * 4, dy * 16 + 1 + rnd() * 2, dz * 16 + (rnd() - 0.5) * 4, 0.9); }
+    if (rnd() < dt * 40) { const t = 1 + rnd() * 4; sand(hx + dx * t + (rnd() - 0.5) * 0.8, hy + dy * t + (rnd() - 0.5) * 0.8, hz + dz * t + (rnd() - 0.5) * 0.8, dx * 20 + (rnd() - 0.5) * 3, dy * 20 + rnd(), dz * 20 + (rnd() - 0.5) * 3, 0.7); }
+    // where the stream meets the ground, sand and dust are swept along it
+    if (rnd() < dt * 14) {
+      const t = 2 + rnd() * 8, x = hx + dx * t, z = hz + dz * t, gy = c.groundY(x, z);
+      if (gy > -50 && hy + dy * t - gy < 2.5) {
+        c.vfx.dust.add(x, gy + 0.2, z, dx * 9, 0.5, dz * 9, 0.6, 0.35 + rnd() * 0.25, -0.3, 1.8, 1.8);
+        for (let i = 0; i < 2; i++) sand(x, gy + 0.15, z, dx * 12 + (rnd() - 0.5) * 3, 1.5 + rnd() * 2, dz * 12 + (rnd() - 0.5) * 3, 0.7);
+      }
+    }
+  };
+
+  // ------------------------------------------------------------------ Cyclone and Eye of the Storm (visuals)
+  const cycs: Cyc[] = [];
+  for (let i = 0; i < 6; i++) cycs.push({ live: false, id: 0, mine: false, ctr: { x: 0, y: 0, z: 0 }, vx: 0, vz: 0, t: 0, life: 0, r: 2, steer: false, reT: 0, carry: 'none', carryT: 0, zapT: 0 });
+  const carryAt = (x: number, z: number): string => {
+    const zn = c.zoneAt(x, z, ['wind']) as { carry?: string | null } | null;
+    return zn?.carry ?? 'none';
+  };
+  /** Ribbons, debris and the carried element whirling around a funnel. `big` = Eye of the Storm. */
+  const funnelFx = (ctr: Center, r: number, h: number, dt: number, carry: string, big: boolean, cy: { zapT: number }) => {
+    const tint = TINTS[carry] ?? TINTS.none;
+    const ns = Math.round(dt * (big ? 260 : 80) + rnd());
+    for (let i = 0; i < ns; i++) {
+      const hh = rnd() * h, rad = r * (0.35 + (hh / h) * 0.85) * (0.85 + rnd() * 0.35);
+      const p = S.add(0, 0, 0, 0, 0, 0, 0.4 + rnd() * 0.35, (big ? 0.12 : 0.08) + rnd() * 0.04, (big ? 2.6 : 1.6) + rnd() * 1.2);
+      Swarm.orbit(p, ctr, rnd() * Math.PI * 2, rad, (big ? 3.5 : 7) + rnd() * 3, 0, hh, 1 + rnd() * 2);
+      const tk = carry !== 'none' && rnd() < 0.6 ? tint : TINTS.none;
+      Swarm.tint(p, tk[0], tk[1], tk[2]);
+    }
+    if (rnd() < dt * (big ? 40 : 14)) {
+      const p = L.add(0, 0, 0, 0, 0, 0, 1.4 + rnd(), 0.13 + rnd() * 0.08, 1);
+      p.spin = 12;
+      Swarm.orbit(p, ctr, rnd() * 6.28, r * (0.5 + rnd() * 0.5), (big ? 3 : 6) + rnd() * 2, big ? 1.2 : 0.4, rnd() * 1.5, big ? 3.5 : 2.5);
+    }
+    if (rnd() < dt * (big ? 34 : 10)) {
+      const p = B.add(0, 0, 0, 0, 0, 0, 1.2 + rnd(), (big ? 0.12 : 0.06) + rnd() * (big ? 0.2 : 0.06), 1);
+      p.spin = 9;
+      Swarm.orbit(p, ctr, rnd() * 6.28, r * (0.35 + rnd() * 0.5), (big ? 2.8 : 6) + rnd() * 2, big ? 1 : 0.3, rnd(), big ? 4 : 2.2);
+    }
+    // dust skirt at the base
+    if (rnd() < dt * (big ? 30 : 12)) {
+      const a = rnd() * 6.28, ca = Math.cos(a), sa = Math.sin(a), rr = r * (big ? 1 : 0.8);
+      c.vfx.dust.add(ctr.x + ca * rr, ctr.y + 0.25, ctr.z + sa * rr, -sa * 5 - ca * 1.5, 0.6, ca * 5 - sa * 1.5, 0.8, (big ? 0.9 : 0.5) + rnd() * 0.4, -0.5, 1.6, 1.7);
+    }
+    // the carried element whirls with it (Swirl)
+    if (carry === 'fire' && rnd() < dt * (big ? 60 : 30)) {
+      const a = rnd() * 6.28, hh = rnd() * h * 0.8, rad = r * (0.4 + (hh / h) * 0.8);
+      c.vfx.flames.add(ctr.x + Math.cos(a) * rad, ctr.y + hh, ctr.z + Math.sin(a) * rad, -Math.sin(a) * 6, 2.5, Math.cos(a) * 6, 0.45, 0.35 + rnd() * 0.3, -3, 1.5);
+      if (rnd() < 0.3) c.vfx.smoke.add(ctr.x + Math.cos(a) * rad, ctr.y + hh + 1, ctr.z + Math.sin(a) * rad, 0, 2, 0, 1.2, 0.4, -0.8, 1.2, 2);
+    } else if (carry === 'water' && rnd() < dt * (big ? 80 : 40)) {
+      const a = rnd() * 6.28, hh = rnd() * h * 0.8, rad = r * (0.4 + (hh / h) * 0.8);
+      c.vfx.drops.add(ctr.x + Math.cos(a) * rad, ctr.y + hh, ctr.z + Math.sin(a) * rad, -Math.sin(a) * 8 + Math.cos(a) * 3, 2 + rnd() * 2, Math.cos(a) * 8 + Math.sin(a) * 3, 0.7, 0.07 + rnd() * 0.08, 10);
+    } else if (carry === 'shock' && (cy.zapT -= dt) <= 0) {
+      cy.zapT = big ? 0.05 : 0.12;
+      const a = rnd() * 6.28, b = a + 1 + rnd() * 2, h1 = rnd() * h * 0.8, h2 = rnd() * h * 0.8;
+      const r1 = r * (0.4 + (h1 / h) * 0.8), r2 = r * (0.4 + (h2 / h) * 0.8);
+      c.vfx.bolt(ctr.x + Math.cos(a) * r1, ctr.y + h1, ctr.z + Math.sin(a) * r1, ctr.x + Math.cos(b) * r2, ctr.y + h2, ctr.z + Math.sin(b) * r2, 0.05);
+    }
+  };
+
+  const startCyc = (mine: boolean, id: number, x: number, y: number, z: number, vx: number, vz: number, life: number, r: number, steer: boolean) => {
+    let cy = cycs.find((q) => q.live && q.id === id);
+    if (!cy) {
+      cy = cycs.find((q) => !q.live) ?? cycs[0];
+      cy.live = true; cy.id = id; cy.t = 0; cy.carry = 'none'; cy.carryT = 0; cy.zapT = 0;
+      // birth: a dust ring sucked inward and a twist of streaks
+      dustRing(x, y, z, r * 1.6, 12, -4);
+      for (let i = 0; i < 24; i++) Swarm.orbit(S.add(0, 0, 0, 0, 0, 0, 0.5, 0.09, 1.8), cy.ctr, (i / 24) * 6.28, r * 2.2, 8, -r * 2.5, rnd() * 2, 2);
+    }
+    cy.mine = mine; cy.ctr.x = x; cy.ctr.y = y; cy.ctr.z = z; cy.vx = vx; cy.vz = vz; cy.life = cy.t + life; cy.r = r; cy.steer = steer; cy.reT = 0.3;
+  };
+  const tickCycs = (dt: number, aim: Aim | null) => {
+    for (const cy of cycs) {
+      if (!cy.live) continue;
+      cy.t += dt;
+      cy.ctr.x += cy.vx * dt; cy.ctr.z += cy.vz * dt;
+      const gy = c.groundY(cy.ctr.x, cy.ctr.z);
+      if (gy > -50) cy.ctr.y += (gy - cy.ctr.y) * Math.min(1, dt * 6);
+      if ((cy.carryT -= dt) <= 0) { cy.carryT = 0.25; const k = carryAt(cy.ctr.x, cy.ctr.z); if (k !== 'none') cy.carry = k; }
+      funnelFx(cy.ctr, cy.r, 7, dt, cy.carry, false, cy);
+      // evo1: the tornado chases the crosshair; re-issue a short-lived zone moving toward it
+      if (cy.mine && cy.steer && aim && (cy.reT -= dt) <= 0) {
+        cy.reT = 0.3;
+        let tx = aim.ax - cy.ctr.x, tz = aim.az - cy.ctr.z;
+        const l = Math.hypot(tx, tz), sp = Math.min(7, l * 1.6);
+        if (l > 0.01) { tx /= l; tz /= l; } else { tx = 0; tz = 0; }
+        cy.vx = tx * sp; cy.vz = tz * sp;
+        if (cy.t < cy.life - 0.2) c.zone('wind', cy.ctr.x, cy.ctr.z, cy.r, 0.5, undefined, cy.vx, cy.vz);
+        c.send('cyc', [cy.id, cy.ctr.x, cy.ctr.y, cy.ctr.z, cy.vx, cy.vz, cy.life - cy.t, cy.r]);
+      }
+      if (cy.t >= cy.life || gy < -50) {
+        cy.live = false;
+        dustRing(cy.ctr.x, cy.ctr.y, cy.ctr.z, 0.5, 8, 6);
+        ringBurst(cy.ctr.x, cy.ctr.y + 1, cy.ctr.z, 0, 1, 0, 14, 9, 1.4);
+      }
+    }
+  };
+
+  const storms: { s: Storm; carry: string; carryT: number; zapT: number }[] = fx.storms.map((s) => ({ s, carry: 'none', carryT: 0, zapT: 0 }));
+  const startStorm = (x: number, y: number, z: number, dur: number) => {
+    const st = storms.find((q) => !q.s.active) ?? storms[0];
+    st.s.start(x, y, z, dur); st.carry = 'none'; st.carryT = 0;
+    // anticipation: the air rushes in from far around, then a blast of debris
+    dustRing(x, y, z, 11, 26, -9);
+    for (let i = 0; i < 60; i++) Swarm.orbit(S.add(0, 0, 0, 0, 0, 0, 0.7, 0.14, 3), st.s.ctr, (i / 60) * 6.28, 13, 3, -12, rnd() * 4, 3);
+    for (let i = 0; i < 16; i++) { const a = rnd() * 6.28, d = rnd() * 6; const p = B.add(x + Math.cos(a) * d, y + 0.3, z + Math.sin(a) * d, (rnd() - 0.5) * 4, 8 + rnd() * 8, (rnd() - 0.5) * 4, 1.8, 0.15 + rnd() * 0.25, 1, 0.5, 9); p.spin = 6; }
+    c.vfx.burst(x, y + 0.3, z, 13, AIR_GLOW, 0.6, true);
+  };
+  const tickStorms = (dt: number) => {
+    for (const st of storms) {
+      if (!st.s.active) continue;
+      if ((st.carryT -= dt) <= 0) { st.carryT = 0.25; const k = carryAt(st.s.ctr.x, st.s.ctr.z); if (k !== 'none') st.carry = k; }
+      const e = Math.min(1, st.s.t / 0.45);
+      funnelFx(st.s.ctr, 6.5 * e, 14, dt, st.carry, true, st);
+    }
+  };
+
+  // ------------------------------------------------------------------ Gust Leap trails, hover, peers
+  const trails: Trail[] = [];
+  for (let i = 0; i < 6; i++) trails.push({ t: 9, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
+  const leapFx = (x: number, y: number, z: number, dx: number, dy: number, dz: number, local: boolean) => {
+    ringBurst(x, y + 0.9, z, dx, dy, dz, 22, 11, 1.5);
+    c.vfx.burst(x, y + 0.9, z, 2.6, AIR_GLOW, 0.3, true);
+    const gy = c.groundY(x, z);
+    if (gy > -50 && y - gy < 2.5) {
+      dustRing(x, gy, z, 0.6, 10, 5);
+      for (let i = 0; i < 6; i++) leaf(x + (rnd() - 0.5) * 2, gy + 0.2, z + (rnd() - 0.5) * 2, (rnd() - 0.5) * 6, 4 + rnd() * 4, (rnd() - 0.5) * 6, 1.2);
+    }
+    if (!local) { const tr = trails.find((q) => q.t > 0.4) ?? trails[0]; tr.t = 0; tr.x = x; tr.y = y + 1; tr.z = z; tr.vx = dx * 18; tr.vy = dy * 14 + 4; tr.vz = dz * 18; }
+  };
+  const trailFx = (x: number, y: number, z: number, vx: number, vy: number, vz: number) => {
+    for (let i = 0; i < 2; i++) {
+      const a = rnd() * 6.28;
+      streak(x + Math.cos(a) * 0.5, y + (rnd() - 0.3) * 1.2, z + Math.sin(a) * 0.5, -vx * 0.25, -vy * 0.25, -vz * 0.25, 0.3, 0.06, 1.8 + rnd(), 2);
+    }
+  };
+  const tickTrails = (dt: number) => {
+    for (const tr of trails) {
+      if (tr.t > 0.4) continue;
+      tr.t += dt;
+      tr.vy -= 20 * dt;
+      tr.x += tr.vx * dt; tr.y += tr.vy * dt; tr.z += tr.vz * dt;
+      trailFx(tr.x, tr.y, tr.z, tr.vx, tr.vy, tr.vz);
+    }
+  };
+  const hoverFx = (ctr: Center, dt: number) => {
+    if (rnd() < dt * 40) streak(ctr.x + (rnd() - 0.5) * 0.6, ctr.y - 0.1, ctr.z + (rnd() - 0.5) * 0.6, (rnd() - 0.5) * 1.5, -7, (rnd() - 0.5) * 1.5, 0.3, 0.05, 1.2);
+    if (rnd() < dt * 30) Swarm.orbit(S.add(0, 0, 0, 0, 0, 0, 0.35, 0.05, 0.9), ctr, rnd() * 6.28, 0.7, 9, 0.8, -0.1, -1.2);
+    const gy = c.groundY(ctr.x, ctr.z);
+    if (gy > -50 && ctr.y - gy < 5 && rnd() < dt * 10) dustRing(ctr.x, gy, ctr.z, 0.6 + (ctr.y - gy) * 0.2, 1, 3);
+  };
+  const jumpFx = (x: number, y: number, z: number) => {
+    ringBurst(x, y + 0.1, z, 0, 1, 0, 16, 7, 1.1);
+    for (let i = 0; i < 8; i++) streak(x + (rnd() - 0.5) * 0.8, y, z + (rnd() - 0.5) * 0.8, (rnd() - 0.5) * 2, -10, (rnd() - 0.5) * 2, 0.3, 0.06, 1.6);
+    c.vfx.burst(x, y + 0.1, z, 1.8, AIR_GLOW, 0.25, true);
+  };
+
+  const downFx = (x: number, y: number, z: number, r: number, out: boolean) => {
+    // the downdraft: a column of streaks hammering down
+    for (let i = 0; i < 26; i++) { const a = rnd() * 6.28, d = rnd() * 1.6; streak(x + Math.cos(a) * d, y + 4 + rnd() * 4, z + Math.sin(a) * d, 0, -30, 0, 0.25, 0.08, 2.6); }
+    c.vfx.burst(x, y + 0.2, z, out ? r : r * 0.5, AIR_GLOW, 0.4, true);
+    if (out) {
+      // blow out: a flat shock ring of streaks, dust and leaves thrown wide
+      ringBurst(x, y + 0.4, z, 0, 1, 0, 40, 22, 2.4);
+      ringBurst(x, y + 1.2, z, 0, 1, 0, 24, 16, 1.8);
+      dustRing(x, y, z, 1, 26, 12);
+      for (let i = 0; i < 14; i++) { const a = rnd() * 6.28; leaf(x + Math.cos(a), y + 0.3, z + Math.sin(a), Math.cos(a) * 12, 3 + rnd() * 4, Math.sin(a) * 12, 1.5); }
+      for (let i = 0; i < 12; i++) { const a = rnd() * 6.28; const p = B.add(x, y + 0.3, z, Math.cos(a) * 9, 5 + rnd() * 5, Math.sin(a) * 9, 1.2, 0.1 + rnd() * 0.12, 1, 0.5, 18); p.spin = 8; }
+    } else {
+      // pull in: streaks and dust converge from the rim, then a pop at the centre
+      for (let i = 0; i < 36; i++) {
+        const a = (i / 36) * 6.28, ca = Math.cos(a), sa = Math.sin(a);
+        streak(x + ca * r, y + 0.4 + rnd() * 1.2, z + sa * r, -ca * r * 3, 0, -sa * r * 3, 0.3, 0.08, 2);
+      }
+      dustRing(x, y, z, r, 20, -r * 1.6);
+      ringBurst(x, y + 0.8, z, 0, 1, 0, 14, 6, 1);
+      for (let i = 0; i < 10; i++) { const a = rnd() * 6.28; leaf(x + Math.cos(a) * r, y + 0.3, z + Math.sin(a) * r, -Math.cos(a) * 10, 2 + rnd() * 3, -Math.sin(a) * 10, 0.9); }
+    }
+  };
+
+  // other players' held effects (gale stream, hover), keyed by their kit id
+  const peers = new Map<number, Peer>();
+  const peer = (id: number): Peer => {
+    let p = peers.get(id);
+    if (!p) { p = { ctr: { x: 0, y: 0, z: 0 }, seen: 9, cone: null, hx: 0, hy: 0, hz: 0, dx: 0, dy: 0, dz: 1, gSeen: 9 }; peers.set(id, p); }
+    return p;
+  };
+  const freeCone = (): Cone | null => {
+    for (const cn of fx.cones) { let used = false; for (const p of peers.values()) if (p.cone === cn && p.gSeen < 0.5) used = true; if (!used && cn.seen > 0.5) return cn; }
+    return null;
+  };
+  const tickPeers = (dt: number) => {
+    for (const p of peers.values()) {
+      p.seen += dt; p.gSeen += dt;
+      if (p.seen < 0.2) hoverFx(p.ctr, dt);
+      if (p.gSeen < 0.2) {
+        if (!p.cone) p.cone = freeCone();
+        p.cone?.show(p.hx + p.dx * 0.6, p.hy + p.dy * 0.6, p.hz + p.dz * 0.6, p.dx, p.dy, p.dz);
+        galeFx(p.hx, p.hy, p.hz, p.dx, p.dy, p.dz, dt);
+      } else if (p.cone && p.gSeen > 0.5) p.cone = null;
+    }
+  };
+
+  const tickAll = (dt: number, aim: Aim | null) => {
+    clock += dt;
+    tickCutters(dt);
+    tickCycs(dt, aim);
+    tickStorms(dt);
+    tickTrails(dt);
+    tickPeers(dt);
+    fx.update(dt);
+  };
+
+  // ------------------------------------------------------------------ local state
+  let holdT = 0, galing = false, galeFuel = GALE_MAX, galeIdle = 0, galeTick = 0, galeSend = 0;
+  let hoverFuel = HOVER_MAX, hovering = false, hoverSend = 0, jumpPrev = false, wasGrounded = true, airPresses = 0, extraUsed = false;
+  let leapT = 9, leapVx = 0, leapVy = 0, leapVz = 0;
+  let eye: { x: number; y: number; z: number; t: number; tick: number } | null = null;
+  const hoverCtr: Center = { x: 0, y: 0, z: 0 };
+  const myCone = fx.cones[0];
+  if (!remote) c.body.canGlide = true;
+
+  const aimDir3 = (aim: Aim): [number, number, number] => {
+    const dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz, l = Math.hypot(dx, dy, dz) || 1;
+    return [dx / l, dy / l, dz / l];
+  };
+
+  const fireCutter = (aim: Aim) => {
+    const [dx, dy, dz] = aimDir3(aim);
+    rollSign = -rollSign;
+    const roll = rollSign * (0.18 + rnd() * 0.2), boom = c.stats.evo2, s = c.stats.size;
+    spawnCutter(true, aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom, s);
+    c.send('cut', [aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom ? 1 : 0, s]);
+  };
+
+  const tickGale = (dt: number, aim: Aim, on: boolean) => {
+    if (!on) {
+      if (galing) { galing = false; galeIdle = 0; }
+      galeIdle += dt;
+      if (galeIdle > 0.4) galeFuel = Math.min(GALE_MAX, galeFuel + dt * 1.25);
+      return;
+    }
+    if (!galing) { galing = true; c.io.cast('basic'); galeTick = 0; }
+    galeFuel = Math.max(0, galeFuel - dt);
+    const [dx, dy, dz] = aimDir3(aim);
+    myCone.show(aim.hx + dx * 0.6, aim.hy + dy * 0.6, aim.hz + dz * 0.6, dx, dy, dz);
+    galeFx(aim.hx, aim.hy, aim.hz, dx, dy, dz, dt);
+    if ((galeTick -= dt) <= 0) {
+      galeTick = 0.12;
+      const reach = 10 * c.stats.size;
+      for (const o of c.foes.targets()) {
+        const rx = o.x - aim.hx, ry = o.y + o.h * 0.5 - aim.hy, rz = o.z - aim.hz;
+        const t = rx * dx + ry * dy + rz * dz;
+        if (t < 0 || t > reach + o.r) continue;
+        const px = rx - dx * t, py = ry - dy * t, pz = rz - dz * t;
+        if (Math.hypot(px, py, pz) > 0.9 + t * 0.42 + o.r) continue;
+        // stronger up close; knock is away from a point behind the enemy along the stream
+        hit(o.id, 3, 4.5 * (1.2 - t / (reach * 1.6)), o.x - dx * 2, o.z - dz * 2, o.x, o.y + o.h, o.z);
+      }
+    }
+    if ((galeSend -= dt) <= 0) { galeSend = 0.08; c.send('gale', [nid, aim.hx, aim.hy, aim.hz, dx, dy, dz]); }
+  };
+
+  const tickMovement = (dt: number, inp: Input) => {
+    const b = c.body;
+    // ---- Hover fuel and the extra air jump
+    if (b.grounded) { hoverFuel = Math.min(HOVER_MAX, hoverFuel + dt * 4); airPresses = 0; extraUsed = false; }
+    const press = inp.jump && !jumpPrev;
+    if (press && !b.grounded) {
+      if (wasGrounded) { /* the ground jump itself */ }
+      else if (b.riding) { /* not used */ }
+      else {
+        airPresses++;
+        // the first air press is the body's own double jump; the next one (once per airtime) is Air's third jump
+        if (airPresses >= 2 && !extraUsed) {
+          extraUsed = true;
+          b.impulse(b.vel.x, Math.max(b.vel.y, 7.5), b.vel.z, true);
+          jumpFx(b.pos.x, b.pos.y, b.pos.z);
+          c.send('jmp', [b.pos.x, b.pos.y, b.pos.z]);
+        }
+      }
+    }
+    jumpPrev = inp.jump;
+    wasGrounded = b.grounded;
+    hovering = !b.grounded && inp.jump && b.vel.y <= 0 && b.vel.y > -5 && hoverFuel > 0;
+    if (hovering) {
+      hoverFuel = Math.max(0, hoverFuel - dt);
+      // hold altitude with a gentle sink instead of just falling slowly
+      b.vel.y += (-0.35 - b.vel.y) * Math.min(1, dt * 12);
+      hoverCtr.x = b.pos.x; hoverCtr.y = b.pos.y; hoverCtr.z = b.pos.z;
+      hoverFx(hoverCtr, dt);
+      if ((hoverSend -= dt) <= 0) { hoverSend = 0.1; c.send('hov', [nid, b.pos.x, b.pos.y, b.pos.z]); }
+    }
+    b.canGlide = hoverFuel > 0;
+
+    // ---- Shift: Gust Leap
+    if (inp.moveDown && c.useCharge()) {
+      const look = b.look(v), p = b.pos;
+      const sp = 17;
+      b.impulse(look.x * sp, Math.max(look.y * 15 + 4.5, b.grounded ? 6 : 3), look.z * sp, true);
+      c.area(p.x, p.z, 3.5, 8, 10, p.y);
+      leapFx(p.x, p.y, p.z, look.x, look.y, look.z, true);
+      c.send('leap', [p.x, p.y, p.z, look.x, look.y, look.z]);
+      c.vfx.shake = Math.max(c.vfx.shake, 0.12);
+      leapT = 0; leapVx = look.x * sp; leapVy = look.y * sp; leapVz = look.z * sp;
+    }
+    if (leapT < 0.4) { leapT += dt; trailFx(b.pos.x, b.pos.y + 0.9, b.pos.z, leapVx, leapVy, leapVz); }
+  };
+
+  const tickSecondWind = () => {
+    if (!c.stats.evo3 || recent.size === 0) return;
+    const targets = c.foes.targets();
+    for (const [id, t] of recent) {
+      if (clock - t > 1.5) { recent.delete(id); continue; }
+      let alive = false;
+      for (const o of targets) if (o.id === id) { alive = true; break; }
+      if (!alive) {
+        recent.delete(id);
+        hoverFuel = HOVER_MAX;
+        const p = c.body.pos;
+        ringBurst(p.x, p.y + 1, p.z, 0, 1, 0, 10, 5, 1);
+      }
+    }
+  };
+
+  const tickEye = (dt: number) => {
+    const e = eye;
+    if (!e) return;
+    e.t += dt;
+    if ((e.tick -= dt) <= 0) {
+      e.tick = 0.5;
+      for (const o of c.foes.targets()) {
+        if ((o.x - e.x) ** 2 + (o.z - e.z) ** 2 > 7.5 * 7.5 || Math.abs(o.y - e.y) > 14) continue;
+        pullHit(o, e.x, e.z, 10, 3, 8);
+      }
+    }
+    if (e.t >= 4.2) eye = null;
+  };
+
+  return {
+    update(dt, inp: Input) {
+      if (remote) return;
+      const aim = inp.aim;
+      // LMB: tap = Cutter (on press), hold = Gale
+      if (inp.fireDown) { holdT = 0; if (c.useFire()) fireCutter(aim); }
+      if (inp.fire) holdT += dt; else holdT = 0;
+      const galeOn = inp.fire && holdT > TAP && (galing ? galeFuel > 0 : galeFuel > 0.3);
+      tickGale(dt, aim, galeOn);
+      // RMB: Cyclone
+      if (inp.techDown || (inp.tech && c.techCd <= 0)) {
+        const fx0 = aim.ax - aim.px, fz0 = aim.az - aim.pz, fl = Math.hypot(fx0, fz0) || 1, dx = fx0 / fl, dz = fz0 / fl;
+        let x = aim.px + dx * 4.5, z = aim.pz + dz * 4.5, gy = c.groundY(x, z);
+        if (gy < -50) { x = aim.px + dx * 2; z = aim.pz + dz * 2; gy = c.groundY(x, z); }
+        if (gy > -50 && c.useTech()) {
+          const r = 2.2 * c.stats.size, steer = c.stats.evo1, id = (Math.random() * 1e9) | 0;
+          const vx = dx * 2.5, vz = dz * 2.5;
+          if (!steer) c.zone('wind', x, z, r, 5, gy, vx, vz);
+          else c.zone('wind', x, z, r, 0.5, gy, vx, vz);
+          startCyc(true, id, x, gy, z, vx, vz, 5, r, steer);
+          c.send('cyc', [id, x, gy, z, vx, vz, 5, r]);
+          c.area(x, z, r + 1, c.info.tech.dmg, 0, gy, 4);
+        }
+      }
+      tickMovement(dt, inp);
+      tickSecondWind();
+      tickEye(dt);
+      c.charge = galing ? galeFuel / GALE_MAX : hovering ? hoverFuel / HOVER_MAX : 0;
+      tickAll(dt, aim);
+    },
+
+    ultimate(aim) {
+      // at the crosshair, kept within 40 m of you and on solid ground
+      let x = aim.ax, z = aim.az;
+      const fx0 = x - aim.px, fz0 = z - aim.pz, d = Math.hypot(fx0, fz0);
+      if (d > 40) { x = aim.px + (fx0 / d) * 40; z = aim.pz + (fz0 / d) * 40; }
+      let y = c.groundY(x, z);
+      if (y < -50) { x = aim.px + (fx0 / (d || 1)) * 8; z = aim.pz + (fz0 / (d || 1)) * 8; y = c.groundY(x, z); }
+      if (y < -50) { x = aim.px; z = aim.pz; y = aim.py; }
+      c.zone('wind', x, z, 6.5 * c.stats.size, 6, y, 0, 0);
+      for (const o of c.foes.targets()) {
+        if ((o.x - x) ** 2 + (o.z - z) ** 2 > 8 * 8 || Math.abs(o.y - y) > 8) continue;
+        pullHit(o, x, z, 30, 4, 11);
+      }
+      eye = { x, y, z, t: 0, tick: 0.5 };
+      startStorm(x, y, z, 4.8);
+      c.send('eye', [x, y, z, 4.8]);
+      c.vfx.shake = Math.max(c.vfx.shake, 0.6);
+    },
+
+    slam(x, y, z, fall) {
+      const out = fall > 18;
+      const size = c.stats.size;
+      if (out) {
+        const r = 6.5 * size;
+        c.area(x, z, r, 20 + Math.min(40, fall * 0.8), 18, y, 6);
+        downFx(x, y, z, r, true);
+        c.send('down', [x, y, z, r, 1]);
+      } else {
+        const r = 6 * size;
+        for (const o of c.foes.targets()) {
+          if ((o.x - x) ** 2 + (o.z - z) ** 2 > (r + o.r) ** 2 || Math.abs(o.y - y) > 4) continue;
+          pullHit(o, x, z, 16 + fall * 0.4, 11, 3);
+        }
+        downFx(x, y, z, r, false);
+        c.send('down', [x, y, z, r, 0]);
+      }
+    },
+
+    remote(t, d) {
+      if (t === 'cut') spawnCutter(false, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] > 0, d[8] || 1);
+      else if (t === 'gale') { const p = peer(d[0]); p.gSeen = 0; p.hx = d[1]; p.hy = d[2]; p.hz = d[3]; p.dx = d[4]; p.dy = d[5]; p.dz = d[6]; }
+      else if (t === 'hov') { const p = peer(d[0]); p.seen = 0; p.ctr.x = d[1]; p.ctr.y = d[2]; p.ctr.z = d[3]; }
+      else if (t === 'cyc') startCyc(false, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], false);
+      else if (t === 'leap') leapFx(d[0], d[1], d[2], d[3], d[4], d[5], false);
+      else if (t === 'jmp') jumpFx(d[0], d[1], d[2]);
+      else if (t === 'down') downFx(d[0], d[1], d[2], d[3], d[4] > 0);
+      else if (t === 'eye') startStorm(d[0], d[1], d[2], d[3]);
+    },
+    tickRemote(dt) { tickAll(dt, null); },
+  };
+}
+export const _airEl = El.Air;

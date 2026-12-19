@@ -2,12 +2,12 @@ import * as THREE from 'three/webgpu';
 import type { Net, RemotePeer } from '../net';
 import { LocalPlayer, animateAvatar, castAvatar, isDown, makeAvatar, smoothRemote } from '../player';
 import type { World } from '../world';
-import { Combat, type Fx } from './combat';
+import { Combat, baseStats, type Fx } from './combat';
 import { El, INFO, REACTION_COLOR, REACTION_NAME, Rx } from './elements';
 import { EnemySim, type ReactionEvent, type TargetPlayer } from './enemies';
 import { EnemyView } from './enemyView';
 import { Hud } from './hud';
-import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, PADS, groundAt, islandAt, spawnPoint } from './level';
+import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, groundAt, inPool, islandAt, spawnPoint } from './level';
 import { offers } from './upgrades';
 import { Vfx } from './vfx';
 import { ViewModel } from './viewmodel';
@@ -81,10 +81,9 @@ export class Game {
     this.view = new EnemyView(scene);
     const open = (gate: number) => this.run.checkpoint >= gate;
     this.zones = new Zones(scene);
-    this.player = new LocalPlayer(makeAvatar(el), camera, canvas, (x, z, y) => groundAt(x, z, open, y), open);
+    this.player = new LocalPlayer(makeAvatar(el), camera, canvas, (x, z, y) => groundAt(x, z, open, y));
     scene.add(this.player.avatar);
     this.player.onFall = () => { this.hurtMe(15, this.player.pos.x, this.player.pos.z, 0); this.hud.flash('FELL!', '#ffd27a'); };
-    this.player.onPad = () => { this.vfx.burst(this.player.pos.x, this.player.pos.y + 0.2, this.player.pos.z, 3, [0.6, 2.4, 3.2], 0.5, true); };
     const sp = spawnPoint(0);
     this.player.teleport(sp.x, sp.y, sp.z);
 
@@ -100,13 +99,16 @@ export class Game {
       cast: (k) => { if (k === 'basic') this.vm.fire(el === El.Fire || el === El.Lightning || el === El.Air); else if (k === 'tech' || k === 'move') this.vm.tech(); else this.vm.ult(); },
       zone: (z) => { this.zones.add(z); this.send.zone(z); },
       body: this.player,
-    });
+    }, scene);
     this.player.onSlam = (x, y, z, fall) => this.combat.slam(x, y, z, fall);
-    this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [3, 3, 3.2], 0.7); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
+    this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [1.1, 1.1, 1.2], 0.7); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
     this.zones.onCharge = (x, y, z, r) => { this.vfx.burst(x, y + 0.2, z, r * 1.2, [2.5, 2, 5], 0.5, true); this.vfx.number(x, y + 1.2, z, 'CHARGED', '#c9b6ff', true); };
     scene.add(camera);
     this.vm = new ViewModel(camera, el);
     this.combat.groundY = (x, z) => groundAt(x, z, open) ?? -100;
+    this.vfx.ground = (x, z) => groundAt(x, z, open) ?? -100;
+    this.combat.zoneAt = (x, z, kinds) => this.zones.at(x, z, kinds);
+    this.combat.wet = (x, z) => inPool(x, z) || this.zones.list.some((q) => q.k === 'water' && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r);
     this.hud.setElement(el);
 
     this.view.onDeath = (f) => {
@@ -323,13 +325,12 @@ export class Game {
     const prev = this.run;
     this.run = rs;
     for (const b of BRIDGES) if (b.gate >= 0) this.world.setGate(b.gate, rs.checkpoint >= b.gate);
-    for (const p of PADS) this.world.setGate(p.gate, rs.checkpoint >= p.gate);
     ISLANDS.forEach((_, i) => this.world.setBarrier(i, rs.phase === 'fight' && rs.active === i));
 
     if (rs.id !== this.seenRunId) {
       // level restarted: fresh hero
       this.seenRunId = rs.id; this.picksGiven = 0; this.taken = [];
-      this.combat.stats = { ...this.combat.stats, dmg: 1, rate: 1, cd: 1, size: 1, maxHp: 100, speed: 1, ultGain: 1, evo1: false, evo2: false };
+      this.combat.stats = baseStats();
       this.combat.ult = 0; this.player.speedMul = 1;
       this.startTime = performance.now();
     }
@@ -364,15 +365,15 @@ export class Game {
     if (rs.phase === 'fight' && prev.phase !== 'fight') {
       this.hud.flash(ISLANDS[rs.active].name.toUpperCase(), '#ffffff', rs.active === LAST ? 'The Stormheart awakens' : 'Defeat every enemy');
       if (rs.active === 1) this.tip('pools', 'Enemies in water get <b>Soaked</b>. Hit them with <b>Lightning</b> or <b>Fire</b> for a combo!');
-      if (rs.active === 2) this.tip('cover', 'Spitters shoot from range. Use the pillars for cover and dash (Shift) through shots.');
+      if (rs.active === 2) this.tip('cover', 'Spitters shoot from range. Use the columns for cover and your Shift move to close the gap.');
       if (rs.active === 3) this.tip('brute', 'Brutes slam the ground: get out of the red ring! <b>Earth</b> staggers them.');
       if (rs.active === LAST) this.tip('boss', 'Jump or dash over the shockwaves. Combos hit its crystal heart for double damage.');
     } else if (rs.phase === 'fight' && rs.wave > prev.wave) this.hud.flash(`WAVE ${rs.wave + 1}`, '#ffd27a');
     else if (rs.phase === 'explore' && prev.phase === 'fight') {
-      this.hud.flash('ISLAND WON', '#9dff6a', `Next: ${ISLANDS[rs.checkpoint + 1]?.name ?? ''}`);
+      this.hud.flash('AREA CLEARED', '#9dff6a', `Next: ${ISLANDS[rs.checkpoint + 1]?.name ?? ''}`);
       this.player.hp = Math.min(this.combat.stats.maxHp, this.player.hp + this.combat.stats.maxHp * 0.5);
       if (this.player.down) this.reviveMe();
-    } else if (rs.phase === 'wipe') this.hud.flash('EVERYONE IS DOWN', '#ff6a6a', 'Back to the last island...');
+    } else if (rs.phase === 'wipe') this.hud.flash('EVERYONE IS DOWN', '#ff6a6a', 'Back to the last checkpoint...');
     else if (rs.phase === 'victory') this.hud.flash('STORMHEART SHATTERED', '#ffdf9e', 'Level complete!');
   }
 
@@ -483,9 +484,9 @@ export class Game {
     const m = this.vm.muzzle();
     const aim = { hx: m.x, hy: m.y, hz: m.z, ax: o.x + d.x * t, ay: o.y + d.y * t, az: o.z + d.z * t, px: p.x, py: p.y, pz: p.z };
     const canAct = locked && !this.player.down && this.run.phase !== 'victory';
-    this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), canAct && (isDown('ShiftLeft') || isDown('ShiftRight')), aim);
+    this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), canAct && (isDown('ShiftLeft') || isDown('ShiftRight')), canAct && isDown('Space'), aim);
     this.zones.update(dt);
-    this.vm.setCharge(this.combat.charge / 1.2);
+    this.vm.setCharge(this.combat.el === El.Earth || this.combat.el === El.Water ? this.combat.charge : 0);
     this.vm.setVisible(!this.player.down);
     this.vm.update(dt, Math.hypot(this.player.vel.x, this.player.vel.z), this.player.grounded);
     if (this.pendingHits.length) { this.send.hits(this.pendingHits); this.pendingHits = []; }
@@ -510,6 +511,7 @@ export class Game {
         r.speed += (sp - r.speed) * Math.min(1, dt * 8);
         r.last.copy(r.obj.position);
         animateAvatar(r.obj, dt, r.speed, peer.state.anim !== 1, peer.state.anim === 2);
+        if (peer.state.anim === 3) this.vfx.column(id, r.obj.position.x, r.obj.position.y, r.obj.position.z);
         if (peer.state.anim === 2 && !this.player.down && r.obj.position.distanceTo(p) < 2.6) reviving = id;
       }
       const down = peer.state?.anim === 2;
@@ -549,10 +551,10 @@ export class Game {
       if (rs.active === LAST) return 'Defeat the <b>Stormheart</b>';
       return `<b>${ISLANDS[rs.active].name}</b> &middot; Wave ${rs.wave + 1}/${rs.waves} &middot; ${rs.left} left`;
     }
-    if (rs.checkpoint === 0) return 'Practice on the crystals, then cross the bridge to <b>Tide Pools</b>';
+    if (rs.checkpoint === 0) return 'Practice on the crystals, then follow the path to <b>Tide Pools</b>';
     const next = ISLANDS[rs.checkpoint + 1];
     if (rs.checkpoint === 2) return `Step on the glowing pad to reach <b>${next.name}</b>`;
-    return `Cross the bridge to <b>${next.name}</b>`;
+    return `Follow the path to <b>${next.name}</b>`;
   }
 
   private centerText(reviving: string | null): string {
