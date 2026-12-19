@@ -1,0 +1,19 @@
+{
+  "collision": [],
+  "bounds": [
+    0.096,
+    0.92,
+    0.096
+  ],
+  "pivot": [
+    0,
+    0,
+    0
+  ],
+  "tris": 1376,
+  "tris_per_lod": [
+    1376
+  ],
+  "lods": 1,
+  "footstep": "default"
+}
