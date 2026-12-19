@@ -62,7 +62,8 @@ export function buildTerrain(scene: THREE.Scene): THREE.Mesh {
   const nB = mx_noise_float(vec3(wp.x.mul(1.3), 0.0, wp.z.mul(1.3)));
 
   // meadow, with a soft lighter sheen where it faces the sun
-  const grass = grassColor(wp).mul(nB.mul(0.05).add(1.0));
+  const meadow = grassColor(wp);
+  const grass = meadow.mul(nB.mul(0.05).add(1.0));
   // worn path: packed warm earth with pebble speckle
   const dirt = mix(color(0xc4884f), color(0xe0ac70), nB.mul(0.5).add(0.5)).mul(smoothstep(0.55, 0.75, nB).mul(-0.12).add(1.0));
   const ripple = sin(wp.x.mul(0.9).add(wp.z.mul(0.35)).add(nA.mul(4.0))).mul(0.5).add(0.5);
@@ -74,7 +75,7 @@ export function buildTerrain(scene: THREE.Scene): THREE.Mesh {
   c = mix(c, sandC, smoothstep(0.3, 0.6, m.y.add(nA.mul(0.15))));
   // walls: rock on steep faces, grass caps on ledges and plateaus (noisy edge like a brush stroke)
   const rockAmt = m.x.mul(smoothstep(0.84, 0.7, ny.add(nA.mul(0.07))));
-  const capGrass = grassColor(wp).mul(vec3(1.05, 1.02, 0.92));
+  const capGrass = meadow.mul(vec3(1.05, 1.02, 0.92));
   c = mix(c, capGrass, m.x.mul(float(1).sub(rockAmt)).mul(float(1).sub(m.y)));
   c = mix(c, rock, rockAmt);
   // damp shore around pools and under the falls

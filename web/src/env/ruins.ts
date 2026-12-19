@@ -98,13 +98,13 @@ export function buildRuins(scene: THREE.Scene, rnd: () => number): void {
   // The broken arch at Pillar Court: two columns and a half-fallen ring of voussoirs, east rim.
   {
     const { isl, x: cx, z: cz, tx, tz } = ARCH; // tangent (tx, tz): the arch spans along it
-    const span = 4.4, colH = 6.0, cr = 1.15;
+    const span = 5.2, colH = 7.0, cr = 1.35;
     const yL = Math.min(heightAt(cx - tx * span, cz - tz * span), isl.y + 1.2) - 0.2;
     const yR = Math.min(heightAt(cx + tx * span, cz + tz * span), isl.y + 1.2) - 0.2;
     const yaw = Math.atan2(tx, tz);
     column(cx - tx * span, cz - tz * span, yL, cr, colH, false, yaw);
     column(cx + tx * span, cz + tz * span, yR, cr, colH * 0.8, true, yaw);
-    const springY = yL + 0.67 + colH + 0.9;
+    const springY = yL + 0.67 + colH + 1.3;
     const N = 11;
     for (let k = 0; k < N - 4; k++) {
       const th = Math.PI - ((k + 0.5) / N) * Math.PI; // from the left column up over the top
@@ -114,7 +114,7 @@ export function buildRuins(scene: THREE.Scene, rnd: () => number): void {
       const arcT = tv.clone().multiplyScalar(-Math.sin(th)).addScaledVector(up, Math.cos(th));
       const nrm = new THREE.Vector3().crossVectors(arcT, radial);
       M.makeBasis(arcT, radial, nrm).setPosition(cx + tx * bx, springY + by, cz + tz * bx);
-      const gg = box(1.3, 1.6, 2.2, 0.14);
+      const gg = box(1.65, 1.9, 2.6, 0.16);
       gg.applyMatrix4(M);
       const pp = gg.attributes.position, ao = new Float32Array(pp.count);
       for (let i = 0; i < pp.count; i++) ao[i] = 0.8 + 0.2 * smoothstep01((pp.getY(i) - springY) / 2);

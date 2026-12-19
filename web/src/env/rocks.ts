@@ -121,14 +121,14 @@ export function buildGateMeshes(rnd: () => number, geos: THREE.BufferGeometry[],
     const g = new THREE.Group();
     const across = b.w + 6;
     const parts: THREE.BufferGeometry[] = [];
-    const rows = [{ n: 6, y: 1.2, r: 1.9 }, { n: 5, y: 3.6, r: 1.6 }, { n: 3, y: 5.6, r: 1.3 }];
+    const rows = [{ n: 6, y: 1.2, r: 2.0 }, { n: 5, y: 3.1, r: 1.75 }, { n: 4, y: 4.7, r: 1.45 }];
     for (const row of rows) {
       for (let k = 0; k < row.n; k++) {
         const r = row.r * (0.85 + rnd() * 0.3);
         const x = -across / 2 + ((k + 0.5) / row.n) * across + (rnd() - 0.5) * 0.6;
         const gg = geos[(k + row.n) % geos.length].clone();
         tmpQ.setFromEuler(tmpE.set((rnd() - 0.5) * 0.3, rnd() * 6.28, (rnd() - 0.5) * 0.3));
-        tmpM.compose(tmpP.set(x * (row.y > 4 ? 0.7 : 1), row.y, (rnd() - 0.5) * 0.8), tmpQ, tmpS.set(r * 1.15, r * 0.95, r));
+        tmpM.compose(tmpP.set(x * (row.y > 4 ? 0.8 : 1), row.y, (rnd() - 0.5) * 0.8), tmpQ, tmpS.set(r * 1.15, r * 0.95, r));
         gg.applyMatrix4(tmpM);
         parts.push(gg);
       }
