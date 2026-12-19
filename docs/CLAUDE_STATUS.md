@@ -80,6 +80,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | `gpt/013-level23-props` (DONE, PR #74) | 013 · Borrowed Time and Deep Sleeper props | Standalone assets only |
 | `gpt/014-writing-extensions` (DONE, PR #75) | 014 · Guard, intercom, tip and newspaper lines | Writing data only |
 | `gpt/015-icons-items` (DONE, PR #76) | 015 · Items, status and quick chat | Atlas and icons only |
+| `gpt/016-hero-polish` (DONE, PR #77) | 016 · Standalone low-poly hero using the task 006 crew rig | No playable crew changes |
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/030-character-design-meshy-refs` (DONE, PR #61) | 030 · Ten P0 packs and contact sheet ready. P1–P3 deferred in done note. | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |
