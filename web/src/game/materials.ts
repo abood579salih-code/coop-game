@@ -1,13 +1,46 @@
 import * as THREE from 'three/webgpu';
-import { abs, clamp, color, dot, float, mix, mx_fractal_noise_float, mx_noise_float, normalView, normalWorld, positionLocal, positionView, positionWorld, pow, smoothstep, time, uv, vec3 } from 'three/tsl';
+import { abs, clamp, color, dot, float, mix, mx_fractal_noise_float, mx_noise_float, normalView, normalWorld, positionLocal, positionView, positionWorld, pow, smoothstep, time, uniform, uv, vec3, vec2, bool, interleavedGradientNoise, screenCoordinate, screenUV } from 'three/tsl';
 
 /**
  * Shared stylized materials (hand-painted hero-shooter look): clean saturated colours,
  * soft gradients, bold readable shapes. Used by the level and by element effects so they match.
  */
 
+/**
+ * How close to the camera effects start fading, as a factor of the first-person distances.
+ * First person = 1 (your own blasts never white out the screen). Third person shrinks it, because the
+ * camera sits a few metres behind your hero and your own effects around the body must stay visible.
+ */
+export const nearScale = uniform(1);
+/** smoothstep(a, b) on view depth, with a and b scaled by the view mode's nearScale. */
+export const nearAt = (a: number, b: number) => smoothstep(nearScale.mul(a), nearScale.mul(b), positionView.z.negate());
+/**
+ * Third person: solid scenery (rocks, ruins, trees) that comes right up to the camera, or that stands between
+ * the camera and your hero, is dithered away so the view is never a wall and you always see your hero.
+ * The game sets these every frame (on = 0 in first person: nothing changes there).
+ */
+export const occluder = {
+  on: uniform(0),
+  /** Hero's chest on screen (0..1, top-left origin), its view depth, the hole radius (screen heights) and aspect. */
+  center: uniform(new THREE.Vector2(0.5, 0.55)),
+  depth: uniform(4),
+  radius: uniform(0.12),
+  aspect: uniform(16 / 9),
+};
+/** Apply the third-person see-through dither to a scenery material (shadows are not affected). */
+export function seeThrough<M extends THREE.NodeMaterial>(m: M): M {
+  const depth = positionView.z.negate();
+  const near = smoothstep(0.3, 1.5, depth);
+  const d = screenUV.sub(occluder.center).mul(vec2(occluder.aspect, 1)).length();
+  const hole = smoothstep(occluder.radius, occluder.radius.mul(0.55), d).mul(smoothstep(occluder.depth.sub(0.4), occluder.depth.sub(1.2), depth));
+  const keep = near.mul(float(1).sub(hole.mul(0.8)));
+  m.maskNode = interleavedGradientNoise(screenCoordinate.xy).lessThan(mix(float(1.01), keep, occluder.on));
+  m.maskShadowNode = bool(true);
+  return m;
+}
+
 /** Fades effects that are right in front of the camera, so your own blasts never white out the screen. */
-export const nearFade = smoothstep(0.7, 3.2, positionView.z.negate());
+export const nearFade = nearAt(0.7, 3.2);
 
 const viewFresnel = (p = 2.5) => pow(float(1).sub(abs(dot(normalView, positionView.normalize().negate()))), p);
 

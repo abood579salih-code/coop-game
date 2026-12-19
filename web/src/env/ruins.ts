@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { seeThrough } from '../game/materials';
 import { attribute, clamp, color, mix, mx_fractal_noise_float, mx_noise_float, normalWorld, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ISLANDS, PILLARS } from '../game/level';
@@ -22,7 +23,7 @@ function marbleMaterial(): THREE.MeshStandardNodeMaterial {
   const moss = smoothstep(0.75, 0.95, ny.add(mx_noise_float(wp.mul(0.9)).mul(0.45)).sub(0.1)).add(smoothstep(0.75, 0.55, ao.add(n.mul(0.15))).mul(0.8));
   c = mix(c, grassColor(wp).mul(0.85), clamp(moss, 0.0, 1.0).mul(0.85));
   m.colorNode = c.mul(ao.mul(0.35).add(0.65));
-  return m;
+  return seeThrough(m);
 }
 
 function fluted(h: number, r0: number, r1: number): THREE.BufferGeometry {

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, clamp, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BRIDGES, ISLANDS, POOLS, gateSpot, regionAt } from '../game/level';
+import { seeThrough } from '../game/materials';
 import { FALLS, X0, X1, Z0, Z1, allOpen, nearArch, beachSide, grassColor, heightAt, rockGeometry, stoneColor, strataColor } from './shared';
 
 /** Rock material: 'strata' = sandstone banded like the cliffs, 'stone' = cool weathered boulder. Moss on top faces. */
@@ -13,7 +14,7 @@ export function rockMaterial(kind: 'strata' | 'stone', moss = 0.8): THREE.MeshSt
   const mossAmt = smoothstep(0.62, 0.8, ny.add(n.mul(0.22))).mul(moss);
   const c = mix(base, grassColor(wp).mul(0.92), mossAmt);
   m.colorNode = clamp(c.mul(attribute('ao', 'float')), 0.0, 1.6);
-  return m;
+  return seeThrough(m);
 }
 
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpE = new THREE.Euler();

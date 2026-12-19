@@ -1,3 +1,4 @@
+import { nearAt } from '../materials';
 import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, clamp, cos, dot, float, max, mix, mx_noise_float, normalLocal, normalView, normalWorld,
@@ -33,7 +34,7 @@ const _up = new THREE.Vector3(0, 1, 0), _z = new THREE.Vector3(0, 0, 1);
 
 const fres = (p: number) => pow(float(1).sub(abs(dot(normalView, positionView.normalize().negate()))), p);
 /** Fade by view depth: water close to the camera thins out so it never covers the screen. */
-const near = (a: number, b: number) => smoothstep(a, b, positionView.z.negate());
+const near = nearAt;
 const LIGHT = vec3(0.35, 0.85, 0.4).normalize();
 
 /** Glossy stylized water colour. `foam` 0..1 whitens. Returns colour and the fresnel term. */

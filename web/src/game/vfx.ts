@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { settings } from '../settings';
 import { float, interleavedGradientNoise, positionView, screenCoordinate, smoothstep, uniform, vec3 } from 'three/tsl';
 import { El, INFO } from './elements';
-import { electricMaterial, flameMaterial, nearFade, puffMaterial, stoneMaterial, waterMaterial, windMaterial } from './materials';
+import { electricMaterial, flameMaterial, nearAt, nearFade, puffMaterial, stoneMaterial, waterMaterial, windMaterial } from './materials';
 
 /**
  * Pooled visual effects: projectiles, bursts, bolts, spires, sparks and floating numbers.
@@ -249,7 +249,7 @@ export class Vfx {
     this.foam = new Particles(scene, new THREE.IcosahedronGeometry(1, 1), puffMaterial(0xf4fbff, 0.45), 200);
     const rockMat = stoneMaterial(0x7d6247, 0xc9a77c);
     // flying rock chunks dissolve (dithered) right in front of the camera instead of covering the screen
-    rockMat.maskNode = interleavedGradientNoise(screenCoordinate.xy).lessThan(smoothstep(0.9, 2.2, positionView.z.negate()));
+    rockMat.maskNode = interleavedGradientNoise(screenCoordinate.xy).lessThan(nearAt(0.9, 2.2));
     this.rocks = new Particles(scene, rockGeo, rockMat, 400, 'spin', true);
     this.dust = new Particles(scene, new THREE.IcosahedronGeometry(1, 2), puffMaterial(0xd9c29a, 0.38), 300);
     this.smoke = new Particles(scene, new THREE.IcosahedronGeometry(1, 2), puffMaterial(0x4d4643, 0.5), 260);

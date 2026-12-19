@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { seeThrough } from '../game/materials';
 import { attribute, clamp, color, cos, mix, mx_noise_float, normalViewGeometry, positionLocal, positionWorld, sin, smoothstep, time, varying, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ISLANDS, POOLS, groundAt, noise2, regionAt } from '../game/level';
@@ -110,14 +111,14 @@ function leafMaterial(dark: number, light: number, sun: number): THREE.MeshStand
   const sw = attribute('sw', 'float');
   const ph = positionLocal.x.mul(0.21).add(positionLocal.z.mul(0.17));
   m.positionNode = positionLocal.add(vec3(sin(time.mul(1.25).add(ph)), sin(time.mul(1.9).add(ph.mul(1.7))).mul(0.3), cos(time.mul(1.05).add(ph))).mul(sw.mul(0.09)));
-  return m;
+  return seeThrough(m);
 }
 
 function barkMaterial(): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 });
   const streak = mx_noise_float(vec3(positionWorld.x.mul(6), positionWorld.y.mul(0.8), positionWorld.z.mul(6))).mul(0.5).add(0.5);
   m.colorNode = mix(color(0x5a3a2a), color(0x8f6446), streak).mul(attribute('ao', 'float'));
-  return m;
+  return seeThrough(m);
 }
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), E = new THREE.Euler();
