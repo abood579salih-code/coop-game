@@ -3,6 +3,7 @@ import { vec3 } from 'three/tsl';
 import type { AvatarState } from './net';
 import { El, INFO } from './game/elements';
 import { ISLANDS, PADS, islandAt, pushOutOfPillars } from './game/level';
+import { attachHero, type HeroRig } from './game/heroes';
 
 /** Stand-in hero: rounded body, element-coloured cloak band and a glowing orb at the hand. */
 export function makeAvatar(el: El): THREE.Group {
@@ -24,7 +25,27 @@ export function makeAvatar(el: El): THREE.Group {
   orb.name = 'orb';
   for (const m of [body, band, head, hair]) m.castShadow = true;
   g.add(body, band, head, hair, orb);
+  void attachHero(g, el, [body, band, head, hair]).then((rig) => { if (rig) g.userData.rig = rig; });
   return g;
+}
+
+const handPos = new THREE.Vector3();
+/** Animate a hero and keep its element orb in its right hand. */
+export function animateAvatar(g: THREE.Group, dt: number, speed: number, grounded: boolean, down: boolean): void {
+  const rig = g.userData.rig as HeroRig | undefined;
+  if (!rig) { g.rotation.z = down ? Math.PI / 2 : 0; return; }
+  g.rotation.z = 0;
+  rig.update(dt, speed, grounded, down);
+  const orb = g.getObjectByName('orb');
+  if (orb && rig.hand) {
+    g.updateMatrixWorld();
+    rig.hand.getWorldPosition(handPos);
+    orb.position.copy(g.worldToLocal(handPos));
+    orb.position.z -= 0.08;
+  }
+}
+
+export function castAvatar(g: THREE.Group): void { (g.userData.rig as HeroRig | undefined)?.cast();
 }
 
 const keys = new Set<string>();
@@ -43,7 +64,7 @@ export class LocalPlayer {
   down = false;
   dashCd = 0;
   dashT = 0;
-  private grounded = true;
+  grounded = true;
   private airJumps = 1;
   private jumpHeld = false;
   private dashDir = new THREE.Vector3();
@@ -126,8 +147,7 @@ export class LocalPlayer {
 
     this.avatar.position.copy(this.pos);
     this.avatar.rotation.y = this.camYaw;
-    this.avatar.rotation.z = this.down ? Math.PI / 2 : 0;
-    if (this.down) this.avatar.position.y += 0.3;
+    if (this.down && !this.avatar.userData.rig) this.avatar.position.y += 0.3;
 
     // Over-the-shoulder camera, smoothed; pulls in if close to a pillar would hide you (cheap: fixed).
     const dist = 5.2, shoulder = 0.85;
@@ -158,10 +178,9 @@ export class LocalPlayer {
 export function smoothRemote(obj: THREE.Object3D, s: AvatarState, dt: number): void {
   const k = Math.min(1, dt * 12);
   obj.position.x += (s.p[0] - obj.position.x) * k;
-  obj.position.y += (s.p[1] + (s.anim === 2 ? 0.3 : 0) - obj.position.y) * k;
+  obj.position.y += (s.p[1] + (s.anim === 2 && !obj.userData.rig ? 0.3 : 0) - obj.position.y) * k;
   obj.position.z += (s.p[2] - obj.position.z) * k;
   let d = s.yaw - obj.rotation.y;
   d = Math.atan2(Math.sin(d), Math.cos(d));
   obj.rotation.y += d * k;
-  obj.rotation.z = s.anim === 2 ? Math.PI / 2 : 0;
 }

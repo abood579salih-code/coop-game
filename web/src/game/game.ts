@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import type { Net, RemotePeer } from '../net';
-import { LocalPlayer, isDown, makeAvatar, smoothRemote } from '../player';
+import { LocalPlayer, animateAvatar, castAvatar, isDown, makeAvatar, smoothRemote } from '../player';
 import type { World } from '../world';
 import { Combat, type Fx } from './combat';
 import { El, INFO, REACTION_COLOR, REACTION_NAME, Rx } from './elements';
@@ -41,7 +41,9 @@ export class Game {
   run: RunState = { id: 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: 0 };
   private wasHost = false;
   private myId = '';
-  private remotes = new Map<string, { obj: THREE.Group; label: HTMLDivElement; el: number }>();
+  private remotes = new Map<string, { obj: THREE.Group; label: HTMLDivElement; el: number; last: THREE.Vector3; speed: number }>();
+  private lastTechCd = 0;
+  private lastUlt = 0;
   private pendingHits: number[] = [];
   private snapAcc = 0;
   private runAcc = 0;
@@ -145,7 +147,11 @@ export class Game {
     rx.onMessage((d) => { if (!net.isHost()) d.forEach((e) => this.showReaction(e)); });
     waves.onMessage((d) => { for (let i = 0; i + 4 < d.length; i += 5) this.view.addWave(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4]); });
     hurt.onMessage((d) => this.hurtMe(d[0], d[1], d[2], d[3]));
-    fx.onMessage((d) => this.combat.showRemote(d));
+    fx.onMessage((d, { peerId }) => {
+      this.combat.showRemote(d);
+      const r = this.remotes.get(peerId);
+      if (r && (d.k === 'x' || d.k === 's')) castAvatar(r.obj);
+    });
     heal.onMessage((d) => this.healAt(d[0], d[1], d[2], d[3]));
     revive.onMessage(() => this.reviveMe());
     void r.getSelf().then((s) => { this.myId = s.peerId; });
@@ -458,6 +464,9 @@ export class Game {
     const aim = { hx: p.x + cy * 0.42 - sy * 0.35, hy: p.y + 1.15, hz: p.z - sy * 0.42 - cy * 0.35, ax: o.x + d.x * t, ay: o.y + d.y * t, az: o.z + d.z * t, px: p.x, py: p.y, pz: p.z };
     const canAct = locked && !this.player.down && this.run.phase !== 'victory';
     this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), aim);
+    if (this.combat.techCd > this.lastTechCd + 0.5 || (this.lastUlt >= 1 && this.combat.ult < 1)) castAvatar(this.player.avatar);
+    this.lastTechCd = this.combat.techCd; this.lastUlt = this.combat.ult;
+    animateAvatar(this.player.avatar, dt, Math.hypot(this.player.vel.x, this.player.vel.z), this.player.grounded, this.player.down);
     if (this.pendingHits.length) { this.send.hits(this.pendingHits); this.pendingHits = []; }
 
     // Remote heroes, revive by holding E.
@@ -470,12 +479,16 @@ export class Game {
         const label = document.createElement('div');
         label.className = 'label';
         document.getElementById('ui')!.append(label);
-        r = { obj: makeAvatar(el as El), label, el };
+        r = { obj: makeAvatar(el as El), label, el, last: new THREE.Vector3(), speed: 0 };
         this.scene.add(r.obj);
         this.remotes.set(id, r);
       }
       if (peer.state) {
         smoothRemote(r.obj, peer.state, dt);
+        const sp = dt > 0 ? Math.hypot(r.obj.position.x - r.last.x, r.obj.position.z - r.last.z) / dt : 0;
+        r.speed += (sp - r.speed) * Math.min(1, dt * 8);
+        r.last.copy(r.obj.position);
+        animateAvatar(r.obj, dt, r.speed, peer.state.anim !== 1, peer.state.anim === 2);
         if (peer.state.anim === 2 && !this.player.down && r.obj.position.distanceTo(p) < 2.6) reviving = id;
       }
       const down = peer.state?.anim === 2;

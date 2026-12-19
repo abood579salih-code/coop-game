@@ -21,7 +21,7 @@ export const INFO: Record<El, ElementInfo> = {
   [El.Fire]: {
     name: 'Fire', color: 0xff6a2a, glow: [4.0, 1.3, 0.35],
     blurb: 'Fast fireballs. Burns.',
-    basic: { name: 'Fire darts', rate: 8, dmg: 9, speed: 48, radius: 0.18, splash: 0, pierce: false, hitscan: false },
+    basic: { name: 'Fire darts', rate: 8, dmg: 9, speed: 48, radius: 0.26, splash: 0, pierce: false, hitscan: false },
     tech: { name: 'Flare Burst', cd: 6, dmg: 40, radius: 8, desc: 'Blast a cone of flame ahead of you.' },
     ult: { name: 'Meteor', dmg: 200, radius: 9 },
   },

@@ -3,6 +3,7 @@ import { pass } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { buildWorld } from './world';
 import { Game } from './game/game';
+import { preloadHeroes } from './game/heroes';
 import { El, ELEMENTS, INFO } from './game/elements';
 import { describeMismatch, Net, roomFromUrl } from './net';
 import { Perf, button, toast } from './perf';
@@ -38,6 +39,7 @@ async function main(): Promise<void> {
   addEventListener('resize', resize);
 
   const world = buildWorld(scene);
+  preloadHeroes();
 
   const pipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
