@@ -78,7 +78,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 |---|---|---|
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
-| `gpt/030-character-design-meshy-refs` (TODO, do next) | 030 · Design + Meshy reference images for all non-crew characters (guards, villains, NPCs); person uploads to Meshy | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |
+| `gpt/030-character-design-meshy-refs` (DONE, PR #61) | 030 · Ten P0 packs and contact sheet ready. P1–P3 deferred in done note. | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |
 | `gpt/002-big-guy-model` | 002 · Big Guy suit | DONE (PR #32) |
 | 2026-12-16 | Make level 1 guards and stealth readable | World-space vision cones, suspicion meter, GuardEyes wiring, first catch = alarm 1, chase speed 7.2, crouch noise | `game/ai/`, guard data in level_01.json, `game/tests/test_guard_tells.gd` | PR open |
 | 2026-12-16 | Craft CAPERS visual identity and big moments | Van arrival plays in the real street: authored anchors (`anchors.json`), CineStage uses them before any search/isolated stage, keep-clear volumes for the props thread (`docs/CINE_KEEP_CLEAR.md`), in-level test asserts anchor path + no clipping vs collision and decor | `game/cinematics/moments_cine/`, `docs/CINE_KEEP_CLEAR.md` | done, not committed |
@@ -96,3 +96,4 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 Main branch: `claude/project-thread-ruot4w`.- 2026-12-18 | Build a standalone Windows CAPERS game | export preset, tools/export_windows.sh, docs/RELEASE.md, CI release | game/export_presets.cfg, tools/export_windows.sh, .github/workflows/windows-build.yml | done (release latest-playtest)
 Main branch: `claude/project-thread-ruot4w`.
 | 2026-12-16 | Craft CAPERS visual identity and big moments | Other four cinematics play in the real level_01: anchors for vault_reveal (door 52,6,7), collapse (atrium 43.5,0,7.8), escape (front door 67.45,0,46.5), flexible highfive_fusion (frame from the two players, orbit fitted by shape queries, tight-lens fallback); stand-in door/van, hide_nodes/groups restored; batch-decor clumps in the checker; in-level test covers all five (HUD, time scale after skip/free, collision+decor every 0.1 s) | `game/cinematics/moments_cine/`, `docs/CINE_KEEP_CLEAR.md` | done, not committed |
+Main branch: `claude/project-thread-ruot4w`.
