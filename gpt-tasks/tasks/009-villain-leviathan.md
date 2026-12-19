@@ -1,5 +1,6 @@
 Status: TODO
 Blocked by 030 (design refs first): use the Meshy GLB from the person if it exists; see 030 Follow-up.
+Status: DONE (PR #49)
 
 # 009: Villain model: Leviathan (Gerald)
 
