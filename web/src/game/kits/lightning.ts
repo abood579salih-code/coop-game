@@ -1,8 +1,7 @@
 import * as THREE from 'three/webgpu';
 import type { Aim, Combat, Input, Target } from '../combat';
-import { El, INFO } from '../elements';
 import type { Kit } from './kit';
-import { Bolts, type Cloud, makeCloud, makeField, RodArt, type RodMesh } from './lightning-fx';
+import { type Cloud, LightningFx, makeCloud, makeField, RodArt, type RodMesh } from './lightning-fx';
 
 /**
  * LIGHTNING, "The Live Wire": precision, chains, tempo. Plant rods, blink between them, chain everything wet.
@@ -33,6 +32,7 @@ const SKY_TIME = 4;
 const CLOUD_H = 14;
 const HEAD = 1.8;
 const WIRE = 1.15;
+const ROD_DISC = 1.35;
 const COS30 = Math.cos(Math.PI / 6);
 
 interface Rod { id: number; owner: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; flying: boolean; t: number; live: boolean; art: RodMesh; humT: number }
@@ -40,14 +40,15 @@ interface RemoteTether { ax: number; ay: number; az: number; bx: number; by: num
 
 export function lightningKit(c: Combat, remote: boolean): Kit {
   const scene = c.scene;
-  const bolts = new Bolts(scene);
+  const fx = new LightningFx(scene, (x, z) => c.groundY(x, z));
+  const spark = (x: number, y: number, z: number, n: number, sp = 6, s = 0.07) => fx.sparks(x, y, z, n, sp, s);
+  const bolts = fx.bolts;
   const art = new RodArt();
   const rodMeshes: RodMesh[] = [];
   for (let i = 0; i < ROD_POOL; i++) rodMeshes.push(art.make(scene));
   const rods: Rod[] = [];
   const clouds: Cloud[] = [makeCloud(scene), makeCloud(scene)];
   const fields = [makeField(scene), makeField(scene)];
-  const glow = INFO[El.Lightning].glow;
   const me = 1 + Math.floor(Math.random() * 9998);
   const v = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -58,52 +59,76 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
 
   // ------------------------------------------------------------ shared visuals
 
-  const spark = (x: number, y: number, z: number, n: number, sp = 6, s = 0.07) => c.vfx.sparksAt(x, y, z, El.Lightning, n, sp, s);
-  const scorch = (x: number, y: number, z: number, n = 2) => {
-    for (let i = 0; i < n; i++) c.vfx.smoke.add(x + (Math.random() - 0.5) * 0.4, y + 0.1, z + (Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.6, 0.8 + Math.random(), (Math.random() - 0.5) * 0.6, 0.7, 0.16 + Math.random() * 0.12, -0.4, 1.6, 2.2);
+  /** Ground-level hit: shock ring, Lichtenberg scorch, a few arcs licking out. */
+  const groundHit = (x: number, gy: number, z: number, r: number) => {
+    fx.ring(x, gy, z, r * 1.3, 0.35);
+    fx.scorch(x, gy, z, r * 0.9);
+    for (let i = 0; i < 3; i++) {
+      const a = Math.random() * Math.PI * 2, d = r * (0.8 + Math.random() * 0.6);
+      const ex = x + Math.cos(a) * d, ez = z + Math.sin(a) * d, ey = c.groundY(ex, ez);
+      bolts.fork(x, gy + 0.08, z, ex, (ey > -50 ? ey : gy) + 0.05, ez, { w: 0.03, branch: 0, jag: 0.3, levels: 3, life: 0.08, after: 0.12 });
+    }
   };
 
   /** Arc visuals from flat pairs [ax ay az bx by bz]*: first pair = the main bolt from the hand, the rest chains. */
   const arcFx = (d: number[], from = 0, hand = true) => {
     for (let i = from; i + 5 < d.length; i += 6) {
       const main = hand && i === from;
-      bolts.fork(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4], d[i + 5], main ? { w: 0.075, branch: 2, jag: 0.14 } : { w: 0.05, branch: 1, jag: 0.18, life: 0.08 });
+      const ax = d[i], ay = d[i + 1], az = d[i + 2], bx = d[i + 3], by = d[i + 4], bz = d[i + 5];
       if (main) {
-        c.vfx.burst(d[i], d[i + 1], d[i + 2], 0.75, glow, 0.12);
-        spark(d[i], d[i + 1], d[i + 2], 4, 3, 0.05);
-      } else spark(d[i], d[i + 1], d[i + 2], 3, 4, 0.05);
-      spark(d[i + 3], d[i + 4], d[i + 5], main ? 9 : 6, 7);
-      c.vfx.burst(d[i + 3], d[i + 4], d[i + 5], main ? 0.9 : 0.6, glow, 0.14);
-      const gy = c.groundY(d[i + 3], d[i + 5]);
-      if (d[i + 4] - gy < 0.7) scorch(d[i + 3], gy, d[i + 5], main ? 3 : 1);
+        // the arc: a hot main strand plus a thinner companion that strikes a beat later
+        bolts.fork(ax, ay, az, bx, by, bz, { w: 0.16, branch: 2, jag: 0.12, life: 0.14, after: 0.2, restrike: 0.045 });
+        bolts.fork(ax, ay, az, bx, by, bz, { w: 0.05, branch: 1, jag: 0.2, life: 0.09, after: 0.12, restrike: 0.04, inten: 0.8 });
+        fx.flash(ax, ay, az, 0.22, 0.1, 0.7);
+      } else {
+        bolts.fork(ax, ay, az, bx, by, bz, { w: 0.08, branch: 1, jag: 0.16, life: 0.12, after: 0.16, restrike: 0.05 });
+        spark(ax, ay, az, 3, 4, 0.05);
+      }
+      fx.flash(bx, by, bz, main ? 0.95 : 0.7, 0.16);
+      spark(bx, by, bz, main ? 10 : 6, 7, 0.06);
+      const gy = c.groundY(bx, bz);
+      if (gy > -50 && by - gy < 0.7) groundHit(bx, gy, bz, main ? 0.8 : 0.55);
     }
   };
 
   const blinkFx = (sx: number, sy: number, sz: number, ex: number, ey: number, ez: number) => {
-    bolts.fork(sx, sy + 1, sz, ex, ey + 1, ez, { w: 0.15, branch: 2, jag: 0.1, life: 0.08, after: 0.3 });
-    bolts.fork(sx, sy + 0.4, sz, ex, ey + 1.5, ez, { w: 0.06, branch: 1, jag: 0.22, life: 0.06, after: 0.2 });
+    // a lightning streak start -> end: one thick bolt, two thin strands, a long afterimage
+    bolts.fork(sx, sy + 1, sz, ex, ey + 1, ez, { w: 0.24, branch: 2, jag: 0.08, life: 0.14, after: 0.5, restrike: 0.045 });
+    bolts.fork(sx, sy + 0.5, sz, ex, ey + 1.4, ez, { w: 0.05, branch: 1, jag: 0.2, life: 0.08, after: 0.25, inten: 0.8 });
+    bolts.fork(sx, sy + 1.5, sz, ex, ey + 0.5, ez, { w: 0.04, branch: 0, jag: 0.24, life: 0.06, after: 0.2, inten: 0.7 });
+    let i = 0;
     for (const [x, y, z] of [[sx, sy, sz], [ex, ey, ez]]) {
-      c.vfx.burst(x, y + 1, z, 1.7, glow, 0.22);
-      c.vfx.burst(x, y + 0.12, z, 2.2, glow, 0.3, true);
+      fx.flash(x, y + 1, z, 1.5, 0.2);
+      fx.ring(x, y, z, 2.3, 0.4);
       spark(x, y + 1, z, 12, 7);
-      for (let i = 0; i < 3; i++) { const a = Math.random() * Math.PI * 2; bolts.fork(x, y + 0.1, z, x + Math.cos(a) * 1.6, c.groundY(x + Math.cos(a) * 1.6, z + Math.sin(a) * 1.6) + 0.05, z + Math.sin(a) * 1.6, { w: 0.035, branch: 0, jag: 0.25, levels: 3 }); }
+      fx.crawl(x, z, i === 0 ? 4 : 6, 2.4);
+      for (let k = 0; k < 3; k++) {
+        const a = Math.random() * Math.PI * 2;
+        bolts.fork(x, y + 1, z, x + Math.cos(a) * 1.5, c.groundY(x + Math.cos(a) * 1.5, z + Math.sin(a) * 1.5) + 0.05, z + Math.sin(a) * 1.5, { w: 0.035, branch: 0, jag: 0.25, levels: 3, life: 0.08, after: 0.12 });
+      }
+      i++;
     }
-    scorch(sx, sy, sz, 3);
+    fx.scorch(sx, sy, sz, 1.4);
   };
 
   const dropFx = (x: number, y: number, z: number, r: number) => {
-    c.vfx.burst(x, y + 0.8, z, r * 0.55, glow, 0.25);
-    c.vfx.burst(x, y + 0.12, z, r * 1.05, glow, 0.45, true);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2 + Math.random() * 0.3, d = r * (0.75 + Math.random() * 0.3);
-      const ex = x + Math.cos(a) * d, ez = z + Math.sin(a) * d, gy = c.groundY(ex, ez);
-      bolts.fork(x, y + 0.15, z, ex, (gy > -50 ? gy : y) + 0.08, ez, { w: 0.05, branch: 1, jag: 0.2, life: 0.1, after: 0.2, levels: 4 });
-      if (i % 2 === 0) spark(ex, y + 0.2, ez, 4, 5);
+    // three bolts come down out of nowhere onto the slam point, the ground shatters into a ring of arcs
+    for (let i = 0; i < 3; i++) {
+      const a = Math.random() * Math.PI * 2;
+      bolts.fork(x + Math.cos(a) * 2.5, y + 8, z + Math.sin(a) * 2.5, x, y + 0.1, z, { w: 0.14, branch: 2, jag: 0.1, life: 0.12, after: 0.3, restrike: 0.045 });
     }
-    for (let i = 0; i < 3; i++) bolts.fork(x + (Math.random() - 0.5) * 3, y + 7, z + (Math.random() - 0.5) * 3, x, y + 0.2, z, { w: 0.11, branch: 2, jag: 0.12, life: 0.1, after: 0.25 });
-    for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2; c.vfx.dust.add(x, y + 0.2, z, Math.cos(a) * r * 1.4, 0.6, Math.sin(a) * r * 1.4, 0.7, 0.5, -0.2, 3, 1.6); }
-    spark(x, y + 0.5, z, 26, 11);
-    scorch(x, y, z, 5);
+    fx.flash(x, y + 0.6, z, 2.2, 0.22);
+    fx.ring(x, y, z, r * 1.05, 0.5);
+    fx.ring(x, y, z, r * 0.6, 0.3, 0.7);
+    fx.scorch(x, y, z, r * 0.55, 7);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + Math.random() * 0.3, d = r * (0.75 + Math.random() * 0.3);
+      const ex = x + Math.cos(a) * d, ez = z + Math.sin(a) * d, gy = c.groundY(ex, ez);
+      bolts.fork(x, y + 0.15, z, ex, (gy > -50 ? gy : y) + 0.08, ez, { w: 0.045, branch: 1, jag: 0.2, life: 0.12, after: 0.2, levels: 4 });
+    }
+    fx.crawl(x, z, 10, r * 0.9);
+    for (let i = 0; i < 5; i++) { const a = Math.random() * Math.PI * 2; c.vfx.dust.add(x + Math.cos(a) * r * 0.5, y + 0.1, z + Math.sin(a) * r * 0.5, Math.cos(a) * r * 0.8, 0.3, Math.sin(a) * r * 0.8, 0.5, 0.3, -0.2, 3, 1.4); }
+    spark(x, y + 0.5, z, 22, 10);
   };
 
   // ------------------------------------------------------------ storm cloud (Skyfall)
@@ -120,18 +145,20 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     for (const cl of clouds) {
       if (cl.t >= cl.dur) continue;
       cl.t += dt;
-      const k = Math.min(1, cl.t / 0.6), out = cl.t > cl.dur - 0.7 ? Math.max(0, (cl.dur - cl.t) / 0.7) : 1;
+      const k = Math.min(1, cl.t / 0.7), out = cl.t > cl.dur - 0.8 ? Math.max(0, (cl.dur - cl.t) / 0.8) : 1;
       const e = (1 - (1 - k) ** 3) * out;
-      cl.g.position.set(cl.x, cl.y + CLOUD_H + (1 - e) * 2, cl.z);
-      cl.g.scale.set(cl.r * (0.4 + 0.75 * e), cl.r * (0.3 + 0.7 * e), cl.r * (0.4 + 0.75 * e));
-      cl.g.rotation.y += dt * 0.25;
+      // the cloud boils in from a tight knot and spreads; it drifts apart as it fades
+      (cl.center.value as THREE.Vector3).set(cl.x, cl.y + CLOUD_H + (1 - e) * 2.5, cl.z);
+      cl.scale.value = cl.r * (0.45 + 0.6 * e + (1 - out) * 0.25);
+      cl.alpha.value = Math.min(1, k * 1.4) * out;
       cl.ring.scale.setScalar(cl.r * (0.85 + 0.15 * e));
-      cl.flash.value = Math.max(0, (cl.flash.value as number) - dt * 4);
-      // idle sheet lightning inside the cloud
-      if (Math.random() < dt * 5 * e) {
-        const a = Math.random() * Math.PI * 2, d = cl.r * (0.3 + Math.random() * 0.6), cy = cl.y + CLOUD_H - 0.5;
-        bolts.fork(cl.x + Math.cos(a) * d, cy, cl.z + Math.sin(a) * d, cl.x + Math.cos(a + 0.9) * d, cy - 0.4, cl.z + Math.sin(a + 0.9) * d, { w: 0.05, branch: 1, jag: 0.25, life: 0.06, after: 0.1 });
-        cl.flash.value = Math.max(cl.flash.value as number, 0.35);
+      cl.flash.value = Math.max(0, (cl.flash.value as number) - dt * 3.5);
+      // sheet lightning inside the cloud
+      if (Math.random() < dt * 6 * e) {
+        const a = Math.random() * Math.PI * 2, d = cl.r * (0.2 + Math.random() * 0.6), cy = cl.y + CLOUD_H - 0.6;
+        const px = cl.x + Math.cos(a) * d, pz = cl.z + Math.sin(a) * d;
+        bolts.fork(px, cy, pz, cl.x + Math.cos(a + 0.8) * d * 1.1, cy - 0.6, cl.z + Math.sin(a + 0.8) * d * 1.1, { w: 0.07, branch: 2, jag: 0.2, life: 0.08, after: 0.12 });
+        if ((cl.flash.value as number) < 0.5) { cl.flash.value = 0.55; (cl.flashPos.value as THREE.Vector3).set(px, cy, pz); }
       }
       if (cl.t >= cl.dur) { cl.g.visible = false; cl.ring.visible = false; }
     }
@@ -140,21 +167,23 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
   /** One Skyfall bolt at (x, gy, z) plus its chains (flat pairs). */
   const strikeFx = (x: number, gy: number, z: number, chains: number[], from: number) => {
     const cl = cloudAt(x, z);
-    const top = (cl ? cl.y : gy) + CLOUD_H - 0.6;
-    const tx = x + (Math.random() - 0.5) * 3, tz = z + (Math.random() - 0.5) * 3;
-    bolts.fork(tx, top, tz, x, gy, z, { w: 0.3, branch: 3, jag: 0.1, life: 0.12, after: 0.35 });
-    bolts.fork(tx + 0.4, top, tz - 0.3, x + 0.2, gy, z, { w: 0.1, branch: 1, jag: 0.14, life: 0.08, after: 0.2 });
+    const top = (cl ? cl.y : gy) + CLOUD_H - 1;
+    const tx = x + (Math.random() - 0.5) * 4, tz = z + (Math.random() - 0.5) * 4;
+    bolts.fork(tx, top, tz, x, gy, z, { w: 0.34, branch: 3, jag: 0.1, life: 0.16, after: 0.45, restrike: 0.05, levels: 6 });
+    bolts.fork(tx + 0.5, top, tz - 0.4, x + 0.15, gy, z, { w: 0.08, branch: 2, jag: 0.15, life: 0.1, after: 0.25, levels: 5, inten: 0.8 });
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + Math.random() * 0.6, d = 2.2 + Math.random() * 2.2;
+      const a = (i / 6) * Math.PI * 2 + Math.random() * 0.6, d = 2 + Math.random() * 2.4;
       const ex = x + Math.cos(a) * d, ez = z + Math.sin(a) * d, ey = c.groundY(ex, ez);
-      bolts.fork(x, gy + 0.1, z, ex, (ey > -50 ? ey : gy) + 0.06, ez, { w: 0.055, branch: 1, jag: 0.22, life: 0.12, after: 0.25, levels: 3 });
+      bolts.fork(x, gy + 0.1, z, ex, (ey > -50 ? ey : gy) + 0.06, ez, { w: 0.05, branch: 1, jag: 0.22, life: 0.12, after: 0.22, levels: 3 });
     }
-    c.vfx.burst(x, gy + 1.3, z, 3.4, glow, 0.22);
-    c.vfx.burst(x, gy + 0.12, z, 4.6, glow, 0.4, true);
-    spark(x, gy + 0.4, z, 22, 10, 0.08);
-    scorch(x, gy, z, 5);
+    fx.flash(x, gy + 0.9, z, 2.8, 0.24);
+    fx.ring(x, gy, z, 4.6, 0.55);
+    fx.scorch(x, gy, z, 2.2, 7);
+    fx.crawl(x, z, 6, 3.5);
+    spark(x, gy + 0.4, z, 20, 10, 0.08);
+    for (let i = 0; i < 3; i++) c.vfx.smoke.add(x + (Math.random() - 0.5) * 0.6, gy + 0.2, z + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 0.9 + Math.random(), (Math.random() - 0.5) * 0.6, 0.8, 0.25 + Math.random() * 0.15, -0.4, 1.6, 2.2);
     arcFx(chains, from, false);
-    if (cl) cl.flash.value = 1;
+    if (cl) { cl.flash.value = 1.3; (cl.flashPos.value as THREE.Vector3).set(tx, top, tz); }
     c.vfx.shake = Math.max(c.vfx.shake, remote ? 0.08 : 0.22);
   };
 
@@ -171,8 +200,8 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     return r;
   };
   const hideRod = (r: Rod) => { r.live = false; r.art.g.visible = false; r.art.disc.visible = false; };
-  const removeRod = (r: Rod, fx: boolean) => {
-    if (fx && !r.flying) { spark(r.x, headOf(r), r.z, 8, 4); c.vfx.burst(r.x, headOf(r), r.z, 0.8, glow, 0.15); }
+  const removeRod = (r: Rod, show: boolean) => {
+    if (show && !r.flying) { spark(r.x, headOf(r), r.z, 8, 4); fx.flash(r.x, headOf(r), r.z, 0.7, 0.14); }
     hideRod(r);
   };
   const landRod = (r: Rod, x: number, y: number, z: number, vx: number, vz: number) => {
@@ -184,10 +213,13 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     r.art.g.position.set(x, y, z);
     r.art.disc.visible = true;
     r.art.disc.position.set(x, y + 0.04, z);
-    r.art.disc.scale.setScalar(0.9);
-    c.vfx.burst(x, y + 1.2, z, 1.2, glow, 0.18);
-    c.vfx.burst(x, y + 0.1, z, 1.6, glow, 0.25, true);
-    for (let i = 0; i < 4; i++) { const a = Math.random() * Math.PI * 2; bolts.fork(x, y + HEAD, z, x + Math.cos(a) * 1.4, y + 0.05, z + Math.sin(a) * 1.4, { w: 0.035, branch: 0, jag: 0.25, levels: 3 }); }
+    r.art.disc.scale.setScalar(ROD_DISC);
+    // it hits the ground like a lightning strike: flash at the head, shock ring, arcs grounding out
+    fx.flash(x, y + HEAD, z, 1.0, 0.18);
+    fx.ring(x, y, z, 1.9, 0.4);
+    fx.scorch(x, y, z, 0.8, 8);
+    fx.crawl(x, z, 4, 1.6);
+    for (let i = 0; i < 4; i++) { const a = Math.random() * Math.PI * 2; bolts.fork(x, y + HEAD, z, x + Math.cos(a) * 1.4, y + 0.05, z + Math.sin(a) * 1.4, { w: 0.04, branch: 0, jag: 0.25, levels: 3, life: 0.08, after: 0.14 }); }
     for (let i = 0; i < 5; i++) { const a = Math.random() * Math.PI * 2; c.vfx.dust.add(x, y + 0.1, z, Math.cos(a) * 2, 0.6, Math.sin(a) * 2, 0.6, 0.3, -0.2, 3, 1.5); }
     spark(x, y + 0.3, z, 10, 5);
   };
@@ -224,16 +256,27 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
         continue;
       }
       if (r.t > ROD_LIFE + (targets ? 0 : 0.5)) { removeRod(r, true); continue; }
-      // the hum: little arcs crawl off the coil
+      // the halo spins and bobs; the hum: little arcs jump between the prongs, the coil and the halo
+      const hal = r.art.halo;
+      hal.rotation.y += dt * 2.4;
+      hal.position.y = 1.32 + Math.sin(r.t * 2.7) * 0.06;
+      hal.rotation.x = Math.sin(r.t * 1.9) * 0.12;
       r.humT -= dt;
       if (r.humT <= 0) {
-        r.humT = 0.08 + Math.random() * 0.25;
+        r.humT = 0.07 + Math.random() * 0.2;
         const a = Math.random() * Math.PI * 2, h = headOf(r);
-        bolts.fork(r.x, h - 0.2, r.z, r.x + Math.cos(a) * 0.55, h - 0.5 + Math.random() * 0.8, r.z + Math.sin(a) * 0.55, { w: 0.022, branch: 0, jag: 0.3, levels: 2, life: 0.05, after: 0.05 });
+        if (Math.random() < 0.6) {
+          // prong tip -> halo
+          const b = a + (Math.random() - 0.5) * 1.5;
+          bolts.fork(r.x + Math.cos(a) * 0.2, h + 0.15, r.z + Math.sin(a) * 0.2, r.x + Math.cos(b) * 0.3, r.y + hal.position.y, r.z + Math.sin(b) * 0.3, { w: 0.026, branch: 0, jag: 0.3, levels: 2, life: 0.06, after: 0.06 });
+        } else {
+          // a stray arc licking off into the air
+          bolts.fork(r.x, h + 0.05, r.z, r.x + Math.cos(a) * 0.7, h - 0.3 + Math.random() * 0.9, r.z + Math.sin(a) * 0.7, { w: 0.022, branch: 0, jag: 0.32, levels: 3, life: 0.05, after: 0.07 });
+        }
         if (Math.random() < 0.3) spark(r.x, h, r.z, 1, 2, 0.04);
       }
       const fade = r.t > ROD_LIFE - 1 ? 0.5 + 0.5 * Math.sin(r.t * 30) : 1;
-      r.art.disc.scale.setScalar(0.9 * fade + 0.05);
+      r.art.disc.scale.setScalar(ROD_DISC * (0.85 + 0.15 * fade));
     }
     for (let i = rods.length - 1; i >= 0; i--) if (!rods[i].live) rods.splice(i, 1);
   };
@@ -265,8 +308,12 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
         const a = group[i], b = group[j];
         if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 > ROD_PAIR * ROD_PAIR) continue;
-        bolts.line(a.x, a.y + WIRE, a.z, b.x, b.y + WIRE, b.z, 0.035, 0.035, 4);
-        if (Math.random() < 0.5) bolts.line(a.x, headOf(a) - 0.1, a.z, b.x, b.y + WIRE, b.z, 0.016, 0.07, 4);
+        // buzzing tripwire: a taut main strand, a looser one that sways, and a jumper from the halo
+        const key = (a.id ^ b.id) & 0xffff;
+        bolts.line(a.x, a.y + WIRE, a.z, b.x, b.y + WIRE, b.z, 0.05, 0.035, 5, key, 0.005);
+        bolts.line(a.x, a.y + WIRE, a.z, b.x, b.y + WIRE, b.z, 0.022, 0.08, 4, key + 1, 0.014, 0.7);
+        if (Math.random() < 0.35) bolts.line(a.x, headOf(a) - 0.4, a.z, b.x, b.y + WIRE, b.z, 0.016, 0.09, 4, key + 2, 0, 0.6);
+        if (Math.random() < dt * 4) { const k = Math.random(); spark(a.x + (b.x - a.x) * k, a.y + WIRE + (b.y - a.y) * k, a.z + (b.z - a.z) * k, 2, 3, 0.04); }
         if (mine && wireTick && targets) {
           for (const o of c.inLine(a.x, a.z, b.x, b.z, 1.0)) {
             if (Math.abs(o.y - (a.y + b.y) * 0.5) > 2.5) continue;
@@ -300,11 +347,22 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
 
   // ------------------------------------------------------------ remote tethers
   const remoteTethers = new Map<number, RemoteTether>();
-  const tetherFx = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, ramp: number) => {
-    bolts.line(ax, ay, az, bx, by, bz, 0.03 + 0.08 * ramp, 0.13 - ramp * 0.05, 4);
-    bolts.line(ax, ay, az, bx, by, bz, 0.015 + 0.02 * ramp, 0.2, 4);
-    if (ramp > 0.5) bolts.line(ax, ay, az, bx, by, bz, 0.02, 0.26, 3);
+  const tetherFx = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, ramp: number, key: number) => {
+    // a living arc: the main strand writhes like a snake and thickens as the current ramps;
+    // extra strands join at higher ramp; bright sparks crawl down it towards the target
+    const len = Math.hypot(bx - ax, by - ay, bz - az);
+    const lv = len > 8 ? 5 : 4;
+    bolts.line(ax, ay, az, bx, by, bz, 0.05 + 0.06 * ramp, 0.07, lv, key, 0.018, 1 + ramp * 0.3);
+    bolts.line(ax, ay, az, bx, by, bz, 0.022 + 0.012 * ramp, 0.13, lv, key + 1, 0.035, 0.7, ramp > 0.6 ? 1 : 0);
+    if (ramp > 0.45) bolts.line(ax, ay, az, bx, by, bz, 0.018, 0.17, lv - 1, key + 2, 0.05, 0.55);
+    const T = bolts.time;
+    for (let k = 0; k < 3; k++) {
+      const s = (T * (1.6 + ramp) + k / 3) % 1, s2 = Math.min(1, s + 0.05);
+      const wob = Math.sin(T * 13 + k * 2.1) * 0.02 * len * Math.sin(Math.PI * s);
+      bolts.line(ax + (bx - ax) * s + wob, ay + (by - ay) * s, az + (bz - az) * s - wob, ax + (bx - ax) * s2 + wob, ay + (by - ay) * s2, az + (bz - az) * s2 - wob, 0.06, 0.2, 1, key + 3 + k, 0, 1.0);
+    }
     if (Math.random() < 0.5) spark(bx, by, bz, 1 + Math.floor(ramp * 3), 5, 0.06);
+    if (Math.random() < 0.15 + ramp * 0.2) fx.flash(bx, by, bz, 0.5 + ramp * 0.5, 0.1, 0.6 + ramp * 0.4);
     if (Math.random() < 0.3) spark(ax, ay, az, 1, 2, 0.04);
   };
 
@@ -379,7 +437,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       hit.add(o.id);
       c.dealt(o.id, dmg, 0.5, r.x, r.z, o.x, o.y + o.h * 0.6, o.z);
       pushPair(r.x, h, r.z, o.x, o.y + o.h * 0.6, o.z);
-      c.vfx.burst(r.x, h, r.z, 1.1, glow, 0.15);
+      fx.flash(r.x, h, r.z, 0.9, 0.14);
     }
     arcFx(msg);
     c.send('arc', msg);
@@ -400,7 +458,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       // it died (or vanished). Jumping Tether hops to the nearest enemy.
       hit.clear();
       const nx = c.stats.evo3 ? nearest(targets, tt.x, tt.y, tt.z, 10) : null;
-      if (!nx) { c.vfx.burst(tt.x, tt.y, tt.z, 1.2, glow, 0.2); spark(tt.x, tt.y, tt.z, 14, 7); endTether(); return; }
+      if (!nx) { fx.flash(tt.x, tt.y, tt.z, 1.1, 0.18); spark(tt.x, tt.y, tt.z, 14, 7); endTether(); return; }
       msg.length = 0; pushPair(tt.x, tt.y, tt.z, nx.x, nx.y + nx.h * 0.6, nx.z);
       arcFx(msg); c.send('arc', msg);
       tt.id = nx.id; tt.lost = 0;
@@ -423,7 +481,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       tt.tick = 0.2;
       c.dealt(o.id, 4 + 12 * tt.ramp, 0, aim.px, aim.pz, ex, ey, ez);
     }
-    tetherFx(aim.hx, aim.hy, aim.hz, ex, ey, ez, tt.ramp);
+    tetherFx(aim.hx, aim.hy, aim.hz, ex, ey, ez, tt.ramp, me * 8);
     tt.sendT -= dt;
     if (tt.sendT <= 0) { tt.sendT = 0.066; c.send('teth', [me, aim.hx, aim.hy, aim.hz, ex, ey, ez, tt.ramp]); }
   };
@@ -442,7 +500,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     const sp = 26, lift = Math.min(0.35, (Math.min(l, 40) / sp) * 22 * 0.5 / sp);
     const id = (Math.random() * 1e9) | 0;
     spawnRod(id, me, aim.hx, aim.hy, aim.hz, dx * sp, (dy + lift) * sp, dz * sp, true);
-    c.vfx.burst(aim.hx, aim.hy, aim.hz, 0.6, glow, 0.1);
+    fx.flash(aim.hx, aim.hy, aim.hz, 0.3, 0.1, 0.6);
     c.send('rod', [id, me, aim.hx, aim.hy, aim.hz, dx * sp, (dy + lift) * sp, dz * sp, 1]);
   };
 
@@ -476,7 +534,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       const k = (d - 0.8) / d;
       end = c.io.blink(dx * k, dz * k);
       c.charges = Math.min(BLINK_CHARGES, c.charges + 0.5);
-      c.vfx.burst(best.x, headOf(best), best.z, 1.6, glow, 0.2);
+      fx.flash(best.x, headOf(best), best.z, 1.2, 0.18);
     } else end = c.io.blink(lx * BLINK * c.stats.size, lz * BLINK * c.stats.size);
     if (c.stats.evo2) { const gy = c.groundY(sx, sz); if (gy > -50) placeRod(sx, gy, sz); }
     for (const o of c.inLine(sx, sz, end.x, end.z, 2.4)) if (Math.abs(o.y - sy) < 3) c.dealt(o.id, 18, 2, sx, sz, o.x, o.y + o.h, o.z);
@@ -511,7 +569,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       tickRods(dt, targets);
       tickWires(dt, targets);
       tickClouds(dt);
-      if (remote || !targets) { bolts.update(dt); return; }
+      if (remote || !targets) { fx.update(dt); bolts.update(dt); return; }
       const aim = inp.aim;
 
       // LMB: tap = Arc on press, hold = Tether
@@ -551,7 +609,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
           if (--sky.left <= 0) sky = null;
         }
       }
-      bolts.update(dt);
+      fx.update(dt); bolts.update(dt);
     },
 
     ultimate(aim) {
@@ -562,7 +620,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       if (y < -50) { x = aim.px; z = aim.pz; y = aim.py; }
       sky = { x, y, z, next: 0.45, left: SKY_BOLTS };
       startCloud(x, y, z, SKY_R);
-      c.vfx.burst(aim.hx, aim.hy, aim.hz, 1.2, glow, 0.2);
+      fx.flash(aim.hx, aim.hy, aim.hz, 0.4, 0.14, 0.7);
       c.send('sky', [x, y, z, SKY_R]);
     },
 
@@ -597,9 +655,9 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       for (const [k, rt] of remoteTethers) {
         rt.ttl -= dt;
         if (rt.ttl <= 0) { remoteTethers.delete(k); continue; }
-        tetherFx(rt.ax, rt.ay, rt.az, rt.bx, rt.by, rt.bz, rt.ramp);
+        tetherFx(rt.ax, rt.ay, rt.az, rt.bx, rt.by, rt.bz, rt.ramp, k * 8);
       }
-      bolts.update(dt);
+      fx.update(dt); bolts.update(dt);
     },
   };
 }
