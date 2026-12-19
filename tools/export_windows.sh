@@ -6,10 +6,13 @@ GODOT="${GODOT:-godot}"
 mkdir -p build/windows
 "$GODOT" --headless --path game --import || true
 "$GODOT" --headless --path game --export-release "Windows Desktop" ../build/windows/CAPERS.exe
+cp tools/windows/PLAY.bat tools/windows/update.ps1 build/windows/
+echo "${GITHUB_SHA:-$(git rev-parse HEAD)}" > build/windows/version.txt
 cat > build/windows/HOW_TO_PLAY.txt <<'T'
-1. Unzip this folder anywhere. 2. Double-click CAPERS.exe.
-3. Host: pick Host (port 7777). Friends: Join with your IP (or Tailscale IP).
-Hosting needs Windows Firewall to allow CAPERS.exe (click Allow when asked) and UDP/TCP 7777 forwarded if not on the same network.
+Unzip, then double-click PLAY.bat. It updates the game by itself when a new version exists, then starts it.
+Host: pick Host (port 7777). Friends: Join with the host's IP (or Tailscale IP).
+Allow CAPERS.exe in Windows Firewall when asked. Not on the same network: forward port 7777 or use Tailscale.
 T
 (cd build/windows && rm -f ../CAPERS-windows.zip && zip -qr ../CAPERS-windows.zip .)
-ls -lh build/CAPERS-windows.zip
+cp build/windows/CAPERS.pck build/windows/version.txt build/
+ls -lh build/CAPERS-windows.zip build/CAPERS.pck

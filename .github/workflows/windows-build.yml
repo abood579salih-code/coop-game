@@ -27,8 +27,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/CAPERS-windows.zip build/CAPERS-windows-${GITHUB_SHA::7}.zip
           gh release view latest-playtest >/dev/null 2>&1 || gh release create latest-playtest --prerelease --title "CAPERS latest playtest" --notes "placeholder"
-          gh release upload latest-playtest build/CAPERS-windows-${GITHUB_SHA::7}.zip --clobber
-          for a in $(gh release view latest-playtest --json assets --jq '.assets[].name'); do [ "$a" != "CAPERS-windows-${GITHUB_SHA::7}.zip" ] && gh release delete-asset latest-playtest "$a" --yes; done
-          gh release edit latest-playtest --notes "Auto-built from commit ${GITHUB_SHA}. Unvalidated playtest build: unzip, run CAPERS.exe. Host on port 7777 (allow firewall). Everyone must use the same build."
+          cp build/CAPERS-windows.zip build/CAPERS-windows-${GITHUB_SHA::7}.zip
+          gh release upload latest-playtest build/CAPERS-windows-${GITHUB_SHA::7}.zip build/CAPERS.pck --clobber
+          gh release upload latest-playtest build/version.txt --clobber   # last: updater trusts version.txt only after the pck is up
+          for a in $(gh release view latest-playtest --json assets --jq '.assets[].name'); do case "$a" in CAPERS-windows-${GITHUB_SHA::7}.zip|CAPERS.pck|version.txt) ;; *) gh release delete-asset latest-playtest "$a" --yes;; esac; done
+          gh release edit latest-playtest --notes "Auto-built from commit ${GITHUB_SHA}. First time: unzip, double-click PLAY.bat (it self-updates afterwards). Host port 7777, allow firewall."
