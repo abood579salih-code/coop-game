@@ -19,9 +19,12 @@ import { makeKit } from './kits';
 
 export interface Stats {
   dmg: number; rate: number; cd: number; size: number; maxHp: number; speed: number; ultGain: number;
+  /** Extra damage at full speed (0.4 = +40% while moving fast). */ momentum: number;
+  /** Share of damage dealt that heals you. */ leech: number;
+  /** Extra movement charges. */ extraCharges: number;
   evo1: boolean; evo2: boolean; evo3: boolean; duo: boolean;
 }
-export const baseStats = (): Stats => ({ dmg: 1, rate: 1, cd: 1, size: 1, maxHp: 100, speed: 1, ultGain: 1, evo1: false, evo2: false, evo3: false, duo: false });
+export const baseStats = (): Stats => ({ dmg: 1, rate: 1, cd: 1, size: 1, maxHp: 100, speed: 1, ultGain: 1, momentum: 0, leech: 0, extraCharges: 0, evo1: false, evo2: false, evo3: false, duo: false });
 
 /** Network effect message so other players see my attacks. `k: 'k'` is free-form per kit (see Kit.remote). */
 export type Fx =
@@ -74,6 +77,10 @@ export class Combat {
   readonly kit: Kit;
   private prev = { fire: false, tech: false, move: false };
   private shots = 0;
+  private leechAcc = 0;
+  private leechT = 0;
+  /** Movement charges including upgrades. */
+  get maxCharges(): number { return this.info.move.charges + this.stats.extraCharges; }
   /** Is there water (pool or puddle) under this spot? */
   wet: (x: number, z: number) => boolean = () => false;
   /** Is there a zone of one of these kinds here? (set by game; reads the shared zone list) */
@@ -94,8 +101,10 @@ export class Combat {
     this.fireCd -= dt;
     this.techCd = Math.max(0, this.techCd - dt);
     const m = this.info.move;
+    this.leechT -= dt;
+    if (this.leechAcc >= 1 && this.leechT <= 0) { this.leechT = 0.4; this.io.heal(this.body.pos.x, this.body.pos.z, 0.6, Math.round(this.leechAcc)); this.leechAcc = 0; }
     const regen = (dt * this.stats.speed) / m.cd * (this.kit.regenMul?.() ?? 1);
-    if (!this.kit.meterBusy?.()) this.charges = Math.min(m.charges, this.charges + regen);
+    if (!this.kit.meterBusy?.()) this.charges = Math.min(this.maxCharges, this.charges + regen);
     const inp: Input = {
       fire, fireDown: fire && !this.prev.fire, fireUp: !fire && this.prev.fire,
       tech, techDown: tech && !this.prev.tech, ult,
@@ -155,7 +164,9 @@ export class Combat {
 
   /** Report damage on one enemy (host applies it, plus my element's status). `up` launches it. */
   dealt(id: number, dmg: number, knock: number, sx: number, sz: number, x: number, y: number, z: number, up = 0): void {
-    const d = Math.round(dmg * this.stats.dmg);
+    const b = this.body, hs = Math.hypot(b.vel.x, b.vel.z);
+    const d = Math.round(dmg * this.stats.dmg * (1 + this.stats.momentum * Math.min(1, Math.max(0, hs - 6) / 10)));
+    if (this.stats.leech > 0) this.leechAcc += d * this.stats.leech;
     this.io.hit({ id, el: this.el, dmg: d, knock, sx, sz, up });
     this.vfx.number(x, y, z, String(d), '#' + INFO[this.el].color.toString(16).padStart(6, '0'));
     this.gain(d * 0.0012);

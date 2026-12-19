@@ -443,7 +443,7 @@ export class Vfx {
       const e = 1 - (1 - k) * (1 - k) * (1 - k);
       const r = b.r0 + (b.r1 - b.r0) * e;
       b.mesh.scale.setScalar(r);
-      b.op.value = (1 - k) * (b.ring ? 1 : 0.6);
+      b.op.value = b.ring ? (1 - k) : (1 - k) * (1 - k) * 0.3; // spheres are only a brief flash; particles carry the look
       if (k >= 1) b.mesh.visible = false;
     }
     for (const b of this.bolts) {

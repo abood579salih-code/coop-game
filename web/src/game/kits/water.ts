@@ -174,7 +174,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       if (wantRide && b.ride(ultT > 0 ? 1 : 0)) {
         if (!b.riding) { c.io.cast('move'); c.fxBurst(b.pos.x, b.pos.y - 0.3, b.pos.z, 1.4); }
         const wet = c.wet(b.pos.x, b.pos.z);
-        if (ultT <= 0) c.charges = wet ? Math.min(c.info.move.charges, c.charges + dt * 0.5) : Math.max(0, c.charges - dt * 0.85);
+        if (ultT <= 0) c.charges = wet ? Math.min(c.maxCharges, c.charges + dt * 0.5) : Math.max(0, c.charges - dt * 0.85);
         if (wet) b.surfSpd = Math.min(25, b.surfSpd + dt * 9);
         c.vfx.column('me', b.pos.x, b.pos.y, b.pos.z);
         surfFx(aim, ultT > 0);
