@@ -8,12 +8,12 @@ export interface Upgrade { id: string; name: string; desc: string; kind: 'boost'
 const BOOSTS: Upgrade[] = [
   { id: 'power', name: 'Power', desc: '+30% damage', kind: 'boost', apply: (s) => { s.dmg *= 1.3; } },
   { id: 'tempo', name: 'Tempo', desc: '+30% attack speed and +10% move speed', kind: 'boost', apply: (s) => { s.rate *= 1.3; s.speed *= 1.1; } },
-  { id: 'focus', name: 'Focus', desc: 'Technique recharges 35% faster, ultimate 20% faster', kind: 'boost', apply: (s) => { s.cd *= 0.65; s.ultGain *= 1.2; } },
+  { id: 'focus', name: 'Focus', desc: 'Technique recharges 35% faster, ultimate 10% faster', kind: 'boost', apply: (s) => { s.cd *= 0.65; s.ultGain *= 1.1; } },
   { id: 'vigor', name: 'Vigor', desc: '+50 max health, and 4% of the damage you deal heals you', kind: 'boost', apply: (s) => { s.maxHp += 50; s.leech += 0.04; } },
   { id: 'reach', name: 'Reach', desc: 'Blasts and projectiles 40% bigger, +10% damage', kind: 'boost', apply: (s) => { s.size *= 1.4; s.dmg *= 1.1; } },
   { id: 'swift', name: 'Swift', desc: '+20% move speed and one extra movement charge', kind: 'boost', apply: (s) => { s.speed *= 1.2; s.extraCharges += 1; } },
   { id: 'momentum', name: 'Momentum', desc: 'Up to +45% damage while you move fast', kind: 'boost', apply: (s) => { s.momentum += 0.45; } },
-  { id: 'battery', name: 'Battery', desc: 'Ultimate charges 60% faster, technique 15% faster', kind: 'boost', apply: (s) => { s.ultGain *= 1.6; s.cd *= 0.85; } },
+  { id: 'battery', name: 'Battery', desc: 'Ultimate charges 35% faster, technique 15% faster', kind: 'boost', apply: (s) => { s.ultGain *= 1.35; s.cd *= 0.85; } },
 ];
 
 /** Three per element, taken in order. Each changes what an ability does, not just its numbers. */
@@ -21,7 +21,7 @@ export const EVOLUTIONS: Record<El, Upgrade[]> = {
   [El.Fire]: [
     { id: 'evo1', name: 'Triple Lash', desc: 'Ember Lash splits into three ribbons of flame', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
     { id: 'evo2', name: 'Ring of Fire', desc: 'Finish a Firebreak where you started it to close it into a burning ring', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
-    { id: 'evo3', name: 'Flashpoint', desc: 'Flare Dash explodes where it ends', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
+    { id: 'evo3', name: 'Flashpoint', desc: 'Flame Jet explodes where you let go', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
   ],
   [El.Water]: [
     { id: 'evo1', name: 'Splitting Stream', desc: 'Your stream crashes into three extra water bolts', kind: 'evolution', apply: (s) => { s.evo1 = true; } },

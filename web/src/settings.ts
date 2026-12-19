@@ -31,7 +31,7 @@ export const CONTROLS: [string, string][] = [
   ['WASD', 'Move'],
   ['Mouse', 'Look'],
   ['Space', 'Jump, again in the air for a double jump (Air: hold to glide)'],
-  ['Shift', 'Element move: Fire rocket dash, Water geyser / jet, Earth rising pillar, Lightning blink, Air gust'],
+  ['Shift', 'Element move: Fire flame jet (hold), Water surf (hold, Space hops), Earth stone step, Lightning blink, Air gust leap'],
   ['C', 'Slide on the ground, slam from the air (jump right after a slam to bounce high)'],
   ['Left click', 'Basic attack (Earth: hold to charge a boulder, Water: 3-hit combo)'],
   ['Right click', 'Technique'],
