@@ -9,3 +9,6 @@ Preset: `game/export_presets.cfg`. CI: `.github/workflows/windows-build.yml` reb
 
 ## Hosting / firewall
 Port 7777. Allow CAPERS.exe through Windows Firewall when prompted. Friends outside your network need port 7777 forwarded, or use Tailscale and share the Tailscale IP.
+
+## Self-update
+The zip holds CAPERS.exe (engine, rarely changes), CAPERS.pck (the game) and PLAY.bat. PLAY.bat runs update.ps1, which compares version.txt with the release's and downloads only the new CAPERS.pck (~180 MB) before launching. The engine exe only needs re-downloading when Godot itself is upgraded. If offline, it starts the installed version. Everyone in a session must be on the same version.
