@@ -1,4 +1,4 @@
-Status: TODO
+Status: DONE (PR #78)
 
 # 017: Villain pets and display jar models
 
@@ -17,7 +17,7 @@ Read first: `docs/MASTER_PROMPT.md`, `docs/CLAUDE_STATUS.md`, `docs/design/VISIO
 **Output paths:** `game/assets/models/pets/` (`cat.glb`, `goldfish_bowl.glb`, `vacuum.glb`, `jar.glb`, `jar_cracked.glb`, `jar_shattered.glb`, `preview.png`), `tools/blender/make_pets.py`.
 
 **Acceptance checklist**
-- [ ] Walk and idle animations on the three pets, tris under budget.
-- [ ] Only the output paths above were changed.
-- [ ] Branch `gpt/017-pets-jar`, draft PR into `claude/project-thread-ruot4w`.
-- [ ] `Status: DONE` set, and `gpt-tasks/done/017.md` written (under 15 lines, with the PR number).
+- [x] Walk and idle animations on the three pets, tris under budget.
+- [x] Only the output paths above were changed.
+- [x] Branch `gpt/017-pets-jar`, draft PR into `claude/project-thread-ruot4w`.
+- [x] `Status: DONE` set, and `gpt-tasks/done/017.md` written (under 15 lines, with the PR number).
