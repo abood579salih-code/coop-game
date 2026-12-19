@@ -1,4 +1,4 @@
-Status: TODO
+Status: DONE (PR #73)
 
 # 012: Key props: snow globe prize, canisters, van, ice-cream truck, display cases
 
@@ -13,7 +13,7 @@ Read first: `docs/MASTER_PROMPT.md`, `docs/CLAUDE_STATUS.md`, `docs/design/VISIO
 **Output paths:** `game/assets/models/props/<name>.glb` each, `tools/blender/make_props.py`, `game/assets/models/props/preview.png`.
 
 **Acceptance checklist**
-- [ ] All props open in Godot with named anchor empties, each under its tri budget, one palette material shared.
-- [ ] Only the output paths above were changed.
-- [ ] Branch `gpt/012-props-prize-vehicles`, draft PR into `claude/project-thread-ruot4w`.
-- [ ] `Status: DONE` set, and `gpt-tasks/done/012.md` written (under 15 lines, with the PR number).
+- [x] All props open in Godot with named anchor empties, each under its tri budget, one palette material shared.
+- [x] Only the output paths above were changed.
+- [x] Branch `gpt/012-props-prize-vehicles`, draft PR into `claude/project-thread-ruot4w`.
+- [x] `Status: DONE` set, and `gpt-tasks/done/012.md` written (under 15 lines, with the PR number).
