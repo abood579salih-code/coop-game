@@ -86,6 +86,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | `gpt/003-lair-kit` | 003 · Modular lair kit | DONE (PR #37) |
 | `gpt/004-icons` | 004 · Power and fusion icons | DONE (PR #38) |
 | `gpt/005-writing-pack` | 005 · Comedy writing pack | DONE (PR #40) |
+| `gpt/006-hero-animations` | 006 · Crew animation library | DONE (PR #41) |
 
 Main branch: `claude/project-thread-ruot4w`.- 2026-12-18 | Build a standalone Windows CAPERS game | export preset, tools/export_windows.sh, docs/RELEASE.md, CI release | game/export_presets.cfg, tools/export_windows.sh, .github/workflows/windows-build.yml | done (release latest-playtest)
 Main branch: `claude/project-thread-ruot4w`.
