@@ -105,10 +105,17 @@ export class LocalPlayer {
   shake = 0;
 
   constructor(public avatar: THREE.Group, private camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, private ground: (x: number, z: number, y: number) => number | null) {
+    let lockedAt = 0;
+    document.addEventListener('pointerlockchange', () => { lockedAt = performance.now(); });
     canvas.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
-      this.camYaw -= e.movementX * 0.0022 * settings.sens;
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0018 * settings.sens * (settings.invertY ? -1 : 1), -1.45, 1.45);
+      // Browsers sometimes report a huge bogus jump (right after locking, or on some Windows mice when
+      // clicking): ignore the first events after the lock and any single event that is far too large.
+      if (performance.now() - lockedAt < 120) return;
+      const mx = e.movementX, my = e.movementY;
+      if (Math.abs(mx) > 400 || Math.abs(my) > 400) return;
+      this.camYaw -= mx * 0.0022 * settings.sens;
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch + my * 0.0022 * settings.sens * (settings.invertY ? -1 : 1), -1.45, 1.45);
     });
   }
 
