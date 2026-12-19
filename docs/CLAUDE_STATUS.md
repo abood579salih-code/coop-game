@@ -76,7 +76,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | Branch / PR | What | Claude's plan |
 |---|---|---|
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
-| `gpt/018-realistic-environment` (IN PROGRESS, codex) | 018 · All 43 environment assets instantiated in Godot 4.8, including the two existing museum landmarks | Awaiting draft review. Runtime placement remains with Claude. |
+| `gpt/018-realistic-environment` (DONE, PR #101) | 018 · All 43 environment assets instantiated in Godot 4.8, including the two existing museum landmarks | Draft #101. Runtime placement remains with Claude. |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/030-character-design-meshy-refs` (TODO, do next) | 030 · Design + Meshy reference images for all non-crew characters (guards, villains, NPCs); person uploads to Meshy | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |
 | `gpt/002-big-guy-model` | 002 · Big Guy suit | DONE (PR #32) |
