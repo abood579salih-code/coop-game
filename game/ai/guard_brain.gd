@@ -19,6 +19,7 @@ var pos: Vector3
 var yaw: float = 0.0
 var state: int = State.PATROL
 var suspicion: float = 0.0
+var look_yaw_offset: float = 0.0 ## head turn toward the stimulus, radians relative to yaw; host only, not in the snapshot
 
 # Patrol data.
 var route: PackedVector3Array = PackedVector3Array()
@@ -60,6 +61,12 @@ var _bark_cd: float = 0.0
 var _target_flags: int = 0
 var _linger: float = 0.0
 var _search_yaw: float = 0.0
+var _sight_t: float = 0.0   ## continuous seconds the current sighting has lasted (grace)
+var _look_t: float = 0.0    ## seconds left of looking at _look_at
+var _look_at: Vector3
+var _body_t: float = 0.0    ## counts down from body_follow_delay while looking; the body turns at 0
+var _said_hm: bool = false
+var _said_step: bool = false
 
 func _init(p_cfg: GuardConfig = null) -> void:
 	cfg = p_cfg if p_cfg != null else GuardConfig.new()
@@ -121,9 +128,16 @@ func sense(targets: Array, dt: float, alarm: int, los: Callable) -> void:
 	var best_score: float = 0.0
 	var heard: float = 0.0
 	var heard_pos: Vector3
+	var gaze: float = yaw + look_yaw_offset
 	for t: GuardTarget in targets:
-		var g: float = GuardPerception.vision_gain(cfg, pos, yaw, t, alarm)
-		if g > 0.0 and (not los.is_valid() or los.call(eye, t.pos + Vector3(0.0, t.height * 0.8, 0.0), t)):
+		var g: float = GuardPerception.vision_gain(cfg, pos, gaze, t, alarm)
+		var seen: bool = false
+		if g > 0.0:
+			var ex: float = _exposure(eye, t, los) # 3 rays, only now that range and angle passed
+			seen = ex > 0.0
+			if g < 100.0:
+				g *= ex
+		if seen:
 			var score: float = g + (1000.0 if t.id == target_id else 0.0) # stick with the current chase target
 			if score > best_score:
 				best_score = score
@@ -145,12 +159,31 @@ func sense(targets: Array, dt: float, alarm: int, los: Callable) -> void:
 			if _flat_dist2(pos, best.pos) <= cfg.catch_range * cfg.catch_range:
 				_catch(best)
 			return
-		suspicion = minf(1.0, suspicion + best_gain * dt)
+		var fill_dt: float = dt
+		if best_gain < 100.0 and suspicion < cfg.investigate_at: # grace: 0.6 s of continuous sighting first
+			_sight_t += dt
+			fill_dt = clampf(_sight_t - cfg.grace_s, 0.0, dt)
+		else:
+			_sight_t += dt
+		suspicion = minf(1.0, suspicion + best_gain * fill_dt)
 		if suspicion >= 1.0:
 			_start_chase(best)
 		elif suspicion >= cfg.investigate_at:
-			_start_investigate(best.pos, &"huh")
+			if _look_t <= 0.0:
+				_body_t = cfg.body_follow_delay
+			_look_t = cfg.head_hold_s
+			_look_at = best.pos
+			if suspicion >= cfg.step_toward_at or state == State.INVESTIGATE:
+				if suspicion >= cfg.step_toward_at and not _said_step:
+					_said_step = true
+					_said_hm = true
+					_say(&"someone_there", true)
+				_start_investigate(best.pos, &"")
+			elif not _said_hm:
+				_said_hm = true
+				_say(&"huh", true) # head turns, the guard keeps its post / route (slowly) until 0.70
 	elif state == State.CHASE:
+		_sight_t = 0.0
 		_lose_t += dt
 		if _lose_t >= cfg.chase_memory:
 			if _target_flags & GuardTarget.PHASED:
@@ -163,6 +196,7 @@ func sense(targets: Array, dt: float, alarm: int, los: Callable) -> void:
 			suspicion = cfg.investigate_at
 			_enter(State.SEARCH)
 	elif heard > 0.0:
+		_sight_t = 0.0
 		_quiet_t = 0.0
 		if suspicion < cfg.hear_cap:
 			suspicion = minf(cfg.hear_cap, suspicion + heard * dt)
@@ -170,9 +204,29 @@ func sense(targets: Array, dt: float, alarm: int, los: Callable) -> void:
 		if suspicion >= cfg.investigate_at:
 			_start_investigate(heard_pos, &"heard")
 	else:
+		_sight_t = 0.0
 		_quiet_t += dt
 		if _quiet_t > cfg.decay_delay and suspicion > 0.0:
 			suspicion = maxf(0.0, suspicion - cfg.decay_rate * dt)
+			if suspicion < cfg.investigate_at:
+				_said_hm = false
+				_said_step = false
+
+## Head / chest / feet rays from the eye (los is called once per point, so a plain bool Callable still works).
+## in_cover treats chest and feet as blocked. Returns the exposure weight, 0 = not visible.
+func _exposure(eye: Vector3, t: GuardTarget, los: Callable) -> float:
+	if not los.is_valid():
+		return 1.0 if not t.in_cover else GuardPerception.exposure(1, cfg)
+	var h: float = t.height * (0.6 if (t.flags & GuardTarget.CROUCHED) else 1.0)
+	var hits: int = 0
+	if los.call(eye, t.pos + Vector3(0.0, h * 0.92, 0.0), t):
+		hits += 1
+	if not t.in_cover:
+		if los.call(eye, t.pos + Vector3(0.0, h * 0.6, 0.0), t):
+			hits += 1
+		if los.call(eye, t.pos + Vector3(0.0, maxf(0.12, h * 0.1), 0.0), t):
+			hits += 1
+	return GuardPerception.exposure(hits, cfg)
 
 ## A one-off sound (smashed case, dropped prize, Grow lifting a shutter). strength 0..1 is added to suspicion.
 func hear_noise(at: Vector3, strength: float) -> void:
@@ -231,6 +285,7 @@ func move(dt: float, alarm: int, nav: Callable) -> void:
 	if _blind_left > 0.0:
 		_blind_left -= dt
 	var boost: float = cfg.alarm_speed_mult if alarm >= 1 else 1.0
+	_update_look(dt)
 	match state:
 		State.STUNNED:
 			_stun_left -= dt
@@ -249,12 +304,14 @@ func move(dt: float, alarm: int, nav: Callable) -> void:
 					_say(&"sneeze", true)
 			if route.is_empty():
 				var target_yaw: float = home_yaw
-				if sweep_rad > 0.0:
+				if _look_t > 0.0 and _body_t <= 0.0:
+					target_yaw = _look_yaw()
+				elif sweep_rad > 0.0:
 					target_yaw += sin(_clock * TAU / sweep_period) * sweep_rad * 0.5
 				yaw = lerp_angle(yaw, target_yaw, minf(1.0, cfg.turn_rate * dt))
 			elif _wait_left > 0.0:
 				_wait_left -= dt
-			elif _walk(dt, patrol_speed * boost, nav):
+			elif _walk(dt, patrol_speed * boost * (cfg.wary_speed_mult if _look_t > 0.0 else 1.0), nav):
 				_wait_left = waits[_wp]
 				_wp = (_wp + 1) % route.size()
 				_set_dest(route[_wp])
@@ -279,6 +336,21 @@ func move(dt: float, alarm: int, nav: Callable) -> void:
 				_enter(State.PATROL)
 
 # --- internals ---------------------------------------------------------------
+
+func _look_yaw() -> float:
+	return atan2(-(_look_at.x - pos.x), -(_look_at.z - pos.z))
+
+## Head turns toward the stimulus first; look_yaw_offset eases back to 0 when the guard stops looking or acts.
+func _update_look(dt: float) -> void:
+	var want: float = 0.0
+	if _look_t > 0.0 and state != State.CHASE and state != State.STUNNED:
+		_look_t -= dt
+		_body_t -= dt
+		var lim: float = deg_to_rad(cfg.head_max_deg)
+		want = clampf(angle_difference(yaw, _look_yaw()), -lim, lim)
+	else:
+		_look_t = 0.0
+	look_yaw_offset = lerpf(look_yaw_offset, want, minf(1.0, cfg.head_turn_rate * dt))
 
 func _start_investigate(at: Vector3, bark_id: StringName) -> void:
 	if state == State.INVESTIGATE:
@@ -336,6 +408,8 @@ func _enter(new_state: int) -> void:
 
 func _set_state(new_state: int) -> void:
 	_state_t = 0.0
+	if new_state == State.CHASE or new_state == State.STUNNED:
+		_look_t = 0.0
 	if new_state != state:
 		state = new_state
 		state_changed.emit(new_state)

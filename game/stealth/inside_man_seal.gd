@@ -39,6 +39,8 @@ static func install(level: Node3D, door_pos: Vector3) -> InsideManSeal:
 	level.add_child(s)
 	s._add_barrier("Seal_Door", (door_pos if door_pos != Vector3.ZERO else DOOR_FALLBACK), Vector3(SEAL_THICK, SEAL_HEIGHT, 2.4))
 	s._add_barrier("Seal_Stair", STAIR_SEAL_AT, Vector3(4.4, SEAL_HEIGHT, SEAL_THICK))
+	s._add_hint("Hint_Door", (door_pos if door_pos != Vector3.ZERO else DOOR_FALLBACK) + Vector3(0.0, 1.6, 0.0))
+	s._add_hint("Hint_Stair", STAIR_SEAL_AT + Vector3(0.0, 1.6, -0.5))
 	var br: ElementInteractable = ElementInteractable.make(&"breaker", "Breaker_Service")
 	br.position = BREAKER_AT
 	level.add_child(br)
@@ -79,6 +81,14 @@ func _add_barrier(n: String, centre_floor: Vector3, size: Vector3) -> void:
 	add_child(b)
 	b.global_position = centre_floor + Vector3(0.0, size.y * 0.5, 0.0)
 	_barriers.append(b)
+
+
+func _add_hint(n: String, pos: Vector3) -> void:
+	var h: SealHint = SealHint.new()
+	h.name = n
+	h.seal = self
+	add_child(h)
+	h.global_position = pos
 
 
 func _apply_barriers(on: bool) -> void:

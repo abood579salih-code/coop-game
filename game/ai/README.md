@@ -58,6 +58,9 @@ Also: `guards.stun_guard(id, seconds)`, `guards.nav.set_cell_solid(floor_y, cell
 - Alarm 1: +25% speed, +30% view range. Alarm 2: chase on sight. (From level 01's `alarm` table.)
 - Static guards (empty `route`) sweep their head by `look_sweep_deg` over `look_period_s`.
 
+## Perception (redesign, step 1)
+Per sighting: 3 rays (head / chest / feet) only for targets already in a zone, exposure 0 / 0.35 / 0.7 / 1.0 by hits (`in_cover` blocks chest and feet). Zones: focus 30 deg half-angle to `view_range` x1.0, peripheral 85 deg to 9 m x0.3 and only for a hero moving > 0.5 m/s, proximity `close_range` 1.5 m all round x0.5. Falloff 1.0 to 3 m then linear to 0.2 at max range. Motion: still 0.5, crouch 0.8, walk 1.0, sprint 1.6. 0.6 s grace of continuous sighting before suspicion fills (skipped once at 0.35+). 0.35: head turns (`GuardBrain.look_yaw_offset`, host only), body follows 0.4 s later, bark `huh`. 0.70: stops and steps toward the last seen spot, bark `someone_there`. The floor wedge is debug only (`--show-cones`); normally a faint additive flashlight beam shows at suspicion >= 0.35. All numbers are `GuardConfig` exports.
+
 ## Level data
 Uses the `guards` array as written in `docs/levels/README.md`. Optional extra keys per guard: `facing_deg` (0 = north / -Z, default 180), `sneeze_period_s` + `sneeze_s` (a blind window, e.g. Doorman Dale: 30 and 2), `likes` (e.g. Monitor Mo: `["snack"]`), `show_cone` (bool, default `true`; `false` hides that guard's floor wedge while the suspicion meter and `?` / `!` marks stay, e.g. for the tutorial guard).
 

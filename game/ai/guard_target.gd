@@ -15,6 +15,7 @@ var id: int = 0            ## peer id
 var pos: Vector3           ## feet
 var speed: float = 0.0     ## horizontal m/s
 var flags: int = 0
+var in_cover: bool = false ## crouched behind cover: the chest and feet rays are treated as blocked
 var node: Node3D           ## optional, lets the default line-of-sight ray ignore the hero's own body
 
 ## Derived by refresh().

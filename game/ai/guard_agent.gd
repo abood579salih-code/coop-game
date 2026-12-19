@@ -46,6 +46,10 @@ void fragment() {
 }
 """
 
+## Debug toggle: draw the old always-on wedge (fov_deg, cone_draw_range). Off by default; launch with `--show-cones`
+## (or set this true in a test before the agent enters the tree). Normal play shows only the flashlight beam at suspicion >= investigate_at.
+static var debug_cones: bool = OS.get_cmdline_args().has("--show-cones") or OS.get_cmdline_user_args().has("--show-cones")
+static var _beam_shader: Shader
 static var _mesh: CapsuleMesh
 static var _nose: BoxMesh
 static var _mat: StandardMaterial3D
@@ -77,6 +81,7 @@ var los_mask: int = 1 ## physics layers that clip the cone, same as GuardManager
 var cone_radii := PackedFloat32Array() ## 17 values 0..1, reused, pushed to the shader
 var ray_func: Callable ## optional override (from: Vector3, to: Vector3) -> float hit distance or -1.0; tests / headless stubs
 var _clip_t: float = -1.0
+var _look_offset: float = 0.0
 static var _ref_pos := PackedVector3Array() ## camera + player positions, shared by every guard
 static var _ref_msec: int = -100000
 var _far: bool = false ## beyond CONE_CULL_M of every reference position: no cone, no clip rays
@@ -129,6 +134,17 @@ func set_config(c: GuardConfig) -> void:
 	if cone != null:
 		_build_cone()
 		_refresh()
+
+## Head turn from the brain (radians, relative to the body). Rigged body: whole model by half (no head bone override); the beam follows fully.
+func set_look_offset(v: float) -> void:
+	if absf(v - _look_offset) < 0.002:
+		return
+	_look_offset = v
+	if cone != null:
+		cone.rotation.y = v
+	var vis: Node = get_node_or_null("GuardVisual")
+	if vis is GuardVisual:
+		(vis as GuardVisual).set_look_offset(v)
 
 func set_show_cone(v: bool) -> void:
 	show_cone = v
@@ -198,6 +214,9 @@ func _apply_cone_color(pulse: float) -> void:
 	if cone == null:
 		return
 	var c: Color = cone_color_for(_last_state, suspicion_view, is_reaction(), pulse)
+	if not debug_cones:
+		var attentive: bool = suspicion_view >= config.investigate_at and _last_state != GuardBrain.State.STUNNED
+		c = Color(1.0, 0.95, 0.78, config.beam_alpha) if attentive or is_reaction() else Color(0, 0, 0, 0)
 	cone.visible = c.a > 0.0 and show_cone and not _far
 	if c != cone_color:
 		cone_color = c
@@ -205,10 +224,13 @@ func _apply_cone_color(pulse: float) -> void:
 
 ## Drawn length: the real detect range, capped by config.cone_draw_range (view_range 14 is drawn as 9).
 func _cone_length() -> float:
-	return minf(config.view_range, config.cone_draw_range)
+	return minf(config.view_range, config.cone_draw_range) if debug_cones else config.beam_length
+
+func _cone_fov() -> float:
+	return config.fov_deg if debug_cones else config.beam_fov_deg
 
 func _build_cone() -> void:
-	var fov: float = config.fov_deg
+	var fov: float = _cone_fov()
 	var length: float = _cone_length()
 	if not _cone_meshes.has(fov):
 		var pts := PackedVector3Array()
@@ -238,8 +260,10 @@ func _build_cone() -> void:
 		if _cone_shader == null:
 			_cone_shader = Shader.new()
 			_cone_shader.code = CONE_SHADER
+			_beam_shader = Shader.new()
+			_beam_shader.code = CONE_SHADER.replace("blend_mix", "blend_add") # unshaded additive flashlight beam, no light node
 		_cone_mat = ShaderMaterial.new()
-		_cone_mat.shader = _cone_shader
+		_cone_mat.shader = _cone_shader if debug_cones else _beam_shader
 		_cone_mat.render_priority = -1
 		cone_radii.resize(CONE_SEGMENTS + 1)
 		cone_radii.fill(1.0)
@@ -370,7 +394,7 @@ func update_cone_clip() -> void:
 	if cone == null or not is_inside_tree():
 		return
 	var length: float = _cone_length()
-	var half: float = deg_to_rad(config.fov_deg * 0.5)
+	var half: float = deg_to_rad(_cone_fov() * 0.5)
 	var eye: Vector3 = global_position + Vector3(0.0, config.eye_height, 0.0)
 	var space: PhysicsDirectSpaceState3D = null
 	if not ray_func.is_valid():
@@ -387,7 +411,7 @@ func update_cone_clip() -> void:
 	for i: int in CONE_SEGMENTS + 1:
 		var a: float = lerpf(-half, half, float(i) / CONE_SEGMENTS)
 		var local := Vector3(sin(a), 0.0, -cos(a))
-		var dir: Vector3 = global_transform.basis * local
+		var dir: Vector3 = cone.global_transform.basis * local
 		var to: Vector3 = eye + dir * length
 		var d: float = -1.0
 		if ray_func.is_valid():

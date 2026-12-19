@@ -6,6 +6,7 @@ extends RefCounted
 
 const LINES: Dictionary = {
 	&"huh": ["Huh?", "Did that plant just move?", "Hello? Is this a bit?"],
+	&"someone_there": ["Someone there?", "Who's there? I can hear you thinking.", "Hello? I'm coming over. Slowly. Professionally."],
 	&"heard": ["I heard that. I think. I heard something-ish.", "Was that a footstep or my knee?", "Somebody there? Blink twice. Loudly."],
 	&"heard_noise": ["That was a noise. I'm trained to notice noises.", "Museums are supposed to be quiet. That's the whole pitch.", "Exhibits don't clatter. I checked the manual."],
 	&"spotted": ["HEY! Capes are not allowed in here!", "Intruder! On Opening Night! Rude!", "Stop! You're not on the guest list! I READ the list!"],

@@ -64,6 +64,7 @@ func _initialize() -> void:
 	test_data()
 	test_patrol()
 	test_vision_and_suspicion()
+	test_perception_redesign()
 	test_powers()
 	test_chase_cycle()
 	test_hearing()
@@ -115,9 +116,11 @@ func test_vision_and_suspicion() -> void:
 
 	var b: GuardBrain = make()
 	b.sense([front], 0.1, 0, Callable())
-	check(b.suspicion > 0.0 and b.state == S.PATROL, "suspicion starts to fill")
-	run(b, [front], 0.5)
-	check(b.state == S.INVESTIGATE and barks.has(&"huh"), "investigates at threshold (state %d)" % b.state)
+	check(b.suspicion == 0.0 and b.state == S.PATROL, "grace: nothing fills on the first sighting")
+	run(b, [front], 0.7)
+	check(b.suspicion > 0.0 and b.state == S.PATROL, "suspicion starts to fill after the 0.6 s grace")
+	run(b, [front], 1.0)
+	check(barks.has(&"huh") and barks.has(&"someone_there"), "bark ladder Huh? then Someone there? (%s)" % [barks])
 	var walled: GuardBrain = make()
 	run(walled, [front], 3.0, 0, func(_e: Vector3, _p: Vector3, _t: GuardTarget) -> bool: return false)
 	check(walled.suspicion == 0.0 and walled.state == S.PATROL, "a wall blocks sight")
@@ -125,6 +128,9 @@ func test_vision_and_suspicion() -> void:
 	calm.sense([front], 0.1, 0, Callable())
 	run(calm, [], 4.0)
 	check(calm.suspicion == 0.0, "suspicion decays when nothing is around")
+
+func b_grace() -> float:
+	return GuardConfig.new().grace_s
 
 func test_powers() -> void:
 	var normal: float = time_to_chase(0, 5.0)
@@ -134,8 +140,9 @@ func test_powers() -> void:
 	var phased: float = time_to_chase(GuardTarget.PHASED, 5.0)
 	var disguised: float = time_to_chase(GuardTarget.DISGUISED, 5.0)
 	check(shrunk > normal * 1.8, "shrunk takes much longer to spot (%.1f vs %.1f)" % [shrunk, normal])
-	check(grown < normal * 0.7, "grown is spotted faster (%.1f vs %.1f)" % [grown, normal])
-	check(stretched < normal and phased > normal and disguised > normal * 4.0, "stretch/phase/disguise multipliers")
+	var gr: float = b_grace()
+	check(grown - gr < (normal - gr) * 0.7, "grown is spotted faster (%.1f vs %.1f)" % [grown, normal])
+	check(stretched < normal and phased > normal and disguised - gr > (normal - gr) * 4.0, "stretch/phase/disguise multipliers (%.1f %.1f %.1f vs %.1f)" % [stretched, phased, disguised, normal])
 	check(time_to_chase(GuardTarget.SHRUNK, 9.0) >= 30.0, "shrunk hero is invisible past half range")
 	check(time_to_chase(GuardTarget.GROWN, 19.0) < 30.0, "grown hero is seen past normal range")
 	check(time_to_chase(GuardTarget.DOWNED, 3.0) >= 30.0, "downed heroes are ignored")
@@ -226,7 +233,7 @@ func test_swap_lure_sneeze() -> void:
 	check(d.is_blind() and barks.has(&"sneeze"), "sneeze window opens")
 	run(d, [front], 1.5)
 	check(d.suspicion == 0.0, "sees nothing mid-sneeze")
-	run(d, [front], 1.0)
+	run(d, [front], 1.5)
 	check(d.suspicion > 0.0, "sees again afterwards")
 
 func test_nav() -> void:
@@ -353,3 +360,87 @@ func test_perf() -> void:
 	print("  perf: 200 guards, 4 heroes: %.0f us per physics tick (%.2f us per guard)" % [per_tick_us, per_tick_us / 200.0])
 	check(per_tick_us < 3000.0, "200 guards cost under 3 ms per tick on a slow CI core (%.0f us)" % per_tick_us)
 	m.free()
+
+## Perception redesign: exposure, zones, falloff, motion, grace, attention ladder, calibration.
+func test_perception_redesign() -> void:
+	var cfg := GuardConfig.new()
+	check(GuardPerception.exposure(0, cfg) == 0.0 and is_equal_approx(GuardPerception.exposure(1, cfg), 0.35) and is_equal_approx(GuardPerception.exposure(2, cfg), 0.7) and GuardPerception.exposure(3, cfg) == 1.0, "exposure 0 / 0.35 / 0.7 / 1.0")
+	check(GuardPerception.exposure(9) == 1.0, "exposure clamps")
+	check(is_equal_approx(GuardPerception.distance_falloff(cfg, 2.0, 14.0), 1.0) and is_equal_approx(GuardPerception.distance_falloff(cfg, 3.0, 14.0), 1.0), "falloff 1.0 up to 3 m")
+	check(is_equal_approx(GuardPerception.distance_falloff(cfg, 14.0, 14.0), 0.2) and is_equal_approx(GuardPerception.distance_falloff(cfg, 8.5, 14.0), 0.6), "falloff linear to 0.2 at max range")
+	check(GuardPerception.motion_mult(cfg, 0.0) == 0.5 and GuardPerception.motion_mult(cfg, 2.0, GuardTarget.CROUCHED) == 0.8 and GuardPerception.motion_mult(cfg, 5.0) == 1.0 and GuardPerception.motion_mult(cfg, 8.0) == 1.6, "motion still .5 / crouch .8 / walk 1 / sprint 1.6")
+	var d20: float = deg_to_rad(20.0)
+	var d60: float = deg_to_rad(60.0)
+	check(GuardPerception.zone_gain(cfg, d20, 10.0, false) == 1.0, "focus cone x1.0 at 10 m")
+	check(GuardPerception.zone_gain(cfg, d20, 15.0, true) == 0.0, "focus cone ends at view_range")
+	check(GuardPerception.zone_gain(cfg, d60, 5.0, true) == 0.3, "peripheral x0.3 when moving")
+	check(GuardPerception.zone_gain(cfg, d60, 5.0, false) == 0.0, "peripheral ignores a stationary hero")
+	check(GuardPerception.zone_gain(cfg, d60, 10.0, true) == 0.0 and GuardPerception.zone_gain(cfg, deg_to_rad(100.0), 5.0, true) == 0.0, "peripheral limited to 9 m and 85 deg")
+	check(GuardPerception.zone_gain(cfg, PI, 1.0, false) == 0.5 and GuardPerception.zone_gain(cfg, PI, 2.0, true) == 0.0, "proximity x0.5 all round within 1.5 m only")
+	# stationary hero in the periphery never fills; the same hero walking does
+	var still: GuardBrain = make()
+	run(still, [GuardTarget.make(2, Vector3(-5, 0, -2), 0.0)], 6.0)
+	check(still.suspicion == 0.0, "stationary hero in the periphery stays invisible")
+	var moving: GuardBrain = make()
+	run(moving, [GuardTarget.make(2, Vector3(-5, 0, -2), 3.0)], 6.0)
+	check(moving.suspicion > 0.0, "moving hero in the periphery registers")
+	# calibration: lit, upright, walking hero at 8 m in the focus cone: chase in about 1.2 s; standing still slower
+	var t8: GuardTarget = GuardTarget.make(2, Vector3(0, 0, -8), 3.0)
+	var fill: float = time_to_chase(0, 8.0)
+	check(fill > 1.0 and fill < 1.5, "8 m focus sighting fills in ~1.2 s, got %.1f" % fill)
+	var peek: GuardBrain = make()
+	var crouch_cover: GuardTarget = GuardTarget.make(2, Vector3(0, 0, -8), 1.5, GuardTarget.CROUCHED)
+	crouch_cover.in_cover = true
+	var lit: Callable = func(_e: Vector3, _p: Vector3, _t: GuardTarget) -> bool: return true
+	run(peek, [crouch_cover], 6.0, 0, lit)
+	check(peek.target_id == -1 and peek.suspicion < 0.7, "crouching in-cover peek is much slower (sus %.2f after 6 s)" % peek.suspicion)
+	# exposure through the 3-ray callable: head only = 0.35 weight, nothing = unseen
+	var calls: Array = [0]
+	var head_only: Callable = func(_e: Vector3, p: Vector3, _t: GuardTarget) -> bool:
+		calls[0] += 1
+		return p.y > 1.2
+	var h: GuardBrain = make()
+	run(h, [t8], 0.9, 0, head_only)
+	var full: GuardBrain = make()
+	run(full, [t8], 0.9, 0, lit)
+	check(h.suspicion < full.suspicion * 0.6 and calls[0] > 0, "partial exposure fills slower (%.2f vs %.2f), %d ray calls" % [h.suspicion, full.suspicion, calls[0]])
+	var far_calls: Array = [0]
+	var counter: Callable = func(_e: Vector3, _p: Vector3, _t: GuardTarget) -> bool:
+		far_calls[0] += 1
+		return true
+	make().sense([GuardTarget.make(3, Vector3(0, 0, 30), 3.0), GuardTarget.make(4, Vector3(0, 0, 8), 3.0)], 0.1, 0, counter)
+	check(far_calls[0] == 0, "no rays for targets outside range / angle")
+	# grace restarts when sight breaks
+	var g: GuardBrain = make()
+	run(g, [t8], 0.5)
+	run(g, [], 0.25)
+	run(g, [t8], 0.5)
+	check(g.suspicion == 0.0, "grace needs continuous sighting")
+	# attention ladder: 0.35 turns the head only, 0.70 steps toward last seen
+	var a: GuardBrain = make({"route": PackedVector3Array([Vector3(0, 0, 0), Vector3(0, 0, -8)]), "speed": 2.0})
+	var side: GuardTarget = GuardTarget.make(2, Vector3(-4, 0, -6), 3.0)
+	var sensed: float = 0.0
+	while a.suspicion < 0.36 and sensed < 10.0:
+		a.sense([side], 0.1, 0, Callable())
+		sensed += 0.1
+	check(a.state == S.PATROL and barks.has(&"huh") and not barks.has(&"someone_there"), "0.35: Hm? and stays on patrol (state %d)" % a.state)
+	for i: int in 20:
+		a.move(DT, 0, Callable())
+	check(absf(a.look_yaw_offset) > 0.1, "0.35: head turns toward the stimulus (%.2f)" % a.look_yaw_offset)
+	while a.suspicion < 0.71 and sensed < 20.0:
+		a.sense([side], 0.1, 0, Callable())
+		sensed += 0.1
+	check(a.state == S.INVESTIGATE and barks.has(&"someone_there"), "0.70: investigates with Someone there? (state %d)" % a.state)
+	# default beam: hidden at rest, wedge only behind the debug toggle
+	var was: bool = GuardAgent.debug_cones
+	GuardAgent.debug_cones = false
+	var ag := GuardAgent.new()
+	ag.use_rigged_visual = false
+	root.add_child(ag)
+	check(ag.cone != null and not ag.cone.visible, "no cone while calm")
+	ag.set_guard_state(S.PATROL, 0.4)
+	check(ag.cone.visible and is_equal_approx(ag.cone_color.a, cfg.beam_alpha), "beam appears at suspicion >= 0.35 with alpha 0.12")
+	ag.set_guard_state(S.PATROL, 0.1)
+	check(not ag.cone.visible, "beam gone when calm again")
+	ag.queue_free()
+	GuardAgent.debug_cones = was
