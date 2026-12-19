@@ -106,6 +106,15 @@ func _process(delta: float) -> void:
 		animator.speed_scale = 1.0
 
 
+## Head turn: no head-bone override here (the animation player owns the pose), so the model yaws by half the
+## offset and the flashlight follows the full offset.
+func set_look_offset(v: float) -> void:
+	if model != null:
+		model.rotation.y = v * 0.5
+	if flashlight != null:
+		flashlight.rotation.y = v
+
+
 func _move_clip() -> StringName:
 	return &"walk" if animator.has_animation(&"walk") else &"run"
 

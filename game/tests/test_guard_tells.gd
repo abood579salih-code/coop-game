@@ -12,6 +12,7 @@ func check(cond: bool, what: String) -> void:
 
 func _initialize() -> void:
 	await process_frame
+	GuardAgent.debug_cones = true # these checks cover the old wedge; the default beam is covered in test_guard_ai
 	var a: GuardAgent = GuardAgent.new()
 	root.add_child(a)
 	await process_frame

@@ -297,6 +297,7 @@ func _process(delta: float) -> void:
 		a.rotation.y = b.yaw
 		if a is GuardAgent:
 			(a as GuardAgent).set_suspicion(b.suspicion)
+			(a as GuardAgent).set_look_offset(b.look_yaw_offset if host else 0.0)
 		a.tick(delta)
 
 func _sense_lures(b: GuardBrain, i: int) -> void:
@@ -348,8 +349,7 @@ func _default_targets() -> Array:
 		if p.get("crouching") == true: # Player.crouching (player.gd:92)
 			t.flags |= GuardTarget.CROUCHED
 		t.refresh()
-		if p.get("in_cover") == true:
-			t.vis_mult *= 0.5 # Player.in_cover: crouched at cover, not peeking
+		t.in_cover = p.get("in_cover") == true # Player.in_cover: crouched at cover; the brain treats chest and feet rays as blocked
 		t.noise_mult *= BoothLoadout.noise_mult(get_tree(), t.id) # Phone Booth comfy_shoes
 		if t.flags & GuardTarget.DISGUISED:
 			t.vis_mult *= BoothLoadout.disguise_vis_mult(get_tree(), t.id) # emergency_wig
