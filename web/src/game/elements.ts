@@ -38,7 +38,7 @@ export const INFO: Record<El, ElementInfo> = {
   [El.Earth]: {
     name: 'Earth', color: 0xc99a5b, glow: [2.4, 1.6, 0.8],
     blurb: 'Break the ground and kick it at them. Staggers.',
-    basic: { name: 'Fissure', rate: 1.6, dmg: 20, speed: 32, radius: 0.42, splash: 2.2, pierce: false, hitscan: false },
+    basic: { name: 'Fissure', rate: 1.35, dmg: 24, speed: 32, radius: 0.42, splash: 2.2, pierce: false, hitscan: false },
     tech: { name: 'Uproot & Kick', cd: 6, dmg: 60, radius: 3.2, desc: 'Raise a boulder, then kick it (RMB or LMB) through enemies.' },
     ult: { name: 'Cataclysm', dmg: 160, radius: 12 },
     move: { name: 'Stone Step', charges: 2, cd: 6, desc: 'A pillar vaults you forward (or up if you look up) and stays as cover' },

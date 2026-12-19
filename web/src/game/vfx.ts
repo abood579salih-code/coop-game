@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { settings } from '../settings';
-import { float, uniform, vec3 } from 'three/tsl';
+import { float, interleavedGradientNoise, positionView, screenCoordinate, smoothstep, uniform, vec3 } from 'three/tsl';
 import { El, INFO } from './elements';
 import { electricMaterial, flameMaterial, nearFade, puffMaterial, stoneMaterial, waterMaterial, windMaterial } from './materials';
 
@@ -247,7 +247,10 @@ export class Vfx {
     const flameGeo = new THREE.SphereGeometry(1, 10, 8); flameGeo.scale(0.7, 1.4, 0.7);
     this.drops = new Particles(scene, new THREE.IcosahedronGeometry(1, 1), this.waterMat, 700, 'stretch');
     this.foam = new Particles(scene, new THREE.IcosahedronGeometry(1, 1), puffMaterial(0xf4fbff, 0.45), 200);
-    this.rocks = new Particles(scene, rockGeo, stoneMaterial(0x7d6247, 0xc9a77c), 400, 'spin', true);
+    const rockMat = stoneMaterial(0x7d6247, 0xc9a77c);
+    // flying rock chunks dissolve (dithered) right in front of the camera instead of covering the screen
+    rockMat.maskNode = interleavedGradientNoise(screenCoordinate.xy).lessThan(smoothstep(0.9, 2.2, positionView.z.negate()));
+    this.rocks = new Particles(scene, rockGeo, rockMat, 400, 'spin', true);
     this.dust = new Particles(scene, new THREE.IcosahedronGeometry(1, 2), puffMaterial(0xd9c29a, 0.38), 300);
     this.smoke = new Particles(scene, new THREE.IcosahedronGeometry(1, 2), puffMaterial(0x4d4643, 0.5), 260);
     this.flames = new Particles(scene, flameGeo, flameMaterial(), 360);
