@@ -84,6 +84,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | 2026-12-16 | Craft CAPERS visual identity and big moments | Van arrival plays in the real street: authored anchors (`anchors.json`), CineStage uses them before any search/isolated stage, keep-clear volumes for the props thread (`docs/CINE_KEEP_CLEAR.md`), in-level test asserts anchor path + no clipping vs collision and decor | `game/cinematics/moments_cine/`, `docs/CINE_KEEP_CLEAR.md` | done, not committed |
 | 2026-12-18 | Make CAPERS run smoothly with upscaling | FSR2 Quality/Balanced/Performance presets, no double TAA, cached player lookups, shader warm-up | `game/render/graphics_settings.gd`, `shader_warmup.gd`, `game/ui/settings_menu.gd`, HUD layer caches, `docs/PERF_TUNING.md` | PR open |
 | `gpt/003-lair-kit` | 003 · Modular lair kit | DONE (PR #37) |
+| `gpt/004-icons` | 004 · Power and fusion icons | DONE (PR #38) |
 
 Main branch: `claude/project-thread-ruot4w`.- 2026-12-18 | Build a standalone Windows CAPERS game | export preset, tools/export_windows.sh, docs/RELEASE.md, CI release | game/export_presets.cfg, tools/export_windows.sh, .github/workflows/windows-build.yml | done (release latest-playtest)
 Main branch: `claude/project-thread-ruot4w`.

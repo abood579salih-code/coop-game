@@ -1,4 +1,4 @@
-Status: TODO
+Status: DONE (PR #38)
 
 # 004: Power and fusion icons
 
