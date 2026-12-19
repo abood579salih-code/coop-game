@@ -3,6 +3,9 @@ extends RefCounted
 ## Per-frame sanity checks on a cinematic that is scrubbed with seek(t) (level_cine.gd --test): nothing the cinematic
 ## owns may intersect level collision or each other, and the lens must stay clear of everything. Returns error strings.
 
+## true = a crew member may touch the van body (escape_cine: they dive in through its open door).
+var crew_enters_van: bool = false
+
 ## cam_only = just the lens (for a supplied origin the caller owns the space, the lens must still stay clear).
 func check(c: CineMoment, cam_only: bool = false) -> Array[String]:
 	var errs: Array[String] = []
@@ -50,7 +53,7 @@ func check(c: CineMoment, cam_only: bool = false) -> Array[String]:
 			if d.intersects(ab.grow(-0.1)):
 				errs.append("crew %d intersects decor %s" % [a.index, d])
 				break
-		if van != null and ab.intersects(vb):
+		if van != null and not crew_enters_van and ab.intersects(vb):
 			errs.append("crew %d intersects the van body (%s vs %s)" % [a.index, ab, vb])
 		for b: CineKit.Actor in crew:
 			if b.index > a.index:

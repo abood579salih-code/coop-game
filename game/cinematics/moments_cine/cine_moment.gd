@@ -63,6 +63,8 @@ var _fired: int = 0
 var _built: bool = false
 var _ui: CineKit.UiHider
 var _muted: Array[Light3D] = []
+## Real level nodes hidden while the cinematic plays (anchor "hide_nodes": a stand-in is drawn instead), restored on finish/skip/free.
+var _hidden: Array[Node3D] = []
 var _card_text: String = ""
 var _card_t0: float = -1.0
 
@@ -77,8 +79,9 @@ func _ready() -> void:
 ## Build everything and take the camera without starting the clock (the shooter and editors scrub with seek()).
 func prepare(t: Dictionary = {}) -> void:
 	targets = t
-	standalone = bool(t.get("stage", not t.has("origin")))
-	if t.has("origin"):
+	if not _built:
+		standalone = bool(t.get("stage", not t.has("origin")))
+	if t.has("origin") and not _built:
 		global_transform = CineKit.to_xform(t["origin"])
 		stage_mode = &"supplied"
 	if not _built:
@@ -89,10 +92,21 @@ func prepare(t: Dictionary = {}) -> void:
 		if not an.is_empty():
 			# authored anchor: play in the real level exactly there (no search, no isolated stage)
 			anchor = an["data"] as Dictionary
-			global_transform = an["xform"] as Transform3D
+			global_transform = _anchor_xform(an["xform"] as Transform3D)
 			stage_mode = &"anchor"
 			standalone = false
-			_decor = CineStage.decor_near(get_tree().root, global_position, 45.0)
+			for nm: Variant in anchor.get("hide_nodes", []) as Array:
+				var hn: Node3D = lvl_node(String(nm))
+				if hn != null and hn.visible:
+					hn.visible = false
+					_hidden.append(hn)
+			for gname: Variant in anchor.get("hide_groups", ["guard_agents", "players"]) as Array:
+				# the level's own guards and players within 40 m are not in the shot: the doubles stand in (restored after)
+				for gn: Node in get_tree().get_nodes_in_group(StringName(gname)):
+					if gn is Node3D and (gn as Node3D).visible and not _in_cine_node(gn) and (gn as Node3D).global_position.distance_to(global_position) < 40.0:
+						(gn as Node3D).visible = false
+						_hidden.append(gn as Node3D)
+			_decor = CineStage.decor_near(get_tree().root, global_position, 45.0) # after the hide: a hidden node is no obstacle
 		elif not t.has("origin") and is_inside_tree():
 			var st: Dictionary = CineStage.choose(self, stage_spec() if search_level else {})
 			stage_mode = st["mode"]
@@ -160,7 +174,7 @@ func seek(t: float) -> void:
 		(_events[_fired - 1][1] as Callable).call()
 	if playing:
 		var ts: float = _time_scale(clock)
-		if use_engine_time_scale:
+		if use_engine_time_scale and not _online_match():
 			_ts.set_scale(ts)
 		elif _tween != null:
 			_tween.set_speed_scale(ts)
@@ -233,7 +247,40 @@ func _finish() -> void:
 	finished.emit()
 
 
+## A node of the loaded level by name (first match from the tree root, never inside a cinematic), null if absent.
+## "parent/child" matches a node called `child` whose parent is called `parent` (e.g. "plant_car/Proxy").
+func lvl_node(node_name: String) -> Node3D:
+	if not is_inside_tree() or node_name == "":
+		return null
+	var parts: PackedStringArray = node_name.split("/")
+	for n: Node in get_tree().root.find_children(parts[parts.size() - 1], "Node3D", true, false):
+		if _in_cine_node(n):
+			continue
+		if parts.size() > 1 and (n.get_parent() == null or String(n.get_parent().name) != parts[parts.size() - 2]):
+			continue
+		return n as Node3D
+	return null
+
+
+func _in_cine_node(n: Node) -> bool:
+	var p: Node = n
+	while p != null:
+		if p is CineMoment:
+			return true
+		p = p.get_parent()
+	return false
+
+
+## Override to adapt the authored anchor frame (flexible anchors compute it from the targets, e.g. the two fusing players).
+func _anchor_xform(xf: Transform3D) -> Transform3D:
+	return xf
+
+
 func _restore_world() -> void:
+	for h: Node3D in _hidden:
+		if is_instance_valid(h):
+			h.visible = true
+	_hidden.clear()
 	if _ui != null and is_instance_valid(_ui):
 		_ui.restore()
 	for l: Light3D in _muted:
@@ -286,3 +333,10 @@ func _time_scale(_t: float) -> float:
 
 func _on_finish() -> void:
 	pass
+
+
+## Engine-wide slow motion would slow the host and every peer, so it is never applied in an online match.
+## Only the cinematic's own clock slows (use_engine_time_scale = false behaviour).
+func _online_match() -> bool:
+	var net: Node = get_node_or_null(^"/root/Net")
+	return net != null and bool(net.get("is_online"))
