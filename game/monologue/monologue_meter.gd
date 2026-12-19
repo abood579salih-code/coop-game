@@ -14,10 +14,12 @@ const DELTA_BAD: float = -28.0
 const DELTA_TIMEOUT: float = -28.0 ## a timeout is a bad pick
 const CHOICE_TIME: float = 3.8 ## seconds the hero has to pick
 const REACT_TIME: float = 0.8 ## beat between a pick and the next speech line
+const MAX_DURATION: float = 40.0 ## seconds: he talks at most this long, then he is done regardless of patience
 
 var patience: float = START_PATIENCE
 var looks_multiplier: float = 1.0 ## 2.0 when Vain
 var drain: float = DRAIN_PER_SEC
+var _elapsed: float = 0.0 ## seconds since this meter was created
 
 
 ## Patience change for a pick. Vain doubles looks-flattery gains; it never doubles penalties.
@@ -40,10 +42,11 @@ func apply_pick(kind: Kind, looks: bool) -> float:
 	return patience - before
 
 
-## Advances the clock. Returns true while he is still talking.
+## Advances the clock. Returns true while he is still talking (patience left and under MAX_DURATION).
 func tick(delta: float) -> bool:
+	_elapsed += delta
 	patience = maxf(patience - drain * delta, 0.0)
-	return patience > 0.0
+	return patience > 0.0 and _elapsed < MAX_DURATION
 
 
 func is_out() -> bool:
