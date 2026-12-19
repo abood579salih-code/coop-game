@@ -517,7 +517,7 @@ function crescentGeometry(): THREE.BufferGeometry {
 
 /** Draws every water projectile (mine and teammates') as a slug of water. One WaterFx owns this. */
 interface ProjLike { el: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; scale: number; life: number }
-let slugOwner: WaterFx | null = null;
+let slugOwner: WaterFx | null = null, slugOwnerT = 0;
 
 export class WaterFx {
   drops: WaterParts; spray: WaterParts; mist: WaterParts;
@@ -548,7 +548,6 @@ export class WaterFx {
     this.slugs.count = 0; this.slugs.frustumCulled = false; this.slugs.renderOrder = 5;
     this.slugs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     scene.add(this.slugs);
-    if (!slugOwner) slugOwner = this;
 
     const streamMat = tubeMaterial(0.35, 1.6, 4.5), headMat = headMaterial(), headGeo = new THREE.IcosahedronGeometry(1, 4);
     for (let i = 0; i < 3; i++) {
@@ -914,7 +913,9 @@ export class WaterFx {
     this.updateWhips(dt);
     this.updateRiders(dt);
     this.hideColumns();
-    if (slugOwner === this) this.updateSlugs(dt);
+    // one live WaterFx draws the bolts; a newer one takes over if the owner stopped ticking (kit swapped)
+    const now = performance.now();
+    if (!slugOwner || slugOwner === this || now - slugOwnerT > 300) { slugOwner = this; slugOwnerT = now; this.updateSlugs(dt); }
     this.drops.update(dt); this.spray.update(dt); this.mist.update(dt);
     this.crowns.update(dt); this.decals.update(dt);
   }

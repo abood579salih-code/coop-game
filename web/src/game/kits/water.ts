@@ -215,7 +215,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       else if (t === 'wh') fx.whip(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] > 0);
       else if (t === 'sf') fx.ride(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] > 0, d[8], false);
       else if (t === 'spl') fx.splash(d[0], d[1], d[2], d[3], d[4] > 0);
-      else if (t === 'hit') fx.hit(d[0], d[1], d[2], d[3], d[4], d[5] > 1.2 ? 1 : 1);
+      else if (t === 'hit') fx.hit(d[0], d[1], d[2], d[3], d[4], d[5] > 1.2 ? 1.4 : 1);
     },
 
     tickRemote(dt) { fx.update(dt); },
