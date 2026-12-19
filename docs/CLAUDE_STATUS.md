@@ -2,6 +2,13 @@
 
 Standing rule from the person (2026-12-15): every Claude task keeps one line here while it runs, so GPT/Codex can stay in the loop. Before starting anything, GPT checks this file and avoids files a Claude task owns. Format: date · thread · what · owns · status.
 
+
+## Browser game (web/), started 2026-12-19
+New three.js + WebGPU co-op game for the browser, separate from the Godot CAPERS game (left untouched). Live at https://abood579salih-code.github.io/coop-game/ (auto-published from `web/` by `.github/workflows/web-deploy.yml`).
+| Date | Thread | What | Owns | Status |
+|---|---|---|---|---|
+| 2026-12-19 | Choose and build the co-op web game | Shared base: join by link, refresh notice, perf log (F3); idea being chosen | `web/`, `.github/workflows/web-deploy.yml` | base live |
+
 ## Owners (MECE split, 2026-12-16)
 One owner per area. Others hand code changes to the owner (a note, a PR comment or a message) instead of editing the owner's files. **Level 1 is the baseline: perfect it first**, then copy what works to the other levels. GPT/Codex does 3D assets, animations and second-opinion design reviews through `gpt-tasks/`.
 

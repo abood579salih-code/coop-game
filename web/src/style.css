@@ -1,0 +1,24 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; color: #e8e4d8; font: 14px/1.4 system-ui, sans-serif; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui .panel { pointer-events: auto; background: rgba(10, 12, 18, 0.72); border: 1px solid rgba(255, 210, 140, 0.18); border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(6px); }
+#ui button { pointer-events: auto; font: inherit; color: #1b1205; background: #ffcf7a; border: 0; border-radius: 7px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
+#ui button.ghost { background: transparent; color: #ffcf7a; border: 1px solid rgba(255, 207, 122, 0.5); }
+#ui input { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid #444; background: #111; color: #eee; width: 180px; }
+.lobby { position: absolute; top: 12px; left: 12px; min-width: 230px; }
+.lobby h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #ffcf7a; }
+.lobby ul { list-style: none; margin: 6px 0 8px; padding: 0; }
+.lobby li { display: flex; gap: 8px; align-items: center; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.muted { color: #9a958a; font-size: 12px; }
+.banner { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: #3a1d0a; border-color: #ffb050; font-weight: 600; }
+.start { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(5,6,10,.35), rgba(5,6,10,.85)); pointer-events: auto; }
+.start .card { text-align: center; padding: 28px 36px; }
+.start h1 { margin: 0 0 4px; font-size: 40px; letter-spacing: .04em; color: #ffdf9e; text-shadow: 0 0 24px rgba(255, 180, 80, .5); }
+.start p { margin: 6px 0; }
+.perf { position: absolute; right: 12px; top: 12px; font: 12px/1.35 ui-monospace, monospace; white-space: pre; }
+.perf .row { display: flex; gap: 6px; margin-top: 8px; }
+.label { position: absolute; transform: translate(-50%, -100%); font-size: 12px; font-weight: 600; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+.toast { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); }
+.help { position: absolute; left: 12px; bottom: 12px; }
