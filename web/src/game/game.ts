@@ -96,11 +96,11 @@ export class Game {
       fx: (f) => this.send.fx(f),
       heal: (x, z, r, a) => { this.healAt(x, z, r, a); this.send.heal([x, z, r, a]); },
       blink: (dx, dz) => this.blink(dx, dz),
-      cast: (k) => { if (k === 'basic') this.vm.fire(el === El.Fire || el === El.Lightning || el === El.Air); else if (k === 'tech' || k === 'move') this.vm.tech(); else this.vm.ult(); },
+      cast: (k) => this.vm.cast(k),
       zone: (z) => { this.zones.add(z); this.send.zone(z); },
       body: this.player,
     }, scene);
-    this.player.onSlam = (x, y, z, fall) => this.combat.slam(x, y, z, fall);
+    this.player.onSlam = (x, y, z, fall) => { this.vm.gesture('slam'); this.combat.slam(x, y, z, fall); };
     this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [1.1, 1.1, 1.2], 0.7); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
     this.zones.onCharge = (x, y, z, r) => { this.vfx.burst(x, y + 0.2, z, r * 1.2, [2.5, 2, 5], 0.5, true); this.vfx.number(x, y + 1.2, z, 'CHARGED', '#c9b6ff', true); };
     scene.add(camera);
