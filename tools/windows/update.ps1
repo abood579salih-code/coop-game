@@ -4,7 +4,10 @@ $base = 'https://github.com/abood579salih-code/coop-game/releases/download/lates
 Set-Location $PSScriptRoot
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $remote = (Invoke-WebRequest "$base/version.txt" -UseBasicParsing).Content.Trim()
+    # version.txt is served as octet-stream, so .Content is a byte[] on Windows PowerShell: save to a file and read it as text.
+    Invoke-WebRequest "$base/version.txt" -OutFile version.remote -UseBasicParsing
+    $remote = (Get-Content version.remote -Raw).Trim()
+    Remove-Item version.remote
     $local = ''
     if (Test-Path version.txt) { $local = (Get-Content version.txt -Raw).Trim() }
     if ($remote -ne $local) {
@@ -15,6 +18,7 @@ try {
         Write-Host 'Updated.'
     } else { Write-Host 'CAPERS is up to date.' }
 } catch {
-    Write-Host 'Could not check for updates, starting the installed version.'
+    Write-Host "Could not check for updates, starting the installed version. Reason: $($_.Exception.Message)"
+    if (Test-Path version.remote) { Remove-Item version.remote }
     if (Test-Path CAPERS.pck.new) { Remove-Item CAPERS.pck.new }
 }
