@@ -1,0 +1,538 @@
+import * as THREE from 'three/webgpu';
+import type { Net, RemotePeer } from '../net';
+import { LocalPlayer, isDown, makeAvatar, smoothRemote } from '../player';
+import type { World } from '../world';
+import { Combat, type Fx } from './combat';
+import { El, INFO, REACTION_COLOR, REACTION_NAME, Rx } from './elements';
+import { EnemySim, type ReactionEvent, type TargetPlayer } from './enemies';
+import { EnemyView } from './enemyView';
+import { Hud } from './hud';
+import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, PADS, groundAt, islandAt, spawnPoint } from './level';
+import { offers } from './upgrades';
+import { Vfx } from './vfx';
+
+/**
+ * Level flow and multiplayer glue.
+ * The host decides the level state (which island is fighting, waves, wins) and runs enemies.
+ * Everyone else follows the host's RunState and owns only their own hero.
+ */
+
+export interface RunState {
+  id: number;          // changes when the level restarts
+  checkpoint: number;  // highest island won (0 = only the landing)
+  active: number;      // island currently fighting, -1 if none
+  wave: number; waves: number; left: number;
+  phase: 'explore' | 'fight' | 'wipe' | 'victory';
+  respawn: number;     // bumps when everyone should return to the checkpoint
+  stats?: { name: string; el: number; dmg: number; rx: number; downs: number }[];
+  time?: number;
+}
+
+const LAST = ISLANDS.length - 1;
+const SELF = 'self';
+
+export class Game {
+  hud: Hud;
+  vfx: Vfx;
+  view: EnemyView;
+  sim = new EnemySim();
+  combat: Combat;
+  player: LocalPlayer;
+  run: RunState = { id: 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: 0 };
+  private wasHost = false;
+  private myId = '';
+  private remotes = new Map<string, { obj: THREE.Group; label: HTMLDivElement; el: number }>();
+  private pendingHits: number[] = [];
+  private snapAcc = 0;
+  private runAcc = 0;
+  private waveDelay = 0;
+  private picksGiven = 0;
+  private taken: string[] = [];
+  private seenRespawn = 0;
+  private seenRunId = 1;
+  private reviveT = 0;
+  private stats = new Map<string, { dmg: number; rx: number; downs: number }>();
+  private startTime = performance.now();
+  private tips = new Set<string>();
+  private aimRay = new THREE.Raycaster();
+  private v = new THREE.Vector3();
+  private mouse = { left: false, right: false };
+  private send: {
+    snap: (d: ArrayBuffer) => void;
+    run: (d: RunState) => void;
+    hits: (d: number[]) => void;
+    rx: (d: ReactionEvent[]) => void;
+    waves: (d: number[]) => void;
+    hurt: (d: number[], to: string) => void;
+    fx: (d: Fx) => void;
+    heal: (d: number[]) => void;
+    revive: (to: string) => void;
+  };
+
+  constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private canvas: HTMLCanvasElement, private net: Net, private world: World, ui: HTMLElement, el: El) {
+    this.hud = new Hud(ui);
+    this.vfx = new Vfx(scene, camera, ui);
+    this.view = new EnemyView(scene);
+    const open = (gate: number) => this.run.checkpoint >= gate;
+    this.player = new LocalPlayer(makeAvatar(el), camera, canvas, (x, z) => groundAt(x, z, open), open);
+    scene.add(this.player.avatar);
+    this.player.onFall = () => { this.hurtMe(15, this.player.pos.x, this.player.pos.z, 0); this.hud.flash('FELL!', '#ffd27a'); };
+    this.player.onPad = () => { this.vfx.burst(this.player.pos.x, this.player.pos.y + 0.2, this.player.pos.z, 3, [0.6, 2.4, 3.2], 0.5, true); };
+    const sp = spawnPoint(0);
+    this.player.teleport(sp.x, sp.y, sp.z);
+
+    this.combat = new Combat(el, this.vfx, this.view, {
+      hit: (h) => {
+        if (this.net.isHost()) this.hostHit(h.id, h.el, h.dmg, SELF, h.sx, h.sz, h.knock);
+        else this.pendingHits.push(h.id, h.el, h.dmg, h.knock, Math.round(h.sx * 10) / 10, Math.round(h.sz * 10) / 10);
+      },
+      fx: (f) => this.send.fx(f),
+      heal: (x, z, r, a) => { this.healAt(x, z, r, a); this.send.heal([x, z, r, a]); },
+      blink: (dx, dz) => this.blink(dx, dz),
+    });
+    this.combat.groundY = (x, z) => groundAt(x, z, open) ?? -100;
+    this.hud.setElement(el);
+
+    this.view.onDeath = (f) => {
+      this.vfx.sparksAt(f.x, f.y + 1, f.z, El.Lightning, f.type === Foe.Boss ? 80 : 18, f.type === Foe.Boss ? 14 : 7, 0.12);
+      this.vfx.burst(f.x, f.y + 1, f.z, f.type === Foe.Boss ? 10 : 2, [3, 0.4, 2], 0.4);
+    };
+    this.view.onSlam = (f) => {
+      if (f.type === Foe.Brute) {
+        this.vfx.burst(f.x, f.y + 0.1, f.z, 4.2, [3, 0.6, 0.5], 0.4, true);
+        this.vfx.sparksAt(f.x, f.y, f.z, El.Earth, 20, 8, 0.15);
+        if (this.player.pos.distanceTo(this.v.set(f.x, f.y, f.z)) < 14) this.vfx.shake = Math.max(this.vfx.shake, 0.35);
+      }
+    };
+
+    canvas.addEventListener('mousedown', (e) => { if (e.button === 0) this.mouse.left = true; if (e.button === 2) this.mouse.right = true; });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.left = false; if (e.button === 2) this.mouse.right = false; });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // ---- networking ----
+    const r = net.room;
+    const snap = r.makeAction<ArrayBuffer>('snap');
+    const run = r.makeAction<RunState>('run');
+    const hits = r.makeAction<number[]>('hits');
+    const rx = r.makeAction<ReactionEvent[]>('rx');
+    const waves = r.makeAction<number[]>('waves');
+    const hurt = r.makeAction<number[]>('hurt');
+    const fx = r.makeAction<Fx>('fx');
+    const heal = r.makeAction<number[]>('heal');
+    const revive = r.makeAction<number>('revive');
+    this.send = {
+      snap: (d) => { if (net.peers.size) void snap.send(d); },
+      run: (d) => { if (net.peers.size) void run.send(d); },
+      hits: (d) => void hits.send(d, { target: this.hostId() }),
+      rx: (d) => { if (net.peers.size) void rx.send(d); },
+      waves: (d) => { if (net.peers.size) void waves.send(d); },
+      hurt: (d, to) => void hurt.send(d, { target: to }),
+      fx: (d) => { if (net.peers.size) void fx.send(d); },
+      heal: (d) => { if (net.peers.size) void heal.send(d); },
+      revive: (to) => void revive.send(1, { target: to }),
+    };
+    snap.onMessage((d) => {
+      if (net.isHost()) return;
+      const f = new Float32Array(d);
+      const nf = f[0], no = f[1];
+      this.view.apply(f.subarray(2, 2 + nf), f.subarray(2 + nf, 2 + nf + no));
+    });
+    run.onMessage((d) => { if (!net.isHost()) this.applyRun(d); });
+    hits.onMessage((d, { peerId }) => {
+      if (!net.isHost()) return;
+      for (let i = 0; i + 5 < d.length; i += 6) this.hostHit(d[i], d[i + 1] as El, d[i + 2], peerId, d[i + 4], d[i + 5], d[i + 3]);
+    });
+    rx.onMessage((d) => { if (!net.isHost()) d.forEach((e) => this.showReaction(e)); });
+    waves.onMessage((d) => { for (let i = 0; i + 4 < d.length; i += 5) this.view.addWave(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4]); });
+    hurt.onMessage((d) => this.hurtMe(d[0], d[1], d[2], d[3]));
+    fx.onMessage((d) => this.combat.showRemote(d));
+    heal.onMessage((d) => this.healAt(d[0], d[1], d[2], d[3]));
+    revive.onMessage(() => this.reviveMe());
+    void r.getSelf().then((s) => { this.myId = s.peerId; });
+  }
+
+  private hostId(): string {
+    let best: RemotePeer | null = null;
+    for (const p of this.net.peers.values()) if (p.hello && (!best || p.hello.joinedAt < best.hello!.joinedAt)) best = p;
+    return best?.id ?? '';
+  }
+
+  // ---------------------------------------------------------------- host side
+
+  private hostHit(id: number, el: El, dmg: number, by: string, sx: number, sz: number, knock: number): void {
+    const dealt = this.sim.hit(id, el, dmg, by, sx, sz, knock);
+    const s = this.statFor(by);
+    s.dmg += dealt;
+  }
+
+  private statFor(id: string) {
+    let s = this.stats.get(id);
+    if (!s) { s = { dmg: 0, rx: 0, downs: 0 }; this.stats.set(id, s); }
+    return s;
+  }
+
+  private targets(): TargetPlayer[] {
+    const out: TargetPlayer[] = [{ id: SELF, x: this.player.pos.x, y: this.player.pos.y, z: this.player.pos.z, down: this.player.down }];
+    for (const p of this.net.peers.values()) if (p.state) out.push({ id: p.id, x: p.state.p[0], y: p.state.p[1], z: p.state.p[2], down: p.state.anim === 2 });
+    return out;
+  }
+
+  private spawnDummies(): void {
+    for (const d of DUMMIES) {
+      const e = this.sim.spawn(Foe.Spitter, 0, 6, d.x, d.z);
+      e.dummy = true;
+    }
+  }
+
+  private startWave(): void {
+    const list = ENCOUNTERS[this.run.active][this.run.wave];
+    const n = this.net.peers.size + 1;
+    const scale = 1 + 0.3 * (n - 1);
+    const extra = Math.round(list.filter((f) => f !== Foe.Boss).length * 0.5 * (n - 1));
+    const all = [...list];
+    for (let i = 0; i < extra; i++) all.push(list[i % list.length] === Foe.Boss ? Foe.Grunt : list[i % list.length]);
+    for (const f of all) this.sim.spawn(f, this.run.active, f === Foe.Boss ? 1 + 0.6 * (n - 1) : scale);
+  }
+
+  private hostUpdate(dt: number): void {
+    if (!this.wasHost) {
+      // Became host (start, or the previous host left): rebuild enemies from the level state.
+      this.wasHost = true;
+      this.sim.clear();
+      this.spawnDummies();
+      if (this.run.phase === 'fight' || this.run.phase === 'wipe') { this.run.phase = 'explore'; this.run.active = -1; }
+      this.sim.onSummon = (island, count) => { for (let i = 0; i < count + this.net.peers.size * 2; i++) this.sim.spawn(Foe.Grunt, island, 1); };
+      this.broadcastRun();
+    }
+    const players = this.targets();
+    const rs = this.run;
+    const foes = () => this.sim.enemies.filter((e) => !e.dummy).length;
+
+    if (rs.phase === 'explore' && rs.checkpoint < LAST) {
+      const next = rs.checkpoint + 1;
+      const isl = ISLANDS[next];
+      const inside = players.some((p) => !p.down && (p.x - isl.x) ** 2 + (p.z - isl.z) ** 2 < (isl.r - 3.5) ** 2 && Math.abs(p.y - isl.y) < 2);
+      if (inside) {
+        rs.phase = 'fight'; rs.active = next; rs.wave = 0; rs.waves = ENCOUNTERS[next].length;
+        this.startWave();
+        this.broadcastRun();
+      }
+    } else if (rs.phase === 'fight') {
+      if (players.every((p) => p.down)) {
+        rs.phase = 'wipe'; this.waveDelay = 4;
+        this.broadcastRun();
+      } else if (foes() === 0) {
+        this.waveDelay -= dt;
+        if (this.waveDelay <= -1.2) {
+          this.waveDelay = 0;
+          if (rs.wave + 1 < rs.waves) { rs.wave++; this.startWave(); }
+          else {
+            rs.checkpoint = rs.active; rs.active = -1;
+            rs.phase = rs.checkpoint >= LAST ? 'victory' : 'explore';
+            if (rs.phase === 'victory') { rs.stats = this.endStats(); rs.time = Math.round((performance.now() - this.startTime) / 1000); }
+          }
+          this.broadcastRun();
+        }
+      }
+      rs.left = foes();
+    } else if (rs.phase === 'wipe') {
+      this.waveDelay -= dt;
+      if (this.waveDelay <= 0) {
+        this.sim.clear(); this.spawnDummies();
+        rs.phase = 'explore'; rs.active = -1; rs.respawn++;
+        this.broadcastRun();
+      }
+    }
+
+    this.sim.update(dt, players, 1);
+    for (const h of this.sim.hurts) {
+      if (h.to === SELF) this.hurtMe(h.dmg, h.x, h.z, h.knock);
+      else this.send.hurt([h.dmg, h.x, h.z, h.knock], h.to);
+    }
+    this.sim.hurts = [];
+    if (this.sim.reactions.length) {
+      for (const e of this.sim.reactions) { this.statFor(e.by).rx++; this.showReaction(e); }
+      this.send.rx(this.sim.reactions);
+      this.sim.reactions = [];
+    }
+    if (this.sim.waveEvents.length) {
+      const flat: number[] = [];
+      for (const w of this.sim.waveEvents) { this.view.addWave(w.x, w.y, w.z, w.speed, w.maxR); flat.push(w.x, w.y, w.z, w.speed, w.maxR); }
+      this.send.waves(flat);
+      this.sim.waveEvents = [];
+    }
+    const { foes: fs, orbs } = this.sim.snapshot();
+    this.view.apply(fs, orbs);
+    this.snapAcc += dt;
+    if (this.snapAcc >= 0.05) {
+      this.snapAcc = 0;
+      const buf = new Float32Array(2 + fs.length + orbs.length);
+      buf[0] = fs.length; buf[1] = orbs.length; buf.set(fs, 2); buf.set(orbs, 2 + fs.length);
+      this.send.snap(buf.buffer);
+    }
+    this.runAcc += dt;
+    if (this.runAcc > 1) { this.runAcc = 0; this.send.run(this.run); }
+    this.applyRun(this.run);
+  }
+
+  private endStats(): RunState['stats'] {
+    const list = [{ id: SELF, name: this.net.me.name, el: this.net.me.el }];
+    for (const p of this.net.peers.values()) if (p.hello) list.push({ id: p.id, name: p.hello.name, el: p.hello.el });
+    return list.map((p) => { const s = this.statFor(p.id); return { name: p.name, el: p.el, dmg: Math.round(s.dmg), rx: s.rx, downs: s.downs }; });
+  }
+
+  private broadcastRun(): void { this.send.run(this.run); this.runAcc = 0; }
+
+  /** Host: start the whole level again (after victory). */
+  restart(): void {
+    if (!this.net.isHost()) return;
+    this.run = { id: this.run.id + 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: this.run.respawn + 1 };
+    this.stats.clear(); this.startTime = performance.now();
+    this.sim.clear(); this.spawnDummies();
+    this.broadcastRun();
+  }
+
+  // ---------------------------------------------------------------- everyone
+
+  private applyRun(rs: RunState): void {
+    const prev = this.run;
+    this.run = rs;
+    for (const b of BRIDGES) if (b.gate >= 0) this.world.setGate(b.gate, rs.checkpoint >= b.gate);
+    for (const p of PADS) this.world.setGate(p.gate, rs.checkpoint >= p.gate);
+    ISLANDS.forEach((_, i) => this.world.setBarrier(i, rs.phase === 'fight' && rs.active === i));
+
+    if (rs.id !== this.seenRunId) {
+      // level restarted: fresh hero
+      this.seenRunId = rs.id; this.picksGiven = 0; this.taken = [];
+      this.combat.stats = { ...this.combat.stats, dmg: 1, rate: 1, cd: 1, size: 1, maxHp: 100, speed: 1, ultGain: 1, evo1: false, evo2: false };
+      this.combat.ult = 0; this.player.speedMul = 1;
+      this.startTime = performance.now();
+    }
+    if (rs.respawn !== this.seenRespawn) {
+      this.seenRespawn = rs.respawn;
+      const sp = spawnPoint(rs.checkpoint);
+      this.player.teleport(sp.x + (Math.random() - 0.5) * 3, sp.y, sp.z + (Math.random() - 0.5) * 3);
+      this.player.down = false; this.player.hp = this.combat.stats.maxHp;
+    }
+    // If a fight starts on an island I'm not on, bring me in so nobody is locked out.
+    if (rs.phase === 'fight' && islandAt(this.player.pos.x, this.player.pos.z) !== rs.active && !this.player.down) {
+      const isl = ISLANDS[rs.active];
+      const a = Math.atan2(this.player.pos.x - isl.x, this.player.pos.z - isl.z);
+      this.player.teleport(isl.x + Math.sin(a) * (isl.r - 3), isl.y + 0.2, isl.z + Math.cos(a) * (isl.r - 3));
+    }
+    // Upgrade picks for every island won (the boss gives no pick: the level is over).
+    const earned = Math.min(rs.checkpoint, LAST - 1);
+    if (earned > this.picksGiven && !document.querySelector('.picks')) {
+      this.picksGiven++;
+      this.hud.showPicks(offers(this.combat.el, this.combat.stats, this.taken), (u) => {
+        this.taken.push(u.id);
+        u.apply(this.combat.stats);
+        this.player.speedMul = this.combat.stats.speed;
+        if (u.id === 'vigor') this.player.hp = this.combat.stats.maxHp;
+        this.hud.flash(u.name.toUpperCase(), '#ffd27a', u.desc);
+      });
+    }
+    if (prev.phase !== rs.phase || prev.wave !== rs.wave || prev.active !== rs.active) this.onPhase(prev, rs);
+  }
+
+  private onPhase(prev: RunState, rs: RunState): void {
+    if (rs.phase === 'fight' && prev.phase !== 'fight') {
+      this.hud.flash(ISLANDS[rs.active].name.toUpperCase(), '#ffffff', rs.active === LAST ? 'The Stormheart awakens' : 'Defeat every enemy');
+      if (rs.active === 1) this.tip('pools', 'Enemies in water get <b>Soaked</b>. Hit them with <b>Lightning</b> or <b>Fire</b> for a combo!');
+      if (rs.active === 2) this.tip('cover', 'Spitters shoot from range. Use the pillars for cover and dash (Shift) through shots.');
+      if (rs.active === 3) this.tip('brute', 'Brutes slam the ground: get out of the red ring! <b>Earth</b> staggers them.');
+      if (rs.active === LAST) this.tip('boss', 'Jump or dash over the shockwaves. Combos hit its crystal heart for double damage.');
+    } else if (rs.phase === 'fight' && rs.wave > prev.wave) this.hud.flash(`WAVE ${rs.wave + 1}`, '#ffd27a');
+    else if (rs.phase === 'explore' && prev.phase === 'fight') {
+      this.hud.flash('ISLAND WON', '#9dff6a', `Next: ${ISLANDS[rs.checkpoint + 1]?.name ?? ''}`);
+      this.player.hp = Math.min(this.combat.stats.maxHp, this.player.hp + this.combat.stats.maxHp * 0.5);
+      if (this.player.down) this.reviveMe();
+    } else if (rs.phase === 'wipe') this.hud.flash('EVERYONE IS DOWN', '#ff6a6a', 'Back to the last island...');
+    else if (rs.phase === 'victory') this.hud.flash('STORMHEART SHATTERED', '#ffdf9e', 'Level complete!');
+  }
+
+  private tip(id: string, html: string): void {
+    if (this.tips.has(id)) return;
+    this.tips.add(id);
+    const t = document.createElement('div');
+    t.className = 'tip panel';
+    t.innerHTML = html;
+    document.getElementById('ui')!.append(t);
+    setTimeout(() => t.remove(), 7000);
+  }
+
+  private showReaction(e: ReactionEvent): void {
+    const col = REACTION_COLOR[e.rx];
+    this.vfx.number(e.x, e.y + 0.8, e.z, REACTION_NAME[e.rx], col, true);
+    const rgb: Record<number, [number, number, number]> = {
+      [Rx.Conduct]: [2.5, 2, 5], [Rx.Steam]: [3, 3, 3.2], [Rx.Magma]: [4, 1.2, 0.2], [Rx.Overload]: [4, 0.6, 3.5], [Rx.Mud]: [1.2, 0.8, 0.4],
+    };
+    const r = e.rx === Rx.Overload ? 5.5 : e.rx === Rx.Steam ? 4.5 : e.rx === Rx.Magma ? 4 : e.rx === Rx.Mud ? 5.5 : 2;
+    this.vfx.burst(e.x, e.y, e.z, r, rgb[e.rx], 0.55);
+    this.vfx.burst(e.x, e.y - 0.9, e.z, r * 1.2, rgb[e.rx], 0.6, true);
+    const el = e.rx === Rx.Conduct || e.rx === Rx.Overload ? El.Lightning : e.rx === Rx.Mud ? El.Earth : e.rx === Rx.Steam ? El.Water : El.Fire;
+    this.vfx.sparksAt(e.x, e.y, e.z, el, 26, 9, 0.12);
+    if (e.chain) for (let i = 0; i + 2 < e.chain.length; i += 3) this.vfx.bolt(e.x, e.y, e.z, e.chain[i], e.chain[i + 1], e.chain[i + 2], 0.09);
+    if (e.by === SELF ? this.net.isHost() : e.by === this.myId) this.combat.onMyReaction();
+    if (this.player.pos.distanceTo(this.v.set(e.x, e.y, e.z)) < 20) this.vfx.shake = Math.max(this.vfx.shake, 0.2);
+  }
+
+  private hurtMe(dmg: number, x: number, z: number, knock: number): void {
+    if (this.player.down || this.run.phase === 'victory') return;
+    this.player.hp -= dmg;
+    this.hud.hit();
+    this.vfx.shake = Math.max(this.vfx.shake, 0.25);
+    if (knock) {
+      const dx = this.player.pos.x - x, dz = this.player.pos.z - z, d = Math.hypot(dx, dz) || 1;
+      this.player.vel.x += (dx / d) * knock; this.player.vel.z += (dz / d) * knock; this.player.vel.y = Math.max(this.player.vel.y, knock * 0.35);
+    }
+    if (this.player.hp <= 0) {
+      this.player.hp = 0; this.player.down = true;
+      if (this.net.isHost()) this.statFor(SELF).downs++;
+    }
+  }
+
+  private healAt(x: number, z: number, r: number, a: number): void {
+    if (this.player.down) return;
+    if ((this.player.pos.x - x) ** 2 + (this.player.pos.z - z) ** 2 < r * r) {
+      this.player.hp = Math.min(this.combat.stats.maxHp, this.player.hp + a);
+      this.vfx.sparksAt(this.player.pos.x, this.player.pos.y + 1, this.player.pos.z, El.Water, 8, 3);
+    }
+  }
+
+  private reviveMe(): void {
+    if (!this.player.down) return;
+    this.player.down = false;
+    this.player.hp = this.combat.stats.maxHp * 0.5;
+    this.vfx.burst(this.player.pos.x, this.player.pos.y + 1, this.player.pos.z, 3, [2, 3, 1.5], 0.6, true);
+    this.hud.flash('REVIVED', '#9dff6a');
+  }
+
+  private blink(dx: number, dz: number): { x: number; y: number; z: number } {
+    const p = this.player.pos;
+    const open = (g: number) => this.run.checkpoint >= g;
+    let bx = p.x, bz = p.z;
+    for (let i = 1; i <= 10; i++) {
+      const x = p.x + (dx * i) / 10, z = p.z + (dz * i) / 10;
+      const g = groundAt(x, z, open);
+      if (g === null || Math.abs(g - p.y) > 1.5) break;
+      if (this.run.phase === 'fight') {
+        const isl = ISLANDS[this.run.active];
+        if ((x - isl.x) ** 2 + (z - isl.z) ** 2 > (isl.r - 0.8) ** 2) break;
+      }
+      bx = x; bz = z;
+    }
+    p.x = bx; p.z = bz;
+    return { x: bx, y: p.y, z: bz };
+  }
+
+  // ---------------------------------------------------------------- frame
+
+  update(dt: number, locked: boolean): void {
+    if (this.net.isHost()) this.hostUpdate(dt);
+    else this.wasHost = false;
+
+    // Stay inside the arena wall while fighting.
+    this.player.update(dt, locked);
+    if (this.run.phase === 'fight' && this.run.active >= 0) {
+      const isl = ISLANDS[this.run.active];
+      const dx = this.player.pos.x - isl.x, dz = this.player.pos.z - isl.z, d = Math.hypot(dx, dz), lim = isl.r - 0.6;
+      if (d > lim && islandAt(this.player.pos.x, this.player.pos.z) === this.run.active) { this.player.pos.x = isl.x + (dx / d) * lim; this.player.pos.z = isl.z + (dz / d) * lim; }
+    }
+    this.player.shake = this.vfx.shake;
+
+    // Aim: ray from the screen centre; the hand is at the right shoulder.
+    this.aimRay.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    const o = this.aimRay.ray.origin, d = this.aimRay.ray.direction;
+    let t = 70;
+    for (const f of this.view.targets()) {
+      const cx = f.x - o.x, cy = f.y + f.h * 0.5 - o.y, cz = f.z - o.z;
+      const k = cx * d.x + cy * d.y + cz * d.z;
+      if (k < 2 || k > t) continue;
+      const px = cx - d.x * k, py = cy - d.y * k, pz = cz - d.z * k;
+      if (px * px + pz * pz < (f.r + 0.2) ** 2 && Math.abs(py) < f.h * 0.6) t = k;
+    }
+    if (d.y < -0.01) { const g = (this.player.pos.y - o.y) / d.y; if (g > 2 && g < t) t = g; }
+    const cy = Math.cos(this.player.camYaw), sy = Math.sin(this.player.camYaw);
+    const p = this.player.pos;
+    const aim = { hx: p.x + cy * 0.42 - sy * 0.35, hy: p.y + 1.15, hz: p.z - sy * 0.42 - cy * 0.35, ax: o.x + d.x * t, ay: o.y + d.y * t, az: o.z + d.z * t, px: p.x, py: p.y, pz: p.z };
+    const canAct = locked && !this.player.down && this.run.phase !== 'victory';
+    this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), aim);
+    if (this.pendingHits.length) { this.send.hits(this.pendingHits); this.pendingHits = []; }
+
+    // Remote heroes, revive by holding E.
+    let reviving: string | null = null;
+    for (const [id, peer] of this.net.peers) {
+      let r = this.remotes.get(id);
+      const el = peer.hello?.el ?? 0;
+      if (!r || r.el !== el) {
+        if (r) { this.scene.remove(r.obj); r.label.remove(); }
+        const label = document.createElement('div');
+        label.className = 'label';
+        document.getElementById('ui')!.append(label);
+        r = { obj: makeAvatar(el as El), label, el };
+        this.scene.add(r.obj);
+        this.remotes.set(id, r);
+      }
+      if (peer.state) {
+        smoothRemote(r.obj, peer.state, dt);
+        if (peer.state.anim === 2 && !this.player.down && r.obj.position.distanceTo(p) < 2.6) reviving = id;
+      }
+      const down = peer.state?.anim === 2;
+      r.label.innerHTML = `${escapeHtml(peer.hello?.name ?? '')}${down ? ' <span class="down">DOWN</span>' : ''}<div class="mini"><i style="width:${Math.max(0, Math.min(100, peer.state?.hp ?? 100))}%"></i></div>`;
+      this.v.copy(r.obj.position).setY(r.obj.position.y + 2.2).project(this.camera);
+      const vis = this.v.z < 1;
+      r.label.style.display = vis ? 'block' : 'none';
+      if (vis) { r.label.style.left = `${(this.v.x * 0.5 + 0.5) * innerWidth}px`; r.label.style.top = `${(-this.v.y * 0.5 + 0.5) * innerHeight}px`; }
+    }
+    for (const [id, r] of this.remotes) if (!this.net.peers.has(id)) { this.scene.remove(r.obj); r.label.remove(); this.remotes.delete(id); }
+    if (reviving && isDown('KeyE')) {
+      this.reviveT += dt;
+      if (this.reviveT >= 2) { this.reviveT = 0; this.send.revive(reviving); }
+    } else this.reviveT = 0;
+
+    this.vfx.update(dt);
+    this.view.update(dt);
+
+    // HUD
+    const st = this.combat.stats;
+    this.hud.setHp(this.player.hp, st.maxHp);
+    this.hud.setTech(this.combat.techCd, this.combat.techCooldown());
+    this.hud.setUlt(this.combat.ult);
+    this.hud.setDash(this.player.dashCd <= 0);
+    const boss = this.view.bossFoe();
+    this.hud.setBoss(boss && this.run.active === LAST ? boss.hp : null);
+    this.hud.setObjective(this.objective());
+    this.hud.setCenter(this.centerText(reviving));
+    this.hud.update(dt);
+  }
+
+  private objective(): string {
+    const rs = this.run;
+    if (rs.phase === 'victory') return 'Level complete!';
+    if (rs.phase === 'wipe') return 'Everyone is down...';
+    if (rs.phase === 'fight') {
+      if (rs.active === LAST) return 'Defeat the <b>Stormheart</b>';
+      return `<b>${ISLANDS[rs.active].name}</b> &middot; Wave ${rs.wave + 1}/${rs.waves} &middot; ${rs.left} left`;
+    }
+    if (rs.checkpoint === 0) return 'Practice on the crystals, then cross the bridge to <b>Tide Pools</b>';
+    const next = ISLANDS[rs.checkpoint + 1];
+    if (rs.checkpoint === 2) return `Step on the glowing pad to reach <b>${next.name}</b>`;
+    return `Cross the bridge to <b>${next.name}</b>`;
+  }
+
+  private centerText(reviving: string | null): string {
+    if (this.run.phase === 'victory') {
+      const rows = (this.run.stats ?? []).map((s) => `<tr><td style="color:#${INFO[s.el as El].color.toString(16).padStart(6, '0')}">${escapeHtml(s.name)}</td><td>${s.dmg}</td><td>${s.rx}</td><td>${s.downs}</td></tr>`).join('');
+      const t = this.run.time ?? 0;
+      return `<h2>STORMHEART SHATTERED</h2><p>Cleared in ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</p><table><tr><th></th><th>Damage</th><th>Combos</th><th>Downs</th></tr>${rows}</table><p class="muted">${this.net.isHost() ? 'Press R to play again' : 'Waiting for the host to restart'}</p>`;
+    }
+    if (this.player.down) return this.net.peers.size ? '<h2>YOU\'RE DOWN</h2><p>A friend can revive you: they hold E next to you.</p>' : '<h2>YOU\'RE DOWN</h2>';
+    if (reviving) return `<p>Hold <b>E</b> to revive &middot; ${Math.round((this.reviveT / 2) * 100)}%</p>`;
+    return '';
+  }
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
