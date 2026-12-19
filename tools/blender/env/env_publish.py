@@ -72,7 +72,7 @@ white = finish('Carrara',(.94,.89,.80),0,.51)
 black = finish('Nero',(.035,.042,.063),0,.36)
 gold = finish('Burnished brass',(.96,.56,.14),.92,.37)
 
-def publish(name,anchor,boxes,limit,target,camera,levels=3):
+def publish(name,anchor,boxes,limit,target,camera,levels=3,preview_size=896):
     scene = bpy.context.scene
     out = here.parents[2] / "game/assets/models/env" / name
     out.mkdir(parents=True, exist_ok=True)
@@ -142,7 +142,7 @@ def publish(name,anchor,boxes,limit,target,camera,levels=3):
 
     scene.render.engine='CYCLES'
     scene.cycles.samples=16
-    scene.render.resolution_x=scene.render.resolution_y=896
+    scene.render.resolution_x=scene.render.resolution_y=preview_size
     scene.render.resolution_percentage=100
     scene.world=bpy.data.worlds.new('Gallery')
     scene.world.color=(.14,.18,.26)
