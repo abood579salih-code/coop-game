@@ -88,6 +88,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | `gpt/005-writing-pack` | 005 · Comedy writing pack | DONE (PR #40) |
 | `gpt/006-hero-animations` | 006 · Crew animation library | DONE (PR #41) |
 | `gpt/007-villain-collector` | 007 · The Collector | DONE (PR #42) |
+| `gpt/008-villain-madame-minute` | 008 · Madame Minute | DONE (PR #46) |
 
 Main branch: `claude/project-thread-ruot4w`.- 2026-12-18 | Build a standalone Windows CAPERS game | export preset, tools/export_windows.sh, docs/RELEASE.md, CI release | game/export_presets.cfg, tools/export_windows.sh, .github/workflows/windows-build.yml | done (release latest-playtest)
 Main branch: `claude/project-thread-ruot4w`.

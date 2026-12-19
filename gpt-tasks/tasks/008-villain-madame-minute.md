@@ -1,5 +1,6 @@
 Status: TODO
 Blocked by 030 (design refs first): use the Meshy GLB from the person if it exists; see 030 Follow-up.
+Status: DONE (PR #46)
 
 # 008: Villain model: Madame Minute
 
