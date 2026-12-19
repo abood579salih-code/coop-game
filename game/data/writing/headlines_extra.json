@@ -1,0 +1,152 @@
+[
+  {
+    "id": "news_extra_001",
+    "outcome": "clean_win",
+    "text": "Heroes Return With Prize, Leave Dust Undisturbed"
+  },
+  {
+    "id": "news_extra_002",
+    "outcome": "clean_win",
+    "text": "Guard Finishes Crossword During Entire Heist"
+  },
+  {
+    "id": "news_extra_003",
+    "outcome": "clean_win",
+    "text": "Perfect Getaway Spoiled Only by Squeaky Victory Hug"
+  },
+  {
+    "id": "news_extra_004",
+    "outcome": "clean_win",
+    "text": "Security Reviews Tape, Praises Empty Hallway"
+  },
+  {
+    "id": "news_extra_005",
+    "outcome": "clean_win",
+    "text": "Crew Slips Out Between Ticks of Guard's Watch"
+  },
+  {
+    "id": "news_extra_006",
+    "outcome": "clean_win",
+    "text": "Prize Gone, Velvet Rope Still Doing Excellent Job"
+  },
+  {
+    "id": "news_extra_007",
+    "outcome": "clean_win",
+    "text": "Local Heroes Pull Off Heist in Library Voices"
+  },
+  {
+    "id": "news_extra_008",
+    "outcome": "clean_win",
+    "text": "Night Watch Requests Replay in Slower Motion"
+  },
+  {
+    "id": "news_extra_009",
+    "outcome": "messy_win",
+    "text": "Heroes Bring Home Prize and Most of the Ceiling"
+  },
+  {
+    "id": "news_extra_010",
+    "outcome": "messy_win",
+    "text": "City Wakes to Sound of Successful Sneaking"
+  },
+  {
+    "id": "news_extra_011",
+    "outcome": "messy_win",
+    "text": "Prize Arrives Safely, Followed by Loose Doorknob"
+  },
+  {
+    "id": "news_extra_012",
+    "outcome": "messy_win",
+    "text": "Getaway Crew Wins Race Against Own Echo"
+  },
+  {
+    "id": "news_extra_013",
+    "outcome": "messy_win",
+    "text": "Witnesses Count Four Plans and One Working Exit"
+  },
+  {
+    "id": "news_extra_014",
+    "outcome": "messy_win",
+    "text": "Heroes Claim Alarm Was Playing Them Out"
+  },
+  {
+    "id": "news_extra_015",
+    "outcome": "messy_win",
+    "text": "Crew Returns Triumphant, Apologises to Several Doors"
+  },
+  {
+    "id": "news_extra_016",
+    "outcome": "wipe",
+    "text": "Guards Catch Entire Crew, Fail to Catch Breath"
+  },
+  {
+    "id": "news_extra_017",
+    "outcome": "wipe",
+    "text": "Jail Posts Full House Sign Before Curtain Call"
+  },
+  {
+    "id": "news_extra_018",
+    "outcome": "wipe",
+    "text": "Heroes Call Arrest an Extremely Short Guided Tour"
+  },
+  {
+    "id": "news_extra_019",
+    "outcome": "wipe",
+    "text": "Guards Finally Get Everyone in One Photo"
+  },
+  {
+    "id": "news_extra_020",
+    "outcome": "wipe",
+    "text": "Escape Committee to Meet Inside Cell"
+  },
+  {
+    "id": "news_extra_021",
+    "outcome": "wipe",
+    "text": "Security Wins Rematch, Requests Bigger Key Ring"
+  },
+  {
+    "id": "news_extra_022",
+    "outcome": "wipe",
+    "text": "Heroes Discover Only Exit Is Staff Only"
+  },
+  {
+    "id": "news_extra_023",
+    "outcome": "wipe",
+    "text": "Villain Keeps Prize, Offers Crew Commemorative Mug"
+  },
+  {
+    "id": "news_extra_024",
+    "outcome": "wipe",
+    "text": "Heist Ends With Unscheduled Group Portrait Behind Bars"
+  },
+  {
+    "id": "news_extra_025",
+    "outcome": "wipe",
+    "text": "Crew's Last Words Before Capture Were All Different Directions"
+  },
+  {
+    "id": "news_extra_026",
+    "outcome": "wipe",
+    "text": "Guards Sweep Finals of Hide and Seek"
+  },
+  {
+    "id": "news_extra_027",
+    "outcome": "wipe",
+    "text": "Local Heroes Acquire Matching Striped Outfits"
+  },
+  {
+    "id": "news_extra_028",
+    "outcome": "wipe",
+    "text": "Getaway Driver Finishes Puzzle Book Alone"
+  },
+  {
+    "id": "news_extra_029",
+    "outcome": "wipe",
+    "text": "Villain Celebrates by Changing Absolutely Nothing"
+  },
+  {
+    "id": "news_extra_030",
+    "outcome": "wipe",
+    "text": "Heroes Lose Round, Reserve Same Time Next Week"
+  }
+]
