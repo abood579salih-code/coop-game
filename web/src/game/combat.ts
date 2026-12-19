@@ -27,6 +27,7 @@ export interface CombatIO {
   fx: (f: Fx) => void;
   heal: (x: number, z: number, r: number, amount: number) => void;
   blink: (dx: number, dz: number) => { x: number; y: number; z: number };
+  cast: (kind: 'basic' | 'tech' | 'ult') => void;
 }
 
 export interface Aim { hx: number; hy: number; hz: number; ax: number; ay: number; az: number; px: number; py: number; pz: number }
@@ -48,9 +49,9 @@ export class Combat {
   update(dt: number, fire: boolean, tech: boolean, ult: boolean, aim: Aim): void {
     this.fireCd -= dt;
     this.techCd = Math.max(0, this.techCd - dt);
-    if (fire && this.fireCd <= 0) { this.fireCd = 1 / (this.info.basic.rate * this.stats.rate); this.basic(aim); }
-    if (tech && this.techCd <= 0) { this.techCd = this.techCooldown(); this.technique(aim); }
-    if (ult && this.ult >= 1) { this.ult = 0; this.ultimate(aim); }
+    if (fire && this.fireCd <= 0) { this.fireCd = 1 / (this.info.basic.rate * this.stats.rate); this.io.cast('basic'); this.basic(aim); }
+    if (tech && this.techCd <= 0) { this.techCd = this.techCooldown(); this.io.cast('tech'); this.technique(aim); }
+    if (ult && this.ult >= 1) { this.ult = 0; this.io.cast('ult'); this.ultimate(aim); }
     this.collide();
     this.tickUlt(dt);
   }

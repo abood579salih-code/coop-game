@@ -10,6 +10,7 @@ import { Hud } from './hud';
 import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, PADS, groundAt, islandAt, spawnPoint } from './level';
 import { offers } from './upgrades';
 import { Vfx } from './vfx';
+import { ViewModel } from './viewmodel';
 
 /**
  * Level flow and multiplayer glue.
@@ -38,12 +39,11 @@ export class Game {
   sim = new EnemySim();
   combat: Combat;
   player: LocalPlayer;
+  vm: ViewModel;
   run: RunState = { id: 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: 0 };
   private wasHost = false;
   private myId = '';
   private remotes = new Map<string, { obj: THREE.Group; label: HTMLDivElement; el: number; last: THREE.Vector3; speed: number }>();
-  private lastTechCd = 0;
-  private lastUlt = 0;
   private pendingHits: number[] = [];
   private snapAcc = 0;
   private runAcc = 0;
@@ -91,7 +91,10 @@ export class Game {
       fx: (f) => this.send.fx(f),
       heal: (x, z, r, a) => { this.healAt(x, z, r, a); this.send.heal([x, z, r, a]); },
       blink: (dx, dz) => this.blink(dx, dz),
+      cast: (k) => { if (k === 'basic') this.vm.fire(el === El.Fire || el === El.Lightning); else if (k === 'tech') this.vm.tech(); else this.vm.ult(); },
     });
+    scene.add(camera);
+    this.vm = new ViewModel(camera, el);
     this.combat.groundY = (x, z) => groundAt(x, z, open) ?? -100;
     this.hud.setElement(el);
 
@@ -459,14 +462,14 @@ export class Game {
       if (px * px + pz * pz < (f.r + 0.2) ** 2 && Math.abs(py) < f.h * 0.6) t = k;
     }
     if (d.y < -0.01) { const g = (this.player.pos.y - o.y) / d.y; if (g > 2 && g < t) t = g; }
-    const cy = Math.cos(this.player.camYaw), sy = Math.sin(this.player.camYaw);
     const p = this.player.pos;
-    const aim = { hx: p.x + cy * 0.42 - sy * 0.35, hy: p.y + 1.15, hz: p.z - sy * 0.42 - cy * 0.35, ax: o.x + d.x * t, ay: o.y + d.y * t, az: o.z + d.z * t, px: p.x, py: p.y, pz: p.z };
+    this.camera.updateMatrixWorld();
+    const m = this.vm.muzzle();
+    const aim = { hx: m.x, hy: m.y, hz: m.z, ax: o.x + d.x * t, ay: o.y + d.y * t, az: o.z + d.z * t, px: p.x, py: p.y, pz: p.z };
     const canAct = locked && !this.player.down && this.run.phase !== 'victory';
     this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), aim);
-    if (this.combat.techCd > this.lastTechCd + 0.5 || (this.lastUlt >= 1 && this.combat.ult < 1)) castAvatar(this.player.avatar);
-    this.lastTechCd = this.combat.techCd; this.lastUlt = this.combat.ult;
-    animateAvatar(this.player.avatar, dt, Math.hypot(this.player.vel.x, this.player.vel.z), this.player.grounded, this.player.down);
+    this.vm.setVisible(!this.player.down);
+    this.vm.update(dt, Math.hypot(this.player.vel.x, this.player.vel.z), this.player.grounded);
     if (this.pendingHits.length) { this.send.hits(this.pendingHits); this.pendingHits = []; }
 
     // Remote heroes, revive by holding E.

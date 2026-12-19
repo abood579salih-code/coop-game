@@ -160,7 +160,7 @@ export function buildWorld(scene: THREE.Scene): World {
   // Arena barriers: shimmering walls around an island while its fight is on.
   const barrierMat = new THREE.MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
   barrierMat.colorNode = vec3(1.6, 0.3, 1.2);
-  barrierMat.opacityNode = sin(positionWorld.y.mul(4).sub(time.mul(3))).mul(0.15).add(0.3).mul(smoothstep(1.75, -1.75, positionLocal.y));
+  barrierMat.opacityNode = sin(positionWorld.y.mul(4).sub(time.mul(3))).mul(0.08).add(0.14).mul(smoothstep(1.75, -1.75, positionLocal.y));
   const barriers = ISLANDS.map((isl) => {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(isl.r + 0.4, isl.r + 0.4, 3.5, 64, 1, true), barrierMat);
     m.position.set(isl.x, isl.y + 1.75, isl.z);
