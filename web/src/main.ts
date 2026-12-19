@@ -154,9 +154,15 @@ async function main(): Promise<void> {
   openSet.className = 'ghost';
   const invite = button('Copy invite link', () => { void navigator.clipboard?.writeText(location.href); toast('Invite link copied'); });
   invite.className = 'ghost';
+  // Back to lobby: reload into the start screen in the same room, so you can pick another hero.
+  const toLobby = button('Change hero (back to lobby)', () => location.reload());
+  toLobby.className = 'ghost';
+  // Restart: the host sends everyone back to the start of the level with fresh heroes.
+  const restart = button('Restart level', () => { if (game?.isHost()) { game.restart(); pause.remove(); lock(); toast('Level restarted'); } else toast('Only the host can restart the level'); });
+  restart.className = 'ghost';
   const pRow = document.createElement('div');
   pRow.className = 'btn-col';
-  pRow.append(resume, openSet, invite);
+  pRow.append(resume, toLobby, restart, openSet, invite);
   pauseCard.append(pRow);
   pause.append(pauseCard);
   document.addEventListener('pointerlockchange', () => {

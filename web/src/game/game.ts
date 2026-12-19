@@ -312,7 +312,9 @@ export class Game {
 
   private broadcastRun(): void { this.send.run(this.run); this.runAcc = 0; }
 
-  /** Host: start the whole level again (after victory). */
+  isHost(): boolean { return this.net.isHost(); }
+
+  /** Host: start the whole level again (after victory, or from the pause menu). */
   restart(): void {
     if (!this.net.isHost()) return;
     this.run = { id: this.run.id + 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: this.run.respawn + 1 };
