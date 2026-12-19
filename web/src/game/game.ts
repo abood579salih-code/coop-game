@@ -168,7 +168,7 @@ export class Game {
       if (!net.isHost()) return;
       for (let i = 0; i + 6 < d.length; i += 7) { this.hostHit(d[i], d[i + 1] as El, d[i + 2], peerId, d[i + 4], d[i + 5], d[i + 3]); if (d[i + 6]) this.sim.launch(d[i], d[i + 6]); }
     });
-    rx.onMessage((d) => { if (!net.isHost()) d.forEach((e) => this.showReaction(e)); });
+    rx.onMessage((d) => { if (!net.isHost()) d.forEach((e) => { try { this.showReaction(e); } catch (err) { console.error(err); } }); });
     waves.onMessage((d) => { for (let i = 0; i + 4 < d.length; i += 5) this.view.addWave(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4]); });
     hurt.onMessage((d) => this.hurtMe(d[0], d[1], d[2], d[3]));
     fx.onMessage((d, { peerId }) => {
@@ -283,7 +283,8 @@ export class Game {
     }
     this.sim.hurts = [];
     if (this.sim.reactions.length) {
-      for (const e of this.sim.reactions) { this.statFor(e.by).rx++; this.showReaction(e); }
+      // one bad effect must never stop the game: the list is always cleared
+      for (const e of this.sim.reactions) { this.statFor(e.by).rx++; try { this.showReaction(e); } catch (err) { console.error(err); } }
       this.send.rx(this.sim.reactions);
       this.sim.reactions = [];
     }
@@ -400,12 +401,12 @@ export class Game {
     const col = REACTION_COLOR[e.rx];
     this.vfx.number(e.x, e.y + 0.8, e.z, REACTION_NAME[e.rx], col, true);
     const rgb: Record<number, [number, number, number]> = {
-      [Rx.Conduct]: [2.5, 2, 5], [Rx.Steam]: [3, 3, 3.2], [Rx.Magma]: [4, 1.2, 0.2], [Rx.Overload]: [4, 0.6, 3.5], [Rx.Mud]: [1.2, 0.8, 0.4],
+      [Rx.Conduct]: [2.5, 2, 5], [Rx.Steam]: [3, 3, 3.2], [Rx.Magma]: [4, 1.2, 0.2], [Rx.Overload]: [4, 0.6, 3.5], [Rx.Mud]: [1.2, 0.8, 0.4], [Rx.Swirl]: [1.6, 3.6, 3.0],
     };
     const r = e.rx === Rx.Overload ? 5.5 : e.rx === Rx.Steam ? 4.5 : e.rx === Rx.Magma ? 4 : e.rx === Rx.Mud ? 5.5 : 2;
     // Each reaction looks like what it is (steam, molten rock, lightning, mud), not a glowing ball.
     // Only a thin shockwave ring shows its reach.
-    this.vfx.burst(e.x, e.y - 0.9, e.z, r, rgb[e.rx].map((v) => v * 0.6) as [number, number, number], 0.45, true);
+    this.vfx.burst(e.x, e.y - 0.9, e.z, r, (rgb[e.rx] ?? [2, 2, 2]).map((v) => v * 0.6) as [number, number, number], 0.45, true);
     const P = this.vfx, rnd = Math.random;
     if (e.rx === Rx.Steam) {
       for (let i = 0; i < 14; i++) { const a = rnd() * 6.28, d = rnd() * r * 0.6; P.smoke.add(e.x + Math.cos(a) * d, e.y - 0.6, e.z + Math.sin(a) * d, Math.cos(a) * 1.5, 2.5 + rnd() * 3, Math.sin(a) * 1.5, 1.4 + rnd() * 0.8, 0.5 + rnd() * 0.4, -1.5, 1.5, 2.2); }

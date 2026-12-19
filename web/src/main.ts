@@ -129,7 +129,7 @@ async function main(): Promise<void> {
     net.updateMe({ name: me.name, el: me.el, color: me.color });
     start.remove();
     if (!game) game = new Game(scene, camera, canvas, net, world, ui, me.el as El);
-    canvas.requestPointerLock();
+    lock();
   });
   const startCard = start.querySelector('.card') as HTMLDivElement;
   const gear = button('Settings', () => { startCard.replaceWith(settingsPanel(() => { start.querySelector('.settings')!.replaceWith(startCard); })); });
@@ -140,7 +140,14 @@ async function main(): Promise<void> {
   startCard.append(btnRow);
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') play.click(); });
   ui.append(start);
-  const lock = () => { (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); };
+  // Raw mouse input (no Windows pointer acceleration), so sensitivity is the same on every PC.
+  // Falls back to a normal lock where the browser doesn't support it.
+  const lock = () => {
+    const req = canvas.requestPointerLock as unknown as (o?: { unadjustedMovement?: boolean }) => Promise<void> | undefined;
+    let p: Promise<void> | undefined;
+    try { p = req.call(canvas, { unadjustedMovement: true }); } catch { p = undefined; }
+    p?.catch?.(() => { (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); });
+  };
   canvas.addEventListener('click', () => { if (!start.isConnected && !pause.isConnected) lock(); });
 
   // Pause menu: Esc releases the mouse and opens this; Resume captures it again.
@@ -193,6 +200,7 @@ async function main(): Promise<void> {
   let sendAcc = 0;
   let scaleCheck = 0;
   const idle = new THREE.Vector3(0, 0, 0);
+  let lastErr = -1e9;
   renderer.setAnimationLoop((now: number) => {
     timer.update(now);
     const rawDt = timer.getDelta();
@@ -200,7 +208,8 @@ async function main(): Promise<void> {
     const dt = Math.min(rawDt, 1 / 20);
 
     if (game) {
-      game.update(dt, testMode || document.pointerLockElement === canvas);
+      // A bug in one frame must never freeze the game for everyone: log it and keep running.
+      try { game.update(dt, testMode || document.pointerLockElement === canvas); } catch (err) { if (now - lastErr > 2000) { lastErr = now; console.error(err); } }
       world.update(dt, game.player.pos);
       sendAcc += dt;
       if (sendAcc >= 1 / 20) { sendAcc = 0; net.broadcast(game.player.state()); }

@@ -84,7 +84,7 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
 
   const head = (t: string) => { const h = document.createElement('h3'); h.textContent = t; box.append(h); };
   head('Mouse and camera');
-  row('Mouse sensitivity', slider('sens', 0.2, 3, 0.05, (v) => v.toFixed(2) + 'x'));
+  row('Mouse sensitivity', slider('sens', 0.05, 3, 0.05, (v) => v.toFixed(2) + 'x'));
   row('Invert look up/down', toggle('invertY'));
   row('Field of view', slider('fov', 60, 100, 1, (v) => v + '°'));
   row('Wider view at speed', toggle('speedFov'));
