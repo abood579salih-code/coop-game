@@ -6,6 +6,9 @@ import { abs, clamp, color, dot, float, mix, mx_fractal_noise_float, mx_noise_fl
  * soft gradients, bold readable shapes. Used by the level and by element effects so they match.
  */
 
+/** Fades effects that are right in front of the camera, so your own blasts never white out the screen. */
+export const nearFade = smoothstep(0.7, 3.2, positionView.z.negate());
+
 const viewFresnel = (p = 2.5) => pow(float(1).sub(abs(dot(normalView, positionView.normalize().negate()))), p);
 
 /** Living water: teal body, bright rim, white foam streaks that flow. `flow` scales the foam speed. */
@@ -44,8 +47,8 @@ export function flameMaterial(): THREE.Material {
   const fres = viewFresnel(1.6);
   const core = color(0xfff2a8), mid = color(0xffa21f), edge = color(0xe2380f);
   const c = mix(mix(core, mid, smoothstep(0.0, 0.45, fres.add(h.mul(0.4)))), edge, smoothstep(0.45, 0.9, fres.add(h.mul(0.5))));
-  m.colorNode = c.mul(2.2);
-  m.opacityNode = smoothstep(0.15, 0.35, n.sub(h.mul(0.55)).add(0.4));
+  m.colorNode = c.mul(1.5);
+  m.opacityNode = smoothstep(0.15, 0.35, n.sub(h.mul(0.55)).add(0.4)).mul(nearFade);
   return m;
 }
 
@@ -54,7 +57,7 @@ export function puffMaterial(hex: number, opacity = 0.75): THREE.Material {
   const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, roughness: 1 });
   const lightish = normalWorld.y.mul(0.5).add(0.5);
   m.colorNode = mix(color(hex).mul(0.75), color(hex).mul(1.15), lightish);
-  m.opacityNode = float(opacity).mul(float(1).sub(viewFresnel(3)));
+  m.opacityNode = float(opacity).mul(float(1).sub(viewFresnel(3))).mul(nearFade);
   return m;
 }
 
@@ -81,6 +84,6 @@ export function windMaterial(): THREE.Material {
   const fres = viewFresnel(1.5);
   m.colorNode = mix(vec3(1.2, 1.35, 1.3), vec3(0.55, 1.2, 1.0), fres);
   const n = mx_noise_float(vec3(positionWorld.x.mul(1.5).add(time.mul(4)), positionWorld.y.mul(1.5), positionWorld.z.mul(1.5))).mul(0.5).add(0.5);
-  m.opacityNode = smoothstep(0.25, 0.6, n).mul(0.55);
+  m.opacityNode = smoothstep(0.25, 0.6, n).mul(0.55).mul(nearFade);
   return m;
 }

@@ -22,10 +22,10 @@ export const INFO: Record<El, ElementInfo> = {
   [El.Fire]: {
     name: 'Fire', color: 0xff6a2a, glow: [4.0, 1.3, 0.35],
     blurb: 'Fast fireballs. Burns.',
-    basic: { name: 'Fire darts', rate: 8, dmg: 9, speed: 48, radius: 0.26, splash: 0, pierce: false, hitscan: false },
-    tech: { name: 'Flare Burst', cd: 6, dmg: 40, radius: 8, desc: 'Blast a cone of flame ahead of you.' },
-    ult: { name: 'Meteor', dmg: 200, radius: 9 },
-    move: { name: 'Rocket Dash', charges: 2, cd: 2.4, desc: 'Blast forward, leaving a fire trail' },
+    basic: { name: 'Ember Lash', rate: 2.6, dmg: 22, speed: 48, radius: 0.26, splash: 0, pierce: false, hitscan: false },
+    tech: { name: 'Firebreak', cd: 8, dmg: 40, radius: 8, desc: 'Blast a cone of flame ahead of you.' },
+    ult: { name: 'Wildfire', dmg: 200, radius: 9 },
+    move: { name: 'Flare Dash', charges: 2, cd: 5, desc: 'Burst forward, leaving a flame trail' },
   },
   [El.Water]: {
     name: 'Water', color: 0x3fb6ff, glow: [0.5, 2.0, 4.0],
@@ -46,18 +46,18 @@ export const INFO: Record<El, ElementInfo> = {
   [El.Lightning]: {
     name: 'Lightning', color: 0xb89bff, glow: [2.6, 2.2, 5.0],
     blurb: 'Instant bolts that jump. Shocks.',
-    basic: { name: 'Arc bolt', rate: 5, dmg: 11, speed: 0, radius: 0, splash: 0, pierce: false, hitscan: true },
-    tech: { name: 'Thunder Step', cd: 5, dmg: 35, radius: 2.6, desc: 'Blink forward, shocking everything you pass.' },
-    ult: { name: 'Storm', dmg: 70, radius: 20 },
-    move: { name: 'Blink', charges: 3, cd: 2.2, desc: 'Teleport where you look, shocking the ground' },
+    basic: { name: 'Arc', rate: 5, dmg: 11, speed: 0, radius: 0, splash: 0, pierce: false, hitscan: true },
+    tech: { name: 'Rod', cd: 8, dmg: 35, radius: 2.6, desc: 'Plant a rod: arcs re-fire from it, two rods make a tripwire.' },
+    ult: { name: 'Skyfall', dmg: 70, radius: 10 },
+    move: { name: 'Blink', charges: 2, cd: 4, desc: 'Teleport where you look, shocking the ground' },
   },
   [El.Air]: {
     name: 'Air', color: 0x9ff0d8, glow: [1.6, 3.6, 3.0],
     blurb: 'Piercing wind blades. Spreads other elements.',
-    basic: { name: 'Wind blade', rate: 5, dmg: 12, speed: 55, radius: 0.3, splash: 0, pierce: true, hitscan: false },
-    tech: { name: 'Tornado', cd: 7, dmg: 8, radius: 3.5, desc: 'A tornado that drags enemies in and lifts them.' },
-    ult: { name: 'Hurricane', dmg: 120, radius: 13 },
-    move: { name: 'Gust', charges: 3, cd: 1.9, desc: 'Burst of wind where you look. Hold Space in the air to glide' },
+    basic: { name: 'Cutter', rate: 5, dmg: 12, speed: 44, radius: 0.3, splash: 0, pierce: true, hitscan: false },
+    tech: { name: 'Cyclone', cd: 9, dmg: 8, radius: 2.2, desc: 'A tornado that drags enemies in and lifts them.' },
+    ult: { name: 'Eye of the Storm', dmg: 120, radius: 13 },
+    move: { name: 'Gust Leap', charges: 3, cd: 3, desc: 'Burst of wind where you look. Hold Space in the air to hover' },
   },
 };
 

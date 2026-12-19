@@ -101,7 +101,7 @@ export class Game {
       body: this.player,
     }, scene);
     this.player.onSlam = (x, y, z, fall) => this.combat.slam(x, y, z, fall);
-    this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [3, 3, 3.2], 0.7); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
+    this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [1.1, 1.1, 1.2], 0.7); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
     this.zones.onCharge = (x, y, z, r) => { this.vfx.burst(x, y + 0.2, z, r * 1.2, [2.5, 2, 5], 0.5, true); this.vfx.number(x, y + 1.2, z, 'CHARGED', '#c9b6ff', true); };
     scene.add(camera);
     this.vm = new ViewModel(camera, el);
@@ -486,7 +486,7 @@ export class Game {
     const canAct = locked && !this.player.down && this.run.phase !== 'victory';
     this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), canAct && (isDown('ShiftLeft') || isDown('ShiftRight')), canAct && isDown('Space'), aim);
     this.zones.update(dt);
-    this.vm.setCharge(this.combat.charge);
+    this.vm.setCharge(this.combat.el === El.Earth || this.combat.el === El.Water ? this.combat.charge : 0);
     this.vm.setVisible(!this.player.down);
     this.vm.update(dt, Math.hypot(this.player.vel.x, this.player.vel.z), this.player.grounded);
     if (this.pendingHits.length) { this.send.hits(this.pendingHits); this.pendingHits = []; }

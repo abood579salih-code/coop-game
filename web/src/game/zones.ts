@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { color, float, mix, mx_noise_float, positionLocal, positionWorld, sin, smoothstep, time, uv, vec3 } from 'three/tsl';
 import { DYN_PILLARS } from './level';
-import { waterMaterial } from './materials';
+import { nearFade, waterMaterial } from './materials';
 
 /**
  * Things elements leave in the world: puddles, fire trails, charged ground, steam, tornadoes and stone pillars.
@@ -22,7 +22,7 @@ function discMat(a: [number, number, number], b: [number, number, number], speed
   const n = mx_noise_float(vec3(positionWorld.x.mul(scale), positionWorld.z.mul(scale), time.mul(speed))).mul(0.5).add(0.5);
   const edge = smoothstep(1.0, 0.75, uv().sub(0.5).length().mul(2));
   m.colorNode = mix(vec3(...a), vec3(...b), n);
-  m.opacityNode = edge.mul(n.mul(0.6).add(0.4)).mul(alpha);
+  m.opacityNode = edge.mul(n.mul(0.6).add(0.4)).mul(alpha).mul(nearFade);
   return m;
 }
 
@@ -63,8 +63,8 @@ export class Zones {
     const windMat = (c: [number, number, number]) => {
       const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
       const stripe = sin(uv().x.mul(30).add(uv().y.mul(14)).sub(time.mul(14))).mul(0.5).add(0.5);
-      m.colorNode = vec3(...c);
-      m.opacityNode = stripe.pow(3).mul(smoothstep(0.0, 0.15, uv().y)).mul(smoothstep(1.0, 0.8, uv().y)).mul(0.7);
+      m.colorNode = vec3(...c).mul(0.55);
+      m.opacityNode = stripe.pow(3).mul(smoothstep(0.0, 0.15, uv().y)).mul(smoothstep(1.0, 0.8, uv().y)).mul(0.6).mul(nearFade);
       return m;
     };
     this.mats.wind = windMat([1.4, 2.6, 2.2]);

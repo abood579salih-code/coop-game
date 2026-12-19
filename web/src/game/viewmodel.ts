@@ -86,7 +86,7 @@ export class ViewModel {
     this.right.rotation.set(0.15 + rR * 0.35 - ra * 0.9, -0.12 + th * 0.2, -0.1);
     this.left.rotation.set(0.15 + rL * 0.35 - ra * 0.9, 0.12 - th * 0.2, 0.1);
     const pulse = 1 + Math.sin(this.t * 8) * 0.12 + this.recoil * 0.6 + th * 1.2;
-    this.orb.scale.setScalar(pulse * (1 + this.chargeLvl * 3.5));
+    this.orb.scale.setScalar(pulse * (1 + this.chargeLvl * 1.2));
     this.orbL.scale.setScalar(pulse * 0.8);
   }
 

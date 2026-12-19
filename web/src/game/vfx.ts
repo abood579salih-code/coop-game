@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { float, uniform, vec3 } from 'three/tsl';
 import { El, INFO } from './elements';
-import { electricMaterial, flameMaterial, puffMaterial, stoneMaterial, waterMaterial, windMaterial } from './materials';
+import { electricMaterial, flameMaterial, nearFade, puffMaterial, stoneMaterial, waterMaterial, windMaterial } from './materials';
 
 /**
  * Pooled visual effects: projectiles, bursts, bolts, spires, sparks and floating numbers.
@@ -133,7 +133,7 @@ export class Vfx {
       const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
       const col = uniform(new THREE.Color(1, 1, 1));
       mat.colorNode = col;
-      mat.opacityNode = float(op);
+      mat.opacityNode = float(op).mul(nearFade);
       const isRing = i % 2 === 1;
       const mesh = new THREE.Mesh(isRing ? ring : sphere, mat);
       mesh.visible = false;
@@ -184,7 +184,7 @@ export class Vfx {
       const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, sp = speed * (0.4 + Math.random() * 0.8);
       const k = Math.sqrt(1 - u * u);
       const life = 0.35 + Math.random() * 0.45;
-      this.sparks.push({ x, y, z, vx: Math.cos(a) * k * sp, vy: Math.abs(u) * sp + 2, vz: Math.sin(a) * k * sp, life, max: life, c: new THREE.Color(g[0], g[1], g[2]), s: size * (0.6 + Math.random()) });
+      this.sparks.push({ x, y, z, vx: Math.cos(a) * k * sp, vy: Math.abs(u) * sp + 2, vz: Math.sin(a) * k * sp, life, max: life, c: new THREE.Color(g[0] * 0.55, g[1] * 0.55, g[2] * 0.55), s: Math.min(0.12, size) * (0.6 + Math.random()) });
     }
   }
 
@@ -246,7 +246,7 @@ export class Vfx {
     this.drops = new Particles(scene, new THREE.IcosahedronGeometry(1, 1), this.waterMat, 700, 'stretch');
     this.foam = new Particles(scene, new THREE.IcosahedronGeometry(1, 1), puffMaterial(0xf4fbff, 0.45), 200);
     this.rocks = new Particles(scene, rockGeo, stoneMaterial(0x7d6247, 0xc9a77c), 400, 'spin', true);
-    this.dust = new Particles(scene, new THREE.IcosahedronGeometry(1, 2), puffMaterial(0xd9c29a, 0.55), 300);
+    this.dust = new Particles(scene, new THREE.IcosahedronGeometry(1, 2), puffMaterial(0xd9c29a, 0.38), 300);
     this.smoke = new Particles(scene, new THREE.IcosahedronGeometry(1, 2), puffMaterial(0x4d4643, 0.5), 260);
     this.flames = new Particles(scene, flameGeo, flameMaterial(), 360);
     this.gusts = new Particles(scene, new THREE.TorusGeometry(1, 0.12, 4, 20, Math.PI * 1.3), windMaterial(), 160, 'spin');
@@ -422,7 +422,9 @@ export class Vfx {
       s.life -= dt; s.vy -= 9 * dt;
       s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
       const k = Math.max(0, s.life / s.max);
-      this.m.compose(this.v.set(s.x, s.y, s.z), this.q.identity(), this.s.setScalar(s.s * k));
+      const sp = Math.hypot(s.vx, s.vy, s.vz) || 1;
+      this.q.setFromUnitVectors(this.tmp.set(0, 0, 1), this.v.set(s.vx / sp, s.vy / sp, s.vz / sp));
+      this.m.compose(this.v.set(s.x, s.y, s.z), this.q, this.s.set(s.s * k * 0.6, s.s * k * 0.6, s.s * k * (1.5 + sp * 0.5)));
       this.sparkMesh.setMatrixAt(n, this.m);
       this.sparkMesh.setColorAt(n, s.c);
       n++;
