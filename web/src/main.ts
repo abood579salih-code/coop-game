@@ -1,6 +1,8 @@
 import * as THREE from 'three/webgpu';
-import { pass } from 'three/tsl';
+import { pass, renderOutput } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { grade } from './env/grade';
 import { buildWorld } from './world';
 import { Game } from './game/game';
 import { preloadHeroes } from './game/heroes';
@@ -43,14 +45,19 @@ async function main(): Promise<void> {
   const world = buildWorld(scene);
   preloadHeroes();
 
+  // Post: bloom on HDR, a light painterly grade (saturation lift, warm highlights / cool shadows,
+  // soft vignette), then tone mapping and FXAA on the final image.
   const pipeline = new THREE.RenderPipeline(renderer);
+  pipeline.outputColorTransform = false;
   const scenePass = pass(scene, camera);
   const sceneColor = scenePass.getTextureNode('output');
-  const withBloom = sceneColor.add(bloom(sceneColor, 0.7, 0.4, 0.95));
+  const withBloom = sceneColor.add(bloom(sceneColor, 0.42, 0.5, 1.05));
+  const finish = (c: Parameters<typeof grade>[0]) => fxaa(renderOutput(grade(c)) as unknown as Parameters<typeof fxaa>[0]);
+  const outBloom = finish(withBloom), outPlain = finish(sceneColor);
   let bloomOn: boolean | null = null;
   onSettings(() => {
-    if (bloomOn !== settings.bloom) { bloomOn = settings.bloom; pipeline.outputNode = bloomOn ? withBloom : sceneColor; pipeline.needsUpdate = true; }
-    scene.traverse((o) => { if ((o as THREE.DirectionalLight).isDirectionalLight) o.castShadow = settings.shadows; });
+    if (bloomOn !== settings.bloom) { bloomOn = settings.bloom; pipeline.outputNode = bloomOn ? outBloom : outPlain; pipeline.needsUpdate = true; }
+    scene.traverse((o) => { if ((o as THREE.DirectionalLight).isDirectionalLight && !o.userData.noShadow) o.castShadow = settings.shadows; });
     const t = targetScale(); if (settings.quality !== 'auto' && renderScale !== t) { renderScale = t; resize(); }
   });
 
