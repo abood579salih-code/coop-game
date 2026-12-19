@@ -15,6 +15,7 @@ const BOLT_MAX = 96;
 export interface Proj {
   el: El; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number;
   dmg: number; r: number; splash: number; pierce: boolean; mine: boolean; hit: Set<number>; scale: number; grav: number; knock: number;
+  up: number; spear?: boolean;
 }
 
 interface Burst { mesh: THREE.Mesh; op: ReturnType<typeof uniform>; t: number; dur: number; r0: number; r1: number; ring: boolean }
@@ -44,9 +45,10 @@ export class Vfx {
       [El.Water]: new THREE.SphereGeometry(1, 12, 8),
       [El.Earth]: new THREE.DodecahedronGeometry(1, 0),
       [El.Lightning]: new THREE.OctahedronGeometry(1, 0),
+      [El.Air]: new THREE.TorusGeometry(1, 0.18, 4, 16, Math.PI).rotateX(Math.PI / 2),
     };
     this.projMesh = {} as Record<El, THREE.InstancedMesh>;
-    for (const el of [El.Fire, El.Water, El.Earth, El.Lightning]) {
+    for (const el of [El.Fire, El.Water, El.Earth, El.Lightning, El.Air]) {
       const g = INFO[el].glow;
       let mat: THREE.Material;
       if (el === El.Earth) {
@@ -182,21 +184,21 @@ export class Vfx {
 
   update(dt: number): void {
     // projectiles (movement and drawing; hits are checked by combat for my own)
-    const counts: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
+    const counts: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
     for (const p of this.projs) {
       p.vy -= p.grav * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.life -= dt;
       const im = this.projMesh[p.el];
       const i = counts[p.el]++;
       this.q.setFromUnitVectors(this.v.set(0, 0, 1), this.tmp.set(p.vx, p.vy, p.vz).normalize());
-      const stretch = p.el === El.Water ? 2.2 : p.el === El.Fire ? 1.6 : 1;
+      const stretch = p.el === El.Water ? 2.2 : p.el === El.Fire ? 1.6 : p.spear ? 3 : p.el === El.Air ? 0.4 : 1;
       this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.s.set(p.r * p.scale, p.r * p.scale, p.r * p.scale * stretch));
       im.setMatrixAt(i, this.m);
       if (p.el === El.Fire && Math.random() < 0.5) this.sparksAt(p.x, p.y, p.z, El.Fire, 1, 1.2, 0.07);
       if (p.el === El.Water && Math.random() < 0.3) this.sparksAt(p.x, p.y, p.z, El.Water, 1, 1, 0.05);
     }
     this.projs = this.projs.filter((p) => p.life > 0);
-    for (const el of [El.Fire, El.Water, El.Earth, El.Lightning]) {
+    for (const el of [El.Fire, El.Water, El.Earth, El.Lightning, El.Air]) {
       const im = this.projMesh[el];
       im.count = counts[el]; im.instanceMatrix.needsUpdate = true;
     }

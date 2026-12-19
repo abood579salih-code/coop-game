@@ -11,6 +11,7 @@ import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, PADS, groundAt, islandAt, s
 import { offers } from './upgrades';
 import { Vfx } from './vfx';
 import { ViewModel } from './viewmodel';
+import { Zones, type ZoneMsg } from './zones';
 
 /**
  * Level flow and multiplayer glue.
@@ -40,6 +41,8 @@ export class Game {
   combat: Combat;
   player: LocalPlayer;
   vm: ViewModel;
+  zones: Zones;
+  private zoneAcc = 0;
   run: RunState = { id: 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: 0 };
   private wasHost = false;
   private myId = '';
@@ -69,6 +72,7 @@ export class Game {
     fx: (d: Fx) => void;
     heal: (d: number[]) => void;
     revive: (to: string) => void;
+    zone: (d: ZoneMsg) => void;
   };
 
   constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private canvas: HTMLCanvasElement, private net: Net, private world: World, ui: HTMLElement, el: El) {
@@ -76,7 +80,8 @@ export class Game {
     this.vfx = new Vfx(scene, camera, ui);
     this.view = new EnemyView(scene);
     const open = (gate: number) => this.run.checkpoint >= gate;
-    this.player = new LocalPlayer(makeAvatar(el), camera, canvas, (x, z) => groundAt(x, z, open), open);
+    this.zones = new Zones(scene);
+    this.player = new LocalPlayer(makeAvatar(el), camera, canvas, (x, z, y) => groundAt(x, z, open, y), open);
     scene.add(this.player.avatar);
     this.player.onFall = () => { this.hurtMe(15, this.player.pos.x, this.player.pos.z, 0); this.hud.flash('FELL!', '#ffd27a'); };
     this.player.onPad = () => { this.vfx.burst(this.player.pos.x, this.player.pos.y + 0.2, this.player.pos.z, 3, [0.6, 2.4, 3.2], 0.5, true); };
@@ -86,13 +91,19 @@ export class Game {
     this.combat = new Combat(el, this.vfx, this.view, {
       hit: (h) => {
         if (this.net.isHost()) this.hostHit(h.id, h.el, h.dmg, SELF, h.sx, h.sz, h.knock);
-        else this.pendingHits.push(h.id, h.el, h.dmg, h.knock, Math.round(h.sx * 10) / 10, Math.round(h.sz * 10) / 10);
+        if (this.net.isHost()) { if (h.up) this.sim.launch(h.id, h.up); }
+        else this.pendingHits.push(h.id, h.el, h.dmg, h.knock, Math.round(h.sx * 10) / 10, Math.round(h.sz * 10) / 10, h.up);
       },
       fx: (f) => this.send.fx(f),
       heal: (x, z, r, a) => { this.healAt(x, z, r, a); this.send.heal([x, z, r, a]); },
       blink: (dx, dz) => this.blink(dx, dz),
-      cast: (k) => { if (k === 'basic') this.vm.fire(el === El.Fire || el === El.Lightning); else if (k === 'tech') this.vm.tech(); else this.vm.ult(); },
+      cast: (k) => { if (k === 'basic') this.vm.fire(el === El.Fire || el === El.Lightning || el === El.Air); else if (k === 'tech' || k === 'move') this.vm.tech(); else this.vm.ult(); },
+      zone: (z) => { this.zones.add(z); this.send.zone(z); },
+      body: this.player,
     });
+    this.player.onSlam = (x, y, z, fall) => this.combat.slam(x, y, z, fall);
+    this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [3, 3, 3.2], 0.7); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
+    this.zones.onCharge = (x, y, z, r) => { this.vfx.burst(x, y + 0.2, z, r * 1.2, [2.5, 2, 5], 0.5, true); this.vfx.number(x, y + 1.2, z, 'CHARGED', '#c9b6ff', true); };
     scene.add(camera);
     this.vm = new ViewModel(camera, el);
     this.combat.groundY = (x, z) => groundAt(x, z, open) ?? -100;
@@ -125,6 +136,7 @@ export class Game {
     const fx = r.makeAction<Fx>('fx');
     const heal = r.makeAction<number[]>('heal');
     const revive = r.makeAction<number>('revive');
+    const zone = r.makeAction<ZoneMsg>('zone');
     this.send = {
       snap: (d) => { if (net.peers.size) void snap.send(d); },
       run: (d) => { if (net.peers.size) void run.send(d); },
@@ -135,7 +147,9 @@ export class Game {
       fx: (d) => { if (net.peers.size) void fx.send(d); },
       heal: (d) => { if (net.peers.size) void heal.send(d); },
       revive: (to) => void revive.send(1, { target: to }),
+      zone: (d) => { if (net.peers.size) void zone.send(d); },
     };
+    zone.onMessage((d) => this.zones.add(d));
     snap.onMessage((d) => {
       if (net.isHost()) return;
       const f = new Float32Array(d);
@@ -145,7 +159,7 @@ export class Game {
     run.onMessage((d) => { if (!net.isHost()) this.applyRun(d); });
     hits.onMessage((d, { peerId }) => {
       if (!net.isHost()) return;
-      for (let i = 0; i + 5 < d.length; i += 6) this.hostHit(d[i], d[i + 1] as El, d[i + 2], peerId, d[i + 4], d[i + 5], d[i + 3]);
+      for (let i = 0; i + 6 < d.length; i += 7) { this.hostHit(d[i], d[i + 1] as El, d[i + 2], peerId, d[i + 4], d[i + 5], d[i + 3]); if (d[i + 6]) this.sim.launch(d[i], d[i + 6]); }
     });
     rx.onMessage((d) => { if (!net.isHost()) d.forEach((e) => this.showReaction(e)); });
     waves.onMessage((d) => { for (let i = 0; i + 4 < d.length; i += 5) this.view.addWave(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4]); });
@@ -247,12 +261,14 @@ export class Game {
     } else if (rs.phase === 'wipe') {
       this.waveDelay -= dt;
       if (this.waveDelay <= 0) {
-        this.sim.clear(); this.spawnDummies();
+        this.sim.clear(); this.spawnDummies(); this.zones.clear();
         rs.phase = 'explore'; rs.active = -1; rs.respawn++;
         this.broadcastRun();
       }
     }
 
+    this.zoneAcc += dt;
+    if (this.zoneAcc >= 0.25) { this.sim.zoneTick(this.zones.list, this.zoneAcc); this.zoneAcc = 0; }
     this.sim.update(dt, players, 1);
     for (const h of this.sim.hurts) {
       if (h.to === SELF) this.hurtMe(h.dmg, h.x, h.z, h.knock);
@@ -467,7 +483,9 @@ export class Game {
     const m = this.vm.muzzle();
     const aim = { hx: m.x, hy: m.y, hz: m.z, ax: o.x + d.x * t, ay: o.y + d.y * t, az: o.z + d.z * t, px: p.x, py: p.y, pz: p.z };
     const canAct = locked && !this.player.down && this.run.phase !== 'victory';
-    this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), aim);
+    this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), canAct && (isDown('ShiftLeft') || isDown('ShiftRight')), aim);
+    this.zones.update(dt);
+    this.vm.setCharge(this.combat.charge / 1.2);
     this.vm.setVisible(!this.player.down);
     this.vm.update(dt, Math.hypot(this.player.vel.x, this.player.vel.z), this.player.grounded);
     if (this.pendingHits.length) { this.send.hits(this.pendingHits); this.pendingHits = []; }
@@ -515,7 +533,7 @@ export class Game {
     this.hud.setHp(this.player.hp, st.maxHp);
     this.hud.setTech(this.combat.techCd, this.combat.techCooldown());
     this.hud.setUlt(this.combat.ult);
-    this.hud.setDash(this.player.dashCd <= 0);
+    this.hud.setMove(this.combat.charges, this.combat.info.move.charges);
     const boss = this.view.bossFoe();
     this.hud.setBoss(boss && this.run.active === LAST ? boss.hp : null);
     this.hud.setObjective(this.objective());

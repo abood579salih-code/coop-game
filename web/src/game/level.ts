@@ -71,9 +71,18 @@ export function spawnPoint(checkpoint: number): { x: number; z: number; y: numbe
   return checkpoint === 0 ? { x: 0, z: 4, y: 0 } : { x: i.x, z: i.z + i.r * 0.6, y: i.y };
 }
 
-/** Ground height at (x, z), or null if there is nothing to stand on. `open(gate)` says if a gated bridge is open. */
-export function groundAt(x: number, z: number, open: (gate: number) => boolean): number | null {
+/** Stone pillars raised by Earth players: temporary cover and platforms. Managed by zones.ts. */
+export const DYN_PILLARS: { id: number; x: number; z: number; r: number; top: number }[] = [];
+
+/**
+ * Ground height at (x, z), or null if there is nothing to stand on. `open(gate)` says if a gated bridge is open.
+ * Pass `y` (feet height) so raised pillars count as ground only when you are on top of them.
+ */
+export function groundAt(x: number, z: number, open: (gate: number) => boolean, y = -1e9): number | null {
   let best: number | null = null;
+  for (const p of DYN_PILLARS) {
+    if ((x - p.x) ** 2 + (z - p.z) ** 2 <= p.r * p.r && y >= p.top - 1.2) best = Math.max(best ?? -1e9, p.top);
+  }
   for (const i of ISLANDS) {
     const dx = x - i.x, dz = z - i.z;
     if (dx * dx + dz * dz <= i.r * i.r) best = Math.max(best ?? -1e9, i.y);
@@ -97,12 +106,14 @@ export function islandAt(x: number, z: number): number {
 }
 
 /** Pushes a circle of radius `r` out of pillars. Mutates and returns p. */
-export function pushOutOfPillars(p: { x: number; z: number }, r: number): { x: number; z: number } {
-  for (const c of PILLARS) {
+export function pushOutOfPillars(p: { x: number; z: number }, r: number, y = -1e9): { x: number; z: number } {
+  const push = (c: { x: number; z: number; r: number }) => {
     const dx = p.x - c.x, dz = p.z - c.z;
     const d = Math.hypot(dx, dz), min = c.r + r;
     if (d < min && d > 1e-4) { p.x = c.x + (dx / d) * min; p.z = c.z + (dz / d) * min; }
-  }
+  };
+  for (const c of PILLARS) push(c);
+  for (const c of DYN_PILLARS) if (y < c.top - 0.3) push(c);
   return p;
 }
 

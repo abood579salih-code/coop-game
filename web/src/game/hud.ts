@@ -38,7 +38,7 @@ export class Hud {
         <div class="slots">
           <div class="slot tech"><div class="slot-fill"></div><b>RMB</b><span></span></div>
           <div class="slot ult"><div class="slot-fill"></div><b>Q</b><span>ULT</span></div>
-          <div class="slot dash"><b>Shift</b><span>Dash</span></div>
+          <div class="slot dash"><b>Shift</b><span></span><i class="pips"></i></div>
         </div>
       </div>`;
     parent.append(this.root);
@@ -65,6 +65,7 @@ export class Hud {
     this.root.style.setProperty('--el', hex(i.color));
     (this.tech.querySelector('span') as HTMLElement).textContent = i.tech.name;
     (this.ult.querySelector('span') as HTMLElement).textContent = i.ult.name;
+    (this.dash.querySelector('span') as HTMLElement).textContent = i.move.name;
   }
 
   setVisible(v: boolean): void { this.root.style.display = v ? 'block' : 'none'; }
@@ -88,7 +89,13 @@ export class Hud {
     this.set('ult', k, () => { this.ultFill.style.height = `${k * 100}%`; this.ult.classList.toggle('ready', k >= 1); });
   }
 
-  setDash(ready: boolean): void { this.set('dash', ready ? 1 : 0, () => this.dash.classList.toggle('ready', ready)); }
+  setMove(charges: number, max: number): void {
+    const full = Math.floor(charges);
+    this.set('move', full * 10 + max, () => {
+      this.dash.classList.toggle('ready', full >= 1);
+      (this.dash.querySelector('.pips') as HTMLElement).textContent = '\u25CF'.repeat(full) + '\u25CB'.repeat(max - full);
+    });
+  }
 
   setObjective(text: string): void { this.set('obj', text, () => { this.objective.innerHTML = text; }); }
 
