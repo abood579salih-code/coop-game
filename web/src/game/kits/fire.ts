@@ -354,7 +354,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
   const myJet = jets[0];
   const tickJet = (dt: number, inp: Input) => {
     const b = c.body;
-    if (!jetting && inp.move && (inp.moveDown || b.grounded || b.vel.y < 0) && c.charges >= JET_MIN) {
+    if (!jetting && inp.moveDown && c.charges >= JET_MIN) {
       // ignition kick: off the ground and away along your aim
       jetting = true; jetT = 0;
       c.charges -= JET_KICK_COST;
