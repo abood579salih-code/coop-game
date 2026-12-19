@@ -506,7 +506,7 @@ export class ViewModel {
     (this.glowU.value as THREE.Color).setRGB(info.glow[0] * 0.55, info.glow[1] * 0.55, info.glow[2] * 0.55);
     this.style = { r: vec(STYLE[el].r, 0), l: vec(STYLE[el].l, 0) };
     const [hr, hl] = this.hands;
-    hr.palm.remove(this.flame, this.waterOrb); hr.wrist.remove(this.pebbles); hr.root.remove(this.winds);
+    for (const o of [this.flame, this.waterOrb, this.pebbles, this.winds]) o.removeFromParent();
     if (el === El.Fire) hr.palm.add(this.flame);
     if (el === El.Water) hl.palm.add(this.waterOrb);
     if (el === El.Earth) hr.wrist.add(this.pebbles);
@@ -688,7 +688,7 @@ export class ViewModel {
   /** Drive the bones from the sprung pose plus the per-hand procedural layers. */
   private pose(h: Hand, hi: number, m: number, ph: number): void {
     const x = this.cur; x.set(h.x);
-    const t = this.t, sgn = hi === 0 ? 1 : -1, el = this.el;
+    const t = this.t, el = this.el;
     // arm swing while walking (hands pump against each other)
     x[PY] += Math.sin(ph + (hi ? Math.PI : 0)) * 0.006 * m;
     x[PZ] += Math.cos(ph + (hi ? Math.PI : 0)) * 0.008 * m;
@@ -726,7 +726,6 @@ export class ViewModel {
     h.cmc.rotation.set(-0.38 - 0.4 * to + 0.12 * ta, 0.22 + 0.6 * ta - 0.45 * to, 0.95 + 0.35 * to);
     h.tmcp.rotation.set(-tc * 0.55 - to * 0.25, 0, 0);
     h.tip.rotation.set(-tc * 0.8, 0, 0);
-    void sgn;
   }
 
   private effects(dt: number, hr: Hand, hl: Hand): void {
