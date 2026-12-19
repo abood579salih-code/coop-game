@@ -47,12 +47,13 @@ export function buildAtmosphere(scene: THREE.Scene, rnd: () => number): { update
     }
     mat.vertexNode = cameraProjectionMatrix.mul(vec4(vp.xy.add(c2.mul(size).mul(vec2(1.0, leaf ? 0.55 : 1.0))), vp.z, 1.0));
     const r = corner.length();
+    const near = smoothstep(1.2, 4.0, vp.z.negate()); // never smear across the lens
     if (leaf) {
       const shade = seed.x.fract();
       mat.colorNode = mix(vec3(0.42, 0.68, 0.2), vec3(0.95, 0.72, 0.22), smoothstep(0.55, 0.9, shade));
-      mat.opacityNode = smoothstep(1.0, 0.85, r).mul(edge);
+      mat.opacityNode = smoothstep(1.0, 0.85, r).mul(edge).mul(near);
     } else {
-      mat.colorNode = vec3(1.6, 1.35, 0.85).mul(smoothstep(1.0, 0.0, r).pow(2.0)).mul(edge);
+      mat.colorNode = vec3(1.6, 1.35, 0.85).mul(smoothstep(1.0, 0.0, r).pow(2.0)).mul(edge).mul(near);
       mat.opacityNode = clamp(edge, 0.0, 1.0);
     }
     const mesh = new THREE.Mesh(g, mat);

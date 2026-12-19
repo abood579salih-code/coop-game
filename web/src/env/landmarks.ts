@@ -77,7 +77,8 @@ export function buildLandmarks(scene: THREE.Scene, rnd: () => number, tree: { ca
       for (let k = 0; k < NF; k++) {
         const [ac, al, ph, sz] = seeds[k];
         const cyc = (ft * 0.9 + ph) % 1;
-        const [x, z] = at(baseAlong + 0.6 + al, ac);
+        const along = baseAlong + 0.6 + al;
+        const x = ex + dx * along + px * ac, z = ez + dz * along + pz * ac; // no per-frame arrays
         const s = sz * (0.3 + cyc * 0.8) * (1 - cyc * cyc * 0.7);
         M.compose(P.set(x, baseY + 0.1 + cyc * 0.9, z), Q.identity(), S.set(s, s * 0.75, s));
         foam.setMatrixAt(k, M);
