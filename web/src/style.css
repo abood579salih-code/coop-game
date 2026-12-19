@@ -76,3 +76,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; col
 .start .element strong { color: var(--c); font-size: 18px; }
 .start .element small { color: #999; }
 .start .element.on { border-color: var(--c) !important; box-shadow: 0 0 18px var(--c); }
+
+/* ---- settings and pause ---- */
+.btn-row { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+.btn-col { display: flex; flex-direction: column; gap: 10px; align-items: stretch; width: 240px; margin: 14px auto 0; }
+#ui .btn-col button, #ui .btn-row button { padding: 9px 18px; font-size: 15px; }
+.pause h1 { font-size: 34px; }
+.settings { width: min(560px, 94vw); max-height: 92vh; overflow: auto; text-align: left; padding: 22px 26px; }
+.settings h2 { margin: 0 0 6px; color: #ffdf9e; }
+.settings h3 { margin: 16px 0 6px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: #ffcf7a; }
+.set-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.06); cursor: pointer; }
+.set-row small { display: block; color: #9a958a; font-size: 11px; }
+.set-slider { display: flex; align-items: center; gap: 10px; }
+.set-slider input { width: 170px !important; accent-color: #ffcf7a; padding: 0 !important; border: 0 !important; background: none !important; }
+.set-slider output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; color: #ddd; }
+.set-row input[type=checkbox] { width: 18px !important; height: 18px; accent-color: #ffcf7a; }
+.settings select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid #444; background: #111; color: #eee; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; font-size: 13px; }
+.keys kbd { font: 600 12px ui-monospace, monospace; background: #22252e; border: 1px solid #3a3f4c; border-bottom-width: 2px; border-radius: 5px; padding: 2px 7px; color: #ffdf9e; white-space: nowrap; justify-self: start; }
+.set-foot { display: flex; justify-content: space-between; margin-top: 18px; }
+.start .settings, .settings h2, .settings h3, .keys span { text-align: left; }

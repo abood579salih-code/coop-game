@@ -8,6 +8,7 @@ import { El, ELEMENTS, INFO } from './game/elements';
 import { describeMismatch, Net, roomFromUrl } from './net';
 import { Perf, button, toast } from './perf';
 import { BUILD, watchForUpdates } from './version';
+import { onSettings, settings, settingsPanel } from './settings';
 
 const GAME_TITLE = 'SHARDBORN';
 const ui = document.getElementById('ui')!;
@@ -25,7 +26,8 @@ async function main(): Promise<void> {
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2 (fallback)';
 
   // Resolution scale adapts to keep frame rate above 100.
-  let renderScale = Math.min(devicePixelRatio, 1.5);
+  const targetScale = () => settings.quality === 'low' ? 0.75 : Math.min(devicePixelRatio, 1.5);
+  let renderScale = targetScale();
   const resize = () => {
     renderer.setPixelRatio(renderScale);
     renderer.setSize(innerWidth, innerHeight, false);
@@ -44,7 +46,13 @@ async function main(): Promise<void> {
   const pipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
   const sceneColor = scenePass.getTextureNode('output');
-  pipeline.outputNode = sceneColor.add(bloom(sceneColor, 0.7, 0.4, 0.95));
+  const withBloom = sceneColor.add(bloom(sceneColor, 0.7, 0.4, 0.95));
+  let bloomOn: boolean | null = null;
+  onSettings(() => {
+    if (bloomOn !== settings.bloom) { bloomOn = settings.bloom; pipeline.outputNode = bloomOn ? withBloom : sceneColor; pipeline.needsUpdate = true; }
+    scene.traverse((o) => { if ((o as THREE.DirectionalLight).isDirectionalLight) o.castShadow = settings.shadows; });
+    const t = targetScale(); if (settings.quality !== 'auto' && renderScale !== t) { renderScale = t; resize(); }
+  });
 
   // Players
   const saved = JSON.parse(localStorage.getItem('player') ?? 'null') as { name: string; el: number } | null;
@@ -123,15 +131,43 @@ async function main(): Promise<void> {
     if (!game) game = new Game(scene, camera, canvas, net, world, ui, me.el as El);
     canvas.requestPointerLock();
   });
-  start.querySelector('.card')!.append(play);
+  const startCard = start.querySelector('.card') as HTMLDivElement;
+  const gear = button('Settings', () => { startCard.replaceWith(settingsPanel(() => { start.querySelector('.settings')!.replaceWith(startCard); })); });
+  gear.className = 'ghost';
+  const btnRow = document.createElement('div');
+  btnRow.className = 'btn-row';
+  btnRow.append(play, gear);
+  startCard.append(btnRow);
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') play.click(); });
   ui.append(start);
-  canvas.addEventListener('click', () => { if (!start.isConnected) canvas.requestPointerLock(); });
+  const lock = () => { (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); };
+  canvas.addEventListener('click', () => { if (!start.isConnected && !pause.isConnected) lock(); });
+
+  // Pause menu: Esc releases the mouse and opens this; Resume captures it again.
+  const pause = document.createElement('div');
+  pause.className = 'start pause';
+  const pauseCard = document.createElement('div');
+  pauseCard.className = 'card panel';
+  pauseCard.innerHTML = `<h1>Paused</h1><p class="muted">The game keeps running for your friends.</p>`;
+  const resume = button('Resume', () => { pause.remove(); lock(); });
+  const openSet = button('Settings', () => { pauseCard.replaceWith(settingsPanel(() => { pause.querySelector('.settings')!.replaceWith(pauseCard); })); });
+  openSet.className = 'ghost';
+  const invite = button('Copy invite link', () => { void navigator.clipboard?.writeText(location.href); toast('Invite link copied'); });
+  invite.className = 'ghost';
+  const pRow = document.createElement('div');
+  pRow.className = 'btn-col';
+  pRow.append(resume, openSet, invite);
+  pauseCard.append(pRow);
+  pause.append(pauseCard);
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === canvas) pause.remove();
+    else if (game && !start.isConnected && !testMode) ui.append(pause);
+  });
   addEventListener('keydown', (e) => { if (e.code === 'KeyR' && game?.run.phase === 'victory') game.restart(); });
 
   const help = document.createElement('div');
   help.className = 'help muted';
-  help.textContent = 'Click to capture the mouse · Esc to release · F3 performance';
+  help.textContent = 'Click to capture the mouse · Esc for menu and settings · F3 performance';
   ui.append(help);
 
   // Performance log
@@ -174,8 +210,9 @@ async function main(): Promise<void> {
     scaleCheck += rawDt;
     if (scaleCheck > 3) {
       scaleCheck = 0;
-      const target = Math.min(devicePixelRatio, 1.5);
-      if (perf.fps < 100 && renderScale > 0.6) { renderScale = Math.max(0.6, renderScale - 0.1); resize(); }
+      const target = targetScale();
+      if (settings.quality !== 'auto') { /* fixed quality */ }
+      else if (perf.fps < 100 && renderScale > 0.6) { renderScale = Math.max(0.6, renderScale - 0.1); resize(); }
       else if (perf.fps > 135 && renderScale < target) { renderScale = Math.min(target, renderScale + 0.1); resize(); }
     }
 
