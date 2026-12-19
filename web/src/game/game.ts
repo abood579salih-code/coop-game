@@ -491,6 +491,7 @@ export class Game {
     this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), canAct && (isDown('ShiftLeft') || isDown('ShiftRight')), canAct && isDown('Space'), aim);
     this.zones.update(dt);
     this.vm.setCharge(this.combat.el === El.Earth || this.combat.el === El.Water ? this.combat.charge : 0);
+    this.vm.setSurf(this.player.riding, this.player.carve);
     this.vm.setVisible(!this.player.down);
     this.vm.update(dt, Math.hypot(this.player.vel.x, this.player.vel.z), this.player.grounded);
     if (this.pendingHits.length) { this.send.hits(this.pendingHits); this.pendingHits = []; }

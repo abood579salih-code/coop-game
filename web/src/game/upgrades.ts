@@ -22,9 +22,9 @@ export const EVOLUTIONS: Record<El, Upgrade[]> = {
     { id: 'evo3', name: 'Flashpoint', desc: 'Flare Dash explodes where it ends', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
   ],
   [El.Water]: [
-    { id: 'evo1', name: 'Splitting Orb', desc: 'The guided orb bursts into three water bolts', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
-    { id: 'evo2', name: 'Wake', desc: 'Wave Ride leaves a trail of puddles', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
-    { id: 'evo3', name: 'Undertow', desc: 'Tide Push rolls back, dragging enemies toward you', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
+    { id: 'evo1', name: 'Splitting Stream', desc: 'Your stream crashes into three extra water bolts', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
+    { id: 'evo2', name: 'Wake', desc: 'Surfing leaves a trail of puddles (surf through them to go faster)', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+    { id: 'evo3', name: 'Breaker Hop', desc: 'Hopping off your wave splashes down a burst that knocks enemies away', kind: 'evolution', apply: (s) => { s.evo3 = true; } },
   ],
   [El.Earth]: [
     { id: 'evo1', name: 'Rockfall', desc: 'Kicked boulders split into three on their first hit', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
