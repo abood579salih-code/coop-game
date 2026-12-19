@@ -25,7 +25,7 @@ export const INFO: Record<El, ElementInfo> = {
     basic: { name: 'Ember Lash', rate: 2.6, dmg: 22, speed: 48, radius: 0.26, splash: 0, pierce: false, hitscan: false },
     tech: { name: 'Firebreak', cd: 8, dmg: 40, radius: 8, desc: 'Blast a cone of flame ahead of you.' },
     ult: { name: 'Wildfire', dmg: 200, radius: 9 },
-    move: { name: 'Flare Dash', charges: 2, cd: 5, desc: 'Burst forward, leaving a flame trail' },
+    move: { name: 'Flame Jet', charges: 2, cd: 3, desc: 'Hold to fly low on flame jets: steer with your aim, look up to climb. 2 s of fuel; leaves a burning trail' },
   },
   [El.Water]: {
     name: 'Water', color: 0x3fb6ff, glow: [0.5, 2.0, 4.0],
@@ -38,7 +38,7 @@ export const INFO: Record<El, ElementInfo> = {
   [El.Earth]: {
     name: 'Earth', color: 0xc99a5b, glow: [2.4, 1.6, 0.8],
     blurb: 'Break the ground and kick it at them. Staggers.',
-    basic: { name: 'Fissure', rate: 1.6, dmg: 20, speed: 32, radius: 0.42, splash: 2.2, pierce: false, hitscan: false },
+    basic: { name: 'Fissure', rate: 1.35, dmg: 24, speed: 32, radius: 0.42, splash: 2.2, pierce: false, hitscan: false },
     tech: { name: 'Uproot & Kick', cd: 6, dmg: 60, radius: 3.2, desc: 'Raise a boulder, then kick it (RMB or LMB) through enemies.' },
     ult: { name: 'Cataclysm', dmg: 160, radius: 12 },
     move: { name: 'Stone Step', charges: 2, cd: 6, desc: 'A pillar vaults you forward (or up if you look up) and stays as cover' },
@@ -57,7 +57,7 @@ export const INFO: Record<El, ElementInfo> = {
     basic: { name: 'Cutter', rate: 5, dmg: 12, speed: 44, radius: 0.3, splash: 0, pierce: true, hitscan: false },
     tech: { name: 'Cyclone', cd: 9, dmg: 8, radius: 2.2, desc: 'A tornado that drags enemies in and lifts them.' },
     ult: { name: 'Eye of the Storm', dmg: 120, radius: 13 },
-    move: { name: 'Gust Leap', charges: 3, cd: 3, desc: 'Burst of wind where you look. Hold Space in the air to hover' },
+    move: { name: 'Gust Leap', charges: 3, cd: 3, desc: 'A spiral updraft lifts you, then you ride a wind stream where you look (hold Shift to ride longer). Hold Space in the air to hover' },
   },
 };
 

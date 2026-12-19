@@ -10,24 +10,28 @@ import type { Kit } from './kit';
  *  LMB hold  Flame Stream: a 9 m cone that widens while held. 3 s of heat, then a 1.5 s vent (lockout).
  *            Drops small fires where it licks the ground.
  *  RMB       Firebreak: hold and sweep the crosshair to draw up to 10 m of standing fire on the ground (6 s).
- *  Shift     Flare Dash: 2 charges. A 7 m jet burst that leaves a 2 s flame trail.
+ *  Shift     Flame Jet: hold to fly low on flame thrusters (hands and feet), steering with your aim; look up to climb.
+ *            A strong kick on ignition; fuel = the movement meter in seconds; let go and you keep your momentum.
+ *            Leaves a burning trail on the ground below you.
  *  C         Meteor Drop: come down like a comet; a 5 m crater of fire and a ring of flame rolls outward.
  *  Q         Wildfire: a 6 m wide breaking wave of flame rolls 30 m forward, igniting everything it crosses.
  * Evolutions: evo1 Triple Lash (three ribbons in a fan); evo2 Ring of Fire (close the firebreak near its start
- * for a ring that keeps burning what stands on it); evo3 Flashpoint (the dash ends in an explosion).
+ * for a ring that keeps burning what stands on it); evo3 Flashpoint (the jet ends in an explosion).
  *
- * Network tags (c.send): lash, fs (stream pulse), vent, fb (firebreak point), ring, dash, boom, comet, met, wf.
+ * Network tags (c.send): lash, fs (stream pulse), vent, fb (firebreak point), ring, jet (on/kick/off), boom, comet, met, wf.
  */
 
 const TAP = 0.18;
 const LASH_RANGE = 12, LASH_DMG = 22, LASH_RATE = 2.6;
 const STREAM_RANGE = 9, STREAM_HEAT = 3, VENT = 1.5, STREAM_TICK = 0.12, STREAM_DMG = 4.5;
 const BREAK_CD = 8, BREAK_LEN = 10, BREAK_GAP = 1.25, BREAK_LIFE = 6, BREAK_REACH = 24;
-const DASH_SPEED = 35, DASH_TIME = 0.2;
+/** Flame Jet: cruise speed, ignition kick, fuel to start, cost of the kick, height it holds over the ground. */
+const JET_SPEED = 17, JET_KICK = 21, JET_MIN = 0.35, JET_KICK_COST = 0.25, JET_ALT = 1.7;
 const WILD_LEN = 30, WILD_W = 6, WILD_SPEED = 15;
 
 interface Stream { x: number; y: number; z: number; dx: number; dy: number; dz: number; half: number; ttl: number }
-interface Dasher { x: number; y: number; z: number; dx: number; dy: number; dz: number; t: number; live: boolean; zoneT: number }
+/** A flame jet in flight (mine, or a teammate's drawn from their updates). */
+interface Jet { x: number; y: number; z: number; vx: number; vy: number; vz: number; seen: number; zoneT: number; id: number }
 interface Ring { x: number; y: number; z: number; t: number; dur: number; max: number; live: boolean; hit: Set<number>; sheet: number; floor: number }
 interface Wild { x: number; y: number; z: number; dx: number; dz: number; d: number; len: number; w: number; live: boolean; hit: Set<number>; mark: number; sheet: number; h: number }
 interface FireRing { pts: number[]; t: number; tick: number; cx: number; cz: number; r: number }
@@ -168,45 +172,52 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     }
   };
 
-  // ------------------------------------------------------------ Flare Dash
-  const dashers: Dasher[] = Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, t: 0, live: false, zoneT: 0 }));
-  const startDash = (x: number, y: number, z: number, dx: number, dy: number, dz: number, live: boolean) => {
-    const d = dashers.find((q) => q.t <= 0) ?? dashers[0];
-    d.x = x; d.y = y; d.z = z; d.dx = dx; d.dy = dy; d.dz = dz; d.t = DASH_TIME; d.live = live; d.zoneT = 0;
-    // ember afterimage: a body-shaped cloud of embers left where you stood, and a flash at the heels
-    for (let i = 0; i < 34; i++) {
-      const a = rnd() * Math.PI * 2, rr = 0.3 * Math.sqrt(rnd()), hh = rnd() * 1.8;
-      fx.embers.add(x + Math.cos(a) * rr * (1.2 - hh * 0.3), y + hh, z + Math.sin(a) * rr * (1.2 - hh * 0.3), dx * 1.5 + (rnd() - 0.5) * 0.6, 0.4 + rnd() * 0.8, dz * 1.5 + (rnd() - 0.5) * 0.6, 0.5 + rnd() * 0.35, 0.035 + rnd() * 0.02, -0.5, 2);
+  // ------------------------------------------------------------ Flame Jet
+  // Thrusters: flame jets pour from both feet (and lick off the hands), pointing against your travel and down.
+  const jets: Jet[] = Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, seen: 9, zoneT: 0, id: -1 }));
+  const jetFor = (id: number): Jet => jets.find((q) => q.id === id && q.seen < 0.5) ?? jets.find((q) => q.seen >= 0.5) ?? jets[0];
+  const exhaust = (j: Jet, dt: number, local: boolean) => {
+    const sp = Math.hypot(j.vx, j.vz) || 1, ux = j.vx / sp, uz = j.vz / sp, rx = -uz, rz = ux;
+    const g = c.groundY(j.x, j.z);
+    const n = Math.round(dt * 70 + rnd());
+    for (let i = 0; i < n; i++) {
+      // feet: two cones blasting back and down
+      const side = i % 2 ? 1 : -1;
+      const fx0 = j.x + rx * side * 0.18 - ux * 0.15, fz0 = j.z + rz * side * 0.18 - uz * 0.15, fy = j.y + 0.15;
+      fx.flames.add(fx0, fy, fz0, j.vx * 0.55 - ux * 9 + (rnd() - 0.5) * 2, -7 - rnd() * 4, j.vz * 0.55 - uz * 9 + (rnd() - 0.5) * 2, 0.16 + rnd() * 0.1, 0.11 + rnd() * 0.07, 0, 3, 1.6, g);
+      if (rnd() < 0.35) fx.embers.add(fx0, fy, fz0, -ux * 8 + (rnd() - 0.5) * 4, -4 - rnd() * 3, -uz * 8 + (rnd() - 0.5) * 4, 0.35 + rnd() * 0.25, 0.025 + rnd() * 0.02, 4, 1.2);
     }
-    for (let i = 0; i < 8; i++) fx.flames.add(x, y + 0.3, z, -dx * 6 + (rnd() - 0.5) * 3, rnd() * 2, -dz * 6 + (rnd() - 0.5) * 3, 0.4 + rnd() * 0.2, 0.25, -2, 3, 2.5, y);
-    c.vfx.burst(x, y + 0.4, z, 1.6, glow, 0.25, true);
+    // hands: thin streams licking back past you (for others to see; nearFade hides them in your own view)
+    if (!local && rnd() < dt * 40) for (const side of [-1, 1]) fx.flames.add(j.x + rx * side * 0.45 + ux * 0.3, j.y + 1.15, j.z + rz * side * 0.45 + uz * 0.3, j.vx * 0.5 - ux * 6, -1.5, j.vz * 0.5 - uz * 6, 0.18, 0.08, 0, 3, 1.2);
+    // heat haze / smoke curling off the trail
+    if (rnd() < dt * 14) fx.flames.add(j.x - ux * 0.6, j.y, j.z - uz * 0.6, (rnd() - 0.5), 1 + rnd(), (rnd() - 0.5), 0.6 + rnd() * 0.3, 0.22, -2, 1.5, 2.4, g);
+    // burning trail on the ground under you
+    j.zoneT -= dt;
+    if (j.zoneT <= 0 && g > -50 && j.y - g < 3.2) {
+      j.zoneT = 0.07;
+      fx.tongues.add(j.x, g, j.z, 0.5, 0.7 + rnd() * 0.6, 1.6 + rnd() * 0.6, 0.03);
+      fx.scorch.add(j.x, g, j.z, 0.85, 4, 0.6);
+      if (local && rnd() < 0.3) c.zone('fire', j.x, j.z, 1.2 * c.stats.size, 2.2, g);
+      // the blast scours the ground: a ring of fire and dust kicked out where the jets hit
+      if (j.y - g < 1.9) for (let i = 0; i < 2; i++) { const a = rnd() * Math.PI * 2; fx.flames.add(j.x, g + 0.15, j.z, Math.cos(a) * 4, 0.6, Math.sin(a) * 4, 0.3, 0.14, -1, 3, 1.8, g); }
+    }
   };
-  const tickDashers = (dt: number, follow: boolean) => {
-    for (const d of dashers) {
-      if (d.t <= 0) continue;
-      d.t -= dt;
-      if (follow && d.live) { const p = c.body.pos; d.x = p.x; d.y = p.y; d.z = p.z; }
-      else { d.x += d.dx * DASH_SPEED * dt; d.y += d.dy * DASH_SPEED * dt; d.z += d.dz * DASH_SPEED * dt; }
-      const g = c.groundY(d.x, d.z);
-      // jet flare from the heels
-      for (let i = 0; i < 5; i++) fx.flames.add(d.x + (rnd() - 0.5) * 0.3, d.y + 0.25 + rnd() * 0.3, d.z + (rnd() - 0.5) * 0.3, -d.dx * 14 + (rnd() - 0.5) * 2, -1 + rnd() * 2, -d.dz * 14 + (rnd() - 0.5) * 2, 0.3 + rnd() * 0.15, 0.1 + rnd() * 0.06, -2, 4, 4, g);
-      fx.embers.add(d.x, d.y + 0.4, d.z, -d.dx * 8 + (rnd() - 0.5) * 3, rnd() * 2, -d.dz * 8 + (rnd() - 0.5) * 3, 0.4, 0.03, 3, 1.5);
-      d.zoneT -= dt;
-      if (d.zoneT <= 0 && g > -50 && d.y - g < 1.5) {
-        d.zoneT = 0.055;
-        fx.tongues.add(d.x, g, d.z, 0.45, 0.8 + rnd() * 0.5, 2, 0.04);
-        fx.scorch.add(d.x, g, d.z, 0.9, 4, 0.5);
-        if (d.live) c.zone('fire', d.x, d.z, 1.2 * c.stats.size, 2, g);
-      }
-      if (d.t <= 0 && d.live && c.stats.evo3) {
-        // Flashpoint
-        const r = 3.5 * c.stats.size;
-        boom(d.x, d.y, d.z, r);
-        c.send('boom', [d.x, d.y, d.z, r]);
-        c.area(d.x, d.z, r, 35, 9, d.y, 4);
-        if (g > -50) c.zone('fire', d.x, d.z, r * 0.7, 3, g);
-        c.vfx.shake = Math.max(c.vfx.shake, 0.25);
-      }
+  const ignite = (x: number, y: number, z: number, dx: number, dz: number) => {
+    // ignition: a flash ring on the ground, a rolling bloom of flame behind you and a spray of embers
+    const g = c.groundY(x, z), gy = g > -50 && y - g < 2.5 ? g : y;
+    c.vfx.burst(x, gy + 0.1, z, 2.6, glow, 0.28, true);
+    for (let i = 0; i < 16; i++) { const a = rnd() * Math.PI * 2, sp = 3 + rnd() * 4; fx.flames.add(x - dx * 0.5, y + 0.3, z - dz * 0.5, Math.cos(a) * sp - dx * 6, rnd() * 3, Math.sin(a) * sp - dz * 6, 0.35 + rnd() * 0.25, 0.22 + rnd() * 0.12, -2, 3, 2.2, gy); }
+    for (let i = 0; i < 18; i++) { const a = rnd() * Math.PI * 2; fx.embers.add(x, y + 0.4, z, Math.cos(a) * 7 - dx * 5, 2 + rnd() * 5, Math.sin(a) * 7 - dz * 5, 0.5 + rnd() * 0.4, 0.03 + rnd() * 0.02, 7, 1); }
+  };
+  const flameout = (x: number, y: number, z: number) => {
+    for (let i = 0; i < 8; i++) fx.flames.add(x, y + 0.3, z, (rnd() - 0.5) * 2, 0.8 + rnd(), (rnd() - 0.5) * 2, 0.7 + rnd() * 0.4, 0.2 + rnd() * 0.1, -1.5, 1.6, 2.4);
+  };
+  const tickJets = (dt: number) => {
+    for (const j of jets) {
+      if (j.seen >= 0.5) continue;
+      j.seen += dt;
+      if (j.id !== 0) { j.x += j.vx * dt; j.y += j.vy * dt; j.z += j.vz * dt; }
+      if (j.seen < 0.15) exhaust(j, dt, j.id === 0);
     }
   };
   const boom = (x: number, y: number, z: number, r: number) => {
@@ -332,13 +343,87 @@ export function fireKit(c: Combat, remote: boolean): Kit {
 
   const tickAll = (dt: number) => {
     for (const s of streams) if (s.ttl > 0) { s.ttl -= dt; emitStream(s, dt); }
-    tickDashers(dt, !remote);
+    tickJets(dt);
     tickRings(dt);
     tickWilds(dt);
     fx.update(dt);
   };
 
+  // ------------------------------------------------------------ local Flame Jet
+  let jetting = false, jetT = 0, jetSend = 0;
+  const myJet = jets[0];
+  const tickJet = (dt: number, inp: Input) => {
+    const b = c.body;
+    if (!jetting && inp.moveDown && c.charges >= JET_MIN) {
+      // ignition kick: off the ground and away along your aim
+      jetting = true; jetT = 0;
+      c.charges -= JET_KICK_COST;
+      c.io.cast('move');
+      const look = b.look(v), hl = Math.hypot(look.x, look.z) || 1, fx0 = look.x / hl, fz0 = look.z / hl;
+      const hs = Math.hypot(b.vel.x, b.vel.z), k = Math.max(JET_KICK, hs);
+      b.impulse(fx0 * k, Math.max(b.vel.y, 4.5 + Math.max(0, look.y) * 8), fz0 * k, true);
+      ignite(b.pos.x, b.pos.y, b.pos.z, fx0, fz0);
+      c.send('jet', [1, b.pos.x, b.pos.y, b.pos.z, fx0 * k, 4.5, fz0 * k]);
+      c.vfx.shake = Math.max(c.vfx.shake, 0.18);
+    }
+    if (jetting && (!inp.move || c.charges <= 0)) {
+      // let go (or out of fuel): you keep your speed and coast
+      jetting = false;
+      flameout(b.pos.x, b.pos.y, b.pos.z);
+      c.send('jet', [0, b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.y, b.vel.z]);
+      if (c.stats.evo3 && jetT > 0.4) {
+        // Flashpoint
+        const r = 3.5 * c.stats.size, g = c.groundY(b.pos.x, b.pos.z);
+        boom(b.pos.x, b.pos.y, b.pos.z, r);
+        c.send('boom', [b.pos.x, b.pos.y, b.pos.z, r]);
+        c.area(b.pos.x, b.pos.z, r, 35, 9, b.pos.y, 4);
+        if (g > -50) c.zone('fire', b.pos.x, b.pos.z, r * 0.7, 3, g);
+        c.vfx.shake = Math.max(c.vfx.shake, 0.25);
+      }
+    }
+    if (!jetting) return;
+    jetT += dt;
+    c.charges = Math.max(0, c.charges - dt);
+    // steer toward your aim at cruise speed; hold a low flying height, or climb when you look up
+    const look = b.look(v), hl = Math.hypot(look.x, look.z) || 1;
+    const cruise = JET_SPEED * c.stats.speed;
+    const tx = (look.x / hl) * cruise, tz = (look.z / hl) * cruise;
+    const k = Math.min(1, dt * (jetT < 0.25 ? 1.5 : 3.2));
+    b.vel.x += (tx - b.vel.x) * k; b.vel.z += (tz - b.vel.z) * k;
+    const g = c.groundY(b.pos.x, b.pos.z);
+    let ty: number;
+    if (look.y > 0.12) ty = look.y * 15;                     // boost upward
+    else if (g > -50) ty = Math.max(-6, Math.min(6, (g + JET_ALT - b.pos.y) * 4)) + look.y * 6; // skim the ground
+    else ty = -1;
+    b.vel.y += 24 * dt; // the thrust carries your weight
+    b.vel.y += (ty - b.vel.y) * Math.min(1, dt * 5);
+    if (b.vel.y > 0.5 && b.grounded) { b.grounded = false; b.pos.y += 0.05; }
+    // what you see from inside: sparks and flame wisps whipping past the edges of your view, and the
+    // ground below scorched by the blast as it slides under you
+    const ux = look.x / hl, uz = look.z / hl;
+    if (rnd() < dt * 45) {
+      const sd = (rnd() < 0.5 ? -1 : 1) * (1.4 + rnd() * 2), d = 5 + rnd() * 4, h = -0.6 + rnd() * 2.6;
+      fx.embers.add(b.pos.x + ux * d - uz * sd, b.pos.y + h, b.pos.z + uz * d + ux * sd, -ux * 6, 0.5 + rnd(), -uz * 6, 0.4 + rnd() * 0.2, 0.03 + rnd() * 0.02, 0, 0.5);
+    }
+    if (rnd() < dt * 22) {
+      const sd = (rnd() < 0.5 ? -1 : 1) * (1.1 + rnd() * 0.6), d = 3.2 + rnd() * 1.5;
+      fx.flames.add(b.pos.x + ux * d - uz * sd, b.pos.y + 0.2 + rnd() * 0.5, b.pos.z + uz * d + ux * sd, b.vel.x * 0.6, -0.5, b.vel.z * 0.6, 0.22, 0.12 + rnd() * 0.06, 0, 2, 1.8);
+    }
+    if (g > -50 && b.pos.y - g < 3 && rnd() < dt * 30) {
+      const d = 6 + rnd() * 3, sd = (rnd() - 0.5) * 1.6, gx = b.pos.x + ux * d - uz * sd, gz = b.pos.z + uz * d + ux * sd, gg = c.groundY(gx, gz);
+      if (gg > -50) fx.flames.add(gx, gg + 0.1, gz, (rnd() - 0.5) * 2, 0.8 + rnd(), (rnd() - 0.5) * 2, 0.35, 0.14 + rnd() * 0.08, -1, 2, 2, gg);
+    }
+    myJet.id = 0; myJet.seen = 0; myJet.x = b.pos.x; myJet.y = b.pos.y; myJet.z = b.pos.z; myJet.vx = b.vel.x; myJet.vy = b.vel.y; myJet.vz = b.vel.z;
+    // scorch whatever you fly through at foot height
+    if ((jetSend -= dt) <= 0) {
+      jetSend = 0.08;
+      c.send('jet', [2, b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.y, b.vel.z]);
+      for (const o of c.foes.targets()) if ((o.x - b.pos.x) ** 2 + (o.z - b.pos.z) ** 2 < 2.2 && Math.abs(o.y - b.pos.y) < 2.5) c.dealt(o.id, 6, 3, b.pos.x, b.pos.z, o.x, o.y + o.h * 0.5, o.z);
+    }
+  };
+
   return {
+    meterBusy: () => jetting,
     update(dt, inp: Input) {
       if (remote) return;
       const aim = inp.aim, b = c.body;
@@ -429,17 +514,8 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       }
       tickFireRings(dt);
 
-      // ---- Shift: Flare Dash
-      if (inp.moveDown && c.useCharge()) {
-        const look = b.look(v);
-        const dy = Math.max(0, Math.min(0.3, look.y));
-        const hl = Math.hypot(look.x, look.z) || 1;
-        const dir = v.set((look.x / hl) * (1 - dy), dy, (look.z / hl) * (1 - dy)).normalize();
-        b.dash(dir, DASH_SPEED, DASH_TIME);
-        startDash(b.pos.x, b.pos.y, b.pos.z, dir.x, dir.y, dir.z, true);
-        c.send('dash', [b.pos.x, b.pos.y, b.pos.z, dir.x, dir.y, dir.z]);
-        c.vfx.shake = Math.max(c.vfx.shake, 0.08);
-      }
+      // ---- Shift: Flame Jet (hold)
+      tickJet(dt, inp);
 
       // ---- comet trail while slamming down (C in the air)
       if (!b.grounded && b.vel.y < -30) {
@@ -475,7 +551,13 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       else if (t === 'vent') ventFx(d[0], d[1], d[2]);
       else if (t === 'fb') breakPoint(d[0], d[1], d[2], BREAK_LIFE);
       else if (t === 'ring') ringFlare(d[0], d[1], d[2], d[3]);
-      else if (t === 'dash') startDash(d[0], d[1], d[2], d[3], d[4], d[5], false);
+      else if (t === 'jet') {
+        const id = 1; // one teammate jet at a time per remote kit copy is enough to draw
+        const j = jetFor(id);
+        j.id = id; j.x = d[1]; j.y = d[2]; j.z = d[3]; j.vx = d[4]; j.vy = d[5]; j.vz = d[6]; j.seen = d[0] === 0 ? 0.5 : 0;
+        if (d[0] === 1) ignite(d[1], d[2], d[3], d[4] / (Math.hypot(d[4], d[6]) || 1), d[6] / (Math.hypot(d[4], d[6]) || 1));
+        else if (d[0] === 0) flameout(d[1], d[2], d[3]);
+      }
       else if (t === 'boom') boom(d[0], d[1], d[2], d[3]);
       else if (t === 'comet') cometTrail(d[0], d[1], d[2]);
       else if (t === 'met') meteorFx(d[0], d[1], d[2], d[3], false);

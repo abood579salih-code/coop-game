@@ -123,12 +123,38 @@ async function main(): Promise<void> {
     }
   };
   drawElements();
+  /**
+   * Build every effect's GPU pipeline before the first fight. WebGPU builds a pipeline the first time an
+   * object is drawn, and on Windows (D3D12) each one can stall a frame for 50-300 ms: without this, the first
+   * Cutter, first hit, first dust puff... each froze the game. Pooled effects are hidden until used, so on the
+   * first game frame (and again a second later, for things created lazily) they are all shown, shrunk to nothing,
+   * and that frame renders through the real pipeline: same passes, shadow map and post, so it builds exactly the
+   * pipelines the game asks for later. (Not compileAsync: it keys pipelines to the canvas, not the scene pass.)
+   */
+  let warmFrames: number[] = [];
+  const prewarmRender = () => {
+    const shown: { o: THREE.Object3D; s: THREE.Vector3 }[] = [];
+    const culled: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (!o.visible) { shown.push({ o, s: o.scale.clone() }); o.visible = true; o.scale.multiplyScalar(1e-5); }
+      if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
+    });
+    try { pipeline.render(); } catch (e) { console.warn('prewarm', e); }
+    for (const { o, s } of shown) { o.visible = false; o.scale.copy(s); }
+    for (const o of culled) o.frustumCulled = true;
+  };
+  const prewarm = () => {
+    warmFrames = [1, 60];
+    // ground zones get their mesh when first made (first fire trail, first pillar...): make one of each, far below
+    // the world and short-lived, so they are part of the warm-up frame too
+    (['fire', 'water', 'shock', 'charged', 'steam', 'wind', 'pillar', 'rubble', 'mud'] as const).forEach((k, i) => game?.zones.add({ k, x: 5000 + i * 40, y: -500, z: 5000, r: 1, life: 0.6 }));
+  };
   const play = button('Play', () => {
     me.name = nameInput.value.trim().slice(0, 16) || 'Player';
     localStorage.setItem('player', JSON.stringify({ name: me.name, el: me.el }));
     net.updateMe({ name: me.name, el: me.el, color: me.color });
     start.remove();
-    if (!game) game = new Game(scene, camera, canvas, net, world, ui, me.el as El);
+    if (!game) { game = new Game(scene, camera, canvas, net, world, ui, me.el as El); prewarm(); }
     lock();
   });
   const startCard = start.querySelector('.card') as HTMLDivElement;
@@ -231,7 +257,7 @@ async function main(): Promise<void> {
       else if (perf.fps > 135 && renderScale < target) { renderScale = Math.min(target, renderScale + 0.1); resize(); }
     }
 
-    pipeline.render();
+    if (warmFrames.length && --warmFrames[0] <= 0) { warmFrames.shift(); prewarmRender(); } else pipeline.render();
   });
 
   (window as unknown as Record<string, unknown>).dbg = { renderer, scene, camera, net, perf, game: () => game };

@@ -417,10 +417,12 @@ export class Game {
     } else if (e.rx === Rx.Mud) {
       for (let i = 0; i < 12; i++) P.dust.add(e.x + (rnd() - 0.5) * r * 0.6, e.y - 0.8, e.z + (rnd() - 0.5) * r * 0.6, (rnd() - 0.5) * 3, 1 + rnd() * 2, (rnd() - 0.5) * 3, 1.2, 0.5 + rnd() * 0.4, -0.5, 1.5, 1.5);
       for (let i = 0; i < 10; i++) P.rocks.add(e.x, e.y - 0.5, e.z, (rnd() - 0.5) * 6, 3 + rnd() * 4, (rnd() - 0.5) * 6, 1, 0.08 + rnd() * 0.08, 20);
+    } else if (e.rx === Rx.Swirl) {
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.28; P.gusts.add(e.x, e.y - 0.4 + rnd(), e.z, Math.cos(a) * 6, 1 + rnd() * 2, Math.sin(a) * 6, 0.5, 0.5 + rnd() * 0.3, 0, 2, 2); }
     } else {
       for (let i = 0; i < 4; i++) { const a = rnd() * 6.28, d = r * (0.5 + rnd() * 0.5); P.bolt(e.x, e.y, e.z, e.x + Math.cos(a) * d, e.y - 0.9, e.z + Math.sin(a) * d, 0.08); }
     }
-    const el = e.rx === Rx.Conduct || e.rx === Rx.Overload ? El.Lightning : e.rx === Rx.Mud ? El.Earth : e.rx === Rx.Steam ? El.Water : El.Fire;
+    const el = e.rx === Rx.Conduct || e.rx === Rx.Overload ? El.Lightning : e.rx === Rx.Mud ? El.Earth : e.rx === Rx.Steam ? El.Water : e.rx === Rx.Swirl ? El.Air : El.Fire;
     this.vfx.sparksAt(e.x, e.y, e.z, el, 26, 9, 0.12);
     if (e.chain) for (let i = 0; i + 2 < e.chain.length; i += 3) this.vfx.bolt(e.x, e.y, e.z, e.chain[i], e.chain[i + 1], e.chain[i + 2], 0.09);
     if (e.by === SELF ? this.net.isHost() : e.by === this.myId) this.combat.onMyReaction();
