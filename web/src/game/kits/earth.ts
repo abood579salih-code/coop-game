@@ -194,14 +194,25 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   const boulders: Boulder[] = [];
   let mine: Boulder | null = null;
   const pillarId = -777;
-  const makeBoulder = (id: number, x: number, y: number, z: number, r: number): Boulder => {
+  // pooled boulders (made once; hidden ones are compiled at spawn by the prewarm in main.ts), plus one hidden
+  // mesh per primed material so priming a boulder never builds a pipeline mid-fight
+  const boulderPool: THREE.Group[] = [];
+  const newBoulderMesh = (): THREE.Group => {
     const g = new THREE.Group();
     const m = new THREE.Mesh(boulderGeo, boulderRock);
     m.castShadow = true; m.receiveShadow = true;
-    g.add(m);
+    g.add(m); g.visible = false;
+    scene.add(g); boulderPool.push(g);
+    return g;
+  };
+  for (let i = 0; i < 3; i++) newBoulderMesh();
+  for (const mat of [molten, lode, windRock]) { const m = new THREE.Mesh(boulderGeo, mat); m.visible = false; m.castShadow = true; m.receiveShadow = true; scene.add(m); }
+  const makeBoulder = (id: number, x: number, y: number, z: number, r: number): Boulder => {
+    const g = boulderPool.find((q) => !q.visible) ?? newBoulderMesh();
+    (g.children[0] as THREE.Mesh).material = boulderRock;
+    g.visible = true; g.rotation.set(0, 0, 0);
     g.scale.setScalar(r);
     g.position.set(x, y - r * 2, z);
-    scene.add(g);
     const b: Boulder = { id, x, y, z, r, t: 0, kicked: false, vx: 0, vz: 0, dist: 0, hit: new Set(), prime: 'none', zapT: 0, spin: 0, live: true, mesh: g };
     boulders.push(b);
     // the ground cracks in a star and chunks pull together
@@ -224,7 +235,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   };
   const removeBoulder = (b: Boulder) => {
     b.live = false;
-    scene.remove(b.mesh);
+    b.mesh.visible = false;
     const i = DYN_PILLARS.findIndex((p) => p.id === pillarId); if (b === mine && i >= 0) DYN_PILLARS.splice(i, 1);
   };
   const shatter = (b: Boulder, live: boolean) => {

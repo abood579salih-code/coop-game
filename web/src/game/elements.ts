@@ -25,7 +25,7 @@ export const INFO: Record<El, ElementInfo> = {
     basic: { name: 'Ember Lash', rate: 2.6, dmg: 22, speed: 48, radius: 0.26, splash: 0, pierce: false, hitscan: false },
     tech: { name: 'Firebreak', cd: 8, dmg: 40, radius: 8, desc: 'Blast a cone of flame ahead of you.' },
     ult: { name: 'Wildfire', dmg: 200, radius: 9 },
-    move: { name: 'Flame Jet', charges: 2, cd: 4, desc: 'Hold to fly low on flame jets: steer with your aim, look up to climb. 2 s of fuel; leaves a burning trail' },
+    move: { name: 'Flame Jet', charges: 2, cd: 3, desc: 'Hold to fly low on flame jets: steer with your aim, look up to climb. 2 s of fuel; leaves a burning trail' },
   },
   [El.Water]: {
     name: 'Water', color: 0x3fb6ff, glow: [0.5, 2.0, 4.0],

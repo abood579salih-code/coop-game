@@ -197,7 +197,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       j.zoneT = 0.07;
       fx.tongues.add(j.x, g, j.z, 0.5, 0.7 + rnd() * 0.6, 1.6 + rnd() * 0.6, 0.03);
       fx.scorch.add(j.x, g, j.z, 0.85, 4, 0.6);
-      if (local && rnd() < 0.5) c.zone('fire', j.x, j.z, 1.1 * c.stats.size, 2.2, g);
+      if (local && rnd() < 0.3) c.zone('fire', j.x, j.z, 1.2 * c.stats.size, 2.2, g);
       // the blast scours the ground: a ring of fire and dust kicked out where the jets hit
       if (j.y - g < 1.9) for (let i = 0; i < 2; i++) { const a = rnd() * Math.PI * 2; fx.flames.add(j.x, g + 0.15, j.z, Math.cos(a) * 4, 0.6, Math.sin(a) * 4, 0.3, 0.14, -1, 3, 1.8, g); }
     }
