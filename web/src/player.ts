@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settings } from './settings';
 import { vec3 } from 'three/tsl';
 import type { AvatarState } from './net';
 import { El, INFO } from './game/elements';
@@ -96,8 +97,8 @@ export class LocalPlayer {
   constructor(public avatar: THREE.Group, private camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, private ground: (x: number, z: number, y: number) => number | null, private padOpen: (gate: number) => boolean) {
     canvas.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
-      this.camYaw -= e.movementX * 0.0022;
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0018, -1.45, 1.45);
+      this.camYaw -= e.movementX * 0.0022 * settings.sens;
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0018 * settings.sens * (settings.invertY ? -1 : 1), -1.45, 1.45);
     });
   }
 
@@ -230,9 +231,9 @@ export class LocalPlayer {
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.set(-this.camPitch, this.camYaw, this.sliding > 0 ? 0.04 : 0);
     this.camera.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
-    const fov = 76 + Math.min(14, Math.max(0, Math.hypot(this.vel.x, this.vel.z, Math.min(0, this.vel.y) * 0.5) - 8) * 0.9);
+    const fov = settings.fov + (settings.speedFov ? 1 : 0) * Math.min(14, Math.max(0, Math.hypot(this.vel.x, this.vel.z, Math.min(0, this.vel.y) * 0.5) - 8) * 0.9);
     if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 6); this.camera.updateProjectionMatrix(); }
-    if (this.shake > 0) this.camera.position.add(this.tmp.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake).multiplyScalar(0.4));
+    if (this.shake > 0 && settings.shake > 0) this.camera.position.add(this.tmp.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake).multiplyScalar(0.4 * settings.shake));
   }
 
   state(): AvatarState {

@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { settings } from '../settings';
 import { float, uniform, vec3 } from 'three/tsl';
 import { El, INFO } from './elements';
 
@@ -173,6 +174,7 @@ export class Vfx {
   }
 
   number(x: number, y: number, z: number, text: string, color: string, big = false): void {
+    if (!settings.numbers) return;
     const el = this.numbers.find((d) => d.style.display === 'none');
     if (!el) return;
     el.textContent = text;
