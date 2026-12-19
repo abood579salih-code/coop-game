@@ -23,3 +23,15 @@ Note: the first time you enter a level after an update the game compiles shaders
 ## About DLSS
 
 Godot 4.8 has no built-in DLSS. FSR 2 is the upscaler the game uses.
+
+## Performance log and automatic protection
+
+The game now writes `perf_log.csv` every second and lowers its own graphics when it gets too slow.
+
+**Where the log is** (Windows): `%APPDATA%\Godot\app_userdata\CAPERS\perf_log.csv` (paste that into the Explorer address bar). It keeps about 2 MB, newest lines last. One line per second: time, FPS, video memory, texture memory, buffer memory (all MB), draw calls, object / node / orphan-node counts, preset, scaling mode and scale, GPU name, player count. The game also prints a summary line every 10 s in the console.
+
+**What to send back after a laggy session:** the whole `perf_log.csv` (do not delete it first), plus `%APPDATA%\Godot\app_userdata\CAPERS\logs\` if it exists, and which player was the host. A leak shows as `video_mem_mb`, `nodes` or `orphan_nodes` climbing without stopping; an expensive scene shows as high FPS drop with flat memory.
+
+**Automatic protection** (constants in `game/render/gpu_watchdog.gd`): if FPS stays under 25 for 8 seconds in a row (ignored for the first 15 s after launch), or video memory goes over 8 GB, the game steps the quality down one notch (Ultra, High, Medium, Low; never below Low). The first step also forces FSR 2 Performance at 50% render scale and turns MSAA, SDFGI, SSIL and SSR off. It waits 10 s before the next step and shows the toast "Graphics lowered to X to keep the game smooth". This is for the current run only: it is never written to `settings.cfg`, and picking a preset in Settings resets it.
+
+**First run default:** with no `settings.cfg`, the preset comes from the GPU name (integrated graphics Low, older GTX cards Medium, otherwise High). It is never Ultra automatically. Godot does not report dedicated VRAM size, so the name is all it uses.

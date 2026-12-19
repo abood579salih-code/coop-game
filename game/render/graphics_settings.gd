@@ -70,10 +70,18 @@ var cli_override: bool = false
 var aa_mode: String = ""
 ## One of UPSCALE_NAMES; "" means the quality preset's own upscaler and scale.
 var upscale_preset: String = ""
+## GpuWatchdog protection: 0 = none, 1+ = steps taken. While > 0 the preset was lowered in memory only (never saved; `_user_preset`
+## is what settings.cfg keeps), FSR2 Performance 0.5 is forced, MSAA is off and SDFGI / SSIL / SSR are off.
+var auto_level: int = 0
+var _user_preset: String = DEFAULT_PRESET
+var _watchdog: Node
 
 
 func _ready() -> void:
+	var first_run: bool = not FileAccess.file_exists(PATH)
 	load_settings()
+	if first_run:
+		preset = preset_for_adapter(RenderingServer.get_video_adapter_name() if not is_headless() else "")
 	var cli: String = Cli.get_value("quality", "").to_lower()
 	if PRESETS.has(cli):
 		preset = cli
@@ -81,6 +89,44 @@ func _ready() -> void:
 	elif not cli.is_empty():
 		push_warning("Unknown --quality=%s (use low, medium, high or ultra)" % cli)
 	apply()
+	if not is_headless():
+		_watchdog = (load("res://render/gpu_watchdog.gd") as GDScript).new()
+		_watchdog.name = "GpuWatchdog"
+		add_child(_watchdog)
+
+
+## First-run default from the GPU name (no saved settings yet). High unless the card is clearly weak; never Ultra.
+## Dedicated VRAM size is not exposed by Godot's RenderingServer, so the name is all we have.
+static func preset_for_adapter(adapter: String) -> String:
+	var n: String = adapter.to_lower()
+	if n.is_empty():
+		return DEFAULT_PRESET
+	for weak: String in ["uhd graphics", "iris", "hd graphics", "radeon(tm) graphics", "radeon graphics", "vega 8", "vega 11", "intel(r) graphics", "llvmpipe", "swiftshader", "microsoft basic"]:
+		if n.contains(weak):
+			return "low"
+	for mid: String in ["gtx 9", "gtx 10", "gtx 16", "mx1", "mx2", "mx3", "rx 5", "rx 4", "gt 10", "gt 7"]:
+		if n.contains(mid):
+			return "medium"
+	return DEFAULT_PRESET
+
+
+## True while the watchdog still has something to give up (a lower preset, or the first-step overrides).
+func can_auto_lower() -> bool:
+	return auto_level == 0 or PRESET_NAMES.find(preset) > 0
+
+
+## One step of protection (runtime only, not saved). Returns the preset name now in effect, or "" if nothing changed.
+func auto_lower() -> String:
+	if not can_auto_lower():
+		return ""
+	if auto_level == 0:
+		_user_preset = preset
+	auto_level += 1
+	var i: int = PRESET_NAMES.find(preset)
+	if i > 0:
+		preset = PRESET_NAMES[i - 1]
+	apply()
+	return preset
 
 
 func data() -> Dictionary:
@@ -109,7 +155,10 @@ func load_settings() -> void:
 func save_settings() -> void:
 	var cfg: ConfigFile = ConfigFile.new()
 	cfg.load(PATH)  # keep other sections
-	cfg.set_value("graphics", "preset", preset if not cli_override else String(cfg.get_value("graphics", "preset", DEFAULT_PRESET)))
+	if auto_level > 0:
+		cfg.set_value("graphics", "preset", _user_preset if not cli_override else String(cfg.get_value("graphics", "preset", DEFAULT_PRESET)))
+	else:
+		cfg.set_value("graphics", "preset", preset if not cli_override else String(cfg.get_value("graphics", "preset", DEFAULT_PRESET)))
 	cfg.set_value("graphics", "vsync", vsync)
 	cfg.set_value("graphics", "max_fps", max_fps)
 	cfg.set_value("graphics", "render_scale", render_scale)
@@ -123,6 +172,7 @@ func set_options(opts: Dictionary) -> void:
 	if opts.has("preset") and PRESETS.has(String(opts["preset"])):
 		preset = String(opts["preset"])
 		cli_override = false
+		auto_level = 0  # the player chose; protection starts over from their choice
 	vsync = bool(opts.get("vsync", vsync))
 	max_fps = int(opts.get("max_fps", max_fps))
 	render_scale = clampf(float(opts.get("render_scale", render_scale)), 0.0, 1.0)
@@ -136,6 +186,8 @@ func set_options(opts: Dictionary) -> void:
 
 ## Render scale in effect: the manual Render scale, else the Upscaler preset's, else the quality preset's.
 func effective_scale() -> float:
+	if auto_level > 0:
+		return float(UPSCALE_PRESETS["performance"]["scale"])
 	if render_scale > 0.0:
 		return render_scale
 	if UPSCALE_PRESETS.has(upscale_preset):
@@ -152,6 +204,12 @@ func apply() -> void:
 	_apply_aa_override(d)
 	if UPSCALE_PRESETS.has(upscale_preset) and Cli.get_value("aa", "").is_empty():
 		d["upscaler"] = int(UPSCALE_PRESETS[upscale_preset]["upscaler"])
+	if auto_level > 0:
+		d["msaa"] = 0
+		d["upscaler"] = 2
+		d["taa"] = false
+		d["smaa"] = false
+		d["fxaa"] = false
 	var vp: Viewport = get_tree().root
 	vp.msaa_3d = int(d["msaa"]) as Viewport.MSAA
 	if d["smaa"]:
@@ -229,7 +287,11 @@ static func _ssil_quality(i: int) -> RenderingServer.EnvironmentSSILQuality:
 ## Switches the post-processing features of `env` to match the preset. The look (colours, densities) is set by the rig;
 ## this only decides what is on and how expensive it is. `fog_density` / `vfog_density` are the rig's tuned values.
 func apply_to_environment(env: Environment, fog_density: float = 0.0, vfog_density: float = 0.0) -> void:
-	var d: Dictionary = data()
+	var d: Dictionary = data().duplicate()
+	if auto_level > 0:
+		d["sdfgi"] = false
+		d["ssil"] = 0
+		d["ssr"] = 0
 	env.ssao_enabled = int(d["ssao"]) > 0
 	env.ssao_radius = 0.7
 	env.ssao_intensity = 3.0
