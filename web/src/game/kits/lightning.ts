@@ -93,7 +93,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
 
   const blinkFx = (sx: number, sy: number, sz: number, ex: number, ey: number, ez: number) => {
     // a lightning streak start -> end: one thick bolt, two thin strands, a long afterimage
-    bolts.fork(sx, sy + 1, sz, ex, ey + 1, ez, { w: 0.24, branch: 2, jag: 0.08, life: 0.14, after: 0.5, restrike: 0.045 });
+    bolts.fork(sx, sy + 1, sz, ex, ey + 1, ez, { w: 0.24, branch: 2, jag: 0.08, life: 0.14, after: 0.5, restrike: 0.045, inten: 1.3 });
     bolts.fork(sx, sy + 0.5, sz, ex, ey + 1.4, ez, { w: 0.05, branch: 1, jag: 0.2, life: 0.08, after: 0.25, inten: 0.8 });
     bolts.fork(sx, sy + 1.5, sz, ex, ey + 0.5, ez, { w: 0.04, branch: 0, jag: 0.24, life: 0.06, after: 0.2, inten: 0.7 });
     let i = 0;
@@ -169,7 +169,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     const cl = cloudAt(x, z);
     const top = (cl ? cl.y : gy) + CLOUD_H - 1;
     const tx = x + (Math.random() - 0.5) * 4, tz = z + (Math.random() - 0.5) * 4;
-    bolts.fork(tx, top, tz, x, gy, z, { w: 0.34, branch: 3, jag: 0.1, life: 0.16, after: 0.45, restrike: 0.05, levels: 6 });
+    bolts.fork(tx, top, tz, x, gy, z, { w: 0.4, branch: 3, jag: 0.1, life: 0.18, after: 0.45, restrike: 0.05, levels: 6, inten: 1.25 });
     bolts.fork(tx + 0.5, top, tz - 0.4, x + 0.15, gy, z, { w: 0.08, branch: 2, jag: 0.15, life: 0.1, after: 0.25, levels: 5, inten: 0.8 });
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.random() * 0.6, d = 2 + Math.random() * 2.4;
@@ -236,7 +236,11 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
         r.art.g.quaternion.copy(q);
         // the rod's tip leads (local -y), so place the group so the tip is at the flight point
         r.art.g.position.set(r.x, r.y, r.z);
-        if (Math.random() < 0.7) spark(r.x, r.y, r.z, 1, 1.5, 0.05);
+        if (r.t > 0.12) {
+          // crackling trail behind the flying rod
+          if (Math.random() < 0.6) spark(r.x, r.y, r.z, 1, 1.5, 0.05);
+          bolts.line(r.x, r.y, r.z, r.x - r.vx * 0.045, r.y - r.vy * 0.045, r.z - r.vz * 0.045, 0.05, 0.18, 3, r.id & 0xffff, 0, 0.8);
+        }
         const gy = c.groundY(r.x, r.z);
         if (gy < -50 || r.t > 2.5) { hideRod(r); continue; }
         let stuck = false;
@@ -363,7 +367,6 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     }
     if (Math.random() < 0.5) spark(bx, by, bz, 1 + Math.floor(ramp * 3), 5, 0.06);
     if (Math.random() < 0.15 + ramp * 0.2) fx.flash(bx, by, bz, 0.5 + ramp * 0.5, 0.1, 0.6 + ramp * 0.4);
-    if (Math.random() < 0.3) spark(ax, ay, az, 1, 2, 0.04);
   };
 
   // ------------------------------------------------------------ local state
@@ -582,7 +585,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
             teth = { id: o.id, ramp: 0, tick: 0, lost: 0, x: o.x, y: o.y + o.h * 0.6, z: o.z, sendT: 0 };
             c.io.cast('basic');
             spark(o.x, o.y + o.h * 0.6, o.z, 10, 6);
-          } else if (Math.random() < dt * 10) spark(aim.hx, aim.hy, aim.hz, 1, 2, 0.04);
+          }
         }
         tickTether(dt, aim, targets);
       } else {

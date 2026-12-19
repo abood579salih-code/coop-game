@@ -108,7 +108,7 @@ export class Bolts {
     const side = normalize(cross(aT.xyz, toCam).add(vec3(0, 1e-6, 1e-6)));
     // core and glow half-widths, clamped by distance: thin near the eye, never sub-pixel far away
     const wc = clamp(aW.x.mul(0.5), dist.mul(0.0017), dist.mul(0.007));
-    const wq = clamp(aW.x.mul(GLOW_K), dist.mul(0.0075), dist.mul(0.04));
+    const wq = clamp(aW.x.mul(GLOW_K), dist.mul(0.0075), dist.mul(0.032));
     m.positionNode = P.add(side.mul(aT.w.mul(wq)));
     const ratio = varying(wc.div(wq));
     const vDist = varying(dist);
@@ -299,6 +299,12 @@ export class Bolts {
     this.emit(this.tmp, inten * fl, 1, 1, (key % 97) * 0.37);
   }
 
+  private upload(attr: THREE.BufferAttribute, count: number): void {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, count);
+    attr.needsUpdate = true;
+  }
+
   /** Age, re-strike and draw everything. Call once per frame after this frame's lines. */
   update(dt: number): void {
     this.time += dt;
@@ -333,11 +339,9 @@ export class Bolts {
     const n = this.n;
     this.geo.setDrawRange(0, n * 6);
     if (n > 0) {
-      for (const [attr, size] of [[this.posA, 3], [this.atA, 4], [this.awA, 4]] as const) {
-        attr.clearUpdateRanges();
-        attr.addUpdateRange(0, n * 4 * size);
-        attr.needsUpdate = true;
-      }
+      this.upload(this.posA, n * 12);
+      this.upload(this.atA, n * 16);
+      this.upload(this.awA, n * 16);
     }
     this.n = 0;
   }
