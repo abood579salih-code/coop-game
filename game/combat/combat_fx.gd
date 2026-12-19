@@ -10,6 +10,20 @@ static func _unshaded(c: Color) -> StandardMaterial3D:
 	return m
 
 
+## Shared resources: one mesh per shape and one unshaded material per colour, reused by every shot.
+static var _mat_cache: Dictionary = {}
+static var _tracer_mesh: BoxMesh
+static var _spark_mesh: SphereMesh
+
+
+static func _shared_mat(c: Color) -> StandardMaterial3D:
+	var m: StandardMaterial3D = _mat_cache.get(c)
+	if m == null:
+		m = _unshaded(c)
+		_mat_cache[c] = m
+	return m
+
+
 static func _root(tree: SceneTree) -> Node:
 	return tree.current_scene if tree.current_scene != null else tree.root
 
@@ -26,25 +40,28 @@ static func tracer(tree: SceneTree, from: Vector3, to: Vector3, color: Color, _e
 	if len < 0.05:
 		return
 	var m := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.04, 0.04, len)
-	box.material = _unshaded(color)
-	m.mesh = box
+	if _tracer_mesh == null:
+		_tracer_mesh = BoxMesh.new()
+		_tracer_mesh.size = Vector3(0.04, 0.04, 1.0) # stretched to length via node scale
+	m.mesh = _tracer_mesh
+	m.material_override = _shared_mat(color)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root(tree).add_child(m)
 	m.global_position = (from + to) * 0.5
 	m.look_at(to, Vector3.UP if absf((to - from).normalized().y) < 0.99 else Vector3.RIGHT)
+	m.scale = Vector3(1.0, 1.0, len)
 	_free_after(tree, m, 0.08)
 	spark(tree, to, color)
 
 
 static func spark(tree: SceneTree, at: Vector3, color: Color) -> void:
 	var p := CPUParticles3D.new()
-	var s := SphereMesh.new()
-	s.radius = 0.03
-	s.height = 0.06
-	s.material = _unshaded(color)
-	p.mesh = s
+	if _spark_mesh == null:
+		_spark_mesh = SphereMesh.new()
+		_spark_mesh.radius = 0.03
+		_spark_mesh.height = 0.06
+	p.mesh = _spark_mesh
+	p.material_override = _shared_mat(color)
 	p.amount = 6
 	p.lifetime = 0.25
 	p.one_shot = true
