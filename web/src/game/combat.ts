@@ -37,7 +37,7 @@ export interface HitRow { id: number; el: El; dmg: number; knock: number; sx: nu
 
 export interface MoveBody {
   pos: THREE.Vector3; vel: THREE.Vector3; grounded: boolean; canGlide: boolean; riding: boolean;
-  ride: () => void;
+  ride: (boost?: number) => boolean; surfSpd: number; carve: number; chain: number; hopped: boolean;
   look: (out: THREE.Vector3) => THREE.Vector3;
   impulse: (x: number, y: number, z: number, set?: boolean) => void;
   dash: (dir: THREE.Vector3, speed: number, time: number) => void;

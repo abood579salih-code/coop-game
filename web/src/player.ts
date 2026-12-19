@@ -124,8 +124,24 @@ export class LocalPlayer {
     this.slamming = false; this.flying = false; this.sliding = 0;
   }
 
-  /** Water's Wave Ride: call every frame while riding. */
-  ride(): void { this.rideOn = true; }
+  /** Water's surf speed (m/s) while riding, and how hard you are carving (-1..1). */
+  surfSpd = 0;
+  carve = 0;
+  /** Surf chain: how many hop-and-catch links in a row (resets when you touch the ground). */
+  chain = 0;
+  /** Set for one frame when you hop off the wave with Space. */
+  hopped = false;
+  private hopT = 9;
+  private surfBoost = 0;
+  private surfDir = new THREE.Vector3(0, 0, -1);
+  /**
+   * Water's surf: call every frame while Shift is held. Returns false while the wave can't catch you
+   * (just after a hop, still rising). `boost` > 0 = the ultimate's big wave (fast and high).
+   */
+  ride(boost = 0): boolean {
+    if (!this.riding && !this.grounded && this.hopT < 0.6 && this.vel.y > 1.5) return false;
+    this.rideOn = true; this.surfBoost = boost; return true;
+  }
 
   /** A short powered burst in a direction (rocket dash). */
   dash(dir: THREE.Vector3, speed: number, time: number): void {
@@ -178,26 +194,64 @@ export class LocalPlayer {
     }
 
     const jump = can && isDown('Space');
+    this.hopped = false;
+    this.hopT += dt;
     if (this.rideOn) {
-      // riding a surge of water: fast, steerable, hold Space to build the column higher
-      this.rideOn = false; this.riding = true;
+      // Surfing a wave you raise under your feet. Speed is momentum: it carries over from whatever you were
+      // doing, carving sharp turns costs some, downhill and puddles add some. Space hops off; keep Shift
+      // held and the wave catches you again as you come down (each quick catch adds speed: a surf chain).
+      this.rideOn = false;
+      const now = this.hopT;
+      if (!this.riding) {
+        const hs0 = Math.hypot(this.vel.x, this.vel.z);
+        if (hs0 > 1) this.surfDir.set(this.vel.x / hs0, 0, this.vel.z / hs0);
+        else { this.look(this.surfDir); this.surfDir.y = 0; this.surfDir.normalize(); }
+        this.surfSpd = Math.max(hs0, 12 * this.speedMul);
+        if (now < 1.6 && !this.grounded) { this.chain++; this.surfSpd = Math.min(24, this.surfSpd + 2.2); } else this.chain = 0;
+        const below = this.ground(this.pos.x, this.pos.z, this.pos.y) ?? this.pos.y - 1;
+        this.rideH = Math.min(4, Math.max(1.1, this.pos.y - below));
+      }
+      this.riding = true;
       const fwd2 = this.look(this.tmp2); fwd2.y = 0; fwd2.normalize();
-      const dir = want.lengthSq() > 0 ? this.tmp3.copy(want).normalize() : fwd2;
-      const sp = 12.5 * this.speedMul;
-      const k = Math.min(1, dt * 5);
-      this.vel.x += (dir.x * sp - this.vel.x) * k; this.vel.z += (dir.z * sp - this.vel.z) * k;
-      this.rideH = jump ? Math.min(6, this.rideH + dt * 5) : Math.max(1, this.rideH - dt * 2.2);
-      const g = this.ground(this.pos.x, this.pos.z, this.pos.y - this.rideH) ?? this.pos.y - this.rideH;
-      this.vel.y = (g + this.rideH - this.pos.y) * 8;
+      const target = want.lengthSq() > 0 ? this.tmp3.copy(want).normalize() : fwd2;
+      // carve: turn toward where you want to go at a limited rate (tighter when slower)
+      const cur = Math.atan2(this.surfDir.x, this.surfDir.z), tgt = Math.atan2(target.x, target.z);
+      let d = tgt - cur; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+      const maxTurn = (5.2 - this.surfSpd * 0.12) * dt;
+      const turn = Math.max(-maxTurn, Math.min(maxTurn, d));
+      const a = cur + turn;
+      this.surfDir.set(Math.sin(a), 0, Math.cos(a));
+      this.carve += ((dt > 0 ? turn / Math.max(1e-3, maxTurn) : 0) - this.carve) * Math.min(1, dt * 8);
+      this.surfSpd -= Math.abs(turn) * 2.2;
+      // slope: downhill speeds you up, uphill slows you
+      const gNow = this.ground(this.pos.x, this.pos.z, this.pos.y - this.rideH) ?? this.pos.y - this.rideH;
+      const ax = this.pos.x + this.surfDir.x * 1.5, az = this.pos.z + this.surfDir.z * 1.5;
+      const gAhead = this.ground(ax, az, gNow + 2) ?? gNow;
+      this.surfSpd -= ((gAhead - gNow) / 1.5) * 16 * dt;
+      // settle toward cruising speed; the ultimate's wave pushes much faster
+      const cruise = (this.surfBoost > 0 ? 21 : 12.5) * this.speedMul;
+      this.surfSpd += (cruise - this.surfSpd) * (this.surfSpd < cruise ? 1.6 : 0.3) * dt;
+      this.surfSpd = Math.max(8, Math.min(25, this.surfSpd));
+      this.vel.x = this.surfDir.x * this.surfSpd; this.vel.z = this.surfDir.z * this.surfSpd;
+      const hTarget = this.surfBoost > 0 ? 2.8 : 1.25;
+      this.rideH += (hTarget - this.rideH) * Math.min(1, dt * 2.5);
+      this.vel.y = (gNow + this.rideH - this.pos.y) * 9;
       this.grounded = false; this.slamming = false; this.sliding = 0; this.dashT = 0;
+      if (jump && !this.jumpHeld) {
+        // hop off the crest: the faster you surf, the higher you fly
+        this.riding = false; this.hopped = true; this.hopT = 0;
+        this.vel.y = 8.5 + this.surfSpd * 0.22; this.vel.x *= 1.08; this.vel.z *= 1.08;
+        this.rideH = 1; this.airJumps = 1;
+      }
       this.jumpHeld = jump;
     } else {
       if (this.riding) {
-        // leaving the wave: high up, you lob forward off the column
+        // let go of Shift: you keep your speed and coast off the wave
         this.riding = false;
-        if (this.rideH > 2) { this.vel.y = 5 + this.rideH; this.vel.x *= 1.15; this.vel.z *= 1.15; }
+        this.vel.y = Math.max(this.vel.y, 2.5);
         this.rideH = 1; this.airJumps = 1;
       }
+      if (this.grounded) this.chain = 0;
       if (jump && !this.jumpHeld) {
         if (this.grounded) {
           const bounce = this.bounceT > 0;

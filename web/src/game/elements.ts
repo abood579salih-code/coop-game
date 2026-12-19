@@ -29,11 +29,11 @@ export const INFO: Record<El, ElementInfo> = {
   },
   [El.Water]: {
     name: 'Water', color: 0x3fb6ff, glow: [0.5, 2.0, 4.0],
-    blurb: 'Steer water and ride it. Soaks. Heals friends.',
-    basic: { name: 'Water lash', rate: 4, dmg: 15, speed: 36, radius: 0.28, splash: 0, pierce: true, hitscan: false },
-    tech: { name: 'Tide Push', cd: 7, dmg: 26, radius: 7, desc: 'A breaking wave shoves enemies back and leaves the ground wet.' },
-    ult: { name: 'Great Wave', dmg: 140, radius: 11 },
-    move: { name: 'Wave Ride', charges: 3, cd: 1.7, desc: 'Hold to ride a surge of water. Hold Space to rise on it' },
+    blurb: 'Surf, whip and steer water. Keep moving to stay fast. Soaks.',
+    basic: { name: 'Water Whip', rate: 3.4, dmg: 15, speed: 36, radius: 0.28, splash: 0, pierce: true, hitscan: false },
+    tech: { name: 'Current', cd: 5, dmg: 34, radius: 3, desc: 'Hold to steer a stream of water with your aim; let go to crash it down.' },
+    ult: { name: 'Riptide', dmg: 140, radius: 11 },
+    move: { name: 'Surf', charges: 3, cd: 1.7, desc: 'Hold to surf; Space hops off, keep holding to catch the wave again faster' },
   },
   [El.Earth]: {
     name: 'Earth', color: 0xc99a5b, glow: [2.4, 1.6, 0.8],

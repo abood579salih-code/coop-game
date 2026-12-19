@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { vec3 } from 'three/tsl';
 import { El, INFO } from './elements';
+import { waterMaterial } from './materials';
 
 /**
  * First-person hands. Procedural motion sells each move: a snap for basic attacks,
@@ -50,6 +51,13 @@ export class ViewModel {
     this.orbL = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 2), glow);
     this.orbL.position.set(0, 0.02, -0.15);
     this.left.add(this.orbL);
+    // Water surf: a stream pours from each palm down into the wave under you.
+    const sg = new THREE.CylinderGeometry(0.03, 0.11, 1, 12, 6, true);
+    sg.translate(0, -0.5, 0);
+    const smat = waterMaterial({ opacity: 0.9, flow: 5, scale: 4, foam: 0.7 });
+    this.streamR = new THREE.Mesh(sg, smat); this.streamL = new THREE.Mesh(sg, smat);
+    this.streamR.visible = this.streamL.visible = false;
+    this.group.add(this.streamR, this.streamL);
     this.group.add(this.left, this.right);
     this.group.traverse((o) => { (o as THREE.Mesh).castShadow = false; o.frustumCulled = false; });
     camera.add(this.group);
@@ -64,9 +72,18 @@ export class ViewModel {
   }
   tech(): void { this.thrust = 1; }
   private chargeLvl = 0;
+  private tmpV = new THREE.Vector3();
+  private streamR!: THREE.Mesh;
+  private streamL!: THREE.Mesh;
+  private tmpW = new THREE.Vector3();
   /** Earth: the boulder in your hand grows while you hold the button. */
   setCharge(c: number): void { this.chargeLvl = c; }
   ult(): void { this.raise = 1; }
+  private surf = 0;
+  private surfTarget = 0;
+  private carve = 0;
+  /** Water surf: hands spread low and push down into the wave; they lean into turns. */
+  setSurf(on: boolean, carve: number): void { this.surfTarget = on ? 1 : 0; this.carve = carve; }
 
   update(dt: number, speed: number, grounded: boolean): void {
     this.t += dt;
@@ -85,9 +102,25 @@ export class ViewModel {
     this.left.position.set(-0.24 + bx + th * 0.12, -0.25 + by + ra * 0.3 + th * 0.06, -0.44 + rL * 0.09 - th * 0.22);
     this.right.rotation.set(0.15 + rR * 0.35 - ra * 0.9, -0.12 + th * 0.2, -0.1);
     this.left.rotation.set(0.15 + rL * 0.35 - ra * 0.9, 0.12 - th * 0.2, 0.1);
+    // surfing: blend toward a wide, low, pushing-down pose that pumps like you are driving the water
+    this.surf += (this.surfTarget - this.surf) * Math.min(1, dt * 10);
+    if (this.surf > 0.01) {
+      const k = this.surf, pump = Math.sin(this.t * 7) * 0.035, cv = this.carve;
+      const rp = this.tmpV.set(0.3 + cv * 0.05, -0.28 + pump - cv * 0.05, -0.4);
+      const lp = this.tmpW.set(-0.3 + cv * 0.05, -0.28 - pump + cv * 0.05, -0.4);
+      this.right.position.lerp(rp, k); this.left.position.lerp(lp, k);
+      this.right.rotation.x += (0.75 - this.right.rotation.x) * k; this.left.rotation.x += (0.75 - this.left.rotation.x) * k;
+      this.right.rotation.z += (-0.35 - cv * 0.3 - this.right.rotation.z) * k; this.left.rotation.z += (0.35 - cv * 0.3 - this.left.rotation.z) * k;
+      for (const [st, hand, sgn] of [[this.streamR, this.right, 1], [this.streamL, this.left, -1]] as const) {
+        st.visible = true;
+        st.position.set(hand.position.x + sgn * 0.01, hand.position.y - 0.02, hand.position.z - 0.09);
+        st.rotation.set(0.35 + Math.sin(this.t * 9 + sgn) * 0.05, 0, sgn * 0.12 + cv * 0.25);
+        st.scale.set(k * (1 + Math.sin(this.t * 13 + sgn) * 0.12), 0.9, k);
+      }
+    } else { this.streamR.visible = this.streamL.visible = false; }
     const pulse = 1 + Math.sin(this.t * 8) * 0.12 + this.recoil * 0.6 + th * 1.2;
-    this.orb.scale.setScalar(pulse * (1 + this.chargeLvl * 1.2));
-    this.orbL.scale.setScalar(pulse * 0.8);
+    this.orb.scale.setScalar(pulse * (1 + this.chargeLvl * 1.2) * (1 - this.surf * 0.75));
+    this.orbL.scale.setScalar(pulse * 0.8 * (1 - this.surf * 0.75));
   }
 
   /** World position of the hand that is attacking, so shots leave from it. */
