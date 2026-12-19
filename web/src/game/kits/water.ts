@@ -1,6 +1,8 @@
 import type { Aim, Combat, Input } from '../combat';
 import { El } from '../elements';
 import type { Kit } from './kit';
+import { WaterFx } from './water-fx';
+import * as THREE from 'three/webgpu';
 
 /**
  * WATER, "The Tide": flow and momentum. Keep moving, keep the rhythm, and the water keeps up.
@@ -13,16 +15,31 @@ import type { Kit } from './kit';
  *  C         Breaker: land as a wave; puddle and knockback.
  *  Q         Riptide: ride a huge fast wave for a few seconds, ploughing enemies ahead of you, then crash.
  * Evolutions: evo1 stream crash throws 3 bolts; evo2 surf leaves puddles; evo3 hopping off splashes a burst.
+ *
+ * Visuals live in water-fx.ts. Network tags (c.send): cur (stream head ~15 Hz), cux (stream crash), wh (whip lash),
+ * sf (surfer ~15 Hz), spl (splash), hit (small hit splash).
  */
 export function waterKit(c: Combat, remote: boolean): Kit {
   let combo = 0, lastWhip = -9, clock = 0;
   let stream: { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; hitT: Map<number, number>; sendT: number } | null = null;
   let ultT = 0, ultTick = 0;
   const rideHit = new Map<number, number>();
-  // the stream's body: blobs of water trailing behind its head
-  const TRAIL = 11;
-  const trail: number[][] = [];
-  let trailT = 0;
+  const fx = new WaterFx(c.scene, (x, z) => c.groundY(x, z));
+  // who I am on the wire, so teammates' copies can tell two water players apart
+  const sid = 1 + Math.floor(Math.random() * 998);
+  let whipSide = 1, surfSendT = 0;
+  // the shared surf column and water orb projectiles are replaced by water-fx; hide those shared meshes
+  // (TODO for vfx.ts owner: drop vfx.column/orb/water projMesh drawing and remove this)
+  const hidden = new THREE.MeshBasicNodeMaterial({ visible: false });
+  fx.hideColumns = () => {
+    const cols = (c.vfx as unknown as { columns?: Map<string, { mesh: THREE.Mesh; foam: THREE.Mesh }> }).columns;
+    if (cols) for (const col of cols.values()) if (col.mesh.material !== hidden) { col.mesh.material = hidden; col.foam.material = hidden; }
+    // water bolts are drawn as slugs by water-fx; hide the shared orb mesh for water projectiles
+    const pm = (c.vfx as unknown as { projMesh?: Record<number, THREE.Object3D> }).projMesh;
+    if (pm?.[El.Water]) pm[El.Water].visible = false;
+  };
+  fx.projs = () => c.vfx.projs;
+  const splash = (x: number, y: number, z: number, r: number, big = false) => { fx.splash(x, y, z, r, big); c.send('spl', [x, y, z, r, big ? 1 : 0]); };
 
   const handPoints = (aim: Aim, out: number[][]) => {
     // both palms, in world space, from where you stand and look
@@ -41,11 +58,8 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     c.techCd = c.techCooldown();
     const power = 0.7 + Math.min(1, s.t / 1.5) * 0.6;
     const r = c.info.tech.radius * power * c.stats.size;
-    c.vfx.orbEnd(s.id);
-    for (let i = 1; i <= TRAIL; i++) c.vfx.orbEnd(s.id + i);
-    trail.length = 0;
-    c.io.fx({ k: 'o', id: s.id, p: [0, 0, 0], r: 0, end: true });
-    c.fxBurst(s.x, s.y, s.z, r);
+    fx.streamEnd(s.id, power);
+    c.send('cux', [s.id, s.x, s.y, s.z, power]);
     c.area(s.x, s.z, r, c.info.tech.dmg * power, 8, s.y, 4 * power);
     c.zone('water', s.x, s.z, 1 + power * 0.5, 3.5);
     c.vfx.shake = Math.max(c.vfx.shake, 0.1 * power);
@@ -65,11 +79,14 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     combo = gap < 1.0 ? combo + 1 : 1;
     const wide = combo % 3 === 0;
     const dmg = c.info.basic.dmg * (flow ? 1.4 : 1);
+    whipSide = -whipSide;
+    fx.whip(aim.hx, aim.hy, aim.hz, aim.ax, aim.ay, aim.az, whipSide, wide);
+    c.send('wh', [aim.hx, aim.hy, aim.hz, aim.ax, aim.ay, aim.az, whipSide, wide ? 1 : 0]);
     if (wide) {
       for (const sp of [-0.22, 0, 0.22]) c.shoot(aim, { spread: sp, scale: 1.7, speed: c.info.basic.speed * 0.85, dmg: dmg * 1.2, up: 8, knock: 5 });
       c.vfx.shake = Math.max(c.vfx.shake, 0.1);
     } else c.shoot(aim, { scale: flow ? 1.35 : 1, dmg, knock: 3 });
-    if (flow) c.fxBurst(aim.hx, aim.hy, aim.hz, 0.35);
+    if (flow) for (let i = 0; i < 6; i++) fx.drops.add(aim.hx, aim.hy, aim.hz, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.4, 0.03 + Math.random() * 0.03, 12);
   };
 
   const tickStream = (dt: number, aim: Aim, held: boolean) => {
@@ -91,47 +108,20 @@ export function waterKit(c: Combat, remote: boolean): Kit {
         if (s.t - last > 0.35) { s.hitT.set(e.id, s.t); c.dealt(e.id, 8, 4, s.x - s.vx * 0.1, s.z - s.vz * 0.1, e.x, e.y + e.h, e.z); }
       }
     }
-    c.vfx.orb(s.id, s.x, s.y, s.z, r);
-    trailT -= dt;
-    if (trailT <= 0) { trailT = 0.03; trail.unshift([s.x, s.y, s.z]); if (trail.length > TRAIL + 1) trail.pop(); }
-    for (let i = 1; i <= TRAIL; i++) {
-      const p = trail[Math.min(trail.length - 1, i - 1)];
-      if (p) c.vfx.orb(s.id + i, p[0], p[1], p[2], r * (1.05 - i / (TRAIL + 3)));
-    }
-    // a ribbon of water from your hand to the head of the stream
-    handPoints(aim, hands);
-    const h = hands[0];
-    for (let i = 0; i < 3; i++) {
-      const k = Math.random();
-      c.vfx.drops.add(h[0] + (s.x - h[0]) * k, h[1] + (s.y - h[1]) * k, h[2] + (s.z - h[2]) * k, s.vx * 0.2 + (Math.random() - 0.5), s.vy * 0.2, s.vz * 0.2 + (Math.random() - 0.5), 0.35, 0.09 + Math.random() * 0.06, 4);
-    }
+    // a twisting rope of water from your palm to the head of the stream
+    fx.stream(s.id, aim.hx, aim.hy, aim.hz, s.x, s.y, s.z, r, true);
     c.charge = Math.min(1, s.t / 1.5);
     s.sendT -= dt;
-    if (s.sendT <= 0) { s.sendT = 0.06; c.io.fx({ k: 'o', id: s.id, p: [s.x, s.y, s.z].map((v) => Math.round(v * 100) / 100), r: Math.round(r * 100) / 100 }); }
+    if (s.sendT <= 0) { s.sendT = 0.066; c.send('cur', [s.id, aim.hx, aim.hy, aim.hz, s.x, s.y, s.z, r]); }
     if (!held || s.t > 3.5) crash();
   };
 
   // water pouring from your palms down into the wave while you surf
-  const surfFx = (aim: Aim, big: boolean) => {
+  const surfFx = (aim: Aim) => {
     const b = c.body;
     handPoints(aim, hands);
     for (const h of hands) {
-      if (Math.random() < 0.8) c.vfx.drops.add(h[0], h[1] - 0.15, h[2], b.vel.x * 0.6 + (Math.random() - 0.5) * 1.5, -3 - Math.random() * 3, b.vel.z * 0.6 + (Math.random() - 0.5) * 1.5, 0.35, 0.08 + Math.random() * 0.07, 10);
-    }
-    // Riptide: a curling crest of white water ahead of you
-    if (big) {
-      const vl = Math.hypot(b.vel.x, b.vel.z) || 1, fx = b.vel.x / vl, fz = b.vel.z / vl;
-      for (let i = 0; i < 5; i++) {
-        const side = (Math.random() - 0.5) * 5;
-        c.vfx.foam.add(b.pos.x + fx * 3 - fz * side, b.pos.y - 1.6 + Math.random() * 0.6, b.pos.z + fz * 3 + fx * side, fx * 4 + (Math.random() - 0.5) * 2, 4 + Math.random() * 4, fz * 4 + (Math.random() - 0.5) * 2, 0.7, 0.5 + Math.random() * 0.3, 10);
-        c.vfx.drops.add(b.pos.x + fx * 2.5 - fz * side, b.pos.y - 1.2, b.pos.z + fz * 2.5 + fx * side, fx * 6, 6 + Math.random() * 3, fz * 6, 0.6, 0.14, 14);
-      }
-    }
-    // spray thrown off the sides of the wave, more when carving
-    const side = b.carve, n = big ? 4 : 1 + Math.round(Math.abs(side) * 2);
-    for (let i = 0; i < n; i++) {
-      const sx = -b.vel.z, sz = b.vel.x, sl = Math.hypot(sx, sz) || 1, sgn = side !== 0 ? -Math.sign(side) : (Math.random() < 0.5 ? -1 : 1);
-      c.vfx.foam.add(b.pos.x, b.pos.y - 0.6, b.pos.z, (sx / sl) * sgn * (3 + Math.random() * 3) - b.vel.x * 0.2, 2 + Math.random() * 3, (sz / sl) * sgn * (3 + Math.random() * 3) - b.vel.z * 0.2, 0.6, big ? 0.45 : 0.28, 9);
+      if (Math.random() < 0.5) fx.drops.add(h[0], h[1] - 0.15, h[2], b.vel.x * 0.85 + (Math.random() - 0.5) * 1.2, -3 - Math.random() * 3, b.vel.z * 0.85 + (Math.random() - 0.5) * 1.2, 0.3, 0.035 + Math.random() * 0.04, 10);
     }
   };
 
@@ -161,7 +151,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       else if (inp.fire && !inp.fireDown && c.useFire()) whip(aim, true);
       // RMB: Current (hold to steer)
       if (inp.techDown && !stream && c.techCd <= 0) {
-        stream = { id: (Math.random() * 1e9) | 0, x: aim.hx, y: aim.hy, z: aim.hz, vx: 0, vy: 0, vz: 0, t: 0, hitT: new Map(), sendT: 0 };
+        stream = { id: 1 + ((Math.random() * 9998) | 0), x: aim.hx, y: aim.hy, z: aim.hz, vx: 0, vy: 0, vz: 0, t: 0, hitT: new Map(), sendT: 0 };
         const dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz, l = Math.hypot(dx, dy, dz) || 1;
         stream.vx = (dx / l) * 18; stream.vy = (dy / l) * 18; stream.vz = (dz / l) * 18;
         c.io.cast('tech');
@@ -172,19 +162,20 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       // Shift: Surf. Riptide (ultimate) rides for you.
       const wantRide = ultT > 0 || (inp.move && c.charges > (b.riding ? 0 : 0.35));
       if (wantRide && b.ride(ultT > 0 ? 1 : 0)) {
-        if (!b.riding) { c.io.cast('move'); c.fxBurst(b.pos.x, b.pos.y - 0.3, b.pos.z, 1.4); }
+        if (!b.riding) { c.io.cast('move'); splash(b.pos.x, b.pos.y - 0.3, b.pos.z, 1.3); }
         const wet = c.wet(b.pos.x, b.pos.z);
         if (ultT <= 0) c.charges = wet ? Math.min(c.maxCharges, c.charges + dt * 0.5) : Math.max(0, c.charges - dt * 0.85);
         if (wet) b.surfSpd = Math.min(25, b.surfSpd + dt * 9);
-        c.vfx.column('me', b.pos.x, b.pos.y, b.pos.z);
-        surfFx(aim, ultT > 0);
+        fx.ride(sid, b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.z, b.surfSpd, ultT > 0, b.carve, true);
+        surfSendT -= dt;
+        if (surfSendT <= 0) { surfSendT = 0.066; c.send('sf', [sid, b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.z, b.surfSpd, ultT > 0 ? 1 : 0, b.carve]); }
+        surfFx(aim);
         rideHits(ultT > 0 ? 3.2 : 1.4, ultT > 0 ? 0 : 14, ultT > 0 ? c.info.ult.dmg * 0.12 : 6 + b.surfSpd * 0.6, ultT > 0 ? 6 : 3);
         if (c.stats.evo2 && Math.random() < dt * 5) c.zone('water', b.pos.x, b.pos.z, 1.1, 4);
       }
       if (b.hopped) {
         // hop off the crest: a splash under your feet
-        c.fxBurst(b.pos.x, b.pos.y - 0.8, b.pos.z, 1.2);
-        for (let i = 0; i < 10; i++) c.vfx.drops.add(b.pos.x, b.pos.y - 0.8, b.pos.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6, 0.6, 0.12, 12);
+        splash(b.pos.x, b.pos.y - 0.8, b.pos.z, 1.2);
         if (c.stats.evo3) c.area(b.pos.x, b.pos.z, 3.2, 18, 9, b.pos.y - 1.5, 2);
       }
       if (b.riding && b.chain >= 2 && b.surfSpd > 15 && Math.random() < dt * 0.5) c.vfx.number(b.pos.x, b.pos.y + 1.2, b.pos.z, `FLOW x${b.chain}`, '#9fe3ff');
@@ -195,24 +186,43 @@ export function waterKit(c: Combat, remote: boolean): Kit {
         if (ultTick <= 0) { ultTick = 0.5; c.io.heal(b.pos.x, b.pos.z, 6, 5); }
         if (ultT <= 0) {
           const r = 6 * c.stats.size;
-          c.fxBurst(b.pos.x, b.pos.y - 1, b.pos.z, r, true);
+          splash(b.pos.x, b.pos.y - 1, b.pos.z, r);
           c.area(b.pos.x, b.pos.z, r, c.info.ult.dmg * 0.6, 12, b.pos.y - 2, 6);
           c.zone('water', b.pos.x, b.pos.z, 3.5, 4, b.pos.y - 2);
           c.vfx.shake = Math.max(c.vfx.shake, 0.35);
         }
       }
+      fx.update(dt);
     },
 
     ultimate() {
       ultT = 4; ultTick = 0;
       const b = c.body;
-      c.fxBurst(b.pos.x, b.pos.y, b.pos.z, 3, true);
+      splash(b.pos.x, b.pos.y, b.pos.z, 3);
       c.vfx.shake = Math.max(c.vfx.shake, 0.2);
     },
 
+    projectileLanded(p, ground) {
+      const l = Math.hypot(p.vx, p.vz) || 1;
+      const y = ground ? Math.max(p.y, c.groundY(p.x, p.z)) : p.y;
+      fx.hit(p.x, y, p.z, p.vx / l, p.vz / l, p.scale > 1.2 ? 1.4 : 1);
+      c.send('hit', [p.x, y, p.z, p.vx / l, p.vz / l, p.scale]);
+    },
+
+    remote(t, d) {
+      if (t === 'cur') fx.stream(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], false);
+      else if (t === 'cux') { fx.stream(d[0], d[1], d[2], d[3], d[1], d[2], d[3], 0.5, false); fx.streamEnd(d[0], d[4]); }
+      else if (t === 'wh') fx.whip(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] > 0);
+      else if (t === 'sf') fx.ride(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] > 0, d[8], false);
+      else if (t === 'spl') fx.splash(d[0], d[1], d[2], d[3], d[4] > 0);
+      else if (t === 'hit') fx.hit(d[0], d[1], d[2], d[3], d[4], d[5] > 1.2 ? 1 : 1);
+    },
+
+    tickRemote(dt) { fx.update(dt); },
+
     slam(x, y, z, fall) {
       const r = (4 + Math.min(2.5, fall / 18)) * c.stats.size;
-      c.fxBurst(x, y + 0.2, z, r, true);
+      splash(x, y + 0.2, z, r, true);
       c.zone('water', x, z, r * 0.6, 4, y);
       c.area(x, z, r, 22 + Math.min(40, fall * 0.9), 10, y, 6);
     },
