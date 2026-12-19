@@ -77,6 +77,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | Branch / PR | What | Claude's plan |
 |---|---|---|
 | `gpt/012-props-prize-vehicles` (DONE, PR #73) | 012 · Prize, vehicles, canisters and display cases | Standalone assets only |
+| `gpt/013-level23-props` (DONE, PR #74) | 013 · Borrowed Time and Deep Sleeper props | Standalone assets only |
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/030-character-design-meshy-refs` (DONE, PR #61) | 030 · Ten P0 packs and contact sheet ready. P1–P3 deferred in done note. | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |
