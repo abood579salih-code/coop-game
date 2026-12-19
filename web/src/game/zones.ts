@@ -50,8 +50,8 @@ export class Zones {
     this.mats = {
       fire: discMat([1.6, 0.35, 0.05], [2.4, 0.9, 0.15], 1.6, 1.3, 0.6),
       water: waterMaterial({ opacity: 0.78, flow: 0.9, scale: 0.8, foam: 0.8, disc: true }),
-      shock: discMat([1.5, 1.2, 4], [3, 2.6, 5], 6, 2.5, 0.9),
-      charged: discMat([0.6, 1.4, 4.5], [3.2, 2.8, 6], 7, 2.2, 1.0),
+      shock: discMat([1.5, 1.2, 4], [3, 2.6, 5], 6, 2.5, 0.35),
+      charged: discMat([0.6, 1.4, 4.5], [3.2, 2.8, 6], 7, 2.2, 0.4),
       rubble: groundMat(0x6b5440, 0xa88a66, 0.9),
       mud: groundMat(0x3d2c1e, 0x6a4b30, 0.92),
       steam: discMat([1.8, 1.8, 2.0], [3.0, 3.0, 3.2], 0.8, 0.7, 0.5),

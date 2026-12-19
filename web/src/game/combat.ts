@@ -169,7 +169,7 @@ export class Combat {
     if (this.stats.leech > 0) this.leechAcc += d * this.stats.leech;
     this.io.hit({ id, el: this.el, dmg: d, knock, sx, sz, up });
     this.vfx.number(x, y, z, String(d), '#' + INFO[this.el].color.toString(16).padStart(6, '0'));
-    this.gain(d * 0.0012);
+    this.gain(d * 0.0008);
   }
 
   /** Damage every enemy inside a circle (knocked away from its centre). */

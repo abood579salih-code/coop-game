@@ -188,7 +188,7 @@ async function main(): Promise<void> {
   pause.className = 'start pause';
   const pauseCard = document.createElement('div');
   pauseCard.className = 'card panel';
-  pauseCard.innerHTML = `<h1>Paused</h1><p class="muted">The game keeps running for your friends.</p>`;
+  pauseCard.innerHTML = `<h1>Paused</h1><p class="muted pause-note"></p>`;
   const resume = button('Resume', () => { pause.remove(); lock(); });
   const openSet = button('Settings', () => { pauseCard.replaceWith(settingsPanel(() => { pause.querySelector('.settings')!.replaceWith(pauseCard); })); });
   openSet.className = 'ghost';
@@ -207,7 +207,7 @@ async function main(): Promise<void> {
   pause.append(pauseCard);
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) pause.remove();
-    else if (game && !start.isConnected && !testMode) ui.append(pause);
+    else if (game && !start.isConnected && !testMode) { (pause.querySelector('.pause-note') as HTMLElement).textContent = net.peers.size ? 'Friends are playing, so the game keeps running.' : 'The game is paused.'; ui.append(pause); }
   });
   addEventListener('keydown', (e) => { if (e.code === 'KeyR' && game?.run.phase === 'victory') game.restart(); });
 
@@ -242,7 +242,9 @@ async function main(): Promise<void> {
 
     if (game) {
       // A bug in one frame must never freeze the game for everyone: log it and keep running.
-      try { game.update(dt, testMode || document.pointerLockElement === canvas); } catch (err) { if (now - lastErr > 2000) { lastErr = now; console.error(err); } }
+      // Playing alone, the menu really pauses the game; with friends it keeps running.
+      const frozen = pause.isConnected && net.peers.size === 0;
+      if (!frozen) try { game.update(dt, testMode || document.pointerLockElement === canvas); } catch (err) { if (now - lastErr > 2000) { lastErr = now; console.error(err); } }
       world.update(dt, game.player.pos);
       sendAcc += dt;
       if (sendAcc >= 1 / 20) { sendAcc = 0; net.broadcast(game.player.state()); }
