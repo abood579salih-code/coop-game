@@ -84,6 +84,13 @@ export class LocalPlayer {
   private bounceT = 0;
   private airJumps = 1;
   private jumpHeld = false;
+  /** Coyote time: you can still jump for a moment after running off an edge. */
+  private sinceGround = 9;
+  /** Jump buffer: a jump pressed just before landing still happens on landing. */
+  private jumpBuf = 0;
+  /** Camera dip when you land, and a smoothed eye height for stepping over bumps. */
+  private landDip = 0;
+  private camY = 0;
   private cHeld = false;
   private dashDir = new THREE.Vector3();
   private dashSpeed = 0;
@@ -252,12 +259,17 @@ export class LocalPlayer {
         this.rideH = 1; this.airJumps = 1;
       }
       if (this.grounded) this.chain = 0;
-      if (jump && !this.jumpHeld) {
-        if (this.grounded) {
+      if (jump && !this.jumpHeld) this.jumpBuf = 0.14;
+      this.jumpBuf -= dt;
+      this.sinceGround = this.grounded ? 0 : this.sinceGround + dt;
+      if (this.jumpBuf > 0) {
+        const canGround = this.grounded || (this.sinceGround < 0.12 && this.vel.y <= 0.5);
+        if (!canGround && !(jump && !this.jumpHeld)) { /* buffered: wait for the ground */ } else if (canGround) {
+          this.jumpBuf = 0; this.sinceGround = 9;
           const bounce = this.bounceT > 0;
           this.vel.y = bounce ? 13.5 : 8.5; this.grounded = false; this.sliding = 0;
           if (bounce) this.bounceT = 0;
-        } else if (this.airJumps > 0) { this.vel.y = Math.max(this.vel.y, 7.5); this.airJumps--; }
+        } else if (this.airJumps > 0) { this.jumpBuf = 0; this.vel.y = Math.max(this.vel.y, 7.5); this.airJumps--; }
       }
       this.jumpHeld = jump;
       this.gliding = this.canGlide && !this.grounded && jump && this.vel.y < 0 && !this.slamming;
@@ -272,9 +284,15 @@ export class LocalPlayer {
     const ox = this.pos.x, oz = this.pos.z;
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
     if (this.ground(this.pos.x, this.pos.z, this.pos.y) === null) {
-      if (this.ground(this.pos.x, oz, this.pos.y) !== null) { this.pos.z = oz; this.vel.z = 0; }
-      else if (this.ground(ox, this.pos.z, this.pos.y) !== null) { this.pos.x = ox; this.vel.x = 0; }
-      else { this.pos.x = ox; this.pos.z = oz; this.vel.x = 0; this.vel.z = 0; }
+      // blocked: try sliding along the wall at growing angles, keeping most of your speed
+      const vx = this.vel.x, vz = this.vel.z, sp = Math.hypot(vx, vz);
+      let ok = false;
+      for (const ang of [0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.45, -1.45]) {
+        const c = Math.cos(ang), sn = Math.sin(ang);
+        const nx = (vx * c - vz * sn) * Math.cos(ang), nz = (vx * sn + vz * c) * Math.cos(ang);
+        if (this.ground(ox + nx * dt, oz + nz * dt, this.pos.y) !== null) { this.pos.x = ox + nx * dt; this.pos.z = oz + nz * dt; this.vel.x = nx; this.vel.z = nz; ok = true; break; }
+      }
+      if (!ok || sp < 0.01) { this.pos.x = ox; this.pos.z = oz; this.vel.x *= 0.2; this.vel.z *= 0.2; }
     }
     pushOutOfPillars(this.pos, 0.4, this.pos.y);
     const fallSpeed = -this.vel.y;
@@ -283,9 +301,13 @@ export class LocalPlayer {
     if (g !== null && this.pos.y <= g && this.pos.y > g - 1.2 - Math.max(0, fallSpeed * dt)) {
       if (this.slamming) { this.slamming = false; this.bounceT = 0.3; this.onSlam(this.pos.x, g, this.pos.z, fallSpeed); }
       if (!this.grounded && fallSpeed > 14) this.shake = Math.max(this.shake, 0.15);
+      if (!this.grounded && fallSpeed > 6) this.landDip = Math.min(0.22, fallSpeed * 0.009);
       this.pos.y = g; this.vel.y = 0; this.grounded = true; this.airJumps = 1;
       this.flying = false;
       this.lastSafe.copy(this.pos);
+    } else if (this.grounded && g !== null && this.vel.y <= 0 && this.pos.y - g < 0.45 && !this.riding) {
+      // stay glued to the ground running downhill instead of hopping off every bump
+      this.pos.y = g; this.vel.y = 0;
     } else if (g === null || this.pos.y > g + 0.05) this.grounded = false;
     if (this.pos.y < -30) { this.teleport(this.lastSafe.x, this.lastSafe.y + 0.5, this.lastSafe.z); this.onFall(); }
 
@@ -299,7 +321,11 @@ export class LocalPlayer {
     this.eye += (eyeTarget - this.eye) * Math.min(1, dt * 14);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.set(-this.camPitch, this.camYaw, this.sliding > 0 ? 0.04 : 0);
-    this.camera.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
+    // smooth out small steps in ground height and dip a little on landing
+    this.landDip = Math.max(0, this.landDip - dt * 1.2);
+    const dy = this.pos.y - this.camY;
+    this.camY = Math.abs(dy) > 2 ? this.pos.y : this.camY + dy * Math.min(1, dt * (this.grounded ? 18 : 40));
+    this.camera.position.set(this.pos.x, this.camY + this.eye - Math.sin(Math.min(1, this.landDip / 0.22) * Math.PI * 0.5) * this.landDip, this.pos.z);
     const fov = settings.fov + (settings.speedFov ? 1 : 0) * Math.min(14, Math.max(0, Math.hypot(this.vel.x, this.vel.z, Math.min(0, this.vel.y) * 0.5) - 8) * 0.9);
     if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 6); this.camera.updateProjectionMatrix(); }
     if (this.shake > 0 && settings.shake > 0) this.camera.position.add(this.tmp.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake).multiplyScalar(0.4 * settings.shake));

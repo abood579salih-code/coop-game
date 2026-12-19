@@ -4,14 +4,16 @@ import type { Stats } from './combat';
 /** Upgrades picked after each won island. Boosts are numbers; evolutions change how your moves work. */
 export interface Upgrade { id: string; name: string; desc: string; kind: 'boost' | 'evolution'; apply: (s: Stats) => void }
 
+// Each boost does two things, so it stands up next to an evolution: no pick is the obvious one.
 const BOOSTS: Upgrade[] = [
-  { id: 'power', name: 'Power', desc: '+25% damage', kind: 'boost', apply: (s) => { s.dmg *= 1.25; } },
-  { id: 'tempo', name: 'Tempo', desc: '+25% attack speed', kind: 'boost', apply: (s) => { s.rate *= 1.25; } },
-  { id: 'focus', name: 'Focus', desc: 'Technique recharges 30% faster', kind: 'boost', apply: (s) => { s.cd *= 0.7; } },
-  { id: 'vigor', name: 'Vigor', desc: '+40 max health, fully healed', kind: 'boost', apply: (s) => { s.maxHp += 40; } },
-  { id: 'reach', name: 'Reach', desc: 'Blasts and projectiles 35% bigger', kind: 'boost', apply: (s) => { s.size *= 1.35; } },
-  { id: 'swift', name: 'Swift', desc: '+15% move speed, movement power recharges faster', kind: 'boost', apply: (s) => { s.speed *= 1.15; } },
-  { id: 'battery', name: 'Battery', desc: 'Ultimate charges 50% faster', kind: 'boost', apply: (s) => { s.ultGain *= 1.5; } },
+  { id: 'power', name: 'Power', desc: '+30% damage', kind: 'boost', apply: (s) => { s.dmg *= 1.3; } },
+  { id: 'tempo', name: 'Tempo', desc: '+30% attack speed and +10% move speed', kind: 'boost', apply: (s) => { s.rate *= 1.3; s.speed *= 1.1; } },
+  { id: 'focus', name: 'Focus', desc: 'Technique recharges 35% faster, ultimate 20% faster', kind: 'boost', apply: (s) => { s.cd *= 0.65; s.ultGain *= 1.2; } },
+  { id: 'vigor', name: 'Vigor', desc: '+50 max health, and 4% of the damage you deal heals you', kind: 'boost', apply: (s) => { s.maxHp += 50; s.leech += 0.04; } },
+  { id: 'reach', name: 'Reach', desc: 'Blasts and projectiles 40% bigger, +10% damage', kind: 'boost', apply: (s) => { s.size *= 1.4; s.dmg *= 1.1; } },
+  { id: 'swift', name: 'Swift', desc: '+20% move speed and one extra movement charge', kind: 'boost', apply: (s) => { s.speed *= 1.2; s.extraCharges += 1; } },
+  { id: 'momentum', name: 'Momentum', desc: 'Up to +45% damage while you move fast', kind: 'boost', apply: (s) => { s.momentum += 0.45; } },
+  { id: 'battery', name: 'Battery', desc: 'Ultimate charges 60% faster, technique 15% faster', kind: 'boost', apply: (s) => { s.ultGain *= 1.6; s.cd *= 0.85; } },
 ];
 
 /** Three per element, taken in order. Each changes what an ability does, not just its numbers. */
@@ -50,5 +52,6 @@ export function offers(el: El, s: Stats, taken: string[]): Upgrade[] {
   if (evo) out.push(evo);
   const pool = BOOSTS.filter((b) => taken.filter((t) => t === b.id).length < 2).sort(() => Math.random() - 0.5);
   while (out.length < 3 && pool.length) out.push(pool.pop()!);
-  return out;
+  // the evolution lands in a random slot, never always first
+  return out.sort(() => Math.random() - 0.5);
 }

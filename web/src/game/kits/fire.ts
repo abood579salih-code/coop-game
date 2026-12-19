@@ -211,9 +211,9 @@ export function fireKit(c: Combat, remote: boolean): Kit {
   };
   const boom = (x: number, y: number, z: number, r: number) => {
     const g = c.groundY(x, z);
-    fx.explode(x, y + 0.6, z, r, g);
-    c.vfx.burst(x, y + 0.8, z, r, glow, 0.35);
-    c.vfx.burst(x, g + 0.1, z, r * 1.3, glow, 0.4, true);
+    // rolling flame and smoke with a shockwave ring; no flat glowing ball
+    fx.explode(x, y + 0.6, z, r * 0.8, g);
+    c.vfx.burst(x, g + 0.1, z, r * 1.2, glow.map((v) => v * 0.5) as [number, number, number], 0.4, true);
     fx.scorch.add(x, g, z, r * 0.9, 7, 1);
     for (let i = 0; i < 4; i++) c.vfx.smoke.add(x, y + 1, z, (rnd() - 0.5) * 3, 2 + rnd() * 2, (rnd() - 0.5) * 3, 1.6, 0.6, -1, 1.2, 2.5);
   };

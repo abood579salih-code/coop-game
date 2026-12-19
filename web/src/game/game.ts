@@ -112,8 +112,11 @@ export class Game {
     this.hud.setElement(el);
 
     this.view.onDeath = (f) => {
-      this.vfx.sparksAt(f.x, f.y + 1, f.z, El.Lightning, f.type === Foe.Boss ? 80 : 18, f.type === Foe.Boss ? 14 : 7, 0.12);
-      this.vfx.burst(f.x, f.y + 1, f.z, f.type === Foe.Boss ? 10 : 2, [3, 0.4, 2], 0.4);
+      // the crystal creature shatters into shards instead of a glowing ball
+      const boss = f.type === Foe.Boss;
+      this.vfx.sparksAt(f.x, f.y + 1, f.z, El.Lightning, boss ? 60 : 12, boss ? 12 : 6, 0.1);
+      for (let i = 0; i < (boss ? 40 : 10); i++) this.vfx.rocks.add(f.x, f.y + 1, f.z, (Math.random() - 0.5) * 8, 2 + Math.random() * 5, (Math.random() - 0.5) * 8, 1.1, 0.07 + Math.random() * 0.09, 18);
+      this.vfx.burst(f.x, f.y + 0.1, f.z, boss ? 8 : 1.6, [1.6, 0.25, 1.1], 0.35, true);
     };
     this.view.onSlam = (f) => {
       if (f.type === Foe.Brute) {
@@ -344,9 +347,11 @@ export class Game {
       this.player.teleport(sp.x + (Math.random() - 0.5) * 3, sp.y, sp.z + (Math.random() - 0.5) * 3);
       this.player.down = false; this.player.hp = this.combat.stats.maxHp;
     }
-    // If a fight starts on an island I'm not on, bring me in so nobody is locked out.
-    if (rs.phase === 'fight' && islandAt(this.player.pos.x, this.player.pos.z) !== rs.active && !this.player.down) {
-      const isl = ISLANDS[rs.active];
+    // If a fight starts far from me (a friend ran ahead), bring me in so nobody is locked out.
+    // Players at the edge or on the path walk in themselves: no snapping when you step into an area.
+    const fightIsl = rs.phase === 'fight' ? ISLANDS[rs.active] : null;
+    if (fightIsl && !this.player.down && Math.hypot(this.player.pos.x - fightIsl.x, this.player.pos.z - fightIsl.z) > fightIsl.r + 30) {
+      const isl = fightIsl;
       const a = Math.atan2(this.player.pos.x - isl.x, this.player.pos.z - isl.z);
       this.player.teleport(isl.x + Math.sin(a) * (isl.r - 3), isl.y + 0.2, isl.z + Math.cos(a) * (isl.r - 3));
     }
@@ -398,8 +403,22 @@ export class Game {
       [Rx.Conduct]: [2.5, 2, 5], [Rx.Steam]: [3, 3, 3.2], [Rx.Magma]: [4, 1.2, 0.2], [Rx.Overload]: [4, 0.6, 3.5], [Rx.Mud]: [1.2, 0.8, 0.4],
     };
     const r = e.rx === Rx.Overload ? 5.5 : e.rx === Rx.Steam ? 4.5 : e.rx === Rx.Magma ? 4 : e.rx === Rx.Mud ? 5.5 : 2;
-    this.vfx.burst(e.x, e.y, e.z, r, rgb[e.rx], 0.55);
-    this.vfx.burst(e.x, e.y - 0.9, e.z, r * 1.2, rgb[e.rx], 0.6, true);
+    // Each reaction looks like what it is (steam, molten rock, lightning, mud), not a glowing ball.
+    // Only a thin shockwave ring shows its reach.
+    this.vfx.burst(e.x, e.y - 0.9, e.z, r, rgb[e.rx].map((v) => v * 0.6) as [number, number, number], 0.45, true);
+    const P = this.vfx, rnd = Math.random;
+    if (e.rx === Rx.Steam) {
+      for (let i = 0; i < 14; i++) { const a = rnd() * 6.28, d = rnd() * r * 0.6; P.smoke.add(e.x + Math.cos(a) * d, e.y - 0.6, e.z + Math.sin(a) * d, Math.cos(a) * 1.5, 2.5 + rnd() * 3, Math.sin(a) * 1.5, 1.4 + rnd() * 0.8, 0.5 + rnd() * 0.4, -1.5, 1.5, 2.2); }
+      for (let i = 0; i < 16; i++) P.drops.add(e.x, e.y - 0.4, e.z, (rnd() - 0.5) * 8, 3 + rnd() * 5, (rnd() - 0.5) * 8, 0.6, 0.08, 12);
+    } else if (e.rx === Rx.Magma) {
+      for (let i = 0; i < 12; i++) P.flames.add(e.x + (rnd() - 0.5) * r * 0.5, e.y - 0.6, e.z + (rnd() - 0.5) * r * 0.5, (rnd() - 0.5) * 4, 3 + rnd() * 4, (rnd() - 0.5) * 4, 0.5 + rnd() * 0.4, 0.3 + rnd() * 0.25, -2, 2, 2);
+      for (let i = 0; i < 10; i++) P.rocks.add(e.x, e.y - 0.4, e.z, (rnd() - 0.5) * 9, 5 + rnd() * 5, (rnd() - 0.5) * 9, 1.2, 0.12 + rnd() * 0.12, 20);
+    } else if (e.rx === Rx.Mud) {
+      for (let i = 0; i < 12; i++) P.dust.add(e.x + (rnd() - 0.5) * r * 0.6, e.y - 0.8, e.z + (rnd() - 0.5) * r * 0.6, (rnd() - 0.5) * 3, 1 + rnd() * 2, (rnd() - 0.5) * 3, 1.2, 0.5 + rnd() * 0.4, -0.5, 1.5, 1.5);
+      for (let i = 0; i < 10; i++) P.rocks.add(e.x, e.y - 0.5, e.z, (rnd() - 0.5) * 6, 3 + rnd() * 4, (rnd() - 0.5) * 6, 1, 0.08 + rnd() * 0.08, 20);
+    } else {
+      for (let i = 0; i < 4; i++) { const a = rnd() * 6.28, d = r * (0.5 + rnd() * 0.5); P.bolt(e.x, e.y, e.z, e.x + Math.cos(a) * d, e.y - 0.9, e.z + Math.sin(a) * d, 0.08); }
+    }
     const el = e.rx === Rx.Conduct || e.rx === Rx.Overload ? El.Lightning : e.rx === Rx.Mud ? El.Earth : e.rx === Rx.Steam ? El.Water : El.Fire;
     this.vfx.sparksAt(e.x, e.y, e.z, el, 26, 9, 0.12);
     if (e.chain) for (let i = 0; i + 2 < e.chain.length; i += 3) this.vfx.bolt(e.x, e.y, e.z, e.chain[i], e.chain[i + 1], e.chain[i + 2], 0.09);
@@ -540,7 +559,7 @@ export class Game {
     this.hud.setHp(this.player.hp, st.maxHp);
     this.hud.setTech(this.combat.techCd, this.combat.techCooldown());
     this.hud.setUlt(this.combat.ult);
-    this.hud.setMove(this.combat.charges, this.combat.info.move.charges);
+    this.hud.setMove(this.combat.charges, this.combat.maxCharges);
     const boss = this.view.bossFoe();
     this.hud.setBoss(boss && this.run.active === LAST ? boss.hp : null);
     this.hud.setObjective(this.objective());
