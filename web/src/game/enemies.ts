@@ -1,5 +1,6 @@
 import { BURN_DPS, El, Rx, St, STATUS_OF, STATUS_TIME, reactionFor } from './elements';
 import { Foe, ISLANDS, inPool, pushOutOfPillars } from './level';
+import type { Zone } from './zones';
 
 /**
  * Enemy simulation. Only the host runs EnemySim; it sends compact snapshots that every
@@ -19,7 +20,7 @@ export interface Enemy {
   x: number; z: number; y: number; vx: number; vz: number; yaw: number;
   hp: number; max: number;
   status: number; burnT: number; soakT: number; staggerT: number; shockT: number;
-  cd: number; state: number; stateT: number; spawnT: number; phase: number; summoned: number; second: boolean; dummy: boolean;
+  cd: number; state: number; stateT: number; spawnT: number; phase: number; summoned: number; second: boolean; dummy: boolean; lift: number; vy: number;
 }
 
 export interface Orb { id: number; x: number; y: number; z: number; vx: number; vz: number; life: number; dmg: number; big: number }
@@ -60,7 +61,7 @@ export class EnemySim {
       z: z ?? (type === Foe.Boss ? isl.z - 12 : isl.z + Math.sin(a) * d),
       y: isl.y, vx: 0, vz: 0, yaw: 0, hp: max, max,
       status: 0, burnT: 0, soakT: 0, staggerT: 0, shockT: 0,
-      cd: 1 + Math.random(), state: 0, stateT: 0, spawnT: 0.9, phase: 0, summoned: 0, second: false, dummy: false,
+      cd: 1 + Math.random(), state: 0, stateT: 0, spawnT: 0.9, phase: 0, summoned: 0, second: false, dummy: false, lift: 0, vy: 0,
     };
     this.enemies.push(e);
     return e;
@@ -81,18 +82,58 @@ export class EnemySim {
   }
 
   private damage(e: Enemy, dmg: number): number {
-    const d = dmg * (e.status & St.Shock ? 1.2 : 1);
+    const d = dmg * (e.status & St.Shock ? 1.2 : 1) * (e.lift > 0.4 ? 1.25 : 1);
     e.hp -= d;
     return d;
   }
 
   private apply(e: Enemy, el: El): void {
     const s = STATUS_OF[el];
+    if (!s) return;
     e.status |= s;
     if (s === St.Burn) e.burnT = STATUS_TIME;
     if (s === St.Soak) e.soakT = STATUS_TIME;
     if (s === St.Stagger) { e.staggerT = e.type === Foe.Boss ? 1 : 1.6; if (e.state === STATE_WINDUP && e.type !== Foe.Boss) e.state = STATE_MOVE; }
     if (s === St.Shock) e.shockT = STATUS_TIME;
+  }
+
+  /** Throw an enemy into the air (water whip finisher, tornadoes, geysers). Airborne foes can't act and take +25%. */
+  launch(id: number, v: number): void {
+    const e = this.enemies.find((q) => q.id === id);
+    if (!e || e.type === Foe.Boss || e.dummy) return;
+    e.vy = Math.max(e.vy, e.type === Foe.Brute ? v * 0.5 : v);
+    if (e.lift <= 0) e.lift = 0.01;
+  }
+
+  /** Ground effects, applied by the host a few times a second. */
+  zoneTick(zones: Zone[], dt: number): void {
+    for (const z of zones) {
+      if (z.k === 'pillar') continue;
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || e.dummy && z.k === 'wind') continue;
+        const dx = z.x - e.x, dz = z.z - e.z, d2 = dx * dx + dz * dz, rr = z.r + FOES[e.type].r * 0.5;
+        if (d2 > rr * rr || Math.abs(e.y - z.y) > 3 + (z.k === 'wind' ? 6 : 0)) continue;
+        switch (z.k) {
+          case 'fire': this.apply(e, El.Fire); this.damage(e, 10 * dt); break;
+          case 'water': this.apply(e, El.Water); break;
+          case 'shock': this.apply(e, El.Lightning); this.damage(e, 8 * dt); break;
+          case 'charged': this.apply(e, El.Water); this.apply(e, El.Lightning); this.damage(e, 22 * dt); break;
+          case 'steam': this.damage(e, 16 * dt); break;
+          case 'wind': {
+            if (e.type !== Foe.Boss) {
+              const d = Math.sqrt(d2) || 1;
+              e.vx += (dx / d) * 14 * dt; e.vz += (dz / d) * 14 * dt;
+              if (e.type !== Foe.Brute && e.lift < 2.5) { e.vy = Math.max(e.vy, 5); if (e.lift <= 0) e.lift = 0.01; }
+            }
+            this.damage(e, 8 * dt);
+            if (z.carry === 'fire') { this.apply(e, El.Fire); this.damage(e, 14 * dt); }
+            if (z.carry === 'water') this.apply(e, El.Water);
+            if (z.carry === 'shock') { this.apply(e, El.Lightning); this.damage(e, 14 * dt); }
+            break;
+          }
+        }
+      }
+    }
   }
 
   private knock(e: Enemy, sx: number, sz: number, k: number): void {
@@ -137,6 +178,20 @@ export class EnemySim {
           if (q.type !== Foe.Boss) this.knock(q, e.x, e.z, 9);
         }
         break;
+      case Rx.Swirl: {
+        // Air spreads whatever the target carries to everything around it
+        const carried = e.status & (St.Burn | St.Soak | St.Shock);
+        extra += this.damage(e, 25 * boss);
+        for (const q of this.near(e.x, e.z, 7)) {
+          if (q === e) continue;
+          this.damage(q, 18);
+          if (carried & St.Burn) this.apply(q, El.Fire);
+          if (carried & St.Soak) this.apply(q, El.Water);
+          if (carried & St.Shock) this.apply(q, El.Lightning);
+          if (q.type !== Foe.Boss) this.knock(q, e.x, e.z, -4);
+        }
+        break;
+      }
       case Rx.Mud:
         for (const q of this.near(e.x, e.z, 5.5)) { extra += q === e ? this.damage(q, 20 * boss) : (this.damage(q, 20), 0); q.status |= St.Stagger | St.Soak; q.staggerT = 3.5; q.soakT = STATUS_TIME; }
         break;
@@ -159,6 +214,10 @@ export class EnemySim {
       if (e.shockT > 0) { e.shockT -= dt; if (e.shockT <= 0) e.status &= ~St.Shock; }
       if (inPool(e.x, e.z)) { e.status |= St.Soak; e.soakT = STATUS_TIME; }
       if (e.spawnT > 0) { e.spawnT -= dt; continue; }
+      if (e.lift > 0) {
+        e.vy -= 22 * dt; e.lift += e.vy * dt;
+        if (e.lift <= 0) { e.lift = 0; e.vy = 0; }
+      }
       if (e.dummy) { e.hp = Math.min(e.max, e.hp + e.max * 0.25 * dt); if (e.hp < 1) e.hp = 1; continue; }
 
       // nearest living player on the same island
@@ -179,7 +238,7 @@ export class EnemySim {
         } else if (e.state === STATE_MOVE && dist > def.range * 0.7) { mx = dx / d; mz = dz / d; }
       }
       e.cd -= dt;
-      this.think(e, def, tgt, dist, dt, difficulty);
+      if (e.lift > 0.4) { mx = 0; mz = 0; } else this.think(e, def, tgt, dist, dt, difficulty);
 
       const sp = def.speed * slow * (e.type === Foe.Boss && e.phase ? 1.35 : 1);
       e.x += (mx * sp + e.vx) * dt;
@@ -189,8 +248,8 @@ export class EnemySim {
       // stay on the island and out of pillars
       const ox = e.x - isl.x, oz = e.z - isl.z, od = Math.hypot(ox, oz), lim = isl.r - def.r - 0.3;
       if (od > lim) { e.x = isl.x + (ox / od) * lim; e.z = isl.z + (oz / od) * lim; }
-      pushOutOfPillars(e, def.r);
-      e.y = isl.y;
+      pushOutOfPillars(e, def.r, isl.y);
+      e.y = isl.y + e.lift;
     }
     // separation so they don't stack
     const n = this.enemies.length;

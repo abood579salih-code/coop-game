@@ -12,6 +12,7 @@ const MODEL: Record<El, { file: string; style: string }> = {
   [El.Water]: { file: 'professional', style: 'professional' },
   [El.Earth]: { file: 'heavy', style: 'heavy' },
   [El.Lightning]: { file: 'menace', style: 'menace' },
+  [El.Air]: { file: 'professional', style: 'professional' },
 };
 
 const loader = new GLTFLoader();

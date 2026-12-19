@@ -54,30 +54,46 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 export const isDown = (code: string) => keys.has(code);
 
-/** First-person controller. Shift dashes, Space jumps (twice). Launch pads fling you between islands. */
+/**
+ * First-person controller built for skill, not raw speed. Walking is calm; you go fast by chaining:
+ *  - momentum is kept in the air (strafe to steer), so jumping out of a slide or a power carries speed
+ *  - C on the ground while moving = slide (speed boost, low friction); jump out of it to keep the speed
+ *  - C in the air = slam down; jump right as you land to bounce extra high
+ *  - Shift = your element's movement power (handled in combat.ts through impulse/dash)
+ *  - Air players glide by holding Space while falling
+ */
 export class LocalPlayer {
   readonly pos = new THREE.Vector3(0, 0, 4);
   readonly vel = new THREE.Vector3();
   camYaw = 0;
   camPitch = 0.05;
-  private flying = false; // launch-pad flight: no air drag until you land
+  private flying = false; // launch-pad flight: no steering loss until you land
   hp = 100;
   down = false;
-  dashCd = 0;
   dashT = 0;
   grounded = true;
+  canGlide = false;
+  gliding = false;
+  sliding = 0;
+  slamming = false;
+  private slideCd = 0;
+  private bounceT = 0;
   private airJumps = 1;
   private jumpHeld = false;
+  private cHeld = false;
   private dashDir = new THREE.Vector3();
+  private dashSpeed = 0;
   private tmp = new THREE.Vector3();
   private padT = 0;
+  private eye = 1.62;
   lastSafe = new THREE.Vector3(0, 0, 4);
   onFall: () => void = () => {};
   onPad: () => void = () => {};
+  onSlam: (x: number, y: number, z: number, fall: number) => void = () => {};
   speedMul = 1;
   shake = 0;
 
-  constructor(public avatar: THREE.Group, private camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, private ground: (x: number, z: number) => number | null, private padOpen: (gate: number) => boolean) {
+  constructor(public avatar: THREE.Group, private camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, private ground: (x: number, z: number, y: number) => number | null, private padOpen: (gate: number) => boolean) {
     canvas.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
       this.camYaw -= e.movementX * 0.0022;
@@ -88,49 +104,101 @@ export class LocalPlayer {
   setAvatar(a: THREE.Group): void { this.avatar = a; }
 
   teleport(x: number, y: number, z: number): void {
-    this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.lastSafe.copy(this.pos); this.flying = false;
+    this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.lastSafe.copy(this.pos); this.flying = false; this.slamming = false; this.dashT = 0;
+  }
+
+  /** Look direction (unit vector). */
+  look(out: THREE.Vector3): THREE.Vector3 {
+    const cp = Math.cos(this.camPitch);
+    return out.set(-Math.sin(this.camYaw) * cp, -Math.sin(this.camPitch), -Math.cos(this.camYaw) * cp);
+  }
+
+  /** Add (or set) velocity from a movement power. */
+  impulse(x: number, y: number, z: number, set = false): void {
+    if (set) this.vel.set(x, y, z); else this.vel.add(this.tmp.set(x, y, z));
+    if (y > 0) { this.grounded = false; this.pos.y += 0.05; }
+    this.slamming = false; this.flying = false; this.sliding = 0;
+  }
+
+  /** A short powered burst in a direction (rocket dash). */
+  dash(dir: THREE.Vector3, speed: number, time: number): void {
+    this.dashDir.copy(dir).normalize(); this.dashSpeed = speed; this.dashT = time; this.slamming = false; this.sliding = 0;
   }
 
   update(dt: number, locked: boolean): void {
-    const fwd = this.down || !locked ? 0 : (isDown('KeyW') ? 1 : 0) - (isDown('KeyS') ? 1 : 0);
-    const side = this.down || !locked ? 0 : (isDown('KeyD') ? 1 : 0) - (isDown('KeyA') ? 1 : 0);
-    const speed = 7.2 * this.speedMul;
+    const can = !this.down && locked;
+    const fwd = can ? (isDown('KeyW') ? 1 : 0) - (isDown('KeyS') ? 1 : 0) : 0;
+    const side = can ? (isDown('KeyD') ? 1 : 0) - (isDown('KeyA') ? 1 : 0) : 0;
+    const run = 7.5 * this.speedMul;
     const want = this.tmp.set(side, 0, -fwd);
-    if (want.lengthSq() > 0) want.normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.camYaw).multiplyScalar(speed);
+    if (want.lengthSq() > 0) want.normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.camYaw).multiplyScalar(run);
+    const hs = Math.hypot(this.vel.x, this.vel.z);
 
-    this.dashCd -= dt;
-    if (!this.down && locked && (isDown('ShiftLeft') || isDown('ShiftRight')) && this.dashCd <= 0) {
-      this.dashCd = 1.1 / this.speedMul; this.dashT = 0.17;
-      this.dashDir.copy(want.lengthSq() > 0 ? want : this.tmp.set(-Math.sin(this.camYaw), 0, -Math.cos(this.camYaw))).normalize();
+    // C: slide on the ground, slam in the air
+    const c = can && isDown('KeyC');
+    this.slideCd -= dt;
+    if (c && !this.cHeld) {
+      if (this.grounded && hs > 4 && this.slideCd <= 0) {
+        const boost = Math.max(hs, 12.5 * this.speedMul) / (hs || 1);
+        this.vel.x *= boost; this.vel.z *= boost;
+        this.sliding = 0.85; this.slideCd = 0.9;
+      } else if (!this.grounded && !this.slamming) {
+        this.slamming = true; this.vel.y = -34; this.vel.x *= 0.35; this.vel.z *= 0.35; this.dashT = 0;
+      }
     }
+    this.cHeld = c;
+
     if (this.dashT > 0) {
       this.dashT -= dt;
-      this.vel.x = this.dashDir.x * 26; this.vel.z = this.dashDir.z * 26;
-      if (this.vel.y < 0) this.vel.y = 0;
-    } else {
-      const accel = this.grounded ? 16 : this.flying ? 0 : 5;
-      this.vel.x += (want.x - this.vel.x) * Math.min(1, dt * accel);
-      this.vel.z += (want.z - this.vel.z) * Math.min(1, dt * accel);
+      this.vel.x = this.dashDir.x * this.dashSpeed; this.vel.z = this.dashDir.z * this.dashSpeed;
+      this.vel.y = Math.max(this.vel.y, this.dashDir.y * this.dashSpeed, 0);
+    } else if (this.sliding > 0) {
+      this.sliding -= dt;
+      const f = Math.exp(-1.2 * dt);
+      this.vel.x *= f; this.vel.z *= f;
+      if (!this.grounded) this.sliding = 0;
+    } else if (this.grounded) {
+      // run speed with snappy accel; extra speed above it bleeds off (land and jump again quickly to keep it)
+      if (hs > run + 0.5 && this.bounceT <= 0) { const f = Math.exp(-5 * dt); this.vel.x = want.x + (this.vel.x - want.x) * f; this.vel.z = want.z + (this.vel.z - want.z) * f; }
+      else { const k = Math.min(1, dt * 14); this.vel.x += (want.x - this.vel.x) * k; this.vel.z += (want.z - this.vel.z) * k; }
+    } else if (!this.flying && want.lengthSq() > 0) {
+      // air strafe: steer freely, but never gain or lose speed above running pace
+      const k = Math.min(1, dt * (this.gliding ? 4 : 3));
+      const nx = this.vel.x + (want.x - this.vel.x) * k, nz = this.vel.z + (want.z - this.vel.z) * k;
+      const nl = Math.hypot(nx, nz), keep = Math.max(hs, run);
+      const sc = nl > keep ? keep / nl : 1;
+      this.vel.x = nx * sc; this.vel.z = nz * sc;
     }
-    const jump = !this.down && locked && isDown('Space');
+
+    const jump = can && isDown('Space');
     if (jump && !this.jumpHeld) {
-      if (this.grounded) { this.vel.y = 8.5; this.grounded = false; }
-      else if (this.airJumps > 0) { this.vel.y = 7.5; this.airJumps--; }
+      if (this.grounded) {
+        const bounce = this.bounceT > 0;
+        this.vel.y = bounce ? 13.5 : 8.5; this.grounded = false; this.sliding = 0;
+        if (bounce) this.bounceT = 0;
+      } else if (this.airJumps > 0) { this.vel.y = Math.max(this.vel.y, 7.5); this.airJumps--; }
     }
     this.jumpHeld = jump;
-    this.vel.y -= 24 * dt;
+    this.gliding = this.canGlide && !this.grounded && jump && this.vel.y < 0 && !this.slamming;
+    this.vel.y -= (this.slamming ? 40 : 24) * dt;
+    if (this.gliding) this.vel.y = Math.max(this.vel.y, -2.6);
+    this.bounceT -= dt;
 
-    const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
-    this.pos.x = nx; this.pos.z = nz;
-    pushOutOfPillars(this.pos, 0.4);
+    const hcap = 26, h2 = Math.hypot(this.vel.x, this.vel.z);
+    if (h2 > hcap) { this.vel.x *= hcap / h2; this.vel.z *= hcap / h2; }
+    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
+    pushOutOfPillars(this.pos, 0.4, this.pos.y);
+    const fallSpeed = -this.vel.y;
     this.pos.y += this.vel.y * dt;
-    const g = this.ground(this.pos.x, this.pos.z);
-    if (g !== null && this.pos.y <= g && this.pos.y > g - 1.2) {
+    const g = this.ground(this.pos.x, this.pos.z, this.pos.y);
+    if (g !== null && this.pos.y <= g && this.pos.y > g - 1.2 - Math.max(0, fallSpeed * dt)) {
+      if (this.slamming) { this.slamming = false; this.bounceT = 0.3; this.onSlam(this.pos.x, g, this.pos.z, fallSpeed); }
+      if (!this.grounded && fallSpeed > 14) this.shake = Math.max(this.shake, 0.15);
       this.pos.y = g; this.vel.y = 0; this.grounded = true; this.airJumps = 1;
       this.flying = false;
       const k = islandAt(this.pos.x, this.pos.z);
       // remember a safe spot, pulled 2.5 m toward the island centre and never on a launch pad
-      if (k >= 0 && !PADS.some((p) => (this.pos.x - p.x) ** 2 + (this.pos.z - p.z) ** 2 < 9)) {
+      if (k >= 0 && Math.abs(g - ISLANDS[k].y) < 0.1 && !PADS.some((p) => (this.pos.x - p.x) ** 2 + (this.pos.z - p.z) ** 2 < 9)) {
         const isl = ISLANDS[k], dx = isl.x - this.pos.x, dz = isl.z - this.pos.z, d = Math.hypot(dx, dz);
         this.lastSafe.set(this.pos.x + (d > 2.5 ? (dx / d) * 2.5 : 0), this.pos.y, this.pos.z + (d > 2.5 ? (dz / d) * 2.5 : 0));
       }
@@ -146,7 +214,7 @@ export class LocalPlayer {
         const T = 1.6, gy = 24;
         const target = ISLANDS[islandAt(p.tx, p.tz)] ?? isl;
         this.vel.set((p.tx - this.pos.x) / T, ((target.y - isl.y) + 0.5 * gy * T * T) / T, (p.tz - this.pos.z) / T);
-        this.grounded = false; this.padT = 2; this.dashT = 0; this.flying = true;
+        this.grounded = false; this.padT = 2; this.dashT = 0; this.flying = true; this.slamming = false;
         this.onPad();
       }
     }
@@ -155,11 +223,15 @@ export class LocalPlayer {
     this.avatar.rotation.y = this.camYaw;
     if (this.down && !this.avatar.userData.rig) this.avatar.position.y += 0.3;
 
-    // First-person camera at eye height; the body is hidden for yourself (others still see it).
+    // First-person camera; lower while sliding or down, wider view at speed.
     this.avatar.visible = false;
+    const eyeTarget = this.down ? 0.5 : this.sliding > 0 ? 0.95 : 1.62;
+    this.eye += (eyeTarget - this.eye) * Math.min(1, dt * 14);
     this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.set(-this.camPitch, this.camYaw, 0);
-    this.camera.position.set(this.pos.x, this.pos.y + (this.down ? 0.5 : 1.62), this.pos.z);
+    this.camera.rotation.set(-this.camPitch, this.camYaw, this.sliding > 0 ? 0.04 : 0);
+    this.camera.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
+    const fov = 76 + Math.min(14, Math.max(0, Math.hypot(this.vel.x, this.vel.z, Math.min(0, this.vel.y) * 0.5) - 8) * 0.9);
+    if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 6); this.camera.updateProjectionMatrix(); }
     if (this.shake > 0) this.camera.position.add(this.tmp.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake).multiplyScalar(0.4));
   }
 

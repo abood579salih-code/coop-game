@@ -10,7 +10,7 @@ const BOOSTS: Upgrade[] = [
   { id: 'focus', name: 'Focus', desc: 'Technique recharges 30% faster', kind: 'boost', apply: (s) => { s.cd *= 0.7; } },
   { id: 'vigor', name: 'Vigor', desc: '+40 max health, fully healed', kind: 'boost', apply: (s) => { s.maxHp += 40; } },
   { id: 'reach', name: 'Reach', desc: 'Blasts and projectiles 35% bigger', kind: 'boost', apply: (s) => { s.size *= 1.35; } },
-  { id: 'swift', name: 'Swift', desc: '+15% move speed, faster dash', kind: 'boost', apply: (s) => { s.speed *= 1.15; } },
+  { id: 'swift', name: 'Swift', desc: '+15% move speed, movement power recharges faster', kind: 'boost', apply: (s) => { s.speed *= 1.15; } },
   { id: 'battery', name: 'Battery', desc: 'Ultimate charges 50% faster', kind: 'boost', apply: (s) => { s.ultGain *= 1.5; } },
 ];
 
@@ -30,6 +30,10 @@ export const EVOLUTIONS: Record<El, [Upgrade, Upgrade]> = {
   [El.Lightning]: [
     { id: 'evo1', name: 'Fork', desc: 'Bolts jump to 3 more enemies', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
     { id: 'evo2', name: 'Sky Strike', desc: 'Every 5th bolt calls lightning from the sky', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
+  ],
+  [El.Air]: [
+    { id: 'evo1', name: 'Twin Blades', desc: 'Your wind blades fly in pairs', kind: 'evolution', apply: (s) => { s.evo1 = true; } },
+    { id: 'evo2', name: 'Cyclone', desc: 'Tornadoes are bigger and last longer', kind: 'evolution', apply: (s) => { s.evo2 = true; } },
   ],
 };
 
