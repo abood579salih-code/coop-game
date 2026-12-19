@@ -91,6 +91,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | `gpt/008-villain-madame-minute` | 008 · Madame Minute | DONE (PR #46) |
 | `gpt/009-villain-leviathan` | 009 · Gerald the kaiju | DONE (PR #49) |
 | `gpt/010-villain-mime` | 010 · The Mime | DONE (PR #58) |
+| `gpt/011-guard-variants` | 011 · Five guard designs | DONE (PR #60) |
 
 Main branch: `claude/project-thread-ruot4w`.- 2026-12-18 | Build a standalone Windows CAPERS game | export preset, tools/export_windows.sh, docs/RELEASE.md, CI release | game/export_presets.cfg, tools/export_windows.sh, .github/workflows/windows-build.yml | done (release latest-playtest)
 Main branch: `claude/project-thread-ruot4w`.
