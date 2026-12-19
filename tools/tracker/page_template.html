@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAPERS tracker</title>
+<meta name="claude:search" content="A project tracker for the CAPERS co-op game laid out as glassy iOS-style home screen widgets. It shows pull requests waiting to merge, GPT and Codex tasks, what each Claude job is doing, test results, the 100 FPS check and level progress. Rounded frosted cards over a dark navy wallpaper, like an iPhone widget stack or status dashboard.">
+<link rel="preconnect" href="https://fonts.gstatic.com">
+<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--wall:light-dark(#dfe6f5,#0b1230);
+--b1:light-dark(#f5b80055,#f5b80040);--b2:light-dark(#e6394640,#e6394638);--b3:light-dark(#3a6df055,#3a6df045);
+--card:light-dark(rgba(255,255,255,.62),rgba(28,36,72,.55));
+--edge:light-dark(rgba(255,255,255,.9),rgba(255,255,255,.10));
+--ink:light-dark(#0f1a3a,#f4f6ff);--dim:light-dark(#55607e,#a6aecb);
+--gold:#f5b800;--red:#e63946;--green:light-dark(#18a058,#34d17b);--blue:light-dark(#2f63e0,#6c9bff);
+--track:light-dark(rgba(15,26,58,.10),rgba(255,255,255,.12))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif;overflow-x:clip;
+background:radial-gradient(60vmax 50vmax at 8% 0%,var(--b1),transparent 60%),radial-gradient(55vmax 45vmax at 100% 30%,var(--b2),transparent 60%),radial-gradient(60vmax 50vmax at 30% 100%,var(--b3),transparent 60%),var(--wall);background-attachment:fixed}
+main{max-width:1040px;margin:0 auto;padding:28px 18px 48px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 4px 18px}
+h1{font:400 46px/1 Bangers,Impact,sans-serif;letter-spacing:1px;margin:0}
+h1 span{color:var(--gold)}
+.sub{color:var(--dim);font-size:14px;margin-top:6px}
+button{font:600 14px/1 inherit;font-family:inherit;color:var(--ink);background:var(--card);border:1px solid var(--edge);border-radius:999px;min-height:44px;padding:0 18px;cursor:pointer;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:162px;gap:16px;grid-auto-flow:dense}
+.w{background:var(--card);border:1px solid var(--edge);border-radius:24px;padding:16px;backdrop-filter:blur(28px) saturate(1.6);-webkit-backdrop-filter:blur(28px) saturate(1.6);box-shadow:0 10px 30px rgba(5,10,30,.18);display:flex;flex-direction:column;overflow:hidden;animation:pop .5s both}
+.m{grid-column:span 2}.l{grid-column:span 2;grid-row:span 2}.t{grid-row:span 2}
+@keyframes pop{from{opacity:0;transform:scale(.96)}}
+@media(prefers-reduced-motion:reduce){.w{animation:none}}
+.lab{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--dim)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.big{font-weight:800;font-size:46px;line-height:1;letter-spacing:-1.5px;margin-top:auto}
+.cap{font-size:13px;color:var(--dim);margin-top:4px}
+.ringrow{display:flex;align-items:center;gap:12px;margin-top:auto}
+.ring{width:74px;height:74px;flex:none}
+.ring text{font:800 19px Inter,sans-serif;fill:var(--ink)}
+.list{list-style:none;margin:10px 0 0;padding:0;overflow-y:auto;flex:1;scrollbar-width:thin}
+.list li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--track)}
+.list li:first-child{border-top:0}
+.list a{color:inherit;text-decoration:none;display:flex;gap:10px;align-items:center;width:100%}
+.n{font-weight:700;color:var(--dim);font-size:13px;width:30px;flex:none}
+.tt{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:500}
+.pill{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;flex:none}
+.claude{background:light-dark(#ffe9c2,#5a4310);color:light-dark(#8a5a00,#ffd36b)}
+.gpt{background:light-dark(#d9f5e6,#0f4a2c);color:light-dark(#0f7a43,#7fe3ad)}
+.todo{background:var(--track);color:var(--dim)}
+.prog{background:light-dark(#dbe6ff,#1d3570);color:var(--blue)}
+.done{background:light-dark(#d9f5e6,#0f4a2c);color:var(--green)}
+.draft{background:var(--track);color:var(--dim)}
+.lv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;align-items:center;margin-top:auto;margin-bottom:auto}
+.lv b{font-size:15px;display:flex;flex-direction:column;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lv .no{font:400 22px/1 Bangers,Impact,sans-serif;color:var(--gold);width:28px;text-align:center;grid-row:span 2}
+.seg{display:flex;gap:4px;margin-bottom:10px}
+.seg i{flex:1;height:7px;border-radius:9px;background:var(--track)}
+.seg i.on{background:var(--gold)}.seg i.half{background:linear-gradient(90deg,var(--gold) 50%,var(--track) 50%)}
+.empty{margin:auto 0;color:var(--dim);font-size:14px}
+.job .tt{white-space:normal}
+.job small{display:block;color:var(--dim);font-size:12.5px;font-weight:400}
+code{font-size:12.5px;overflow-wrap:anywhere}
+footer{color:var(--dim);font-size:13px;margin:22px 4px 0}
+footer a{color:inherit}
+@media(max-width:700px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+@media(max-width:380px){.big{font-size:38px}.ring{width:62px;height:62px}}
+</style></head><body>
+<main>
+<header><div><h1>CAPERS <span>tracker</span></h1><div class="sub" id="sub">Loading the latest status…</div></div><button id="refresh" type="button">Refresh</button></header>
+<section class="grid" id="grid" aria-live="polite"></section>
+<footer>Data comes from the GitHub repo through <code>tools/tracker/build_status.py</code>, which writes <code>tracker/status.json</code> in the project files. This page reads that file each time it opens and every 2 minutes. Claude threads rebuild it when they start or finish work.</footer>
+</main>
+<script>
+const SNAP=__SNAP__;
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>/^https:\/\//.test(u||'')?esc(u):'#';
+const ago=t=>{const s=(Date.now()-new Date(t))/1e3;if(!(s>=0))return'';if(s<90)return'just now';if(s<5400)return Math.round(s/60)+' min ago';if(s<129600)return Math.round(s/3600)+' h ago';return Math.round(s/86400)+' days ago'};
+const ring=(v,max,col,label)=>{const r=31,c=2*Math.PI*r,p=max?Math.min(v/max,1):0;return `<svg class="ring" viewBox="0 0 74 74" aria-hidden="true"><circle cx="37" cy="37" r="${r}" fill="none" stroke="var(--track)" stroke-width="8"/><circle cx="37" cy="37" r="${r}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c*p} ${c}" transform="rotate(-90 37 37)"/><text x="37" y="44" text-anchor="middle">${esc(label)}</text></svg>`};
+const W=(cls,dot,label,body)=>`<article class="w ${cls}"><div class="lab"><span class="dot" style="background:${dot}"></span>${esc(label)}</div>${body}</article>`;
+const stCls=s=>/done/i.test(s)?'done':/progress|pr\b|#/i.test(s)?'prog':'todo';
+function render(d,src){
+  const prs=d.prs||[],open=prs.filter(p=>p.state==='open'),ready=open.filter(p=>!p.draft),merged=prs.filter(p=>p.state==='merged');
+  const gptOpen=open.filter(p=>p.who==='gpt');
+  const t=d.manual?.tests||{},f=d.manual?.fps||{};
+  const tasks=d.gpt_tasks||[],tDone=tasks.filter(x=>/done/i.test(x.status)).length;
+  const jobs=d.claude_jobs||[],lv=d.levels||[];
+  const lvScore=l=>(l.design?1:0)+(l.greybox==='merged'?2:l.greybox==='pr'?1:0);
+  let h='';
+  h+=W('',`var(--gold)`,'Waiting on you',`<div class="big">${ready.length}</div><div class="cap">pull requests ready to merge${open.length>ready.length?`, ${open.length-ready.length} drafts`:''}</div>`);
+  h+=W('',`var(--blue)`,'Shipped',`<div class="ringrow">${ring(merged.length,prs.length,'var(--blue)',merged.length)}<div class="cap">of ${prs.length} PRs merged</div></div>`);
+  h+=W('',`var(--green)`,'Tests',t.total?`<div class="ringrow">${ring(t.passed??0,t.total,'var(--green)',t.passed===t.total?'✓':t.passed??'?')}<div class="cap">${esc(t.passed??'?')}/${esc(t.total)} pass${t.when?`<br>${esc(t.when.slice(5))}`:''}</div></div>`:`<div class="empty">No test run recorded yet</div>`);
+  const fpsOk=f.avg!=null&&f.avg>=100&&f.low1>=100;
+  h+=W('',f.avg==null?'var(--dim)':fpsOk?'var(--green)':'var(--red)','100 FPS check',f.avg==null?`<div class="big" style="font-size:30px">Not run</div><div class="cap">Run <code>tools\\run_perf.bat</code> on the laptop</div>`:`<div class="ringrow">${ring(Math.min(f.low1,f.avg),100,fpsOk?'var(--green)':'var(--red)',Math.round(f.avg))}<div class="cap">avg ${esc(Math.round(f.avg))}<br>1% low ${esc(Math.round(f.low1))}<br>${fpsOk?'Pass':'Below 100'}</div></div>`);
+  h+=W('l','var(--gold)','Pull requests',`<ul class="list">${open.sort((a,b)=>a.draft-b.draft||b.n-a.n).map(p=>`<li><a href="${safeUrl(p.url)}"><span class="n">#${esc(p.n)}</span><span class="tt">${esc(p.title)}</span><span class="pill ${p.draft?'draft':p.who}">${p.draft?'Draft':p.who==='gpt'?'GPT':'Claude'}</span></a></li>`).join('')||'<li class="empty">Nothing open. All merged.</li>'}</ul>`);
+  h+=W('m t','var(--gold)','Levels',`<div class="lv">${lv.map(l=>{const s=lvScore(l);return `<span class="no">${esc(l.n)}</span><b>${esc(l.name)} <span class="cap">${l.greybox==='merged'?'greybox merged':l.greybox==='pr'?`greybox in PR #${esc(l.pr)}`:'design only'}</span></b><div class="seg" aria-label="${s} of 3 steps">${[0,1,2].map(i=>`<i class="${i<s?'on':''}"></i>`).join('')}</div>`}).join('')}</div>`);
+  h+=W('m t','var(--green)','GPT / Codex',`<div class="cap">${tDone} of ${tasks.length} tasks done · ${gptOpen.length} PRs open</div><ul class="list">${tasks.map(x=>`<li><span class="n">${esc(x.id)}</span><span class="tt">${esc(x.title)}</span><span class="pill ${stCls(x.status)}">${esc(x.status.replace(/\s*\(.*\)/,'').toLowerCase().replace(/^./,c=>c.toUpperCase()))}</span></li>`).join('')}${gptOpen.map(p=>`<li><a href="${safeUrl(p.url)}"><span class="n">#${esc(p.n)}</span><span class="tt">${esc(p.title)}</span><span class="pill gpt">PR</span></a></li>`).join('')}</ul>`);
+  h+=W(jobs.length?'m t':'m','var(--gold)','Claude jobs',jobs.length?`<ul class="list">${jobs.map(j=>`<li class="job"><span class="tt">${esc(j.work||j.thread)}<small>${esc([j.thread,j.owns].filter(Boolean).join(' · '))}</small></span><span class="pill ${stCls(j.status)}">${esc(j.status||'?')}</span></li>`).join('')}</ul>`:`<div class="empty">No jobs listed yet in <code>docs/CLAUDE_STATUS.md</code>. Open Claude PRs: ${open.filter(p=>p.who==='claude').length}.</div>`);
+  $('#grid').innerHTML=h;
+  $('#sub').textContent=`Updated ${ago(d.generated_at)} · ${src}`;
+}
+let files=null;
+async function load(){
+  if(files){for(const p of ['tracker/status.json','/tracker/status.json']){try{const r=await files.read(p);const b=r.bytes;let d;if(typeof b==='string'){try{d=JSON.parse(b)}catch(e){d=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0))))}}else d=JSON.parse(new TextDecoder().decode(b));render(d,'live from project files');return}catch(e){}}}
+  render(SNAP,'saved snapshot');
+}
+render(SNAP,'saved snapshot');
+$('#refresh').addEventListener('click',load);
+window.claude?.use?.('files').then(f=>{files=f;if(f){load();setInterval(load,120000)}}).catch(()=>{});
+}
+</script>
+</body></html>
