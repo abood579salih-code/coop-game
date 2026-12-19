@@ -3,15 +3,15 @@ shader_type sky;
 // lit from behind by the moon. Static (no TIME) so the radiance map is rendered once.
 
 uniform vec3 zenith_color : source_color = vec3(0.012, 0.025, 0.075);
-uniform vec3 horizon_color : source_color = vec3(0.07, 0.11, 0.22);
+uniform vec3 horizon_color : source_color = vec3(0.10, 0.15, 0.28);
 uniform vec3 city_glow_color : source_color = vec3(0.55, 0.30, 0.12);
-uniform float city_glow : hint_range(0.0, 2.0) = 0.35;
+uniform float city_glow : hint_range(0.0, 2.0) = 0.45;
 uniform vec3 moon_dir = vec3(0.35, 0.8, 0.5);
 uniform vec3 moon_color : source_color = vec3(0.75, 0.85, 1.0);
 uniform float moon_size : hint_range(0.01, 0.2) = 0.045;
 uniform float moon_energy = 6.0;
 uniform float star_density : hint_range(0.0, 1.0) = 0.55;
-uniform float cloud_cover : hint_range(0.0, 1.0) = 0.5;
+uniform float cloud_cover : hint_range(0.0, 1.0) = 0.65;
 
 float hash13(vec3 p) {
 	p = fract(p * 0.1031);
