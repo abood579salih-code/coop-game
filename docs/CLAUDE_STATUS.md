@@ -103,3 +103,5 @@ Main branch: `claude/project-thread-ruot4w`.- 2026-12-18 | Build a standalone Wi
 Main branch: `claude/project-thread-ruot4w`.
 | 2026-12-16 | Craft CAPERS visual identity and big moments | Other four cinematics play in the real level_01: anchors for vault_reveal (door 52,6,7), collapse (atrium 43.5,0,7.8), escape (front door 67.45,0,46.5), flexible highfive_fusion (frame from the two players, orbit fitted by shape queries, tight-lens fallback); stand-in door/van, hide_nodes/groups restored; batch-decor clumps in the checker; in-level test covers all five (HUD, time scale after skip/free, collision+decor every 0.1 s) | `game/cinematics/moments_cine/`, `docs/CINE_KEEP_CLEAR.md` | done, not committed |
 Main branch: `claude/project-thread-ruot4w`.
+
+- 2026-12-19 · Merge all finished work · merged PRs 82,81,83,84,87,86,80,66,71,79,29,70,17 + GPT asset PRs 37-42,46,49,58,60,61,73-78 into ruot4w; skipped 85 (dup of 84), 18/1/8/21 (stale/conflicting) · done
