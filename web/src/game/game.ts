@@ -154,7 +154,9 @@ export class Game {
     zone.onMessage((d) => this.zones.add(d));
     snap.onMessage((d) => {
       if (net.isHost()) return;
-      const f = new Float32Array(d);
+      // Trystero may hand back a byte view rather than the raw buffer: copy the bytes before reading floats.
+      const u8 = ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength) : new Uint8Array(d as ArrayBuffer);
+      const f = new Float32Array(u8.slice().buffer);
       const nf = f[0], no = f[1];
       this.view.apply(f.subarray(2, 2 + nf), f.subarray(2 + nf, 2 + nf + no));
     });

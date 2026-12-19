@@ -24,7 +24,7 @@ const ROOM_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';
 
 export function roomFromUrl(): string {
   const url = new URL(location.href);
-  let room = url.searchParams.get('room');
+  let room = url.searchParams.get('room')?.toLowerCase() ?? null;
   if (!room || !/^[a-z0-9]{4,16}$/.test(room)) {
     room = Array.from({ length: 6 }, () => ROOM_CHARS[Math.floor(Math.random() * ROOM_CHARS.length)]).join('');
     url.searchParams.set('room', room);
@@ -42,7 +42,9 @@ export class Net {
   onVersionMismatch: (theirs: string, name: string) => void = () => {};
 
   constructor(public readonly code: string, public me: Hello) {
-    this.room = joinRoom({ appId: APP_ID }, code);
+    // ?relay=ws://... points matchmaking at a private test relay (used for automated co-op tests).
+    const relay = new URLSearchParams(location.search).get('relay');
+    this.room = joinRoom(relay ? { appId: APP_ID, relayConfig: { urls: [relay] }, rtcConfig: { iceServers: [] } } : { appId: APP_ID }, code);
     const hello = this.room.makeAction<Hello>('hello');
     const state = this.room.makeAction<AvatarState>('st');
     this.sendHello = (d, o) => hello.send(d, o);
