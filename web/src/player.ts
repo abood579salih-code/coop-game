@@ -54,12 +54,13 @@ addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 export const isDown = (code: string) => keys.has(code);
 
-/** Over-the-shoulder controller: you always face where you aim. Shift dashes, Space jumps. */
+/** First-person controller. Shift dashes, Space jumps (twice). Launch pads fling you between islands. */
 export class LocalPlayer {
   readonly pos = new THREE.Vector3(0, 0, 4);
   readonly vel = new THREE.Vector3();
   camYaw = 0;
-  camPitch = 0.3;
+  camPitch = 0.05;
+  private flying = false; // launch-pad flight: no air drag until you land
   hp = 100;
   down = false;
   dashCd = 0;
@@ -68,7 +69,6 @@ export class LocalPlayer {
   private airJumps = 1;
   private jumpHeld = false;
   private dashDir = new THREE.Vector3();
-  private camPos = new THREE.Vector3();
   private tmp = new THREE.Vector3();
   private padT = 0;
   lastSafe = new THREE.Vector3(0, 0, 4);
@@ -81,14 +81,14 @@ export class LocalPlayer {
     canvas.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
       this.camYaw -= e.movementX * 0.0022;
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0018, -0.6, 1.0);
+      this.camPitch = THREE.MathUtils.clamp(this.camPitch + e.movementY * 0.0018, -1.45, 1.45);
     });
   }
 
   setAvatar(a: THREE.Group): void { this.avatar = a; }
 
   teleport(x: number, y: number, z: number): void {
-    this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.lastSafe.copy(this.pos); this.camPos.set(0, 0, 0);
+    this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.lastSafe.copy(this.pos); this.flying = false;
   }
 
   update(dt: number, locked: boolean): void {
@@ -108,7 +108,7 @@ export class LocalPlayer {
       this.vel.x = this.dashDir.x * 26; this.vel.z = this.dashDir.z * 26;
       if (this.vel.y < 0) this.vel.y = 0;
     } else {
-      const accel = this.grounded ? 16 : 5;
+      const accel = this.grounded ? 16 : this.flying ? 0 : 5;
       this.vel.x += (want.x - this.vel.x) * Math.min(1, dt * accel);
       this.vel.z += (want.z - this.vel.z) * Math.min(1, dt * accel);
     }
@@ -127,7 +127,13 @@ export class LocalPlayer {
     const g = this.ground(this.pos.x, this.pos.z);
     if (g !== null && this.pos.y <= g && this.pos.y > g - 1.2) {
       this.pos.y = g; this.vel.y = 0; this.grounded = true; this.airJumps = 1;
-      if (islandAt(this.pos.x, this.pos.z) >= 0) this.lastSafe.copy(this.pos);
+      this.flying = false;
+      const k = islandAt(this.pos.x, this.pos.z);
+      // remember a safe spot, pulled 2.5 m toward the island centre and never on a launch pad
+      if (k >= 0 && !PADS.some((p) => (this.pos.x - p.x) ** 2 + (this.pos.z - p.z) ** 2 < 9)) {
+        const isl = ISLANDS[k], dx = isl.x - this.pos.x, dz = isl.z - this.pos.z, d = Math.hypot(dx, dz);
+        this.lastSafe.set(this.pos.x + (d > 2.5 ? (dx / d) * 2.5 : 0), this.pos.y, this.pos.z + (d > 2.5 ? (dz / d) * 2.5 : 0));
+      }
     } else if (g === null || this.pos.y > g + 0.05) this.grounded = false;
     if (this.pos.y < -30) { this.teleport(this.lastSafe.x, this.lastSafe.y + 0.5, this.lastSafe.z); this.onFall(); }
 
@@ -140,7 +146,7 @@ export class LocalPlayer {
         const T = 1.6, gy = 24;
         const target = ISLANDS[islandAt(p.tx, p.tz)] ?? isl;
         this.vel.set((p.tx - this.pos.x) / T, ((target.y - isl.y) + 0.5 * gy * T * T) / T, (p.tz - this.pos.z) / T);
-        this.grounded = false; this.padT = 2; this.dashT = 0;
+        this.grounded = false; this.padT = 2; this.dashT = 0; this.flying = true;
         this.onPad();
       }
     }
@@ -149,23 +155,12 @@ export class LocalPlayer {
     this.avatar.rotation.y = this.camYaw;
     if (this.down && !this.avatar.userData.rig) this.avatar.position.y += 0.3;
 
-    // Over-the-shoulder camera, smoothed; pulls in if close to a pillar would hide you (cheap: fixed).
-    const dist = 5.2, shoulder = 0.85;
-    const cy = Math.cos(this.camYaw), sy = Math.sin(this.camYaw);
-    const target = this.tmp.set(
-      this.pos.x + sy * Math.cos(this.camPitch) * dist + cy * shoulder,
-      this.pos.y + 1.7 + Math.sin(this.camPitch) * dist,
-      this.pos.z + cy * Math.cos(this.camPitch) * dist - sy * shoulder,
-    );
-    if (this.camPos.lengthSq() === 0) this.camPos.copy(target);
-    this.camPos.lerp(target, Math.min(1, dt * 22));
-    this.camera.position.copy(this.camPos);
-    if (this.shake > 0) this.camera.position.add(this.tmp.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake));
-    this.camera.lookAt(
-      this.pos.x - sy * 20 + cy * shoulder,
-      this.pos.y + 1.6 - Math.sin(this.camPitch - 0.12) * 20 * 0.9,
-      this.pos.z - cy * 20 - sy * shoulder,
-    );
+    // First-person camera at eye height; the body is hidden for yourself (others still see it).
+    this.avatar.visible = false;
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(-this.camPitch, this.camYaw, 0);
+    this.camera.position.set(this.pos.x, this.pos.y + (this.down ? 0.5 : 1.62), this.pos.z);
+    if (this.shake > 0) this.camera.position.add(this.tmp.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake).multiplyScalar(0.4));
   }
 
   state(): AvatarState {

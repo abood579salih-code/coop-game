@@ -13,7 +13,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; col
 .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .muted { color: #9a958a; font-size: 12px; }
 .banner { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: #3a1d0a; border-color: #ffb050; font-weight: 600; }
-.start { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(5,6,10,.35), rgba(5,6,10,.85)); pointer-events: auto; }
+.start { position: absolute; inset: 0; display: grid; place-items: center; overflow: auto; background: radial-gradient(ellipse at center, rgba(5,6,10,.35), rgba(5,6,10,.85)); pointer-events: auto; }
 .start .card { text-align: center; padding: 28px 36px; }
 .start h1 { margin: 0 0 4px; font-size: 40px; letter-spacing: .04em; color: #ffdf9e; text-shadow: 0 0 24px rgba(255, 180, 80, .5); }
 .start p { margin: 6px 0; }
@@ -71,7 +71,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; col
 .picks .card.evolution { border-color: var(--el) !important; box-shadow: 0 0 24px color-mix(in srgb, var(--el) 50%, transparent); }
 .picks .card strong { font-size: 20px; color: #fff; }
 .picks .key { font-size: 12px; color: #888; } .picks .kind { font-size: 11px; letter-spacing: .15em; color: var(--el); }
-.start .elements { display: grid; grid-template-columns: repeat(4, 150px); gap: 10px; margin: 14px 0; }
+.start .elements { display: grid; grid-template-columns: repeat(auto-fit, 150px); justify-content: center; gap: 10px; margin: 14px 0; }
 .start .element { display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; border-radius: 12px; background: rgba(20,22,30,.9) !important; color: #ddd !important; border: 2px solid rgba(255,255,255,.12) !important; font-weight: 400 !important; }
 .start .element strong { color: var(--c); font-size: 18px; }
 .start .element small { color: #999; }
