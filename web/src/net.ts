@@ -7,8 +7,8 @@ import { BUILD, isNewer } from './version';
  * Each player owns their own avatar; the "host" (oldest player in the room) will own
  * shared things like enemies once a game is built on top.
  */
-export interface Hello { v: string; name: string; color: number; joinedAt: number }
-export interface AvatarState { p: [number, number, number]; yaw: number; anim: number; t: number }
+export interface Hello { v: string; name: string; color: number; el: number; joinedAt: number }
+export interface AvatarState { p: [number, number, number]; yaw: number; anim: number; t: number; hp: number }
 
 export interface RemotePeer {
   id: string;

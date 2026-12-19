@@ -1,0 +1,140 @@
+import { INFO, type El } from './elements';
+import type { Upgrade } from './upgrades';
+
+const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+
+/** Everything drawn on top of the game. Plain DOM, updated only when values change. */
+export class Hud {
+  private root = document.createElement('div');
+  private hpFill: HTMLDivElement;
+  private hpText: HTMLDivElement;
+  private tech: HTMLDivElement;
+  private techFill: HTMLDivElement;
+  private ult: HTMLDivElement;
+  private ultFill: HTMLDivElement;
+  private dash: HTMLDivElement;
+  private objective: HTMLDivElement;
+  private boss: HTMLDivElement;
+  private bossFill: HTMLDivElement;
+  private banner: HTMLDivElement;
+  private hurt: HTMLDivElement;
+  private center: HTMLDivElement;
+  private picks: HTMLDivElement | null = null;
+  private last: Record<string, string | number> = {};
+  private bannerT = 0;
+  onPickKey: ((i: number) => void) | null = null;
+
+  constructor(parent: HTMLElement) {
+    this.root.className = 'hud';
+    this.root.innerHTML = `
+      <div class="crosshair"></div>
+      <div class="hurt"></div>
+      <div class="objective"></div>
+      <div class="boss"><div class="boss-name">STORMHEART</div><div class="bar"><div class="fill"></div></div></div>
+      <div class="banner"></div>
+      <div class="center-msg"></div>
+      <div class="bottom">
+        <div class="hp"><div class="bar"><div class="fill"></div></div><div class="hp-text"></div></div>
+        <div class="slots">
+          <div class="slot tech"><div class="slot-fill"></div><b>RMB</b><span></span></div>
+          <div class="slot ult"><div class="slot-fill"></div><b>Q</b><span>ULT</span></div>
+          <div class="slot dash"><b>Shift</b><span>Dash</span></div>
+        </div>
+      </div>`;
+    parent.append(this.root);
+    const q = (s: string) => this.root.querySelector(s) as HTMLDivElement;
+    this.hpFill = q('.hp .fill'); this.hpText = q('.hp-text');
+    this.tech = q('.tech'); this.techFill = q('.tech .slot-fill');
+    this.ult = q('.ult'); this.ultFill = q('.ult .slot-fill');
+    this.dash = q('.dash');
+    this.objective = q('.objective');
+    this.boss = q('.boss'); this.bossFill = q('.boss .fill');
+    this.banner = q('.banner'); this.hurt = q('.hurt'); this.center = q('.center-msg');
+    addEventListener('keydown', (e) => {
+      if (this.onPickKey && ['Digit1', 'Digit2', 'Digit3'].includes(e.code)) this.onPickKey(Number(e.code.slice(5)) - 1);
+    });
+  }
+
+  private set(key: string, v: string | number, fn: () => void): void {
+    if (this.last[key] === v) return;
+    this.last[key] = v; fn();
+  }
+
+  setElement(el: El): void {
+    const i = INFO[el];
+    this.root.style.setProperty('--el', hex(i.color));
+    (this.tech.querySelector('span') as HTMLElement).textContent = i.tech.name;
+    (this.ult.querySelector('span') as HTMLElement).textContent = i.ult.name;
+  }
+
+  setVisible(v: boolean): void { this.root.style.display = v ? 'block' : 'none'; }
+
+  setHp(hp: number, max: number): void {
+    const v = Math.max(0, Math.round(hp));
+    this.set('hp', v * 1000 + max, () => {
+      this.hpFill.style.width = `${(100 * v) / max}%`;
+      this.hpText.textContent = `${v} / ${max}`;
+      this.hpFill.classList.toggle('low', v < max * 0.3);
+    });
+  }
+
+  setTech(left: number, total: number): void {
+    const k = Math.round((left / total) * 40) / 40;
+    this.set('tech', k, () => { this.techFill.style.height = `${k * 100}%`; this.tech.classList.toggle('ready', k <= 0); });
+  }
+
+  setUlt(v: number): void {
+    const k = Math.round(v * 50) / 50;
+    this.set('ult', k, () => { this.ultFill.style.height = `${k * 100}%`; this.ult.classList.toggle('ready', k >= 1); });
+  }
+
+  setDash(ready: boolean): void { this.set('dash', ready ? 1 : 0, () => this.dash.classList.toggle('ready', ready)); }
+
+  setObjective(text: string): void { this.set('obj', text, () => { this.objective.innerHTML = text; }); }
+
+  setBoss(frac: number | null): void {
+    const k = frac == null ? -1 : Math.round(frac * 200) / 200;
+    this.set('boss', k, () => {
+      this.boss.style.display = frac == null ? 'none' : 'block';
+      if (frac != null) this.bossFill.style.width = `${frac * 100}%`;
+    });
+  }
+
+  /** Big centred word for reactions and moments. */
+  flash(text: string, color: string, small = ''): void {
+    this.banner.innerHTML = `<div style="color:${color}">${text}</div>${small ? `<small>${small}</small>` : ''}`;
+    this.banner.classList.remove('show'); void this.banner.offsetWidth; this.banner.classList.add('show');
+    this.bannerT = 1.2;
+  }
+
+  hit(): void { this.hurt.classList.remove('show'); void this.hurt.offsetWidth; this.hurt.classList.add('show'); }
+
+  setCenter(html: string): void { this.set('center', html, () => { this.center.innerHTML = html; this.center.style.display = html ? 'block' : 'none'; }); }
+
+  showPicks(list: Upgrade[], onPick: (u: Upgrade) => void): void {
+    this.picks?.remove();
+    const el = document.createElement('div');
+    el.className = 'picks';
+    el.innerHTML = `<h2>Island won! Choose a power</h2><div class="cards"></div><p class="muted">Press 1, 2 or 3</p>`;
+    const cards = el.querySelector('.cards')!;
+    list.forEach((u, i) => {
+      const c = document.createElement('button');
+      c.className = `card ${u.kind}`;
+      c.innerHTML = `<span class="key">${i + 1}</span><span class="kind">${u.kind === 'evolution' ? 'EVOLUTION' : 'BOOST'}</span><strong>${u.name}</strong><span>${u.desc}</span>`;
+      c.addEventListener('click', () => choose(i));
+      cards.append(c);
+    });
+    const choose = (i: number) => {
+      if (!list[i]) return;
+      el.remove(); this.picks = null; this.onPickKey = null;
+      onPick(list[i]);
+    };
+    this.onPickKey = choose;
+    this.root.append(el);
+    this.picks = el;
+  }
+
+  update(dt: number): void {
+    if (this.bannerT > 0 && (this.bannerT -= dt) <= 0) this.banner.classList.remove('show');
+  }
+}

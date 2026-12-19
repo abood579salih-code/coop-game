@@ -2,16 +2,19 @@ import * as THREE from 'three/webgpu';
 import { pass } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { buildWorld } from './world';
-import { LocalPlayer, makeAvatar, PLAYER_COLORS, smoothRemote } from './player';
+import { Game } from './game/game';
+import { preloadHeroes } from './game/heroes';
+import { El, ELEMENTS, INFO } from './game/elements';
 import { describeMismatch, Net, roomFromUrl } from './net';
 import { Perf, button, toast } from './perf';
 import { BUILD, watchForUpdates } from './version';
 
-const GAME_TITLE = 'Working Title';
+const GAME_TITLE = 'SHARDBORN';
 const ui = document.getElementById('ui')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 
 async function main(): Promise<void> {
+  const testMode = new URL(location.href).searchParams.has('test'); // automated screenshots: act as if the mouse is captured
   const forceWebGL = new URL(location.href).searchParams.has('webgl'); // escape hatch for odd drivers
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL });
   await renderer.init();
@@ -31,43 +34,41 @@ async function main(): Promise<void> {
   };
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 400);
+  const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 1500);
   resize();
   addEventListener('resize', resize);
 
   const world = buildWorld(scene);
+  preloadHeroes();
 
   const pipeline = new THREE.RenderPipeline(renderer);
   const scenePass = pass(scene, camera);
   const sceneColor = scenePass.getTextureNode('output');
-  pipeline.outputNode = sceneColor.add(bloom(sceneColor, 0.9, 0.5, 0.6));
+  pipeline.outputNode = sceneColor.add(bloom(sceneColor, 0.7, 0.4, 0.95));
 
   // Players
-  const saved = JSON.parse(localStorage.getItem('player') ?? 'null') as { name: string; color: number } | null;
+  const saved = JSON.parse(localStorage.getItem('player') ?? 'null') as { name: string; el: number } | null;
   const me = {
     v: BUILD,
     name: saved?.name ?? '',
-    color: saved?.color ?? PLAYER_COLORS[Math.floor(Math.random() * PLAYER_COLORS.length)],
+    el: saved?.el ?? El.Fire,
+    color: INFO[(saved?.el ?? El.Fire) as El].color,
     joinedAt: Date.now() + Math.random(),
   };
-  const myAvatar = makeAvatar(me.color);
-  scene.add(myAvatar);
-  const player = new LocalPlayer(myAvatar, camera, canvas);
-
   const net = new Net(roomFromUrl(), me);
-  const remotes = new Map<string, { obj: THREE.Group; label: HTMLDivElement; color: number }>();
+  let game: Game | null = null;
 
   // UI: lobby panel
   const lobby = document.createElement('div');
   lobby.className = 'lobby panel';
   ui.append(lobby);
   const renderLobby = () => {
-    const rows = [`<li><span class="dot" style="background:#${me.color.toString(16).padStart(6, '0')}"></span>${esc(me.name || 'You')} <span class="muted">(you${net.isHost() ? ', host' : ''})</span></li>`];
+    const dot = (el: number) => `<span class="dot" style="background:#${INFO[el as El].color.toString(16).padStart(6, '0')}"></span>`;
+    const rows = [`<li>${dot(me.el)}${esc(me.name || 'You')} <span class="muted">(you${net.isHost() ? ', host' : ''})</span></li>`];
     for (const p of net.peers.values()) {
-      const c = p.hello?.color ?? 0x888888;
-      rows.push(`<li><span class="dot" style="background:#${c.toString(16).padStart(6, '0')}"></span>${esc(p.hello?.name || 'Joining…')} <span class="muted">${p.pingMs == null ? '' : Math.round(p.pingMs) + ' ms'}</span></li>`);
+      rows.push(`<li>${dot(p.hello?.el ?? 0)}${esc(p.hello?.name || 'Joining…')} <span class="muted">${p.pingMs == null ? '' : Math.round(p.pingMs) + ' ms'}</span></li>`);
     }
-    lobby.innerHTML = `<h3>Room ${net.code}</h3><ul>${rows.join('')}</ul><div class="muted">${4 - 1 - net.peers.size > 0 ? 'Send the link to up to ' + (3 - net.peers.size) + ' friends' : 'Room is full'}</div>`;
+    lobby.innerHTML = `<h3>Room ${net.code}</h3><ul>${rows.join('')}</ul><div class="muted">${net.peers.size < 3 ? 'Send the link to up to ' + (3 - net.peers.size) + ' friends' : 'Room is full'}</div>`;
     const copy = button('Copy invite link', async () => {
       try { await navigator.clipboard.writeText(location.href); toast('Invite link copied'); } catch { prompt('Copy this link:', location.href); }
     });
@@ -90,29 +91,47 @@ async function main(): Promise<void> {
   watchForUpdates(() => showBanner('A new version is live. Refresh to update (friends need to refresh too).'));
   net.onVersionMismatch = (theirs, name) => showBanner(describeMismatch(theirs, name));
 
-  // Start screen
+  // Start screen: name and element.
   const start = document.createElement('div');
   start.className = 'start';
-  start.innerHTML = `<div class="card panel"><h1>${GAME_TITLE}</h1><p class="muted">Co-op for 1 to 4 players · build ${BUILD}</p>
-    <p><input id="name" maxlength="16" placeholder="Your name" /></p><p class="muted">WASD move · Shift sprint · Space jump · Mouse look · Esc release mouse · F3 performance</p>
+  start.innerHTML = `<div class="card panel"><h1>${GAME_TITLE}</h1><p class="muted">Co-op for 1 to 4 players &middot; build ${BUILD}</p>
+    <p><input id="name" maxlength="16" placeholder="Your name" /></p>
+    <div class="elements"></div>
+    <p class="muted">WASD move &middot; Space jump (twice in the air) &middot; Shift dash &middot; Left click attack &middot; Right click technique &middot; Q ultimate &middot; E revive &middot; F3 performance</p>
     <p class="muted">Made by H1Bomba</p></div>`;
   const nameInput = start.querySelector('#name') as HTMLInputElement;
   nameInput.value = me.name;
+  const elBox = start.querySelector('.elements') as HTMLDivElement;
+  const drawElements = () => {
+    elBox.innerHTML = '';
+    for (const el of ELEMENTS) {
+      const i = INFO[el];
+      const b = document.createElement('button');
+      b.className = 'element' + (me.el === el ? ' on' : '');
+      b.style.setProperty('--c', '#' + i.color.toString(16).padStart(6, '0'));
+      b.innerHTML = `<strong>${i.name}</strong><span>${i.blurb}</span><small>${i.tech.name} &middot; ${i.ult.name}</small>`;
+      b.addEventListener('click', () => { me.el = el; me.color = i.color; drawElements(); });
+      elBox.append(b);
+    }
+  };
+  drawElements();
   const play = button('Play', () => {
     me.name = nameInput.value.trim().slice(0, 16) || 'Player';
-    localStorage.setItem('player', JSON.stringify({ name: me.name, color: me.color }));
-    net.updateMe({ name: me.name });
+    localStorage.setItem('player', JSON.stringify({ name: me.name, el: me.el }));
+    net.updateMe({ name: me.name, el: me.el, color: me.color });
     start.remove();
+    if (!game) game = new Game(scene, camera, canvas, net, world, ui, me.el as El);
     canvas.requestPointerLock();
   });
   start.querySelector('.card')!.append(play);
   nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') play.click(); });
   ui.append(start);
   canvas.addEventListener('click', () => { if (!start.isConnected) canvas.requestPointerLock(); });
+  addEventListener('keydown', (e) => { if (e.code === 'KeyR' && game?.run.phase === 'victory') game.restart(); });
 
   const help = document.createElement('div');
   help.className = 'help muted';
-  help.textContent = 'F3: performance · Click to capture mouse';
+  help.textContent = 'Click to capture the mouse · Esc to release · F3 performance';
   ui.append(help);
 
   // Performance log
@@ -131,39 +150,25 @@ async function main(): Promise<void> {
   const timer = new THREE.Timer();
   let sendAcc = 0;
   let scaleCheck = 0;
-  const v = new THREE.Vector3();
+  const idle = new THREE.Vector3(0, 0, 0);
   renderer.setAnimationLoop((now: number) => {
     timer.update(now);
     const rawDt = timer.getDelta();
     perf.frame(rawDt * 1000, now);
     const dt = Math.min(rawDt, 1 / 20);
 
-    player.update(dt);
-    world.update(dt, player.pos);
-
-    sendAcc += dt;
-    if (sendAcc >= 1 / 20) { sendAcc = 0; net.broadcast(player.state()); }
-
-    for (const [id, p] of net.peers) {
-      let r = remotes.get(id);
-      const c = p.hello?.color ?? 0x888888;
-      if (!r || r.color !== c) {
-        if (r) { scene.remove(r.obj); r.label.remove(); }
-        const label = document.createElement('div');
-        label.className = 'label';
-        ui.append(label);
-        r = { obj: makeAvatar(c), label, color: c };
-        scene.add(r.obj);
-        remotes.set(id, r);
-      }
-      if (p.state) smoothRemote(r.obj, p.state, dt);
-      r.label.textContent = p.hello?.name ?? '';
-      v.copy(r.obj.position).setY(r.obj.position.y + 2.1).project(camera);
-      const vis = v.z < 1;
-      r.label.style.display = vis ? 'block' : 'none';
-      if (vis) r.label.style.left = `${(v.x * 0.5 + 0.5) * innerWidth}px`, r.label.style.top = `${(-v.y * 0.5 + 0.5) * innerHeight}px`;
+    if (game) {
+      game.update(dt, testMode || document.pointerLockElement === canvas);
+      world.update(dt, game.player.pos);
+      sendAcc += dt;
+      if (sendAcc >= 1 / 20) { sendAcc = 0; net.broadcast(game.player.state()); }
+    } else {
+      // Title camera: slow drift over the islands toward the storm spire.
+      const t = now / 1000;
+      camera.position.set(Math.sin(t * 0.05) * 30, 14 + Math.sin(t * 0.1) * 2, 30);
+      camera.lookAt(0, 4, -120);
+      world.update(dt, idle);
     }
-    for (const [id, r] of remotes) if (!net.peers.has(id)) { scene.remove(r.obj); r.label.remove(); remotes.delete(id); }
 
     // Every 3 s, nudge resolution to hold 100+ FPS (only when it clearly helps).
     scaleCheck += rawDt;
@@ -177,7 +182,7 @@ async function main(): Promise<void> {
     pipeline.render();
   });
 
-  (window as unknown as Record<string, unknown>).game = { renderer, scene, camera, net, perf, player };
+  (window as unknown as Record<string, unknown>).dbg = { renderer, scene, camera, net, perf, game: () => game };
 }
 
 async function gpuName(): Promise<string> {
