@@ -123,12 +123,39 @@ async function main(): Promise<void> {
     }
   };
   drawElements();
+  /**
+   * Compile every effect's GPU pipeline before the first fight. WebGPU builds a pipeline the first time an
+   * object is drawn, and on Windows (D3D12) each one can stall a frame for 50-300 ms: without this, the first
+   * Cutter, first hit, first dust puff... each froze the game. Pooled effects are hidden until used, so for one
+   * frame they are all shown (shrunk to nothing) and rendered through the real pipeline (same passes, shadows
+   * and post), which builds exactly the pipelines the game will ask for later.
+   */
+  const prewarm = () => {
+    const shown: { o: THREE.Object3D; s: THREE.Vector3 }[] = [];
+    const culled: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (!o.visible) { shown.push({ o, s: o.scale.clone() }); o.visible = true; o.scale.multiplyScalar(1e-5); }
+      if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
+    });
+    const restore = () => {
+      for (const { o, s } of shown) { o.visible = false; o.scale.copy(s); }
+      for (const o of culled) o.frustumCulled = true;
+    };
+    try {
+      // async compile first (lets the driver build shaders in parallel), then one real frame through the
+      // post pipeline, which is what guarantees the exact pipelines (render target, shadows) the game uses
+      const p = renderer.compileAsync(scene, camera);
+      pipeline.render();
+      void p.catch(() => {});
+    } catch (e) { console.warn('prewarm', e); }
+    restore();
+  };
   const play = button('Play', () => {
     me.name = nameInput.value.trim().slice(0, 16) || 'Player';
     localStorage.setItem('player', JSON.stringify({ name: me.name, el: me.el }));
     net.updateMe({ name: me.name, el: me.el, color: me.color });
     start.remove();
-    if (!game) game = new Game(scene, camera, canvas, net, world, ui, me.el as El);
+    if (!game) { game = new Game(scene, camera, canvas, net, world, ui, me.el as El); prewarm(); }
     canvas.requestPointerLock();
   });
   const startCard = start.querySelector('.card') as HTMLDivElement;

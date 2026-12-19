@@ -35,7 +35,9 @@ export class Swarm {
     this.fade.setUsage(THREE.DynamicDrawUsage);
     const fadeNode = instancedDynamicBufferAttribute(this.fade, 'float') as unknown as FloatNode;
     this.mesh = new THREE.InstancedMesh(geo, mat(fadeNode), max);
-    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.castShadow = shadow;
+    // always visible: count 0 draws nothing, and a hidden mesh only gets its GPU pipeline on first use,
+    // mid-fight (see prewarm in main.ts)
+    this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = shadow;
     this.mesh.setColorAt(0, _c.setRGB(1, 1, 1));
     scene.add(this.mesh);
     for (let i = 0; i < max; i++) this.ps.push({ live: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, w: 1, len: 1, drag: 0, grav: 0, rx: 0, ry: 0, spin: 0, ctr: null, ang: 0, rad: 0, av: 0, rv: 0, h: 0, hv: 0, r: 1, g: 1, b: 1 });
@@ -102,7 +104,6 @@ export class Swarm {
       n++;
     }
     this.mesh.count = n;
-    this.mesh.visible = n > 0;
     if (n > 0) {
       this.mesh.instanceMatrix.needsUpdate = true;
       if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
@@ -296,7 +297,7 @@ export class AirFx {
     this.bladeFade = new THREE.InstancedBufferAttribute(new Float32Array(96), 1);
     this.bladeFade.setUsage(THREE.DynamicDrawUsage);
     this.bladeMesh = new THREE.InstancedMesh(R.crescent, crescentMat(instancedDynamicBufferAttribute(this.bladeFade, 'float') as unknown as FloatNode), 96);
-    this.bladeMesh.count = 0; this.bladeMesh.frustumCulled = false; this.bladeMesh.visible = false;
+    this.bladeMesh.count = 0; this.bladeMesh.frustumCulled = false;
     scene.add(this.bladeMesh);
     for (let i = 0; i < 4; i++) this.cones.push(new Cone(scene, R.cone));
     for (let i = 0; i < 2; i++) this.storms.push(new Storm(scene, R.funnel, R.core, R.cloud));
@@ -315,7 +316,6 @@ export class AirFx {
   }
   bladesEnd(): void {
     this.bladeMesh.count = this.bladeN;
-    this.bladeMesh.visible = this.bladeN > 0;
     if (this.bladeN > 0) { this.bladeMesh.instanceMatrix.needsUpdate = true; this.bladeFade.needsUpdate = true; }
   }
 
