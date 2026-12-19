@@ -1,4 +1,4 @@
-Status: TODO
+Status: DONE (PR #37)
 
 # 003: Lair modular kit
 
