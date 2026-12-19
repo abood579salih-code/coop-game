@@ -29,7 +29,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     c.io.fx({ k: 'o', id: o.id, p: [0, 0, 0], r: 0, end: true });
     c.fxBurst(o.x, o.y, o.z, r);
     c.area(o.x, o.z, r, 12 + 16 * power, 7, o.y, 3 * power);
-    c.zone('water', o.x, o.z, 1.2 + power, 8);
+    c.zone('water', o.x, o.z, 1 + power * 0.6, 4);
     c.vfx.shake = Math.max(c.vfx.shake, 0.1 * power);
     if (c.stats.evo1) {
       for (let i = 0; i < 3; i++) {
@@ -87,7 +87,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
         c.dealt(e.id, c.info.tech.dmg, 14, e.x + from * t.dx * 3, e.z + from * t.dz * 3, e.x, e.y + e.h, e.z, 3);
       }
     }
-    while (t.mark <= t.d) { c.zone('water', t.x + t.dx * t.mark, t.z + t.dz * t.mark, 2.2, 7); t.mark += 3.5; }
+    while (t.mark <= t.d) { c.zone('water', t.x + t.dx * t.mark, t.z + t.dz * t.mark, 1.6, 4); t.mark += 5; }
     if (t.d >= t.len) {
       if (c.stats.evo3 && !t.back) {
         const ex = t.x + t.dx * t.len, ez = t.z + t.dz * t.len;
@@ -161,17 +161,16 @@ export function waterKit(c: Combat, remote: boolean): Kit {
 
     ultimate(aim) {
       flood = { x: aim.px, y: aim.py, z: aim.pz, t: 8, tick: 0 };
-      c.zone('water', aim.px, aim.pz, 12, 8, aim.py);
+      // A splash ring rolls outward and leaves a small pool; no walls of water around your own camera.
+      c.zone('water', aim.px, aim.pz, 6, 5, aim.py);
       c.fxBurst(aim.px, aim.py + 0.3, aim.pz, 12, true);
-      c.vfx.wave(aim.px, aim.py, aim.pz, 0, 1, 12, 8); c.vfx.wave(aim.px, aim.py, aim.pz, 0, -1, 12, 8);
-      c.vfx.wave(aim.px, aim.py, aim.pz, 1, 0, 12, 8); c.vfx.wave(aim.px, aim.py, aim.pz, -1, 0, 12, 8);
       c.area(aim.px, aim.pz, 12, c.info.ult.dmg * 0.5, 10, aim.py, 4);
     },
 
     slam(x, y, z, fall) {
       const r = (4 + Math.min(2.5, fall / 18)) * c.stats.size;
       c.fxBurst(x, y + 0.2, z, r, true);
-      c.zone('water', x, z, r, 9, y);
+      c.zone('water', x, z, r * 0.6, 4, y);
       c.area(x, z, r, 22 + Math.min(40, fall * 0.9), 10, y, 6);
     },
   };
