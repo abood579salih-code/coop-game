@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { seeThrough } from '../game/materials';
 import { abs, attribute, clamp, color, dot, float, fract, mix, mx_fractal_noise_float, mx_noise_float, normalView, normalWorld, positionLocal, positionView, positionWorld, pow, sin, smoothstep, time, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOSS_SPIRE, ISLANDS, noise2, regionAt } from '../game/level';
@@ -236,6 +237,7 @@ export function buildLandmarks(scene: THREE.Scene, rnd: () => number, tree: { ca
       frondMat.colorNode = mix(color(0x2f7f3a), color(0x8ccf4c), mx_noise_float(positionWorld.mul(1.2)).mul(0.3).add(0.6));
       frondMat.emissiveNode = vec3(0.02, 0.05, 0.01);
       const fr = new THREE.Mesh(mergeGeometries(frondParts), frondMat);
+      seeThrough(bark); seeThrough(frondMat);
       for (const o of [trunk, fr]) { o.castShadow = true; o.receiveShadow = true; scene.add(o); }
     }
   }

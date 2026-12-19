@@ -24,7 +24,7 @@ Inspirations for *feel* only, never copied: fast roguelite shooters that hop bet
 - Networking (`src/net.ts`): peer-to-peer via Trystero, room code in the link. **Host = oldest player** and runs enemies and the run; each player owns their own avatar, projectiles and HP; clients report hits to the host. Keep messages small (snapshots at 15 to 20 Hz).
 - `src/game/`: gameplay (elements, enemies, combat, run, hud). `src/world.ts`: arena visuals.
 - Performance: instanced meshes for enemies and props, GPU particles, no per-frame allocations, no shadow-casting point lights, adaptive resolution already in `main.ts`. Check the F3 overlay.
-- Publishing: merging to the default branch publishes to https://abood579salih-code.github.io/coop-game/ ; the refresh banner handles version changes.
+- Publishing: merging to the default branch publishes to https://abood579salih-code.github.io/shardborn/ ; the refresh banner handles version changes.
 
 ## Ownership and routing
 - One owner for core code (`web/src/`): the thread "Build the elemental co-op roguelite". Others send changes to that owner.

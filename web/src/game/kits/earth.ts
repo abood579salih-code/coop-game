@@ -3,7 +3,7 @@ import { color, interleavedGradientNoise, mix, mx_noise_float, positionView, pos
 import type { Aim, Combat, Input } from '../combat';
 import { El } from '../elements';
 import { DYN_PILLARS } from '../level';
-import { stoneMaterial } from '../materials';
+import { nearAt, stoneMaterial } from '../materials';
 import type { Kit } from './kit';
 
 /**
@@ -25,7 +25,7 @@ const TAP = 0.22;
 const FIS_START = 2.4;
 
 /** Dithered fade for solid rock right in front of the camera: big in the world, never a wall of brown on screen. */
-const nearMask = (near: number, far: number) => interleavedGradientNoise(screenCoordinate.xy).lessThan(smoothstep(near, far, positionView.z.negate()));
+const nearMask = (near: number, far: number) => interleavedGradientNoise(screenCoordinate.xy).lessThan(nearAt(near, far));
 
 interface Slab { mesh: THREE.Mesh; t: number; dur: number; h: number; rise: number; w: number }
 interface Runner { x: number; y: number; z: number; dx: number; dz: number; d: number; len: number; w: number; next: number; gap: number; h: number; hit: Set<number>; dmg: number; up: number; endUp: number; rubble: boolean; live: boolean; fork: boolean }

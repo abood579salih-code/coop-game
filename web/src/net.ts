@@ -8,7 +8,11 @@ import { BUILD, isNewer } from './version';
  * shared things like enemies once a game is built on top.
  */
 export interface Hello { v: string; name: string; color: number; el: number; joinedAt: number }
-export interface AvatarState { p: [number, number, number]; yaw: number; anim: number; t: number; hp: number }
+/**
+ * anim: 0 ground, 1 air, 2 down, 3 riding. Optional (third-person animation): pi = look pitch,
+ * m = movement bits (1 sliding, 2 gliding, 4 slamming, 8 holding an ability), c = [cast counter, kind, charged].
+ */
+export interface AvatarState { p: [number, number, number]; yaw: number; anim: number; t: number; hp: number; pi?: number; m?: number; c?: [number, number, number] }
 
 export interface RemotePeer {
   id: string;

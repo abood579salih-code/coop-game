@@ -1,53 +1,33 @@
 import * as THREE from 'three/webgpu';
 import { settings } from './settings';
-import { vec3 } from 'three/tsl';
 import type { AvatarState } from './net';
 import { El, INFO } from './game/elements';
-import { pushOutOfPillars } from './game/level';
-import { attachHero, type HeroRig } from './game/heroes';
+import { createHero, type Hero } from './game/heroes';
+import { DYN_PILLARS, ISLANDS, PILLARS, pushOutOfPillars } from './game/level';
+import { heightAt } from './env/shared';
 
-/** Stand-in hero: rounded body, element-coloured cloak band and a glowing orb at the hand. */
+/**
+ * A hero in the world: a simple stand-in until the animated body has loaded, then the dressed hero
+ * (heroes.ts) driven by animator.ts. The group sits at the feet; the hero turns inside it.
+ */
 export function makeAvatar(el: El): THREE.Group {
   const info = INFO[el];
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.85, 6, 12), new THREE.MeshStandardNodeMaterial({ color: 0xe9e1d3, roughness: 0.6 }));
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.95, 6, 12), new THREE.MeshStandardNodeMaterial({ color: info.color, roughness: 0.6 }));
   body.position.y = 0.8;
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.4, 0.42, 16), new THREE.MeshStandardNodeMaterial({ color: info.color, roughness: 0.5 }));
-  band.position.y = 0.7;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), new THREE.MeshStandardNodeMaterial({ color: 0xf1d6b8, roughness: 0.7 }));
-  head.position.y = 1.55;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardNodeMaterial({ color: info.color, roughness: 0.8 }));
-  hair.position.y = 1.58;
-  hair.rotation.x = -0.25;
-  const orbMat = new THREE.MeshBasicNodeMaterial();
-  orbMat.colorNode = vec3(...info.glow);
-  const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 1), orbMat);
-  orb.position.set(0.42, 1.05, -0.35);
-  orb.name = 'orb';
-  for (const m of [body, band, head, hair]) m.castShadow = true;
-  g.add(body, band, head, hair, orb);
-  void attachHero(g, el, [body, band, head, hair]).then((rig) => { if (rig) g.userData.rig = rig; });
+  body.castShadow = true;
+  g.add(body);
+  void createHero(el).then((h) => {
+    if (!h) return;
+    body.visible = false;
+    g.add(h.root);
+    g.userData.hero = h;
+  });
   return g;
 }
 
-const handPos = new THREE.Vector3();
-/** Animate a hero and keep its element orb in its right hand. */
-export function animateAvatar(g: THREE.Group, dt: number, speed: number, grounded: boolean, down: boolean): void {
-  const rig = g.userData.rig as HeroRig | undefined;
-  if (!rig) { g.rotation.z = down ? Math.PI / 2 : 0; return; }
-  g.rotation.z = 0;
-  rig.update(dt, speed, grounded, down);
-  const orb = g.getObjectByName('orb');
-  if (orb && rig.hand) {
-    g.updateMatrixWorld();
-    rig.hand.getWorldPosition(handPos);
-    orb.position.copy(g.worldToLocal(handPos));
-    orb.position.z -= 0.08;
-  }
-}
-
-export function castAvatar(g: THREE.Group): void { (g.userData.rig as HeroRig | undefined)?.cast();
-}
+/** The animated hero inside an avatar group (null until loaded). */
+export const heroOf = (g: THREE.Object3D): Hero | null => (g.userData.hero as Hero | undefined) ?? null;
 
 const keys = new Set<string>();
 addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); });
@@ -319,28 +299,98 @@ export class LocalPlayer {
     if (this.pos.y < -30) { this.teleport(this.lastSafe.x, this.lastSafe.y + 0.5, this.lastSafe.z); this.onFall(); }
 
     this.avatar.position.copy(this.pos);
-    this.avatar.rotation.y = this.camYaw;
-    if (this.down && !this.avatar.userData.rig) this.avatar.position.y += 0.3;
+    this.avatar.rotation.y = 0; // the hero turns itself (animator.ts)
 
-    // First-person camera; lower while sliding or down, wider view at speed.
-    this.avatar.visible = false;
+    // Camera: lower while sliding or down, wider view at speed.
     const eyeTarget = this.down ? 0.5 : this.sliding > 0 ? 0.95 : 1.62;
     this.eye += (eyeTarget - this.eye) * Math.min(1, dt * 14);
     this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.set(-this.camPitch, this.camYaw, this.sliding > 0 ? 0.04 : 0);
+    this.camera.rotation.set(-this.camPitch, this.camYaw, this.sliding > 0 && !this.third ? 0.04 : 0);
     // smooth out small steps in ground height and dip a little on landing
     this.landDip = Math.max(0, this.landDip - dt * 1.2);
     const dy = this.pos.y - this.camY;
     this.camY = Math.abs(dy) > 2 ? this.pos.y : this.camY + dy * Math.min(1, dt * (this.grounded ? 18 : 40));
-    this.camera.position.set(this.pos.x, this.camY + this.eye - Math.sin(Math.min(1, this.landDip / 0.22) * Math.PI * 0.5) * this.landDip, this.pos.z);
+    const dipY = Math.sin(Math.min(1, this.landDip / 0.22) * Math.PI * 0.5) * this.landDip;
+    if (this.third) this.thirdPersonCamera(dt, dipY);
+    else {
+      this.avatar.visible = false;
+      this.camera.position.set(this.pos.x, this.camY + this.eye - dipY, this.pos.z);
+    }
     const fov = settings.fov + (settings.speedFov ? 1 : 0) * Math.min(14, Math.max(0, Math.hypot(this.vel.x, this.vel.z, Math.min(0, this.vel.y) * 0.5) - 8) * 0.9);
     if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 6); this.camera.updateProjectionMatrix(); }
     if (this.shake > 0 && settings.shake > 0) this.camera.position.add(this.tmp.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake).multiplyScalar(0.4 * settings.shake));
   }
 
+  /** Third person (default) or first person, from the settings. */
+  get third(): boolean { return settings.view !== 'first'; }
+  /** Distance from the camera to the hero's shoulders right now (after pulling in for walls). */
+  camDist = 3.6;
+  private camFrac = 1;
+  private pivot = new THREE.Vector3();
+  private pivotInit = false;
+
+  /**
+   * Over-the-shoulder camera. It orbits a pivot at the hero's upper chest, offset to the right shoulder, so
+   * the crosshair (screen centre) looks past the hero. The pivot follows on a stiff spring (a little weight
+   * when you start, stop or land, never floaty). The camera never goes inside the canyon walls, the ground or
+   * pillars: it is pulled in toward the hero instead, instantly when blocked and smoothly back out.
+   */
+  private thirdPersonCamera(dt: number, dipY: number): void {
+    this.avatar.visible = true;
+    const head = this.down ? 0.8 : this.sliding > 0 ? 1.15 : 1.6;
+    const tx = this.pos.x, ty = this.camY + head - dipY * 0.6, tz = this.pos.z;
+    const pv = this.pivot;
+    if (!this.pivotInit || pv.distanceToSquared(this.tmp.set(tx, ty, tz)) > 25) { pv.set(tx, ty, tz); this.pivotInit = true; }
+    const k = 1 - Math.exp(-dt * 22), ky = 1 - Math.exp(-dt * 16);
+    pv.x += (tx - pv.x) * k; pv.z += (tz - pv.z) * k; pv.y += (ty - pv.y) * ky;
+    // never trail more than a metre behind
+    const lx = tx - pv.x, lz = tz - pv.z, lag = Math.hypot(lx, lz);
+    if (lag > 1) { pv.x = tx - (lx / lag); pv.z = tz - (lz / lag); }
+
+    const look = this.look(this.tmp2);
+    const rx = Math.cos(this.camYaw), rz = -Math.sin(this.camYaw);
+    const dist = settings.camDist, shoulder = 0.62, lift = 0.12;
+    // start of the probe: the hero's head (always clear); end: where the camera wants to be
+    const ax = pv.x, ay = pv.y, az = pv.z;
+    const bx = pv.x + rx * shoulder - look.x * dist, bz = pv.z + rz * shoulder - look.z * dist;
+    // looking up swings the camera down: it slides along the ground instead of diving into it
+    const by = Math.max(pv.y + lift - look.y * dist, heightAt(bx, bz) + 0.45);
+    const free = this.probe(ax, ay, az, bx, by, bz);
+    // pull in at once (never clip), ease back out
+    this.camFrac = free < this.camFrac ? free : this.camFrac + (free - this.camFrac) * (1 - Math.exp(-dt * 4));
+    const f = this.camFrac;
+    this.camera.position.set(ax + (bx - ax) * f, ay + (by - ay) * f, az + (bz - az) * f);
+    this.camDist = Math.hypot(bx - ax, by - ay, bz - az) * f;
+    // too close (backed into a wall): hide the hero instead of filling the screen with it
+    this.avatar.visible = this.camDist > 0.75;
+  }
+
+  /** Fraction (0..1) of the segment a->b the camera can use before hitting terrain, walls or pillars. */
+  private probe(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number {
+    const N = 14, pad = 0.35;
+    for (let i = 1; i <= N; i++) {
+      const t = i / N;
+      const x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t;
+      let hit = y < heightAt(x, z) + pad;
+      if (!hit) for (const c of PILLARS) if ((x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + pad) ** 2 && y < this.pillarTop(c)) { hit = true; break; }
+      if (!hit) for (const c of DYN_PILLARS) if ((x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + pad) ** 2 && y < c.top + pad) { hit = true; break; }
+      if (hit) return Math.max(0.05, (i - 1) / N - 0.02);
+    }
+    return 1;
+  }
+  private pillarTop(c: { h: number; island: number }): number { return (ISLANDS[c.island]?.y ?? 0) + c.h + 0.4; }
+
+  /** Set by the game each frame: a held ability is active (for animation). */
+  holding = false;
+  /** Casts so far and the last one (sent so friends see the animation). */
+  castSeq = 0;
+  castKind = 0;
+  castCharged = 0;
+
   state(): AvatarState {
     const r = (v: number) => Math.round(v * 100) / 100;
-    return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], yaw: r(this.camYaw), anim: this.down ? 2 : this.riding ? 3 : this.grounded ? 0 : 1, t: performance.now(), hp: Math.round(this.hp) };
+    const m = (this.sliding > 0 ? 1 : 0) | (this.gliding ? 2 : 0) | (this.slamming ? 4 : 0) | (this.holding ? 8 : 0);
+    return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], yaw: r(this.camYaw), pi: r(this.camPitch), anim: this.down ? 2 : this.riding ? 3 : this.grounded ? 0 : 1, t: performance.now(), hp: Math.round(this.hp), m, c: [this.castSeq, this.castKind, this.castCharged] };
   }
 }
 
@@ -348,9 +398,6 @@ export class LocalPlayer {
 export function smoothRemote(obj: THREE.Object3D, s: AvatarState, dt: number): void {
   const k = Math.min(1, dt * 12);
   obj.position.x += (s.p[0] - obj.position.x) * k;
-  obj.position.y += (s.p[1] + (s.anim === 2 && !obj.userData.rig ? 0.3 : 0) - obj.position.y) * k;
+  obj.position.y += (s.p[1] - obj.position.y) * k;
   obj.position.z += (s.p[2] - obj.position.z) * k;
-  let d = s.yaw - obj.rotation.y;
-  d = Math.atan2(Math.sin(d), Math.cos(d));
-  obj.rotation.y += d * k;
 }

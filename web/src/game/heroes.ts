@@ -1,97 +1,179 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { El } from './elements';
+import { abs, color, dot, float, mix, mx_noise_float, normalView, normalWorld, positionGeometry, positionView, pow, smoothstep, uniform, vec3 } from 'three/tsl';
+import { El, INFO } from './elements';
+import { HeroAnimator, type CastKind, type Drive } from './animator';
 
 /**
- * Animated heroes, borrowed from the CAPERS crew for now (one per element).
- * Each model comes with idle, run, jump and power_up; hero_anims.glb adds fall, land and victory.
+ * The hero: one rigged body for every element (Quaternius "Universal Animation Library", CC0), dressed
+ * per element with a painted look and a few pieces attached to the bones (bracers, belt and sash, headband,
+ * shoulder guard or scarf), and a glowing bending orb in each palm. Animation lives in animator.ts.
  */
-const MODEL: Record<El, { file: string; style: string }> = {
-  [El.Fire]: { file: 'showoff', style: 'showoff' },
-  [El.Water]: { file: 'professional', style: 'professional' },
-  [El.Earth]: { file: 'heavy', style: 'heavy' },
-  [El.Lightning]: { file: 'menace', style: 'menace' },
-  [El.Air]: { file: 'professional', style: 'professional' },
+
+interface Look { main: number; dark: number; pants: number; boots: number; accent: number; skin: number; hair: number; trim: number }
+const LOOK: Record<El, Look> = {
+  [El.Fire]: { main: 0xd8452a, dark: 0x7a1d14, pants: 0x3b2420, boots: 0x2a1a16, accent: 0xffb347, skin: 0xe9b48f, hair: 0x2b1a14, trim: 0xffd27a },
+  [El.Water]: { main: 0x2c86d8, dark: 0x163f78, pants: 0x1d2c45, boots: 0x1a2232, accent: 0x9fe8ff, skin: 0xf0c9a6, hair: 0x1d2433, trim: 0xd8f6ff },
+  [El.Earth]: { main: 0x5f8a43, dark: 0x3c5a2b, pants: 0x8a6a45, boots: 0x4a3424, accent: 0xc9a46a, skin: 0xc98d62, hair: 0x2e2018, trim: 0xe0c48e },
+  [El.Lightning]: { main: 0x7b4fe0, dark: 0x35206e, pants: 0x221a3a, boots: 0x18142a, accent: 0xd9ccff, skin: 0xf2cfb4, hair: 0xe9e4ff, trim: 0xf4eeff },
+  [El.Air]: { main: 0xe9f6ef, dark: 0x8fd9c0, pants: 0xf4efe2, boots: 0x7c6a56, accent: 0x5fcfaa, skin: 0xe7b791, hair: 0x2f2a28, trim: 0xffb35c },
 };
 
 const loader = new GLTFLoader();
-const cache = new Map<string, Promise<GLTF>>();
-function load(name: string): Promise<GLTF> {
-  let p = cache.get(name);
-  if (!p) { p = loader.loadAsync(`./models/${name}.glb`); cache.set(name, p); }
-  return p;
-}
-export function preloadHeroes(): void { for (const m of Object.values(MODEL)) void load(m.file); void load('hero_anims'); }
+let gltfP: Promise<GLTF> | null = null;
+function loadHero(): Promise<GLTF> { return (gltfP ??= loader.loadAsync('./models/hero.glb')); }
+export function preloadHeroes(): void { void loadHero(); }
 
-export interface HeroRig {
-  update: (dt: number, speed: number, grounded: boolean, down: boolean) => void;
-  cast: () => void;
-  hand: THREE.Object3D | null;
+const fresnel = (p: number) => pow(float(1).sub(abs(dot(normalView, positionView.normalize().negate()))), p);
+
+/** Painted body: regions picked from the bind (T-) pose, so clothes follow the body exactly. */
+function bodyMaterial(L: Look, glow: [number, number, number], joints: boolean): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.72, metalness: 0 });
+  const p = positionGeometry;
+  const ax = abs(p.x);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const s = (a: number, b: number, v: any) => smoothstep(a, b, v);
+  const n = mx_noise_float(p.mul(9)).mul(0.5).add(0.5);
+  const skin = color(L.skin), main = color(L.main), dark = color(L.dark), pants = color(L.pants), boots = color(L.boots), hair = color(L.hair), trim = color(L.trim);
+  // legs: trousers, boots from mid-shin down
+  let c = mix(boots, pants, s(0.34, 0.37, p.y));
+  // tunic: chest and hips, a darker lower hem, and a trim line at the collar
+  const tunic = mix(dark, main, s(0.9, 0.96, p.y));
+  c = mix(c, tunic, s(0.86, 0.9, p.y));
+  // sleeves to just past the elbow, then bare forearms and hands
+  const arm = s(0.2, 0.23, ax).mul(s(1.25, 1.3, p.y));
+  const sleeve = mix(main, dark, s(0.36, 0.44, ax).mul(0.5));
+  c = mix(c, mix(sleeve, skin, s(0.5, 0.53, ax)), arm);
+  // neck and head: skin, hair on top and at the back
+  const headY = s(1.47, 1.5, p.y).mul(float(1).sub(arm));
+  c = mix(c, skin, headY);
+  const hairMask = s(1.69, 1.72, p.y.add(p.z.mul(-0.6))).max(s(1.6, 1.64, p.y).mul(s(0.0, -0.05, p.z)));
+  c = mix(c, hair, hairMask.mul(headY));
+  // collar trim
+  c = mix(c, trim, s(1.43, 1.45, p.y).mul(s(1.48, 1.46, p.y)).mul(float(1).sub(arm)));
+  // joints: a touch darker so they read as seams, never as purple balls
+  if (joints) c = c.mul(0.85);
+  // soft painterly variation and a lighter top (hand-painted look)
+  const top = normalWorld.y.mul(0.5).add(0.5);
+  c = c.mul(n.mul(0.08).add(0.94)).mul(top.mul(0.22).add(0.86));
+  m.colorNode = c;
+  // element rim light: the bender glows faintly with their element at the silhouette
+  m.emissiveNode = vec3(glow[0], glow[1], glow[2]).mul(fresnel(3.2).mul(0.12));
+  return m;
 }
 
-/** Puts the animated model into `holder` when loaded; until then the holder shows its placeholder. */
-export async function attachHero(holder: THREE.Group, el: El, placeholder: THREE.Object3D[]): Promise<HeroRig | null> {
-  const def = MODEL[el];
-  let gltf: GLTF, extra: GLTF;
-  try { [gltf, extra] = await Promise.all([load(def.file), load('hero_anims')]); } catch { return null; }
+function solid(hex: number, rough = 0.6, metal = 0): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: rough, metalness: metal });
+  m.colorNode = color(hex).mul(normalWorld.y.mul(0.12).add(0.94));
+  return m;
+}
+
+export interface Hero {
+  root: THREE.Group;
+  anim: HeroAnimator;
+  update(dt: number, d: Drive): void;
+  cast(kind: CastKind, charged?: boolean): void;
+}
+
+/** Builds the dressed, animated hero for an element. */
+export async function createHero(el: El): Promise<Hero | null> {
+  let gltf: GLTF;
+  try { gltf = await loadHero(); } catch (e) { console.error(e); return null; }
+  const L = LOOK[el], info = INFO[el];
   const model = cloneSkinned(gltf.scene) as THREE.Group;
+  const bodyMat = bodyMaterial(L, info.glow, false), jointMat = bodyMaterial(L, info.glow, true);
   model.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; }
+    if (m.isMesh) {
+      m.castShadow = true; m.frustumCulled = false;
+      m.material = (m.material as THREE.Material).name === 'M_Joints' ? jointMat : bodyMat;
+    }
   });
-  // Normalise height to about 1.75 m with feet on the ground.
-  const box = new THREE.Box3().setFromObject(model);
-  const h = box.max.y - box.min.y || 1;
-  const s = 1.75 / h;
-  model.scale.setScalar(s);
-  model.position.y = -box.min.y * s;
-  for (const p of placeholder) p.visible = false;
-  holder.add(model);
+  model.updateMatrixWorld(true);
+  const bone = (n: string) => model.getObjectByName(n) as THREE.Object3D;
+  // Pieces are placed in bind-pose world space (T-pose, facing +z, metres) and then attached to their bone.
+  const put = (mesh: THREE.Object3D, boneName: string) => { mesh.traverse((o) => { o.castShadow = true; }); model.add(mesh); mesh.updateMatrixWorld(true); bone(boneName).attach(mesh); };
+  const accent = solid(L.accent, 0.45, 0.25), dark = solid(L.dark, 0.7), trim = solid(L.trim, 0.4, 0.3);
 
-  const mixer = new THREE.AnimationMixer(model);
-  const clips = [...gltf.animations, ...extra.animations];
-  const get = (...names: string[]) => {
-    for (const n of names) { const c = clips.find((q) => q.name === n); if (c) return mixer.clipAction(c); }
-    return null;
-  };
-  const idle = get(`idle_${def.style}`, 'idle');
-  const run = get(`run_${def.style}`, 'run');
-  const jump = get('fall', 'jump');
-  const cast = get('power_up');
-  const knocked = get('caught', 'busted');
-  const loops = [idle, run, jump].filter(Boolean) as THREE.AnimationAction[];
-  for (const a of loops) { a.play(); a.setEffectiveWeight(0); }
-  idle?.setEffectiveWeight(1);
-  if (cast) { cast.setLoop(THREE.LoopOnce, 1); cast.clampWhenFinished = false; }
-  if (knocked) { knocked.setLoop(THREE.LoopOnce, 1); knocked.clampWhenFinished = true; }
-  let w = { idle: 1, run: 0, jump: 0 };
-  let wasDown = false;
-  let castT = 0;
-  const hand = model.getObjectByName('RightHand') ?? null;
+  // bracers on both forearms, with a trim ring at the wrist
+  for (const sd of [1, -1]) {
+    const g = new THREE.Group();
+    const br = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.066, 0.17, 14, 1), accent);
+    br.rotation.z = Math.PI / 2; g.add(br);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 16), trim);
+    ring.rotation.y = Math.PI / 2; ring.position.x = -sd * 0.085; g.add(ring);
+    g.position.set(-sd * 0.62, 1.441, -0.07);
+    put(g, sd > 0 ? 'DEF-forearmR' : 'DEF-forearmL');
+  }
+  // belt with a buckle and a sash tail on the left hip
+  {
+    const g = new THREE.Group();
+    const belt = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.026, 8, 28), dark);
+    belt.rotation.x = Math.PI / 2; belt.scale.set(1, 0.8, 1); g.add(belt);
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, 0.02), trim);
+    buckle.position.set(0, 0, 0.128); g.add(buckle);
+    const sash = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.012), accent);
+    sash.position.set(0.13, -0.15, 0.06); sash.rotation.set(0.08, 0.5, 0.12); g.add(sash);
+    const sash2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.012), accent);
+    sash2.position.set(0.155, -0.11, 0.0); sash2.rotation.set(-0.05, 1.2, 0.18); g.add(sash2);
+    g.position.set(0, 0.985, -0.004);
+    put(g, 'DEF-hips');
+  }
+  // headband with two tails at the back
+  {
+    const g = new THREE.Group();
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.016, 6, 24), accent);
+    band.rotation.x = Math.PI / 2; band.scale.set(1, 1.15, 1); g.add(band);
+    for (const sd of [1, -1]) {
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.006), accent);
+      tail.position.set(sd * 0.025, -0.07, -0.12); tail.rotation.set(0.35, 0, sd * 0.25); g.add(tail);
+    }
+    g.position.set(0, 1.705, 0.008); g.rotation.x = -0.12;
+    put(g, 'DEF-head');
+  }
+  // element piece: Earth wears a stone shoulder guard, Air a scarf, the others shoulder trims
+  if (el === El.Earth) {
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), solid(0x9b8a74, 0.95));
+    pad.scale.set(1.15, 0.75, 1.05); pad.position.set(0.2, 1.46, -0.065); pad.rotation.z = -0.35;
+    put(pad, 'DEF-upper_armL');
+  } else if (el === El.Air) {
+    const g = new THREE.Group();
+    const sc = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.035, 8, 20), solid(L.accent, 0.8));
+    sc.rotation.x = Math.PI / 2; sc.scale.set(1, 1.2, 1); g.add(sc);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.015), solid(L.accent, 0.8));
+    tail.position.set(0.05, -0.12, -0.13); tail.rotation.set(0.3, 0, 0.15); g.add(tail);
+    g.position.set(0, 1.48, -0.02);
+    put(g, 'DEF-spine003');
+  } else {
+    for (const sd of [1, -1]) {
+      const pad = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2.4), el === El.Lightning ? trim : dark);
+      pad.scale.set(1.1, 0.55, 1); pad.position.set(sd * 0.2, 1.475, -0.065);
+      put(pad, sd > 0 ? 'DEF-upper_armL' : 'DEF-upper_armR');
+    }
+  }
+  // palm orbs: the element, held in each hand; brighter when casting or holding
+  const glowU = uniform(0.35);
+  const orbMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  orbMat.colorNode = vec3(info.glow[0], info.glow[1], info.glow[2]).mul(glowU.mul(0.9).add(0.25));
+  orbMat.opacityNode = pow(abs(dot(normalView, positionView.normalize().negate())), 1.5).mul(glowU.mul(0.6).add(0.4));
+  for (const sd of [1, -1]) {
+    const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 1), orbMat);
+    orb.position.set(-sd * 0.8, 1.43, -0.04);
+    model.add(orb); orb.updateMatrixWorld(true); bone(sd > 0 ? 'DEF-handR' : 'DEF-handL').attach(orb);
+  }
 
+  const anim = new HeroAnimator(model, gltf.animations, el);
+  let glow = 0.35, flash = 0;
   return {
-    hand,
-    update(dt, speed, grounded, down) {
-      if (down !== wasDown) {
-        wasDown = down;
-        if (down && knocked) { knocked.reset().setEffectiveWeight(1).play(); }
-        else knocked?.stop();
-      }
-      const target = down ? { idle: 0, run: 0, jump: 0 } : !grounded ? { idle: 0, run: 0, jump: 1 } : speed > 0.6 ? { idle: 0, run: 1, jump: 0 } : { idle: 1, run: 0, jump: 0 };
-      const k = Math.min(1, dt * 10);
-      w = { idle: w.idle + (target.idle - w.idle) * k, run: w.run + (target.run - w.run) * k, jump: w.jump + (target.jump - w.jump) * k };
-      idle?.setEffectiveWeight(w.idle);
-      run?.setEffectiveWeight(w.run);
-      jump?.setEffectiveWeight(w.jump);
-      if (run) run.timeScale = Math.max(0.6, speed / 6);
-      if (castT > 0) castT -= dt;
-      mixer.update(dt);
+    root: anim.yawG, anim,
+    update(dt, d) {
+      anim.update(dt, d);
+      flash = Math.max(0, flash - dt * 3);
+      const target = Math.min(1, 0.3 + (d.holding ? 0.6 : 0) + flash);
+      glow += (target - glow) * Math.min(1, dt * 12);
+      glowU.value = glow;
     },
-    cast() {
-      if (!cast || castT > 0) return;
-      castT = 0.5;
-      cast.reset().setEffectiveWeight(0.85).fadeOut(0.5).play();
-    },
+    cast(kind, charged) { anim.cast(kind, charged); flash = 0.8; },
   };
 }

@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import type { Net, RemotePeer } from '../net';
-import { LocalPlayer, animateAvatar, castAvatar, isDown, makeAvatar, smoothRemote } from '../player';
+import { LocalPlayer, heroOf, isDown, makeAvatar, smoothRemote } from '../player';
+import { changed, settings } from '../settings';
+import type { CastKind, Drive } from './animator';
+import { nearScale, occluder } from './materials';
 import type { World } from '../world';
 import { Combat, baseStats, type Fx } from './combat';
 import { El, INFO, REACTION_COLOR, REACTION_NAME, Rx } from './elements';
@@ -46,7 +49,12 @@ export class Game {
   run: RunState = { id: 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: 0 };
   private wasHost = false;
   private myId = '';
-  private remotes = new Map<string, { obj: THREE.Group; label: HTMLDivElement; el: number; last: THREE.Vector3; speed: number }>();
+  private remotes = new Map<string, { obj: THREE.Group; label: HTMLDivElement; el: number; last: THREE.Vector3; vel: THREE.Vector3; cast: number; hp: number; air: boolean; slam: boolean }>();
+  /** Mouse buttons held time (s), for held-ability poses. */
+  private holdL = 0;
+  private holdR = 0;
+  private lastCharge = 0;
+  private drive: Drive = { vx: 0, vy: 0, vz: 0, grounded: true, down: false, riding: false, carve: 0, sliding: false, gliding: false, aimYaw: 0, aimPitch: 0, holding: false };
   private pendingHits: number[] = [];
   private snapAcc = 0;
   private runAcc = 0;
@@ -96,11 +104,13 @@ export class Game {
       fx: (f) => this.send.fx(f),
       heal: (x, z, r, a) => { this.healAt(x, z, r, a); this.send.heal([x, z, r, a]); },
       blink: (dx, dz) => this.blink(dx, dz),
-      cast: (k) => this.vm.cast(k),
+      cast: (k) => this.onCast(k),
       zone: (z) => { this.zones.add(z); this.send.zone(z); },
       body: this.player,
     }, scene);
-    this.player.onSlam = (x, y, z, fall) => { this.vm.gesture('slam'); this.combat.slam(x, y, z, fall); };
+    this.player.onSlam = (x, y, z, fall) => { this.vm.gesture('slam'); heroOf(this.player.avatar)?.anim.slam(fall); this.combat.slam(x, y, z, fall); };
+    // V switches third / first person
+    addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !(e.target instanceof HTMLInputElement)) { settings.view = settings.view === 'first' ? 'third' : 'first'; changed(); } });
     this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [1.1, 1.1, 1.2], 0.7); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
     this.zones.onCharge = (x, y, z, r) => { this.vfx.burst(x, y + 0.2, z, r * 1.2, [2.5, 2, 5], 0.5, true); this.vfx.number(x, y + 1.2, z, 'CHARGED', '#c9b6ff', true); };
     scene.add(camera);
@@ -171,14 +181,22 @@ export class Game {
     rx.onMessage((d) => { if (!net.isHost()) d.forEach((e) => { try { this.showReaction(e); } catch (err) { console.error(err); } }); });
     waves.onMessage((d) => { for (let i = 0; i + 4 < d.length; i += 5) this.view.addWave(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4]); });
     hurt.onMessage((d) => this.hurtMe(d[0], d[1], d[2], d[3]));
-    fx.onMessage((d, { peerId }) => {
+    fx.onMessage((d) => {
       this.combat.showRemote(d);
-      const r = this.remotes.get(peerId);
-      if (r && (d.k === 'x' || d.k === 's')) castAvatar(r.obj);
     });
     heal.onMessage((d) => this.healAt(d[0], d[1], d[2], d[3]));
     revive.onMessage(() => this.reviveMe());
     void r.getSelf().then((s) => { this.myId = s.peerId; });
+  }
+
+  /** A kit used an ability: hands in first person, the body in third person, and friends see it too. */
+  private onCast(k: CastKind): void {
+    this.vm.cast(k);
+    const charged = this.combat.el === El.Earth && k === 'basic' && this.lastCharge > 0.35;
+    heroOf(this.player.avatar)?.cast(k, charged);
+    this.player.castSeq = (this.player.castSeq + 1) % 1000;
+    this.player.castKind = ['basic', 'tech', 'move', 'ult'].indexOf(k);
+    this.player.castCharged = charged ? 1 : 0;
   }
 
   private hostId(): string {
@@ -433,6 +451,7 @@ export class Game {
     if (this.player.down || this.run.phase === 'victory') return;
     this.player.hp -= dmg;
     this.hud.hit();
+    heroOf(this.player.avatar)?.anim.hit();
     this.vfx.shake = Math.max(this.vfx.shake, 0.25);
     if (knock) {
       const dx = this.player.pos.x - x, dz = this.player.pos.z - z, d = Math.hypot(dx, dz) || 1;
@@ -493,30 +512,60 @@ export class Game {
     }
     this.player.shake = this.vfx.shake;
 
-    // Aim: ray from the screen centre; the hand is at the right shoulder.
+    // Aim: ray from the screen centre. First person: shots leave the hand of the viewmodel. Third person: the
+    // camera is behind the shoulder, so targets between the camera and the hero are ignored and shots leave
+    // the hero's casting hand toward the point under the crosshair.
+    const third = this.player.third;
+    nearScale.value = third ? 0.5 : 1;
+    // see-through scenery near the camera and in front of my hero (third person only)
+    occluder.on.value = third ? 1 : 0;
+    this.camera.updateMatrixWorld();
+    if (third) {
+      this.v.set(this.player.pos.x, this.player.pos.y + 1.1, this.player.pos.z).project(this.camera);
+      (occluder.center.value as THREE.Vector2).set(this.v.x * 0.5 + 0.5, 0.5 - this.v.y * 0.5);
+      occluder.depth.value = this.player.camDist + 0.2;
+      occluder.aspect.value = innerWidth / Math.max(1, innerHeight);
+      occluder.radius.value = Math.min(0.3, 0.55 / Math.max(1, this.player.camDist));
+    }
+    const hero = heroOf(this.player.avatar);
     this.aimRay.setFromCamera(new THREE.Vector2(0, 0), this.camera);
     const o = this.aimRay.ray.origin, d = this.aimRay.ray.direction;
+    const minK = third ? this.player.camDist + 0.6 : 2;
     let t = 70;
     for (const f of this.view.targets()) {
       const cx = f.x - o.x, cy = f.y + f.h * 0.5 - o.y, cz = f.z - o.z;
       const k = cx * d.x + cy * d.y + cz * d.z;
-      if (k < 2 || k > t) continue;
+      if (k < minK || k > t) continue;
       const px = cx - d.x * k, py = cy - d.y * k, pz = cz - d.z * k;
       if (px * px + pz * pz < (f.r + 0.2) ** 2 && Math.abs(py) < f.h * 0.6) t = k;
     }
-    if (d.y < -0.01) { const g = (this.player.pos.y - o.y) / d.y; if (g > 2 && g < t) t = g; }
+    if (d.y < -0.01) { const g = (this.player.pos.y - o.y) / d.y; if (g > minK && g < t) t = g; }
     const p = this.player.pos;
     this.camera.updateMatrixWorld();
-    const m = this.vm.muzzle();
+    const m = third && hero ? hero.anim.muzzle(this.v, d) : this.vm.muzzle();
     const aim = { hx: m.x, hy: m.y, hz: m.z, ax: o.x + d.x * t, ay: o.y + d.y * t, az: o.z + d.z * t, px: p.x, py: p.y, pz: p.z };
     const canAct = locked && !this.player.down && this.run.phase !== 'victory';
     this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), canAct && (isDown('ShiftLeft') || isDown('ShiftRight')), canAct && isDown('Space'), aim);
+    this.lastCharge = this.combat.charge;
     this.zones.update(dt);
     this.vm.setCharge(this.combat.el === El.Earth || this.combat.el === El.Water ? this.combat.charge : 0);
     this.vm.setSurf(this.player.riding, this.player.carve);
-    this.vm.setVisible(!this.player.down);
+    this.vm.setVisible(!this.player.down && !third);
     this.vm.update(dt, Math.hypot(this.player.vel.x, this.player.vel.z), this.player.grounded);
     if (this.pendingHits.length) { this.send.hits(this.pendingHits); this.pendingHits = []; }
+
+    // My hero's body (seen in third person, and by friends through the network state).
+    this.holdL = canAct && this.mouse.left ? this.holdL + dt : 0;
+    this.holdR = canAct && this.mouse.right ? this.holdR + dt : 0;
+    const el = this.combat.el;
+    const holding = (this.holdL > 0.22 && el !== El.Water) || (this.holdR > 0.12 && (el === El.Water || el === El.Fire));
+    this.player.holding = holding;
+    if (hero && third) {
+      const pl = this.player, dv = this.drive;
+      dv.vx = pl.vel.x; dv.vy = pl.vel.y; dv.vz = pl.vel.z; dv.grounded = pl.grounded; dv.down = pl.down; dv.riding = pl.riding; dv.carve = pl.carve;
+      dv.sliding = pl.sliding > 0; dv.gliding = pl.gliding; dv.aimYaw = pl.camYaw; dv.aimPitch = pl.camPitch; dv.holding = holding;
+      hero.update(dt, dv);
+    }
 
     // Remote heroes, revive by holding E.
     let reviving: string | null = null;
@@ -528,18 +577,39 @@ export class Game {
         const label = document.createElement('div');
         label.className = 'label';
         document.getElementById('ui')!.append(label);
-        r = { obj: makeAvatar(el as El), label, el, last: new THREE.Vector3(), speed: 0 };
+        r = { obj: makeAvatar(el as El), label, el, last: new THREE.Vector3(), vel: new THREE.Vector3(), cast: -1, hp: 100, air: false, slam: false };
+        if (peer.state) { r.obj.position.set(...peer.state.p); r.last.copy(r.obj.position); }
         this.scene.add(r.obj);
         this.remotes.set(id, r);
       }
       if (peer.state) {
-        smoothRemote(r.obj, peer.state, dt);
-        const sp = dt > 0 ? Math.hypot(r.obj.position.x - r.last.x, r.obj.position.z - r.last.z) / dt : 0;
-        r.speed += (sp - r.speed) * Math.min(1, dt * 8);
+        const st = peer.state;
+        smoothRemote(r.obj, st, dt);
+        // velocity from smoothed positions (feeds stride-matched locomotion)
+        if (dt > 0) {
+          const k = Math.min(1, dt * 10);
+          r.vel.x += ((r.obj.position.x - r.last.x) / dt - r.vel.x) * k;
+          r.vel.y += ((r.obj.position.y - r.last.y) / dt - r.vel.y) * k;
+          r.vel.z += ((r.obj.position.z - r.last.z) / dt - r.vel.z) * k;
+        }
         r.last.copy(r.obj.position);
-        animateAvatar(r.obj, dt, r.speed, peer.state.anim !== 1, peer.state.anim === 2);
-        if (peer.state.anim === 3) this.vfx.column(id, r.obj.position.x, r.obj.position.y, r.obj.position.z);
-        if (peer.state.anim === 2 && !this.player.down && r.obj.position.distanceTo(p) < 2.6) reviving = id;
+        const h = heroOf(r.obj);
+        if (h) {
+          const mb = st.m ?? 0, air = st.anim === 1;
+          if (st.c && st.c[0] !== r.cast) {
+            if (r.cast >= 0) h.cast((['basic', 'tech', 'move', 'ult'] as CastKind[])[st.c[1]] ?? 'basic', st.c[2] === 1);
+            r.cast = st.c[0];
+          }
+          if (st.hp < r.hp - 0.5 && st.anim !== 2) h.anim.hit();
+          r.hp = st.hp;
+          if (r.air && !air && r.slam) h.anim.slam(20);
+          r.slam = air ? (mb & 4) !== 0 : false;
+          r.air = air;
+          h.update(dt, { vx: r.vel.x, vy: r.vel.y, vz: r.vel.z, grounded: st.anim === 0, down: st.anim === 2, riding: st.anim === 3, carve: 0,
+            sliding: (mb & 1) !== 0, gliding: (mb & 2) !== 0, aimYaw: st.yaw, aimPitch: st.pi ?? 0, holding: (mb & 8) !== 0 });
+        }
+        if (st.anim === 3) this.vfx.column(id, r.obj.position.x, r.obj.position.y, r.obj.position.z);
+        if (st.anim === 2 && !this.player.down && r.obj.position.distanceTo(p) < 2.6) reviving = id;
       }
       const down = peer.state?.anim === 2;
       r.label.innerHTML = `${escapeHtml(peer.hello?.name ?? '')}${down ? ' <span class="down">DOWN</span>' : ''}<div class="mini"><i style="width:${Math.max(0, Math.min(100, peer.state?.hp ?? 100))}%"></i></div>`;

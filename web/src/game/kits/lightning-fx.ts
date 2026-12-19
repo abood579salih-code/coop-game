@@ -1,3 +1,4 @@
+import { nearAt } from '../materials';
 import * as THREE from 'three/webgpu';
 import {
   abs, atan, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, float, min, mix, mx_fractal_noise_float, mx_noise_float,
@@ -443,7 +444,7 @@ function ringMaterial(): THREE.Material {
   const inner = smoothstep(0.92, 0.2, r).mul(0.1);
   const fade = pow(float(1).sub(age), float(1.6));
   const col = mix(vec3(0.7, 0.35, 2.4), vec3(2.6, 2.5, 3.5), edge.mul(edge)).mul(edge.mul(1.2)).add(vec3(0.6, 0.45, 2.2).mul(veins.mul(0.9).add(inner)));
-  m.colorNode = col.mul(fade).mul(inten).mul(smoothstep(0.4, 2.0, positionView.z.negate()));
+  m.colorNode = col.mul(fade).mul(inten).mul(nearAt(0.4, 2.0));
   m.opacityNode = float(1);
   return m;
 }
@@ -680,7 +681,7 @@ export class RodArt {
     const veins = smoothstep(0.05, 0.0, abs(mx_noise_float(vec3(q.x.mul(3.5), q.y.mul(3.5), time.mul(3))))).mul(smoothstep(0.88, 0.2, r));
     const flick = smoothstep(0.35, 0.75, crawl);
     disc.colorNode = vec3(0.75, 0.4, 2.6).mul(rim.mul(flick.mul(0.8).add(0.5)).add(dash.mul(0.5)).add(veins.mul(flick).mul(0.6))).add(vec3(0.25, 0.12, 0.8).mul(smoothstep(0.9, 0.0, r).mul(0.12)));
-    disc.opacityNode = smoothstep(0.4, 1.8, positionView.z.negate());
+    disc.opacityNode = nearAt(0.4, 1.8);
     this.discMat = disc;
   }
 
@@ -768,7 +769,7 @@ export function makeCloud(scene: THREE.Scene): Cloud {
   const edge = smoothstep(0.018, 0.0, abs(rr.add(rn.sub(0.5).mul(0.025)).sub(0.96)));
   const sweep = smoothstep(0.05, 0.0, abs(mx_noise_float(vec3(rq.x.mul(2.5), rq.y.mul(2.5), time.mul(1.6))))).mul(smoothstep(0.96, 0.3, rr)).mul(0.35);
   rm.colorNode = vec3(0.8, 0.42, 2.7).mul(edge.mul(rn.mul(0.6).add(0.6)).add(sweep)).mul(float(flash).mul(0.6).add(0.8)).mul(float(alpha));
-  rm.opacityNode = smoothstep(0.4, 1.8, positionView.z.negate());
+  rm.opacityNode = nearAt(0.4, 1.8);
   const ring = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), rm);
   ring.visible = false; ring.renderOrder = 2; ring.frustumCulled = false;
   scene.add(mesh, ring);
@@ -783,7 +784,7 @@ export function makeField(scene: THREE.Scene): { mesh: THREE.Mesh; pos: THREE.Bu
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const n = mx_noise_float(vec3(positionWorld.x.mul(1.6), positionWorld.z.mul(1.6), time.mul(6))).mul(0.5).add(0.5);
   const veins = smoothstep(0.035, 0.0, abs(n.sub(0.5)));
-  m.colorNode = mix(vec3(0.5, 0.25, 1.8), vec3(2.4, 2.3, 3.8), veins).mul(veins.mul(0.8).add(0.06)).mul(smoothstep(0.4, 1.8, positionView.z.negate()));
+  m.colorNode = mix(vec3(0.5, 0.25, 1.8), vec3(2.4, 2.3, 3.8), veins).mul(veins.mul(0.8).add(0.06)).mul(nearAt(0.4, 1.8));
   m.opacityNode = float(1);
   const mesh = new THREE.Mesh(g, m);
   mesh.visible = false; mesh.frustumCulled = false; mesh.renderOrder = 2;

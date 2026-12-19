@@ -3,6 +3,7 @@
  * Opened from the start screen (gear) or the pause menu (Esc in game).
  */
 export type Quality = 'auto' | 'high' | 'low';
+export type View = 'third' | 'first';
 
 export interface Settings {
   sens: number; // mouse sensitivity multiplier
@@ -14,15 +15,17 @@ export interface Settings {
   bloom: boolean;
   shadows: boolean;
   numbers: boolean; // floating damage numbers
+  view: View; // third person (over the shoulder) or first person
+  camDist: number; // third-person camera distance (m)
 }
 
-const DEFAULTS: Settings = { sens: 1, invertY: false, fov: 76, speedFov: true, shake: 1, quality: 'auto', bloom: true, shadows: true, numbers: true };
+const DEFAULTS: Settings = { sens: 1, invertY: false, fov: 76, speedFov: true, shake: 1, quality: 'auto', bloom: true, shadows: true, numbers: true, view: 'third', camDist: 3.6 };
 
 export const settings: Settings = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem('settings') ?? '{}') as Partial<Settings>) };
 
 const listeners: (() => void)[] = [];
 export function onSettings(fn: () => void): void { listeners.push(fn); fn(); }
-function changed(): void {
+export function changed(): void {
   localStorage.setItem('settings', JSON.stringify(settings));
   for (const fn of listeners) fn();
 }
@@ -38,6 +41,7 @@ export const CONTROLS: [string, string][] = [
   ['Q', 'Ultimate'],
   ['E (hold)', 'Revive a downed friend'],
   ['1 / 2 / 3', 'Pick an upgrade'],
+  ['V', 'Switch third / first person'],
   ['Esc', 'Pause menu and settings'],
   ['F3', 'Performance overlay and report'],
 ];
@@ -55,7 +59,7 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
     r.append(input);
     box.append(r);
   };
-  const slider = (key: 'sens' | 'fov' | 'shake', min: number, max: number, step: number, fmt: (v: number) => string): HTMLElement => {
+  const slider = (key: 'sens' | 'fov' | 'shake' | 'camDist', min: number, max: number, step: number, fmt: (v: number) => string): HTMLElement => {
     const wrap = document.createElement('div');
     wrap.className = 'set-slider';
     const s = document.createElement('input');
@@ -82,8 +86,20 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
     return sel;
   };
 
+  const viewChoice = (): HTMLElement => {
+    const sel = document.createElement('select');
+    for (const [v, t] of [['third', 'Third person'], ['first', 'First person']]) {
+      const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o);
+    }
+    sel.value = settings.view;
+    sel.addEventListener('change', () => { settings.view = sel.value as View; changed(); });
+    return sel;
+  };
+
   const head = (t: string) => { const h = document.createElement('h3'); h.textContent = t; box.append(h); };
   head('Mouse and camera');
+  row('View', viewChoice(), 'Over the shoulder or through your eyes');
+  row('Camera distance', slider('camDist', 2.2, 6, 0.1, (v) => v.toFixed(1) + ' m'), 'Third person');
   row('Mouse sensitivity', slider('sens', 0.05, 3, 0.05, (v) => v.toFixed(2) + 'x'));
   row('Invert look up/down', toggle('invertY'));
   row('Field of view', slider('fov', 60, 100, 1, (v) => v + '°'));

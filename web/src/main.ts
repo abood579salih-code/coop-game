@@ -112,8 +112,8 @@ async function main(): Promise<void> {
   start.innerHTML = `<div class="card panel"><h1>${GAME_TITLE}</h1><p class="muted">Co-op for 1 to 4 players &middot; build ${BUILD}</p>
     <p><input id="name" maxlength="16" placeholder="Your name" /></p>
     <div class="elements"></div>
-    <p class="muted">WASD move &middot; Space jump / double jump (Air: hold to glide) &middot; Shift element move (rocket, geyser, pillar, blink, gust) &middot; C slide, or slam from the air &middot; Left click attack (Earth: hold to charge) &middot; Right click technique &middot; Q ultimate &middot; E revive &middot; F3 performance</p>
-    <p class="muted">Made by H1Bomba</p></div>`;
+    <p class="muted">WASD move &middot; Space jump / double jump (Air: hold to glide) &middot; Shift element move (rocket, geyser, pillar, blink, gust) &middot; C slide, or slam from the air &middot; Left click attack (Earth: hold to charge) &middot; Right click technique &middot; Q ultimate &middot; E revive &middot; V third / first person &middot; F3 performance</p>
+    <p class="muted">Made by H1Bomba &middot; hero animations: Universal Animation Library by Quaternius (CC0)</p></div>`;
   const nameInput = start.querySelector('#name') as HTMLInputElement;
   nameInput.value = me.name;
   const elBox = start.querySelector('.elements') as HTMLDivElement;
