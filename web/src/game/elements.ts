@@ -57,7 +57,7 @@ export const INFO: Record<El, ElementInfo> = {
     basic: { name: 'Cutter', rate: 5, dmg: 12, speed: 44, radius: 0.3, splash: 0, pierce: true, hitscan: false },
     tech: { name: 'Cyclone', cd: 9, dmg: 8, radius: 2.2, desc: 'A tornado that drags enemies in and lifts them.' },
     ult: { name: 'Eye of the Storm', dmg: 120, radius: 13 },
-    move: { name: 'Gust Leap', charges: 3, cd: 3, desc: 'Burst of wind where you look. Hold Space in the air to hover' },
+    move: { name: 'Gust Leap', charges: 3, cd: 3, desc: 'A spiral updraft lifts you, then you ride a wind stream where you look (hold Shift to ride longer). Hold Space in the air to hover' },
   },
 };
 

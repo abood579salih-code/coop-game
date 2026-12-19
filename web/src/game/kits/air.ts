@@ -10,7 +10,8 @@ import type { Kit } from './kit';
  *  LMB hold  Gale: a 10 m push stream that herds enemies away; 3 s meter that refills when not used.
  *  RMB       Cyclone: a 5 s tornado ahead that drifts forward, pulls enemies in and picks up fire/water/shock it crosses.
  *            (evo1 Steered Cyclone: it follows your crosshair.)
- *  Shift     Gust Leap: 3 charges, a burst along your look (works in the air).
+ *  Shift     Gust Leap: 3 charges. A spiral updraft whips up around you and lifts you, then you ride a wind
+ *            stream along your look (hold Shift to ride it longer, look down to dive, up to climb). Works in the air.
  *  Space     Hold in the air to hover on a 2.5 s fuel meter (refills on the ground). One extra air jump per airtime.
  *            (evo3 Second Wind: kills refill hover fuel.)
  *  C         Downburst: a quick slam pulls enemies to you; a long fall (> 18 m/s) blows them outward.
@@ -22,6 +23,8 @@ const GALE_MAX = 3;
 const HOVER_MAX = 2.5;
 const CUT_RANGE = 26;
 const CUT_SPEED = 44;
+/** Gust Leap: updraft time, wind-stream speed, and how long you ride it (tap / holding Shift). */
+const LIFT_T = 0.24, RIDE_SPEED = 16, RIDE_MIN = 0.7, RIDE_MAX = 1.6;
 
 const AIR_GLOW = INFO[El.Air].glow;
 // streak tints: wind, fire, water, shock
@@ -305,15 +308,40 @@ export function airKit(c: Combat, remote: boolean): Kit {
   // ------------------------------------------------------------------ Gust Leap trails, hover, peers
   const trails: Trail[] = [];
   for (let i = 0; i < 6; i++) trails.push({ t: 9, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
-  const leapFx = (x: number, y: number, z: number, dx: number, dy: number, dz: number, local: boolean) => {
-    ringBurst(x, y + 0.9, z, dx, dy, dz, 22, 11, 1.5);
-    c.vfx.burst(x, y + 0.9, z, 2.6, AIR_GLOW, 0.3, true);
-    const gy = c.groundY(x, z);
-    if (gy > -50 && y - gy < 2.5) {
-      dustRing(x, gy, z, 0.6, 10, 5);
-      for (let i = 0; i < 6; i++) leaf(x + (rnd() - 0.5) * 2, gy + 0.2, z + (rnd() - 0.5) * 2, (rnd() - 0.5) * 6, 4 + rnd() * 4, (rnd() - 0.5) * 6, 1.2);
+  /** The updraft: a funnel of streaks spiralling up around you, dust and leaves sucked in and thrown up. */
+  const updraftCtr: Center = { x: 0, y: 0, z: 0 };
+  const updraftFx = (x: number, y: number, z: number, local: boolean) => {
+    const ctr = local ? leapCtr : updraftCtr;
+    ctr.x = x; ctr.y = y; ctr.z = z;
+    // wide enough to be seen from inside (the near fade hides anything hugging the camera)
+    for (let i = 0; i < 26; i++) {
+      const p = S.add(0, 0, 0, 0, 0, 0, 0.4 + rnd() * 0.2, 0.06 + rnd() * 0.03, 0.9 + rnd() * 0.6);
+      Swarm.orbit(p, ctr, (i / 26) * Math.PI * 2 * 2, 2.8 + rnd() * 0.6, 6 + rnd() * 2, -1.8, -0.3 + (i / 26) * 1.4, 6 + rnd() * 3);
     }
-    if (!local) { const tr = trails.find((q) => q.t > 0.4) ?? trails[0]; tr.t = 0; tr.x = x; tr.y = y + 1; tr.z = z; tr.vx = dx * 18; tr.vy = dy * 14 + 4; tr.vz = dz * 18; }
+    for (let i = 0; i < 10; i++) { const p = L.add(0, 0, 0, 0, 0, 0, 1 + rnd() * 0.5, 0.13 + rnd() * 0.06, 1); p.spin = 12; Swarm.orbit(p, ctr, rnd() * 6.28, 2.4 + rnd(), 6 + rnd() * 2, -1, 0.1, 5 + rnd() * 3); }
+    const gy = c.groundY(x, z);
+    if (gy > -50 && y - gy < 2.5) { dustRing(x, gy, z, 2.2, 14, -3); for (let i = 0; i < 6; i++) sand(x + (rnd() - 0.5) * 3, gy + 0.2, z + (rnd() - 0.5) * 3, (rnd() - 0.5) * 3, 6 + rnd() * 5, (rnd() - 0.5) * 3, 1.1); }
+    ringBurst(x, y + 0.2, z, 0, 1, 0, 18, 8, 1.3);
+    c.vfx.burst(x, y + 0.1, z, 2.8, AIR_GLOW, 0.3, true);
+  };
+  /**
+   * Riding the stream: a current of streaks flowing ahead of you and below your eye line (what you ride on),
+   * two long rails at your sides, and a wake behind you. During the lift the spiral keeps whirling round you.
+   */
+  const rideFx = (x: number, y: number, z: number, ux: number, ly: number, uz: number, vx: number, vy: number, vz: number, dt: number, lifting: boolean) => {
+    const sp = Math.hypot(vx, vy, vz) || 1, dx = vx / sp, dy = vy / sp, dz = vz / sp;
+    if (lifting) {
+      if (rnd() < dt * 45) Swarm.orbit(S.add(0, 0, 0, 0, 0, 0, 0.35, 0.06, 1.1), leapCtr, rnd() * 6.28, 2.6 + rnd() * 0.5, 7, -1.5, -0.4 + rnd() * 0.8, 6);
+      return;
+    }
+    const n = Math.round(dt * 70 + rnd());
+    for (let i = 0; i < n; i++) {
+      const d = 3 + rnd() * 7, sd = (rnd() - 0.5) * 2.6, h = 0.2 + rnd() * 0.9;
+      streak(x + ux * d - uz * sd, y + h + ly * d * 0.6, z + uz * d + ux * sd, dx * (sp + 9), dy * (sp + 9), dz * (sp + 9), 0.32 + rnd() * 0.12, 0.07 + rnd() * 0.04, 2.4 + rnd() * 1.6, 0.5);
+    }
+    if (rnd() < dt * 26) for (const side of [-1, 1]) streak(x + ux * 2.5 - uz * side * 1.9, y + 1.2 + (rnd() - 0.5) * 0.6, z + uz * 2.5 + ux * side * 1.9, dx * (sp + 5), dy * (sp + 5), dz * (sp + 5), 0.4, 0.06, 4, 0.3);
+    trailFx(x, y + 0.9, z, vx, vy, vz);
+    if (rnd() < dt * 6) leaf(x + ux * 4 + (rnd() - 0.5) * 3, y + 0.4, z + uz * 4 + (rnd() - 0.5) * 3, dx * (sp + 4), dy * sp + 1, dz * (sp + 4), 0.8);
   };
   const trailFx = (x: number, y: number, z: number, vx: number, vy: number, vz: number) => {
     for (let i = 0; i < 2; i++) {
@@ -401,7 +429,8 @@ export function airKit(c: Combat, remote: boolean): Kit {
   // ------------------------------------------------------------------ local state
   let holdT = 0, galing = false, galeFuel = GALE_MAX, galeIdle = 0, galeTick = 0, galeSend = 0;
   let hoverFuel = HOVER_MAX, hovering = false, hoverSend = 0, jumpPrev = false, wasGrounded = true, airPresses = 0, extraUsed = false;
-  let leapT = 9, leapVx = 0, leapVy = 0, leapVz = 0;
+  let leapT = 9, riding = 0, rideSend = 0;
+  const leapCtr: Center = { x: 0, y: 0, z: 0 };
   let eye: { x: number; y: number; z: number; t: number; tick: number } | null = null;
   const hoverCtr: Center = { x: 0, y: 0, z: 0 };
   const myCone = fx.cones[0];
@@ -480,18 +509,40 @@ export function airKit(c: Combat, remote: boolean): Kit {
     }
     b.canGlide = hoverFuel > 0;
 
-    // ---- Shift: Gust Leap
+    // ---- Shift: Gust Leap. Phase 1: a spiral updraft lifts you. Phase 2: you ride a wind stream along your look.
     if (inp.moveDown && c.useCharge()) {
       const look = b.look(v), p = b.pos;
-      const sp = 17;
-      b.impulse(look.x * sp, Math.max(look.y * 15 + 4.5, b.grounded ? 6 : 3), look.z * sp, true);
-      c.area(p.x, p.z, 3.5, 8, 10, p.y);
-      leapFx(p.x, p.y, p.z, look.x, look.y, look.z, true);
+      const hl = Math.hypot(look.x, look.z) || 1;
+      // the updraft takes most of your speed and turns it upward, nudging you the way you look
+      const keep = 0.35;
+      b.impulse(b.vel.x * keep + (look.x / hl) * 4, Math.max(b.vel.y, 0) * 0.3 + 12.5, b.vel.z * keep + (look.z / hl) * 4, true);
+      c.area(p.x, p.z, 3.5, 8, 10, p.y, 3);
+      updraftFx(p.x, p.y, p.z, true);
       c.send('leap', [p.x, p.y, p.z, look.x, look.y, look.z]);
       c.vfx.shake = Math.max(c.vfx.shake, 0.12);
-      leapT = 0; leapVx = look.x * sp; leapVy = look.y * sp; leapVz = look.z * sp;
+      leapT = 0; riding = 1;
     }
-    if (leapT < 0.4) { leapT += dt; trailFx(b.pos.x, b.pos.y + 0.9, b.pos.z, leapVx, leapVy, leapVz); }
+    if (riding) {
+      leapT += dt;
+      leapCtr.x = b.pos.x; leapCtr.y = b.pos.y; leapCtr.z = b.pos.z;
+      const look = b.look(v), hl = Math.hypot(look.x, look.z) || 1, ux = look.x / hl, uz = look.z / hl;
+      if (riding === 1 && leapT > LIFT_T) riding = 2;
+      if (riding === 2) {
+        // carried by the stream: speed builds along your look, a gentle glide you can dive or climb
+        const sp = RIDE_SPEED * c.stats.speed, k = Math.min(1, dt * 3.5);
+        b.vel.x += (ux * sp - b.vel.x) * k; b.vel.z += (uz * sp - b.vel.z) * k;
+        const ty = Math.max(-7, Math.min(4.5, look.y * 9 + 0.6));
+        b.vel.y += 24 * dt * 0.85; // the stream holds you up (most of your weight)
+        b.vel.y += (ty - b.vel.y) * Math.min(1, dt * 3);
+        if ((rideSend -= dt) <= 0) { rideSend = 0.1; c.send('ride', [nid, b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.y, b.vel.z]); }
+      }
+      rideFx(b.pos.x, b.pos.y, b.pos.z, ux, look.y, uz, b.vel.x, b.vel.y, b.vel.z, dt, riding === 1);
+      const maxT = inp.move ? RIDE_MAX : RIDE_MIN;
+      if (leapT > maxT || (b.grounded && leapT > 0.3)) {
+        riding = 0;
+        ringBurst(b.pos.x, b.pos.y + 0.9, b.pos.z, ux, 0, uz, 10, 6, 1);
+      }
+    }
   };
 
   const tickSecondWind = () => {
@@ -598,7 +649,8 @@ export function airKit(c: Combat, remote: boolean): Kit {
       else if (t === 'gale') { const p = peer(d[0]); p.gSeen = 0; p.hx = d[1]; p.hy = d[2]; p.hz = d[3]; p.dx = d[4]; p.dy = d[5]; p.dz = d[6]; }
       else if (t === 'hov') { const p = peer(d[0]); p.seen = 0; p.ctr.x = d[1]; p.ctr.y = d[2]; p.ctr.z = d[3]; }
       else if (t === 'cyc') startCyc(false, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], false);
-      else if (t === 'leap') leapFx(d[0], d[1], d[2], d[3], d[4], d[5], false);
+      else if (t === 'leap') updraftFx(d[0], d[1], d[2], false);
+      else if (t === 'ride') { const tr = trails.find((q) => q.t > 0.4) ?? trails[0]; tr.t = 0.25; tr.x = d[1]; tr.y = d[2] + 0.9; tr.z = d[3]; tr.vx = d[4]; tr.vy = d[5] + 2; tr.vz = d[6]; }
       else if (t === 'jmp') jumpFx(d[0], d[1], d[2]);
       else if (t === 'down') downFx(d[0], d[1], d[2], d[3], d[4] > 0);
       else if (t === 'eye') startStorm(d[0], d[1], d[2], d[3]);
