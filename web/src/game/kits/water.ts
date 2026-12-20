@@ -57,6 +57,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
   let ultT = 0, ultTick = 0;
   const rideHit = new Map<number, number>();
   const fx = new WaterFx(c.scene, (x, z) => c.groundY(x, z));
+  { const spl = fx.splash.bind(fx); fx.splash = (x, y, z, r, big = false) => { spl(x, y, z, r, big); c.vfx.juice.hit(El.Water, x, y, z, r * (big ? 1 : 0.75)); }; } // juice.ts
   // who I am on the wire, so teammates' copies can tell two water players apart
   const sid = 1 + Math.floor(Math.random() * 998);
   let whipSide = 1, surfSendT = 0;

@@ -266,6 +266,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   };
   /** The foot lands: the ground cracks in a star, slabs heave up around the hole and the rock bursts out. */
   const eruptFx = (b: Boulder) => {
+    c.vfx.juice.hit(El.Earth, b.x, b.y, b.z, 1.2); // juice.ts: flash, debris, decal, linger, shake
     const { x, z, gy: y } = b;
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2 + Math.random() * 0.4, ca = Math.cos(a), sa = Math.sin(a);
@@ -288,6 +289,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   };
   const removeBoulder = (b: Boulder) => { b.live = false; b.mesh.visible = false; };
   const shatter = (b: Boulder, live: boolean) => {
+    c.vfx.juice.hit(El.Earth, b.x, b.y, b.z, b.prime === 'magma' ? 2.6 : 1.8); // juice.ts: flash, debris, decal, linger, shake
     const big = b.prime === 'magma' ? 2 : 1;
     const gy = c.groundY(b.x, b.z), low = gy > -50 && b.y - gy < 2.5;
     // the rock bursts into big chunks thrown on along its flight, plus a dust cloud
@@ -333,6 +335,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   }
   /** Skystone: the rock crashes down from high up and a ring of spikes bursts out around the crater. */
   const skyImpact = (x: number, y: number, z: number, live: boolean) => {
+    c.vfx.juice.hit(El.Earth, x, y, z, 5); // juice.ts: flash, debris, decal, linger, shake
     for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + Math.random() * 0.3, ca = Math.cos(a), sa = Math.sin(a); slab(x + ca * 2.6, y, z + sa * 2.6, 1.2 + Math.random() * 0.8, 0.6, sa * 0.6, -ca * 0.6, 1.3, false); }
     c.vfx.burst(x, y + 0.1, z, 5, [2.4, 1.6, 0.8], 0.4, true);
     if (live) { c.area(x, z, 4.5, 28, 6, y, 9); c.send('sky', [x, y, z]); }
@@ -391,6 +394,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   // ---- Combos
   /** Shrapnel Burst: the rock explodes against the pillar into a fan of shards thrown on along its flight. */
   const shardFx = (x: number, y: number, z: number, dx: number, dz: number, live: boolean) => {
+    c.vfx.juice.hit(El.Earth, x, y, z, 2); // juice.ts: flash, debris, decal, linger, shake
     const base = Math.atan2(dx, dz);
     for (let i = 0; i < 11; i++) {
       const a = base + (i / 10 - 0.5) * 2.2, sp = 26 + Math.random() * 6;
@@ -465,6 +469,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   /** Tectonic Quake: rings of rock slabs heave up around the landing, one after another, leaning outward. */
   const quakes: QuakeRing[] = [];
   const quakeRing = (x: number, y: number, z: number, r: number, s: number) => {
+    c.vfx.juice.hit(El.Earth, x, y, z, r * s * 0.8); // juice.ts: flash, debris, decal, linger, shake
     const n = Math.round(r * 3.2);
     // roughly where my camera is (over the shoulder, behind me): no dust there, or the ring fogs my own view
     const look = c.body.look(v), hl = Math.hypot(look.x, look.z) || 1;
@@ -606,6 +611,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
 
   // ---- the ground punch at the start of a fissure: a crack crown just ahead, chips arcing away from you
   const punchFx = (x: number, y: number, z: number, dx: number, dz: number, ch: number) => {
+    c.vfx.juice.hit(El.Earth, x + dx * 1.5, y, z + dz * 1.5, 1.3); // juice.ts: flash, debris, decal, linger, shake
     const cx = x + dx * (FIS_START - 0.2), cz = z + dz * (FIS_START - 0.2), gy = c.groundY(cx, cz);
     if (gy < -50) return;
     for (const sg of [-1, 1]) {
@@ -623,6 +629,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   // ---- Pillar Launch: a column of rock punches up under your feet and throws you high; it stays as a perch
   // and cover. Craggy shards break out around its base and cling to its sides; enemies around it are thrown up.
   const stepFx = (x: number, base: number, z: number, life: number, local: boolean) => {
+    c.vfx.juice.hit(El.Earth, x, base, z, 2.4); // juice.ts: flash, debris, decal, linger, shake
     // shards leaning on the column (they last as long as it does, so it reads as raw rock, not a tube)
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + Math.random() * 0.5, ca = Math.cos(a), sa = Math.sin(a);
@@ -646,6 +653,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     }
   };
   const landFx = (x: number, y: number, z: number) => {
+    c.vfx.juice.hit(El.Earth, x, y, z, 1.6); // juice.ts: flash, debris, decal, linger, shake
     c.vfx.burst(x, y + 0.08, z, 2.4, [2.2, 1.6, 0.9], 0.25, true);
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; c.vfx.dust.add(x + Math.cos(a) * 0.9, y + 0.12, z + Math.sin(a) * 0.9, Math.cos(a) * 4, 0.3, Math.sin(a) * 4, 0.5, 0.35 + Math.random() * 0.2, -0.2, 2.6, 1.5); }
     for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2; c.vfx.rocks.add(x + Math.cos(a) * 1.5, y + 0.2, z + Math.sin(a) * 1.5, Math.cos(a) * 3, 2 + Math.random() * 2, Math.sin(a) * 3, 0.7, 0.06 + Math.random() * 0.06, 22); }

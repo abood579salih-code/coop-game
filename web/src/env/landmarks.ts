@@ -3,7 +3,7 @@ import { seeThrough } from '../game/materials';
 import { abs, attribute, clamp, color, dot, float, fract, mix, mx_fractal_noise_float, mx_noise_float, normalView, normalWorld, positionLocal, positionView, positionWorld, pow, sin, smoothstep, time, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOSS_SPIRE, ISLANDS, noise2, regionAt } from '../game/level';
-import { FALLS, allOpen, beachSide, heightAt, smoothstep01 } from './shared';
+import { FALLS, allOpen, beachSide, heightAt, propsFromInstances, smoothstep01 } from './shared';
 import { fallsWater, poolWater } from './water';
 
 /**
@@ -152,6 +152,7 @@ export function buildLandmarks(scene: THREE.Scene, rnd: () => number, tree: { ca
     M.compose(P.set(x, heightAt(x, z) - 0.3, z), Q.setFromEuler(E.set((rnd() - 0.5) * 0.3, rnd() * 6, (rnd() - 0.5) * 0.3)), S.set(s, s, s));
     fields.push(M.clone());
   }
+  propsFromInstances(cluster, fields, 0.6);
   const fieldMesh = new THREE.InstancedMesh(cluster, fieldMat, fields.length);
   fields.forEach((m, i) => fieldMesh.setMatrixAt(i, m));
   fieldMesh.castShadow = true;

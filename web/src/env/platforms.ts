@@ -3,7 +3,7 @@ import { color, mix, mx_fractal_noise_float, mx_noise_float, normalWorld, positi
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seeThrough } from '../game/materials';
 import { ISLANDS, LEVEL, PLATFORMS } from '../game/level';
-import { grassColor, rockGeometry, strataColor } from './shared';
+import { grassColor, propFromGeometry, rockGeometry, strataColor } from './shared';
 
 /**
  * Raised ground (PLATFORMS in game/level.ts): rock shelves, ruin rooftops, ice floes.
@@ -41,14 +41,16 @@ export function buildPlatforms(scene: THREE.Scene): void {
       // stacked courses of cut stone, a little narrower toward the top, the top course flush with the roof
       const rows = Math.max(1, Math.round(H / 1.1));
       for (let i = 0; i < rows; i++) {
-        const hh = H / rows, grow = i * 0.12; // lower courses step out a little
+        const hh = H / rows, grow = Math.min(0.3, i * 0.06); // lower courses step out a little (within the collider's reach)
         groups.ruin.push(bake(block(w + 0.1 + grow, hh * 1.02, d + 0.1 + grow, 0.03), p.x, top - i * hh, p.z, p.yaw ?? 0));
       }
     } else groups[key].push(bake(block(w + 0.15, H, d + 0.15, p.kind === 'ice' ? 0.04 : 0.14), p.x, top, p.z, p.yaw ?? 0));
     // a few loose stones at the foot so it sits in the ground
     if (p.kind !== 'ice') for (let k = 0; k < 3; k++) {
       const a = rnd() * Math.PI * 2, rr = Math.max(w, d) / 2 + 0.3;
-      groups[key === 'sheer' ? 'sheer' : key].push(bake(block(0.5 + rnd() * 0.5, 0.4 + rnd() * 0.3, 0.5 + rnd() * 0.4, 0.2), p.x + Math.cos(a) * rr, base + 0.25, p.z + Math.sin(a) * rr, rnd() * 3));
+      const st = bake(block(0.5 + rnd() * 0.5, 0.4 + rnd() * 0.3, 0.5 + rnd() * 0.4, 0.2), p.x + Math.cos(a) * rr, base + 0.25, p.z + Math.sin(a) * rr, rnd() * 3);
+      propFromGeometry(st, 0.8, base);
+      groups[key === 'sheer' ? 'sheer' : key].push(st);
     }
   }
   const wp = positionWorld, ny = normalWorld.y;

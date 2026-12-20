@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { settings } from '../settings';
 import { float, interleavedGradientNoise, positionView, screenCoordinate, smoothstep, uniform, vec3 } from 'three/tsl';
 import { El, INFO } from './elements';
+import { Juice } from './juice';
 import { electricMaterial, flameMaterial, nearAt, nearFade, puffMaterial, stoneMaterial, waterMaterial, windMaterial } from './materials';
 
 /**
@@ -18,6 +19,8 @@ export interface Proj {
   el: El; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number;
   dmg: number; r: number; splash: number; pierce: boolean; mine: boolean; hit: Set<number>; scale: number; grav: number; knock: number;
   up: number; spear?: boolean;
+  /** Seconds since launch (squash and stretch). Set by addProj. */
+  age?: number;
 }
 
 interface Burst { mesh: THREE.Mesh; op: ReturnType<typeof uniform>; t: number; dur: number; r0: number; r1: number; ring: boolean }
@@ -108,6 +111,8 @@ export class Vfx {
   private numberState: { el: HTMLDivElement; x: number; y: number; z: number; t: number; dur: number }[] = [];
   private tmp = new THREE.Vector3();
   shake = 0;
+  /** Game-feel layer: flash, debris, decals, lingering ambience, shake, hit-stop (juice.ts). */
+  juice!: Juice;
   ground: (x: number, z: number) => number = () => 0;
   drops!: Particles; rocks!: Particles; dust!: Particles; smoke!: Particles; flames!: Particles; foam!: Particles; gusts!: Particles;
   private orbs = new Map<number, Orb>();
@@ -183,6 +188,7 @@ export class Vfx {
     }
 
     this.initElemental(scene);
+    this.juice = new Juice(scene, camera, this);
 
     for (let i = 0; i < 48; i++) {
       const d = document.createElement('div');
@@ -195,7 +201,9 @@ export class Vfx {
 
   addProj(p: Omit<Proj, 'hit'>): void {
     if (this.projs.length >= PROJ_MAX) this.projs.shift();
-    this.projs.push({ ...p, hit: new Set() });
+    this.projs.push({ ...p, hit: new Set(), age: 0 });
+    // release burst at the hand
+    this.juice.cast(p.el, p.x, p.y, p.z, p.vx, p.vy, p.vz, Math.min(1.6, 0.6 + p.scale * 0.4));
   }
 
   sparksAt(x: number, y: number, z: number, el: El, n: number, speed = 6, size = 0.08): void {
@@ -293,6 +301,7 @@ export class Vfx {
 
   /** Element-true impact: water splashes, rock breaks with dust, fire flares with smoke. */
   impact(el: El, x: number, y: number, z: number, r: number, power = 1): void {
+    this.juice.hit(el, x, y, z, r * (0.55 + 0.45 * Math.min(2, power)));
     const rnd = Math.random;
     const out = (sp: number, upMin: number, upMax: number): [number, number, number] => {
       const a = rnd() * Math.PI * 2, k = sp * (0.5 + rnd() * 0.7);
@@ -311,7 +320,7 @@ export class Vfx {
       for (let i = 0; i < 3 + r; i++) { const [vx, vy, vz] = out(r * 0.6, 1.5, 3); this.smoke.add(x, y + 0.6, z, vx, vy, vz, 1.4, 0.35 + rnd() * 0.25 * r, -1.2, 1.6, 2.2); }
       this.sparksAt(x, y, z, El.Fire, 10, 6, 0.06);
     } else if (el === El.Air) {
-      for (let i = 0; i < 5 + r; i++) { const [vx, vy, vz] = out(r * 2, 0.5, 2.5); this.gusts.add(x, y + 0.5, z, vx, vy, vz, 0.5, 0.4 + rnd() * 0.3 * r, 0, 2, 2.5); }
+      for (let i = 0; i < 4 + r * 0.6; i++) { const [vx, vy, vz] = out(r * 2, 0.5, 2.5); this.gusts.add(x, y + 0.5, z, vx, vy, vz, 0.45, Math.min(0.9, 0.3 + rnd() * 0.12 * r), 0, 2, 1.4); } // capped: big swirls used to cover the screen
       for (let i = 0; i < 3; i++) { const [vx, vy, vz] = out(r, 0, 1); this.dust.add(x, y + 0.2, z, vx, vy, vz, 0.7, 0.4, 0, 2, 1.5); }
     } else {
       this.sparksAt(x, y, z, el, 14, 8);
@@ -426,7 +435,10 @@ export class Vfx {
     for (const c of this.columns.values()) { c.seen += dt; if (c.seen > 0.15) c.mesh.visible = c.foam.visible = false; }
   }
 
-  update(dt: number): void {
+  update(realDt: number): void {
+    this.juice.ground = this.ground;
+    // hit-stop: effects slow to a near freeze for a few frames on big hits
+    const dt = this.juice.update(realDt);
     this.updateElemental(dt);
     // projectiles (movement and drawing; hits are checked by combat for my own)
     const counts = this.counts;
@@ -441,7 +453,13 @@ export class Vfx {
       const i = counts[p.el]++;
       this.q.setFromUnitVectors(this.v.set(0, 0, 1), this.tmp.set(p.vx, p.vy, p.vz).normalize());
       const stretch = p.el === El.Water ? 1.8 : p.el === El.Fire ? 1.5 : p.spear ? 3 : p.el === El.Air ? 0.4 : 1;
-      this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.s.set(p.r * p.scale, p.r * p.scale, p.r * p.scale * stretch));
+      // squash and stretch: born squashed and wide, snaps long with a little overshoot in the first 0.15 s
+      const age = (p.age = (p.age ?? 1) + dt);
+      const pop = age < 0.15 ? Math.sin((age / 0.15) * Math.PI) : 0;
+      const sq = age < 0.04 ? 1.45 - age * 6 : 1 + pop * 0.12;
+      const ln = age < 0.04 ? 0.55 + age * 10 : 1 + pop * 0.35;
+      const rs = p.r * p.scale;
+      this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.s.set(rs * sq, rs * sq, rs * stretch * ln));
       im.setMatrixAt(i, this.m);
       if (p.el === El.Fire) { if (Math.random() < 0.6) this.flames.add(p.x, p.y, p.z, p.vx * 0.05, 1, p.vz * 0.05, 0.3, p.r * p.scale * 0.8, -3); if (Math.random() < 0.2) this.smoke.add(p.x, p.y, p.z, 0, 1, 0, 0.8, p.r * p.scale * 0.6, -0.5, 1, 2); }
       if (p.el === El.Water && Math.random() < 0.6) this.drops.add(p.x, p.y, p.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0.5, 0.05 + Math.random() * 0.06, 14);
@@ -502,7 +520,7 @@ export class Vfx {
 
     // floating numbers
     for (const d of this.numberState) {
-      d.t += dt;
+      d.t += realDt;
       const k = d.t / d.dur;
       this.tmp.set(d.x, d.y + k * 1.2, d.z).project(this.camera);
       if (this.tmp.z > 1 || k >= 1) { d.el.style.display = 'none'; continue; }
@@ -510,6 +528,6 @@ export class Vfx {
       d.el.style.opacity = String(Math.min(1, (1 - k) * 2.5));
     }
     if (this.numberState.length) this.numberState = this.numberState.filter((d) => d.t < d.dur);
-    this.shake = Math.max(0, this.shake - dt * 2.5);
+    this.shake = Math.max(0, this.shake - realDt * 2.5);
   }
 }

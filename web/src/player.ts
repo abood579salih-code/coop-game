@@ -110,6 +110,8 @@ export class LocalPlayer {
   /** Reports slide / jump for the Flow meter (slam is reported where it lands, in game.ts). */
   onVerb: (tag: string) => void = () => {};
   shake = 0;
+  /** Camera position offset from shake this frame (set by the game from vfx.juice). Never a rotation. */
+  readonly shakeOff = new THREE.Vector3();
   /** 0..1: how far into the long-run stride you are (builds while running forward on the ground). */
   stride = 0;
 
@@ -316,21 +318,27 @@ export class LocalPlayer {
 
     const hcap = 30 * this.flowSpeed, h2 = Math.hypot(this.vel.x, this.vel.z);
     if (h2 > hcap) { this.vel.x *= hcap / h2; this.vel.z *= hcap / h2; }
-    // canyon walls: you can't leave the walkable ground; slide along the edge instead
-    const ox = this.pos.x, oz = this.pos.z;
-    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt;
-    if (this.ground(this.pos.x, this.pos.z, this.pos.y) === null) {
-      // blocked: try sliding along the wall at growing angles, keeping most of your speed
-      const vx = this.vel.x, vz = this.vel.z, sp = Math.hypot(vx, vz);
-      let ok = false;
-      for (const ang of [0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.45, -1.45]) {
-        const c = Math.cos(ang), sn = Math.sin(ang);
-        const nx = (vx * c - vz * sn) * Math.cos(ang), nz = (vx * sn + vz * c) * Math.cos(ang);
-        if (this.ground(ox + nx * dt, oz + nz * dt, this.pos.y) !== null) { this.pos.x = ox + nx * dt; this.pos.z = oz + nz * dt; this.vel.x = nx; this.vel.z = nz; ok = true; break; }
+    // canyon walls: you can't leave the walkable ground; slide along the edge instead.
+    // Moved in steps of at most 0.3 m, so fast moves (surf, dash, launches, a long frame) can't skip
+    // through a rock, a column or a wall between two frames.
+    const steps = Math.min(12, Math.max(1, Math.ceil((Math.hypot(this.vel.x, this.vel.z) * dt) / 0.3)));
+    const sdt = dt / steps;
+    for (let st = 0; st < steps; st++) {
+      const ox = this.pos.x, oz = this.pos.z;
+      this.pos.x += this.vel.x * sdt; this.pos.z += this.vel.z * sdt;
+      if (this.ground(this.pos.x, this.pos.z, this.pos.y) === null) {
+        // blocked: try sliding along the wall at growing angles, keeping most of your speed
+        const vx = this.vel.x, vz = this.vel.z, sp = Math.hypot(vx, vz);
+        let ok = false;
+        for (const ang of [0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.45, -1.45]) {
+          const c = Math.cos(ang), sn = Math.sin(ang);
+          const nx = (vx * c - vz * sn) * Math.cos(ang), nz = (vx * sn + vz * c) * Math.cos(ang);
+          if (this.ground(ox + nx * sdt, oz + nz * sdt, this.pos.y) !== null) { this.pos.x = ox + nx * sdt; this.pos.z = oz + nz * sdt; this.vel.x = nx; this.vel.z = nz; ok = true; break; }
+        }
+        if (!ok || sp < 0.01) { this.pos.x = ox; this.pos.z = oz; this.vel.x *= 0.2; this.vel.z *= 0.2; break; }
       }
-      if (!ok || sp < 0.01) { this.pos.x = ox; this.pos.z = oz; this.vel.x *= 0.2; this.vel.z *= 0.2; }
+      pushOutOfPillars(this.pos, 0.4, this.pos.y);
     }
-    pushOutOfPillars(this.pos, 0.4, this.pos.y);
     const fallSpeed = -this.vel.y;
     this.pos.y += this.vel.y * dt;
     this.airTop = this.grounded ? this.pos.y : Math.max(this.airTop, this.pos.y);
@@ -372,7 +380,8 @@ export class LocalPlayer {
     }
     const fov = settings.fov + (settings.speedFov ? 1 : 0) * Math.min(14, Math.max(0, Math.hypot(this.vel.x, this.vel.z, Math.min(0, this.vel.y) * 0.5) - 10.5) * 0.9);
     if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 6); this.camera.updateProjectionMatrix(); }
-    if (this.shake > 0 && settings.shake > 0) this.camera.position.add(this.tmp.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake).multiplyScalar(0.4 * settings.shake));
+    // shake moves the camera only (never turns it); the game casts the aim ray from the unshaken spot
+    this.camera.position.add(this.shakeOff);
   }
 
   /** Third person (default) or first person, from the settings. */

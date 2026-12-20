@@ -28,6 +28,7 @@ BOMBA (code name SHARDBORN) is an original co-op (1-4 players, by link, P2P) thi
 | Pacing benchmark + second-element options (proposal first) | Gameplay |
 | Secret side paths in the main areas; platform/ruin look polish | Enemies & levels thread |
 | Audio: all sound made in the browser (no files): element ability sounds and loops, impacts, hit marker + weak-spot crit, kill, hurt, foe wind-ups and telegraphs, boss roar, footsteps (none for Air), UI clicks, card reveal + rarity stingers, combo sting; adaptive music per place (Lobby, Valley, Rimefall, Boss, Victory) that builds with the fight; 3D positions, voice limits, music ducking; Settings > Audio volume sliders. Code: `src/audio/` (API in index.ts) | Audio thread |
+| VFX juice (`src/game/juice.ts`, hooks in vfx.impact, water splash and the kits' landing helpers): impact flash, element debris, fading ground decals (scorch, wet, cracks, burn, wind scuff), lingering embers/mist/dust/wisps/sparks, staggered big-hit rings, smooth position-only shake (aim ray cast from the unshaken camera), effects-only hit-stop on big hits, projectile squash and stretch, cast bursts. Scales with Quality preset. Pushed to main; needs a live sync | VFX thread |
 | Interface: all asks shipped (see list below); waiting on player feedback | Interface thread |
 
 ## Interface (owner: interface thread; files src/ui/, style.css, hud.ts markup)
@@ -53,7 +54,8 @@ Next (interface): restyle new level/boss banners as they land; cloud-save name U
 | Levels | Valley and Rimefall Pass (frozen pass at sunset; fire melts ice pools). Areas about 40% wider with ledges, rooftops, rock shelves, ice floes (PLATFORMS, ledgeAt, mantle 2.6 m). Elemental cover walls: wood burns, stone breaks, metal conducts, ice melts. | | Secret side paths; level 3 |
 | Side maps | One optional, hard side map per level behind a portal, reward 2x boss drops (2 Shardstones). Each player walks in on their own; its fight runs beside the main path and is lost (retry later) when nobody standing is inside: Valley "Rising Tide" (climb a ruin spiral while flood water rises), Rimefall "Mirror Duel" (Mirror Champion copies the move you lean on). | Asked gameplay thread about a guaranteed epic reward | Side map for each new level |
 | Difficulty | Normal / Hard / Nightmare (DIFFICULTIES in level.ts): harder = smarter foes, more specialists, more Shards; unlock after a clear. | | Tune with playtest data |
-| Known gaps | Beams and area moves ignore cover walls; wall state not sent to players who join mid-run. | | |
+| Collision | Every solid prop has a collider (PROPS registry in level.ts, filled by the env builders via propsFromInstances/propFromGeometry): rocks, ruins, crystals, pines, tents, crates, loose stones. Knee-high stones can be stepped onto. Player and enemy movement is sub-stepped (no tunnelling at surf/dash/launch speed); blink stops at solids. Tall props that block: valley 9/180 -> 180/180, Rimefall 35/183 -> 183/183. | | |
+| Known gaps | Beams and area moves ignore cover walls and props; wall state not sent to players who join mid-run. | | |
 
 ## Planned next
 - Second element unlocked mid-run (self-contained cross-element combos, Spellbreak-like; teammate interactions are automatic bonuses only).

@@ -647,15 +647,21 @@ export class EnemySim {
       if (tgt && (mx || mz) && e.alt < 2.5) [mx, mz] = steerAround(e.x, e.z, tgt.x, tgt.z, mx, mz, def.r);
       if (e.slowT) e.slowT = Math.max(0, e.slowT - dt);
       const sp = def.speed * slow * (e.slowT ? 0.35 : 1) * (e.type === Foe.Boss && e.phase ? 1.35 : 1) * (e.type === Foe.Bulwark && e.guard ? 1.2 : 1);
-      e.x += (mx * sp + e.vx) * dt;
-      e.z += (mz * sp + e.vz) * dt;
+      // moved in steps of at most 0.4 m (knockbacks and rolls are fast), so nothing skips through a rock or a wall
+      const stepX = (mx * sp + e.vx) * dt, stepZ = (mz * sp + e.vz) * dt;
+      const nStep = Math.min(8, Math.max(1, Math.ceil(Math.hypot(stepX, stepZ) / 0.4)));
+      const feet = (e.floor ?? isl.y) + e.lift;
+      const sx0 = e.x, sz0 = e.z;
+      for (let k = 0; k < nStep; k++) {
+        e.x += stepX / nStep; e.z += stepZ / nStep;
+        if (e.alt < 2.5 && nStep > 1) pushOutOfPillars(e, def.r, feet);
+      }
       const damp = Math.exp(-6 * dt);
       if ((e.leapT ?? 0) > 0) e.leapT! -= dt; else { e.vx *= damp; e.vz *= damp; }
       // stay on the island and out of pillars
       const ox = e.x - isl.x, oz = e.z - isl.z, od = Math.hypot(ox, oz), lim = isl.r - def.r - 0.3;
       if (od > lim) { e.x = isl.x + (ox / od) * lim; e.z = isl.z + (oz / od) * lim; }
-      const px = e.x, pz = e.z;
-      const feet = (e.floor ?? isl.y) + e.lift;
+      const px = nStep > 1 ? sx0 + stepX : e.x, pz = nStep > 1 ? sz0 + stepZ : e.z;
       if (e.alt < 2.5) pushOutOfPillars(e, def.r, feet);
       if (e.state === STATE_SLAM && e.type === Foe.Shellback && (px !== e.x || pz !== e.z || od > lim)) { e.state = STATE_MOVE; e.stateT = 0; } // rolled into something
       // raised ground: step onto platforms, fall off their edges, land on them from a leap

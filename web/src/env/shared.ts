@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { clamp, color, float, floor, fract, mix, mx_fractal_noise_float, mx_noise_float, sin, smoothstep, vec3 } from 'three/tsl';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BRIDGES, ISLANDS, noise2, regionAt, segT } from '../game/level';
+import { BRIDGES, ISLANDS, addProp, noise2, regionAt, segT } from '../game/level';
 
 /**
  * Shared environment helpers: the visual height field (same walkable ground as level.ts, plus the
@@ -162,3 +162,24 @@ export function stoneColor(wp: N, ny: N): N {
 }
 
 export const one = float(1);
+
+const propBox = new THREE.Box3();
+/**
+ * Registers solid scenery with the collision (level.ts addProp): one circle per piece, from its bounding box in
+ * world space. `shrink` trims the circle to the solid core (lumpy rocks, tilted slabs, cone-shaped pines).
+ * Pieces wholly overhead (above `ground + 1.9`) are skipped: you walk under them.
+ */
+export function propsFromInstances(geo: THREE.BufferGeometry, mats: THREE.Matrix4[], shrink = 0.8, ground?: number): void {
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  for (const m of mats) propFromBox(propBox.copy(geo.boundingBox!).applyMatrix4(m), shrink, ground);
+}
+/** Same for a piece already baked into world space. */
+export function propFromGeometry(g: THREE.BufferGeometry, shrink = 0.8, ground?: number): void {
+  g.computeBoundingBox();
+  propFromBox(propBox.copy(g.boundingBox!), shrink, ground);
+}
+function propFromBox(b: THREE.Box3, shrink: number, ground?: number): void {
+  if (ground !== undefined && b.min.y > ground + 1.9) return;
+  const r = (Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2) * shrink;
+  addProp((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, r, b.min.y, b.max.y);
+}

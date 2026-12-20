@@ -1,4 +1,4 @@
-import { BOSS_SPIRE, BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, PILLARS, PLATFORMS, POOLS, SIDE, WALLS } from '../game/level';
+import { BOSS_SPIRE, clearProps, BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, PILLARS, PLATFORMS, POOLS, SIDE, WALLS } from '../game/level';
 import type { Bridge, Island, Pillar, Platform, Pool, SideMap, Wall } from '../game/level';
 import { FROST } from './frost';
 
@@ -44,6 +44,7 @@ export function loadLevel(i: number): LevelData {
   const L = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, i))];
   fill(ISLANDS, L.islands); fill(BRIDGES, L.bridges); fill(POOLS, L.pools); fill(PILLARS, L.pillars); fill(WALLS, L.walls); fill(PLATFORMS, L.platforms); fill(DUMMIES, L.dummies);
   Object.assign(BOSS_SPIRE, L.bossSpire);
+  clearProps(); // the new world's build registers its own
   Object.assign(SIDE, { ...L.side, door: { ...L.side.door }, exit: { ...L.side.exit } });
   for (const k of Object.keys(ENCOUNTERS)) delete ENCOUNTERS[Number(k)];
   for (const [k, v] of Object.entries(L.encounters)) ENCOUNTERS[Number(k)] = v.map((w) => [...w]);

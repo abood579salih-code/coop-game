@@ -294,12 +294,48 @@ export function spawnPoint(checkpoint: number): { x: number; z: number; y: numbe
 /** Stone pillars raised by Earth players: temporary cover and platforms. Managed by zones.ts. */
 export const DYN_PILLARS: { id: number; x: number; z: number; r: number; top: number }[] = [];
 
+/**
+ * Solid scenery the env builders register as they place it (boulders, cliff slabs, fallen drums and stones,
+ * crystal clusters, ice spires...): circles nobody walks through, players and enemies alike. A low one
+ * (top within 0.6 m of your feet) you step onto. Only props within reach of the walkable ground are kept.
+ * Cleared when a level loads (loadLevel), refilled by that level's world build.
+ */
+export interface Prop { x: number; z: number; r: number; base: number; top: number }
+export const PROPS: Prop[] = [];
+const PROP_CELL = 8;
+const propGrid = new Map<number, Prop[]>();
+const cellKey = (cx: number, cz: number) => (cx + 1000) * 4096 + (cz + 1000);
+export function addProp(x: number, z: number, r: number, base: number, top: number): void {
+  if (top - base < 0.5 || r < 0.2) return; // knee-high pebbles and roots: walk over them
+  if (regionAt(x, z, () => true).d > r + 0.6) return; // up on the canyon walls: out of everyone's way
+  const p = { x, z, r, base, top };
+  PROPS.push(p);
+  for (let cx = Math.floor((x - r) / PROP_CELL); cx <= Math.floor((x + r) / PROP_CELL); cx++)
+    for (let cz = Math.floor((z - r) / PROP_CELL); cz <= Math.floor((z + r) / PROP_CELL); cz++) {
+      const k = cellKey(cx, cz);
+      let l = propGrid.get(k); if (!l) propGrid.set(k, (l = []));
+      l.push(p);
+    }
+}
+export function clearProps(): void { PROPS.length = 0; propGrid.clear(); }
+/** Props whose circle could touch a point (x, z) with radius `pad`. */
+function propsNear(x: number, z: number, pad: number): Prop[] {
+  if (!PROPS.length) return [];
+  const out: Prop[] = [];
+  for (let cx = Math.floor((x - pad) / PROP_CELL); cx <= Math.floor((x + pad) / PROP_CELL); cx++)
+    for (let cz = Math.floor((z - pad) / PROP_CELL); cz <= Math.floor((z + pad) / PROP_CELL); cz++) {
+      const l = propGrid.get(cellKey(cx, cz)); if (l) for (const p of l) if (!out.includes(p)) out.push(p);
+    }
+  return out;
+}
+
 /** Is (x, z) on this platform's footprint (grown by `pad`)? */
 export function onPlatform(p: Platform, x: number, z: number, pad = 0): boolean {
-  if (p.r) return (x - p.x) ** 2 + (z - p.z) ** 2 <= (p.r + pad) ** 2;
+  // `r` platforms are drawn as blocks 2r across (env/platforms.ts), so they collide as squares too
+  const hw = p.r ?? p.w! / 2, hd = p.r ?? p.d! / 2;
   const c = Math.cos(p.yaw ?? 0), s = Math.sin(p.yaw ?? 0), dx = x - p.x, dz = z - p.z;
   const lx = dx * c - dz * s, lz = dx * s + dz * c;
-  return Math.abs(lx) <= p.w! / 2 + pad && Math.abs(lz) <= p.d! / 2 + pad;
+  return Math.abs(lx) <= hw + pad && Math.abs(lz) <= hd + pad;
 }
 /** Absolute height of a platform's top. */
 export const platformTop = (p: Platform): number => ISLANDS[p.island].y + p.h;
@@ -351,6 +387,8 @@ export function groundAt(x: number, z: number, open: (gate: number) => boolean, 
   if (r.d <= 0) best = Math.max(best ?? -1e9, r.y);
   const pt = platformAt(x, z, y);
   if (pt !== null) best = Math.max(best ?? -1e9, pt);
+  // low props you stepped onto (the middle of their top: the lumpy rim is not a floor)
+  for (const c of propsNear(x, z, 0)) if (y >= c.top - 0.6 && (x - c.x) ** 2 + (z - c.z) ** 2 <= (c.r * 0.7) ** 2) best = Math.max(best ?? -1e9, c.top);
   return best;
 }
 
@@ -363,6 +401,13 @@ export function islandAt(x: number, z: number): number {
   return -1;
 }
 
+/** Would a body of radius `r` with feet at `y` overlap anything solid at (x, z)? (blink and dash paths) */
+export function solidAt(x: number, z: number, r: number, y: number): boolean {
+  const q = { x, z };
+  pushOutOfPillars(q, r, y);
+  return Math.abs(q.x - x) + Math.abs(q.z - z) > 1e-3;
+}
+
 /** Pushes a circle of radius `r` out of pillars. Mutates and returns p. */
 export function pushOutOfPillars(p: { x: number; z: number }, r: number, y = -1e9): { x: number; z: number } {
   const push = (c: { x: number; z: number; r: number }) => {
@@ -372,15 +417,16 @@ export function pushOutOfPillars(p: { x: number; z: number }, r: number, y = -1e
   };
   for (const c of PILLARS) push(c);
   for (const c of DYN_PILLARS) if (y < c.top - 0.3) push(c);
+  for (const c of propsNear(p.x, p.z, r + 0.1)) if (y < c.top - 0.6) push(c);
   for (const q of PLATFORMS) {
     if (y >= platformTop(q) - 0.3 || !onPlatform(q, p.x, p.z, r)) continue;
-    if (q.r) push({ x: q.x, z: q.z, r: q.r });
-    else {
-      // out through the nearest side of the box
+    {
+      // out through the nearest side of the box (round ones are drawn as square blocks)
+      const hw = q.r ?? q.w! / 2, hd = q.r ?? q.d! / 2;
       const c = Math.cos(q.yaw ?? 0), s = Math.sin(q.yaw ?? 0), dx = p.x - q.x, dz = p.z - q.z;
       let lx = dx * c - dz * s, lz = dx * s + dz * c;
-      const ex = q.w! / 2 + r - Math.abs(lx), ez = q.d! / 2 + r - Math.abs(lz);
-      if (ex < ez) lx = Math.sign(lx || 1) * (q.w! / 2 + r); else lz = Math.sign(lz || 1) * (q.d! / 2 + r);
+      const ex = hw + r - Math.abs(lx), ez = hd + r - Math.abs(lz);
+      if (ex < ez) lx = Math.sign(lx || 1) * (hw + r); else lz = Math.sign(lz || 1) * (hd + r);
       p.x = q.x + lx * c + lz * s; p.z = q.z - lx * s + lz * c;
     }
   }

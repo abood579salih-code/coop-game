@@ -3,7 +3,7 @@ import { seeThrough } from '../game/materials';
 import { attribute, clamp, color, mix, mx_fractal_noise_float, mx_noise_float, normalWorld, positionWorld, smoothstep, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ISLANDS, PILLARS } from '../game/level';
-import { ARCH, grassColor, heightAt, rockGeometry, smoothstep01 } from './shared';
+import { ARCH, grassColor, heightAt, propFromGeometry, rockGeometry, smoothstep01 } from './shared';
 
 /**
  * Old marble ruins: fluted columns with plinths and capitals (gold neck band), a broken arch of
@@ -60,6 +60,7 @@ export function buildRuins(scene: THREE.Scene, rnd: () => number): void {
     for (let i = 0; i < pp.count; i++) ao[i] = 0.5 + 0.5 * smoothstep01((pp.getY(i) - ground) / 1.8);
     g.setAttribute('ao', new THREE.BufferAttribute(ao, 1));
     list.push(g);
+    if (list === parts) propFromGeometry(g, 0.8, ground); // drums, fallen stones, wall runs, arch legs block walking
   };
   const neckBand = new THREE.TorusGeometry(1, 0.09, 6, 32).rotateX(Math.PI / 2).toNonIndexed();
   /** a full column on the ground at y0 */

@@ -338,6 +338,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
 
   const storms: { s: Storm; carry: string; carryT: number; zapT: number }[] = fx.storms.map((s) => ({ s, carry: 'none', carryT: 0, zapT: 0 }));
   const startStorm = (x: number, y: number, z: number, dur: number) => {
+    c.vfx.juice.hit(El.Air, x, y, z, 6); // juice.ts: flash, debris, decal, linger, shake
     const st = storms.find((q) => !q.s.active) ?? storms[0];
     st.s.start(x, y, z, dur); st.carry = 'none'; st.carryT = 0;
     // anticipation: the air rushes in from far around, then a blast of debris
@@ -415,12 +416,14 @@ export function airKit(c: Combat, remote: boolean): Kit {
     if (gy > -50 && ctr.y - gy < 5 && rnd() < dt * 10) dustRing(ctr.x, gy, ctr.z, 0.6 + (ctr.y - gy) * 0.2, 1, 3);
   };
   const jumpFx = (x: number, y: number, z: number) => {
+    c.vfx.juice.hit(El.Air, x, y, z, 1); // juice.ts: flash, debris, decal, linger, shake
     ringBurst(x, y + 0.1, z, 0, 1, 0, 16, 7, 1.1);
     for (let i = 0; i < 8; i++) streak(x + (rnd() - 0.5) * 0.8, y, z + (rnd() - 0.5) * 0.8, (rnd() - 0.5) * 2, -10, (rnd() - 0.5) * 2, 0.3, 0.06, 1.6);
     c.vfx.burst(x, y + 0.1, z, 1.8, AIR_GLOW, 0.25, true);
   };
 
   const downFx = (x: number, y: number, z: number, r: number, out: boolean) => {
+    c.vfx.juice.hit(El.Air, x, y, z, r * 0.8); // juice.ts: flash, debris, decal, linger, shake
     // the downdraft: a column of streaks hammering down
     for (let i = 0; i < 26; i++) { const a = rnd() * 6.28, d = rnd() * 1.6; streak(x + Math.cos(a) * d, y + 4 + rnd() * 4, z + Math.sin(a) * d, 0, -30, 0, 0.25, 0.08, 2.6); }
     c.vfx.burst(x, y + 0.2, z, out ? r : r * 0.5, AIR_GLOW, 0.4, true);
@@ -581,6 +584,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
     for (let i = 0; i < 12; i++) { const a = rnd() * 6.28; leaf(x + Math.cos(a) * r, y + 0.3, z + Math.sin(a) * r, -Math.cos(a) * r * 2, 1.5, -Math.sin(a) * r * 2, 0.6); }
   };
   const pdOutFx = (x: number, y: number, z: number, r: number, local = false) => {
+    c.vfx.juice.hit(El.Air, x, y, z, r); // juice.ts: flash, debris, decal, linger, shake
     for (let i = 0; i < 40; i++) { const a = rnd() * 6.28, d = rnd() * r * 0.6; streak(x + Math.cos(a) * d, y + 0.2, z + Math.sin(a) * d, Math.cos(a) * 2, 22 + rnd() * 10, Math.sin(a) * 2, 0.45, 0.1, 3.2, 1); }
     ringBurst(x, y + 0.3, z, 0, 1, 0, 24, 12, 1.4);
     if (!local) dustRing(x, y, z, 1, 10, 6); // on my own screen the dust would blow straight through the camera

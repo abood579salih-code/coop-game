@@ -230,6 +230,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     }
   };
   const ringFlare = (cx: number, cy: number, cz: number, r: number) => {
+    c.vfx.juice.hit(El.Fire, cx, cy, cz, r * 0.6); // juice.ts: flash, debris, decal, linger, shake
     fx.tongues.flare(cx, cz, r + 1.5, 1.7);
     c.vfx.burst(cx, cy + 0.5, cz, r + 1, glow, 0.5, true);
     for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; fx.flames.add(cx + Math.cos(a) * r, cy + 0.3, cz + Math.sin(a) * r, 0, 4 + rnd() * 2, 0, 0.7, 0.35, -2, 1.5, 2.5, cy); }
@@ -338,6 +339,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     }
   };
   const ignite = (x: number, y: number, z: number, dx: number, dz: number) => {
+    c.vfx.juice.hit(El.Fire, x, y, z, 1.6); // juice.ts: flash, debris, decal, linger, shake
     // ignition: a flash ring on the ground, a rolling bloom of flame behind you and a spray of embers
     const g = c.groundY(x, z), gy = g > -50 && y - g < 2.5 ? g : y;
     c.vfx.burst(x, gy + 0.1, z, 2.6, glow, 0.28, true);
@@ -356,6 +358,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     }
   };
   const boom = (x: number, y: number, z: number, r: number) => {
+    c.vfx.juice.hit(El.Fire, x, y, z, r); // juice.ts: flash, debris, decal, linger, shake
     const g = c.groundY(x, z);
     // rolling flame and smoke with a shockwave ring; no flat glowing ball
     fx.explode(x, y + 0.6, z, r * 0.8, g);
@@ -375,6 +378,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
   /** Is direction (ca, sa) from my position toward the over-the-shoulder camera behind me? */
   const behindMe = (ca: number, sa: number) => { const look = c.body.look(v), hl = Math.hypot(look.x, look.z) || 1; return (ca * look.x + sa * look.z) / hl < -0.2; };
   const meteorFx = (x: number, y: number, z: number, r: number, live: boolean) => {
+    c.vfx.juice.hit(El.Fire, x, y, z, r); // juice.ts: flash, debris, decal, linger, shake
     // Your own meteor lands on you: a full fireball would fill the screen, so you see the ring and crater instead.
     if (!live) { fx.explode(x, y + 0.3, z, r * 0.8, y); c.vfx.burst(x, y + 0.5, z, r * 1.3, glow, 0.45); }
     c.vfx.burst(x, y + 0.1, z, r * 2, glow, 0.6, true);
@@ -422,6 +426,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
   // ------------------------------------------------------------ Wildfire
   const wilds: Wild[] = [];
   const startWild = (x: number, y: number, z: number, dx: number, dz: number, len: number, w: number, live: boolean) => {
+    c.vfx.juice.hit(El.Fire, x, y, z, 2.6); // juice.ts: flash, debris, decal, linger, shake
     const si = fx.crests.findIndex((s) => !s.busy);
     if (si >= 0) fx.crests[si].busy = true;
     wilds.push({ x, y, z, dx, dz, d: 0, len, w, live, hit: new Set(), mark: 2, sheet: si, h: 0 });
@@ -518,6 +523,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
 
   /** Kindling: two white-hot lashes crack together and the ground along them bursts into a line of standing flame. */
   const kindleFx = (hx: number, hy: number, hz: number, ex: number, ey: number, ez: number, gx: number, gz: number) => {
+    c.vfx.juice.hit(El.Fire, ex, ey, ez, 1.8); // juice.ts: flash, debris, decal, linger, shake
     drawLash(hx, hy, hz, ex, ey, ez, 0.85);
     drawLash(hx, hy, hz, ex, ey, ez, -0.6);
     c.vfx.burst(ex, ey, ez, 1.8, [5, 2.4, 0.9], 0.3, true);
@@ -605,6 +611,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
 
   /** Flame Wheel: a low spinning kick that throws a disc of fire all around you. */
   const wheelFx = (x: number, y: number, z: number, r: number, local: boolean) => {
+    c.vfx.juice.hit(El.Fire, x, y, z, r * 0.7); // juice.ts: flash, debris, decal, linger, shake
     for (let i = 0; i < 36; i++) {
       const a = (i / 36) * TAU, ca = Math.cos(a), sa = Math.sin(a), d = r * (0.35 + rnd() * 0.25);
       if (local && behindMe(ca, sa)) continue;
@@ -641,6 +648,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
   }
   /** The seed erupts: a pillar of flame bursts out of the ground. */
   const bloomFx = (x: number, y: number, z: number) => {
+    c.vfx.juice.hit(El.Fire, x, y, z, 2); // juice.ts: flash, debris, decal, linger, shake
     for (let i = 0; i < 6; i++) fx.tongues.add(x + (rnd() - 0.5) * 1.2, y, z + (rnd() - 0.5) * 1.2, 0.55 + rnd() * 0.3, 2.4 + rnd() * 1.4, 1.6 + rnd() * 0.6, i * 0.02);
     for (let i = 0; i < 18; i++) fx.flames.add(x + (rnd() - 0.5) * 0.6, y + 0.3, z + (rnd() - 0.5) * 0.6, (rnd() - 0.5) * 3, 9 + rnd() * 6, (rnd() - 0.5) * 3, 0.5 + rnd() * 0.3, 0.3 + rnd() * 0.2, -3, 2, 2.2, y);
     for (let i = 0; i < 12; i++) fx.embers.add(x, y + 0.5, z, (rnd() - 0.5) * 6, 8 + rnd() * 6, (rnd() - 0.5) * 6, 0.8, 0.035, 7, 1);

@@ -3,7 +3,7 @@ import { attribute, clamp, mix, mx_noise_float, normalWorld, positionWorld, smoo
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BRIDGES, ISLANDS, POOLS, gateSpot, regionAt } from '../game/level';
 import { seeThrough } from '../game/materials';
-import { FALLS, X0, X1, Z0, Z1, allOpen, nearArch, beachSide, grassColor, heightAt, rockGeometry, stoneColor, strataColor } from './shared';
+import { FALLS, X0, X1, Z0, Z1, allOpen, nearArch, beachSide, grassColor, heightAt, propsFromInstances, rockGeometry, stoneColor, strataColor } from './shared';
 
 /** Rock material: 'strata' = sandstone banded like the cliffs, 'stone' = cool weathered boulder. Moss on top faces. */
 export function rockMaterial(kind: 'strata' | 'stone', moss = 0.8): THREE.MeshStandardNodeMaterial {
@@ -19,11 +19,13 @@ export function rockMaterial(kind: 'strata' | 'stone', moss = 0.8): THREE.MeshSt
 
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpE = new THREE.Euler();
 
-function scatter(scene: THREE.Scene, geos: THREE.BufferGeometry[], mat: THREE.Material, items: THREE.Matrix4[], shadow = true): void {
+/** `solid` (a shrink factor, see propsFromInstances) makes the pieces block walking. */
+function scatter(scene: THREE.Scene, geos: THREE.BufferGeometry[], mat: THREE.Material, items: THREE.Matrix4[], shadow = true, solid = 0): void {
   const per: THREE.Matrix4[][] = geos.map(() => []);
   items.forEach((m, i) => per[i % geos.length].push(m));
   geos.forEach((g, k) => {
     if (!per[k].length) return;
+    if (solid) propsFromInstances(g, per[k], solid);
     const im = new THREE.InstancedMesh(g, mat, per[k].length);
     per[k].forEach((m, i) => im.setMatrixAt(i, m));
     im.castShadow = shadow; im.receiveShadow = true;
@@ -59,7 +61,7 @@ export function buildRocks(scene: THREE.Scene, rnd: () => number): { stone: THRE
     tmpM.compose(tmpP, tmpQ, tmpS.set(w, hgt, dp));
     slabs.push(tmpM.clone());
   }
-  scatter(scene, slabGeos, strata, slabs);
+  scatter(scene, slabGeos, strata, slabs, true, 0.6);
 
   // Boulders along the foot of the walls, sunk into the ground so none float.
   const bould: THREE.Matrix4[] = [];
@@ -94,7 +96,7 @@ export function buildRocks(scene: THREE.Scene, rnd: () => number): { stone: THRE
       bould.push(tmpM.clone());
     }
   }
-  scatter(scene, boulderGeos, stone, bould);
+  scatter(scene, boulderGeos, stone, bould, true, 0.8);
 
   // Pebbles scattered on the walkable ground (tiny, so walking through them never looks wrong).
   const peb: THREE.Matrix4[] = [];

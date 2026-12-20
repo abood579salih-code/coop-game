@@ -13,7 +13,7 @@ import { El, INFO, REACTION_COLOR, REACTION_NAME, Rx } from './elements';
 import { EnemySim, HZ, type ReactionEvent, type TargetPlayer } from './enemies';
 import { EnemyView } from './enemyView';
 import { Hud } from './hud';
-import { BRIDGES, DIFFICULTIES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, groundAt, inPool, islandAt, partyScale, setDifficulty, spawnPoint, tickPools, wallAt, wallGap, WALLS as WALLS_REF, SIDE } from './level';
+import { BRIDGES, DIFFICULTIES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, groundAt, inPool, solidAt, islandAt, partyScale, setDifficulty, spawnPoint, tickPools, wallAt, wallGap, WALLS as WALLS_REF, SIDE } from './level';
 import { resetWallState, tickWalls, type CoverEvent } from './cover';
 import { LEVELS } from '../levels';
 import type { FoeEvent, SeenFoe } from './enemyView';
@@ -1058,6 +1058,7 @@ export class Game {
       const x = p.x + (dx * i) / 10, z = p.z + (dz * i) / 10;
       const g = groundAt(x, z, open);
       if (g === null || Math.abs(g - p.y) > 1.5) break;
+      if (solidAt(x, z, 0.4, p.y)) break; // no blinking through rocks, columns, walls or the sides of raised ground
       if (this.run.phase === 'fight') {
         const isl = ISLANDS[this.run.active];
         if ((x - isl.x) ** 2 + (z - isl.z) ** 2 > (isl.r - 0.8) ** 2) break;
@@ -1075,13 +1076,14 @@ export class Game {
     else this.wasHost = false;
 
     // Stay inside the arena wall while fighting.
+    this.vfx.juice.cameraOffset(this.player.shakeOff, Math.max(this.vfx.shake, this.player.shake), this.player.third);
+    this.player.shake = 0;
     this.player.update(dt, locked);
     if (this.run.phase === 'fight' && this.run.active >= 0) {
       const isl = ISLANDS[this.run.active];
       const dx = this.player.pos.x - isl.x, dz = this.player.pos.z - isl.z, d = Math.hypot(dx, dz), lim = isl.r - 0.6;
       if (d > lim && islandAt(this.player.pos.x, this.player.pos.z) === this.run.active) { this.player.pos.x = isl.x + (dx / d) * lim; this.player.pos.z = isl.z + (dz / d) * lim; }
     }
-    this.player.shake = this.vfx.shake;
 
     // Aim: ray from the screen centre. First person: shots leave the hand of the viewmodel. Third person: the
     // camera is behind the shoulder, so targets between the camera and the hero are ignored and shots leave
@@ -1099,7 +1101,10 @@ export class Game {
       occluder.radius.value = Math.min(0.3, 0.55 / Math.max(1, this.player.camDist));
     }
     const hero = heroOf(this.player.avatar);
+    // aim from where the camera would be without shake, so shake never moves the crosshair's target
+    this.camera.position.sub(this.player.shakeOff); this.camera.updateMatrixWorld();
     this.aimRay.setFromCamera(new THREE.Vector2(0, 0), this.camera);
+    this.camera.position.add(this.player.shakeOff); this.camera.updateMatrixWorld();
     const o = this.aimRay.ray.origin, d = this.aimRay.ray.direction;
     const minK = third ? this.player.camDist + 0.6 : 2;
     let t = 70;
@@ -1211,7 +1216,7 @@ export class Game {
     } else this.reviveT = 0;
 
     this.vfx.update(dt);
-    this.view.update(dt);
+    this.view.update(dt * this.vfx.juice.timeScale);
     this.sidePortals();
     for (const ev of tickWalls(dt, this.zones.list)) this.coverEvent(ev);
     this.coverFx(dt);
