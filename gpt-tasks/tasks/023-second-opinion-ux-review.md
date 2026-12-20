@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #107)
 
 # 023: Second-opinion design review: HUD style, onboarding flow, movement feel
 
