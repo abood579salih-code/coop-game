@@ -11,7 +11,9 @@ import { EnemySim, type ReactionEvent, type TargetPlayer } from './enemies';
 import { EnemyView } from './enemyView';
 import { Hud } from './hud';
 import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, groundAt, inPool, islandAt, partyScale, spawnPoint } from './level';
-import { offers, type Upgrade } from './upgrades';
+import { classOf, offers, type Upgrade } from './upgrades';
+import { KS } from './flow';
+import { anyCombo, comboName, learn } from './movebook';
 import { Drop, DROP_CSS, DROP_NAME, Drops, rollDrops } from './drops';
 import { perkList, type PerkView } from './perks';
 import { Vfx } from './vfx';
@@ -60,7 +62,7 @@ export class Game {
   run: RunState = { id: 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: 0 };
   private wasHost = false;
   private myId = '';
-  private remotes = new Map<string, { obj: THREE.Group; label: HTMLDivElement; el: number; last: THREE.Vector3; vel: THREE.Vector3; cast: number; hp: number; air: boolean; slam: boolean }>();
+  private remotes = new Map<string, { obj: THREE.Group; label: HTMLDivElement; el: number; last: THREE.Vector3; vel: THREE.Vector3; cast: number; hp: number; air: boolean; slam: boolean; combo: string; comboT: number; html: string }>();
   /** Mouse buttons held time (s), for held-ability poses. */
   private holdL = 0;
   private holdR = 0;
@@ -71,6 +73,9 @@ export class Game {
   private runAcc = 0;
   private waveDelay = 0;
   private picksGiven = 0;
+  /** Pick screens shown this run (every third one offers a keystone). */
+  private pickNo = 0;
+  private freshness = (tag: string) => this.combat.flow.freshness(tag);
   private taken: string[] = [];
   private seenRespawn = 0;
   private seenRunId = 1;
@@ -123,7 +128,9 @@ export class Game {
       zone: (z) => { this.zones.add(z); this.send.zone(z); },
       body: this.player,
     }, scene);
-    this.player.onSlam = (x, y, z, fall) => { this.vm.gesture('slam'); heroOf(this.player.avatar)?.anim.slam(fall); this.combat.slam(x, y, z, fall); };
+    this.player.onVerb = (tag) => this.combat.flow.verb(tag);
+    this.combat.onCombo = (id) => this.onCombo(id);
+    this.player.onSlam = (x, y, z, fall) => { this.combat.flow.verb('slam'); this.vm.gesture('slam'); heroOf(this.player.avatar)?.anim.slam(fall); this.combat.slam(x, y, z, fall); };
     // V switches third / first person
     addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !(e.target instanceof HTMLInputElement)) { settings.view = settings.view === 'first' ? 'third' : 'first'; changed(); } });
     this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [1.1, 1.1, 1.2], 0.7); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
@@ -200,7 +207,8 @@ export class Game {
     rx.onMessage((d) => { if (!net.isHost()) d.forEach((e) => { try { this.showReaction(e); } catch (err) { console.error(err); } }); });
     waves.onMessage((d) => { for (let i = 0; i + 4 < d.length; i += 5) this.view.addWave(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4]); });
     hurt.onMessage((d) => this.hurtMe(d[0], d[1], d[2], d[3]));
-    fx.onMessage((d) => {
+    fx.onMessage((d, { peerId }) => {
+      if (d.k === 'c') { this.remoteCombo(peerId, d.id); return; }
       this.combat.showRemote(d);
     });
     heal.onMessage((d) => this.healAt(d[0], d[1], d[2], d[3]));
@@ -294,20 +302,45 @@ export class Game {
 
   /** Show an upgrade pick (island reward or Echo), never two at once. */
   private showPick(title?: string, after?: (u: Upgrade) => void): void {
-    this.hud.showPicks(offers(this.combat.el, this.combat.stats, this.taken), (u) => {
+    const el = this.combat.el, no = this.pickNo++;
+    let hand = offers(el, this.combat.stats, this.taken, no);
+    this.hud.showPicks(hand, (u) => {
+      const st = this.combat.stats;
       this.taken.push(u.id);
-      u.apply(this.combat.stats);
-      this.player.speedMul = this.combat.stats.speed;
-      if (u.id === 'vigor') this.player.hp = this.combat.stats.maxHp;
-      this.hud.flash(u.name.toUpperCase(), '#ffd27a', u.desc);
+      u.apply(st);
+      this.player.speedMul = st.speed;
+      if (u.id === 'vigor') this.player.hp = st.maxHp;
+      this.player.hp = Math.min(this.player.hp, st.maxHp);
+      const k = classOf(u, el);
+      this.hud.flash(u.name.toUpperCase(), k === 'keystone' ? '#ff7ab0' : k === 'boost' ? '#ffd27a' : '#' + INFO[el].color.toString(16).padStart(6, '0'), u.cost ? `${u.desc} / ${u.cost}` : u.desc);
       this.refreshPerks();
       after?.(u);
-    }, title);
+    }, title, {
+      classOf: (u) => classOf(u, el),
+      reroll: () => (hand = offers(el, this.combat.stats, this.taken, no, hand.map((u) => u.id))),
+    });
+  }
+
+  /** I landed a learned combo: its name punches in, NEW the first time ever; friends see it over my head. */
+  private onCombo(id: string): void {
+    const el = this.combat.el;
+    const isNew = learn(id);
+    this.hud.combo(comboName(el, id), isNew, '#' + INFO[el].color.toString(16).padStart(6, '0'));
+    this.vfx.shake = Math.max(this.vfx.shake, 0.18);
+    this.send.fx({ k: 'c', id });
+  }
+
+  /** A friend landed a combo: show its name on their name tag for a moment. */
+  private remoteCombo(peerId: string, id: string): void {
+    const r = this.remotes.get(peerId);
+    if (!r || typeof id !== 'string') return;
+    r.combo = anyCombo(id)?.name ?? '';
+    r.comboT = r.combo ? 1.6 : 0;
   }
 
   private refreshPerks(): void {
     const s = this.combat.stats;
-    this.perks = perkList(this.combat.el, this.taken, [s.evo1, s.evo2, s.evo3], this.combat.embers, this.echoes);
+    this.perks = perkList(this.combat.el, this.taken, [s.evo1, s.evo2, s.evo3], this.combat.embers, this.echoes, s.mods);
     this.hud.setPerks(this.perks);
   }
 
@@ -436,7 +469,7 @@ export class Game {
 
     if (rs.id !== this.seenRunId) {
       // level restarted: fresh hero
-      this.seenRunId = rs.id; this.picksGiven = 0; this.taken = [];
+      this.seenRunId = rs.id; this.picksGiven = 0; this.pickNo = 0; this.taken = []; this.combat.flow.reset();
       this.combat.stats = baseStats(); this.combat.embers = 0; this.echoes = 0;
       this.combat.ult = 0; this.player.speedMul = 1;
       this.drops.clear(); this.refreshPerks();
@@ -526,6 +559,7 @@ export class Game {
   private hurtMe(dmg: number, x: number, z: number, knock: number): void {
     if (this.player.down || this.run.phase === 'victory') return;
     this.player.hp -= dmg;
+    this.combat.flow.hurt();
     this.hud.hit();
     heroOf(this.player.avatar)?.anim.hit();
     this.vfx.shake = Math.max(this.vfx.shake, 0.25);
@@ -653,7 +687,7 @@ export class Game {
         const label = document.createElement('div');
         label.className = 'label';
         document.getElementById('ui')!.append(label);
-        r = { obj: makeAvatar(el as El), label, el, last: new THREE.Vector3(), vel: new THREE.Vector3(), cast: -1, hp: 100, air: false, slam: false };
+        r = { obj: makeAvatar(el as El), label, el, last: new THREE.Vector3(), vel: new THREE.Vector3(), cast: -1, hp: 100, air: false, slam: false, combo: '', comboT: 0, html: '' };
         if (peer.state) { r.obj.position.set(...peer.state.p); r.last.copy(r.obj.position); }
         this.scene.add(r.obj);
         this.remotes.set(id, r);
@@ -688,7 +722,9 @@ export class Game {
         if (st.anim === 2 && !this.player.down && r.obj.position.distanceTo(p) < 2.6) reviving = id;
       }
       const down = peer.state?.anim === 2;
-      r.label.innerHTML = `${escapeHtml(peer.hello?.name ?? '')}${down ? ' <span class="down">DOWN</span>' : ''}<div class="mini"><i style="width:${Math.max(0, Math.min(100, peer.state?.hp ?? 100))}%"></i></div>`;
+      if (r.comboT > 0 && (r.comboT -= dt) <= 0) r.combo = '';
+      const html = `${r.combo ? `<div class="tm-combo" style="color:#${INFO[r.el as El].color.toString(16).padStart(6, '0')}">${escapeHtml(r.combo)}</div>` : ''}${escapeHtml(peer.hello?.name ?? '')}${down ? ' <span class="down">DOWN</span>' : ''}<div class="mini"><i style="width:${Math.max(0, Math.min(100, Math.round(peer.state?.hp ?? 100)))}%"></i></div>`;
+      if (html !== r.html) { r.html = html; r.label.innerHTML = html; }
       this.v.copy(r.obj.position).setY(r.obj.position.y + 2.2).project(this.camera);
       const vis = this.v.z < 1;
       r.label.style.display = vis ? 'block' : 'none';
@@ -712,6 +748,11 @@ export class Game {
     this.hud.setTech(this.combat.techCd, this.combat.techCooldown());
     this.hud.setUlt(this.combat.ult);
     this.hud.setMove(this.combat.charges, this.combat.maxCharges);
+    const flow = this.combat.flow;
+    this.hud.setFlow(flow.v, flow.tier, this.freshness);
+    this.player.flowSpeed = flow.speedMul();
+    if (st.mods.has(KS.restless)) this.hud.perkState(KS.restless, flow.tier >= 1 && !this.combat.restlessDrain);
+    if (st.mods.has(KS.daredevil)) this.hud.perkState(KS.daredevil, flow.tier >= 2);
     // conditional perks light up while they apply
     if (st.momentum > 0) { const f = this.combat.momentumFrac(); this.hud.perkState('momentum', f > 0.05, f); }
     if (st.leech > 0) {

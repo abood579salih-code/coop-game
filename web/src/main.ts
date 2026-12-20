@@ -11,8 +11,19 @@ import { describeMismatch, Net, roomFromUrl } from './net';
 import { Perf, button, toast } from './perf';
 import { BUILD, watchForUpdates } from './version';
 import { onSettings, settings, settingsPanel } from './settings';
+import { TitleScreen, copyInvite, drawPartyHud } from './ui/lobby';
+import { UI_ICON } from './ui/icons';
+import './style.css';
+import '@fontsource/barlow-condensed/latin-600.css';
+import '@fontsource/barlow-condensed/latin-700-italic.css';
+import '@fontsource/barlow-condensed/latin-800-italic.css';
+import '@fontsource/barlow/latin-400.css';
+import '@fontsource/barlow/latin-600.css';
+import './ui/ui.css';
+import { moveBookHtml } from './game/movebook';
+import { COMBOS } from './game/kits/combos';
+import { TRANSFORMERS } from './game/kits/mods';
 
-const GAME_TITLE = 'SHARDBORN';
 const ui = document.getElementById('ui')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 
@@ -73,25 +84,11 @@ async function main(): Promise<void> {
   const net = new Net(roomFromUrl(), me);
   let game: Game | null = null;
 
-  // UI: lobby panel
-  const lobby = document.createElement('div');
-  lobby.className = 'lobby panel';
-  ui.append(lobby);
-  const renderLobby = () => {
-    const dot = (el: number) => `<span class="dot" style="background:#${INFO[el as El].color.toString(16).padStart(6, '0')}"></span>`;
-    const rows = [`<li>${dot(me.el)}${esc(me.name || 'You')} <span class="muted">(you${net.isHost() ? ', host' : ''})</span></li>`];
-    for (const p of net.peers.values()) {
-      rows.push(`<li>${dot(p.hello?.el ?? 0)}${esc(p.hello?.name || 'Joining…')} <span class="muted">${p.pingMs == null ? '' : Math.round(p.pingMs) + ' ms'}</span></li>`);
-    }
-    lobby.innerHTML = `<h3>Room ${net.code}</h3><ul>${rows.join('')}</ul><div class="muted">${net.peers.size < 3 ? 'Send the link to up to ' + (3 - net.peers.size) + ' friends' : 'Room is full'}</div>`;
-    const copy = button('Copy invite link', async () => {
-      try { await navigator.clipboard.writeText(location.href); toast('Invite link copied'); } catch { prompt('Copy this link:', location.href); }
-    });
-    copy.style.marginTop = '8px';
-    lobby.append(copy);
-  };
-  net.onChange = renderLobby;
-  renderLobby();
+  // In-game party list (top left, only with friends); the title screen has its own party cards.
+  const partyHud = document.createElement('div');
+  partyHud.className = 'party-hud';
+  let title: TitleScreen | null = null;
+  net.onChange = () => { title?.refresh(); drawPartyHud(partyHud, net); };
 
   // Version notices: a newer build published, or a friend on a different build.
   let banner: HTMLDivElement | null = null;
@@ -106,30 +103,8 @@ async function main(): Promise<void> {
   watchForUpdates(() => showBanner('A new version is live. Refresh to update (friends need to refresh too).'));
   net.onVersionMismatch = (theirs, name) => showBanner(describeMismatch(theirs, name));
 
-  // Start screen: name and element.
-  const start = document.createElement('div');
-  start.className = 'start';
-  start.innerHTML = `<div class="card panel"><h1>${GAME_TITLE}</h1><p class="muted">Co-op for 1 to 4 players &middot; build ${BUILD}</p>
-    <p><input id="name" maxlength="16" placeholder="Your name" /></p>
-    <div class="elements"></div>
-    <p class="muted">WASD move &middot; Space jump / double jump (Air: hold to glide) &middot; Shift element move (rocket, geyser, pillar, blink, gust) &middot; C slide, or slam from the air &middot; Left click attack (Earth: hold to charge) &middot; Right click technique &middot; Q ultimate &middot; E revive &middot; V third / first person &middot; F3 performance</p>
-    <p class="muted">Made by H1Bomba &middot; hero animations: Universal Animation Library by Quaternius (CC0)</p></div>`;
-  const nameInput = start.querySelector('#name') as HTMLInputElement;
-  nameInput.value = me.name;
-  const elBox = start.querySelector('.elements') as HTMLDivElement;
-  const drawElements = () => {
-    elBox.innerHTML = '';
-    for (const el of ELEMENTS) {
-      const i = INFO[el];
-      const b = document.createElement('button');
-      b.className = 'element' + (me.el === el ? ' on' : '');
-      b.style.setProperty('--c', '#' + i.color.toString(16).padStart(6, '0'));
-      b.innerHTML = `<strong>${i.name}</strong><span>${i.blurb}</span><small>${i.tech.name} &middot; ${i.ult.name}</small>`;
-      b.addEventListener('click', () => { me.el = el; me.color = i.color; drawElements(); });
-      elBox.append(b);
-    }
-  };
-  drawElements();
+  // Title screen: hero select with the heroes on stage, party, Play.
+  title = new TitleScreen(ui, net, me, scene, camera, BUILD);
   /**
    * Build every effect's GPU pipeline before the first fight. WebGPU builds a pipeline the first time an
    * object is drawn, and on Windows (D3D12) each one can stall a frame for 50-300 ms: without this, the first
@@ -157,23 +132,23 @@ async function main(): Promise<void> {
     (['fire', 'water', 'shock', 'charged', 'steam', 'wind', 'pillar', 'rubble', 'mud'] as const).forEach((k, i) => game?.zones.add({ k, x: 5000 + i * 40, y: -500, z: 5000, r: 1, life: 0.6 }));
     game?.drops.warm();
   };
-  const play = button('Play', () => {
-    me.name = nameInput.value.trim().slice(0, 16) || 'Player';
+  const play = () => {
+    if (!title) return;
+    me.name = title.name || 'Player';
     localStorage.setItem('player', JSON.stringify({ name: me.name, el: me.el }));
     net.updateMe({ name: me.name, el: me.el, color: me.color });
-    start.remove();
+    title.close(); title = null;
+    ui.append(partyHud); drawPartyHud(partyHud, net);
     if (!game) { game = new Game(scene, camera, canvas, net, world, ui, me.el as El); prewarm(); }
     lock();
-  });
-  const startCard = start.querySelector('.card') as HTMLDivElement;
-  const gear = button('Settings', () => { startCard.replaceWith(settingsPanel(() => { start.querySelector('.settings')!.replaceWith(startCard); })); });
-  gear.className = 'ghost';
-  const btnRow = document.createElement('div');
-  btnRow.className = 'btn-row';
-  btnRow.append(play, gear);
-  startCard.append(btnRow);
-  nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') play.click(); });
-  ui.append(start);
+  };
+  title.onPlay = play;
+  title.onSettings = () => {
+    title?.setMenuVisible(false);
+    const panel = settingsPanel(() => { panel.remove(); title?.setMenuVisible(true); });
+    panel.classList.add('glass', 'settings-float');
+    ui.append(panel);
+  };
   // Raw mouse input (no Windows pointer acceleration), so sensitivity is the same on every PC.
   // Falls back to a normal lock where the browser doesn't support it.
   const lock = () => {
@@ -182,48 +157,54 @@ async function main(): Promise<void> {
     try { p = req.call(canvas, { unadjustedMovement: true }); } catch { p = undefined; }
     p?.catch?.(() => { (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); });
   };
-  canvas.addEventListener('click', () => { if (!start.isConnected && !pause.isConnected) lock(); });
+  canvas.addEventListener('click', () => { if (!title && !pause.isConnected) lock(); });
 
   // Pause menu: Esc releases the mouse and opens this; Resume captures it again.
   const pause = document.createElement('div');
-  pause.className = 'start pause';
+  pause.className = 'pause-screen';
   const pauseCard = document.createElement('div');
-  pauseCard.className = 'card panel';
-  pauseCard.innerHTML = `<h1>Paused</h1><p class="muted pause-note"></p><div class="perk-list"></div>`;
+  pauseCard.className = 'pause-menu';
+  pauseCard.innerHTML = `<div class="pm-head"><h1>Paused</h1><p class="pause-note"></p></div><div class="pm-items"></div><div class="pm-room"></div>`;
+  const pauseSide = document.createElement('div');
+  pauseSide.className = 'pause-side';
+  pauseSide.innerHTML = `<div class="pause-cols"><div class="perk-list glass"></div><div class="move-book glass"></div></div>`;
   // Your perks this run, with what each does (the HUD only has room for the icons).
   const fillPerks = () => {
-    const box = pauseCard.querySelector('.perk-list') as HTMLElement;
+    const box = pauseSide.querySelector('.perk-list') as HTMLElement;
     const list = game?.perkSummary() ?? [];
     box.style.setProperty('--el', '#' + INFO[(me.el as El)].color.toString(16).padStart(6, '0'));
+    const book = pauseSide.querySelector('.move-book') as HTMLElement;
+    book.style.setProperty('--el', '#' + INFO[(me.el as El)].color.toString(16).padStart(6, '0'));
+    book.innerHTML = game ? moveBookHtml(game.combat.el) : '';
     box.innerHTML = list.length ? '<h3>Your perks</h3>' + list.map((p) => `<div class="perk-row"><div class="perk perk-${p.id} ${p.kind}">${p.glyph}${p.stacks > 1 ? `<i class="n">${p.stacks}</i>` : ''}</div><div><b>${esc(p.name)}${p.stacks > 1 ? ` x${p.stacks}` : ''}</b> <span>${esc(p.desc)}</span></div></div>`).join('') : '';
   };
-  const openPause = () => { fillPerks(); (pause.querySelector('.pause-note') as HTMLElement).textContent = net.peers.size ? 'Friends are playing, so the game keeps running.' : 'The game is paused.'; ui.append(pause); };
-  const resume = button('Resume', () => { pause.remove(); lock(); });
-  const openSet = button('Settings', () => { pauseCard.replaceWith(settingsPanel(() => { pause.querySelector('.settings')!.replaceWith(pauseCard); })); });
-  openSet.className = 'ghost';
-  const invite = button('Copy invite link', () => { void navigator.clipboard?.writeText(location.href); toast('Invite link copied'); });
-  invite.className = 'ghost';
+  const openPause = () => {
+    fillPerks();
+    pause.style.setProperty('--el', '#' + INFO[(me.el as El)].color.toString(16).padStart(6, '0'));
+    (pause.querySelector('.pause-note') as HTMLElement).textContent = net.peers.size ? 'Friends are still playing' : 'Game paused';
+    (pause.querySelector('.pm-room') as HTMLElement).innerHTML = `Room <b>${esc(net.code)}</b> &middot; ${net.peers.size + 1}/4`;
+    ui.append(pause);
+  };
+  const item = (label: string, fn: () => void, cls = '') => { const b = button(label, fn); b.className = 'pm-item ' + cls; return b; };
+  const resume = item('Resume', () => { pause.remove(); lock(); }, 'primary');
+  const openSet = item('Settings', () => {
+    const panel = settingsPanel(() => { panel.replaceWith(pauseCard); pauseSide.style.display = ''; });
+    panel.classList.add('glass');
+    pauseCard.replaceWith(panel); pauseSide.style.display = 'none';
+  });
+  const invite = item('Invite friends', () => void copyInvite());
+  invite.innerHTML = `${UI_ICON.link}<span>Invite friends</span>`;
   // Back to lobby: reload into the start screen in the same room, so you can pick another hero.
-  const toLobby = button('Change hero (back to lobby)', () => location.reload());
-  toLobby.className = 'ghost';
+  const toLobby = item('Change hero', () => location.reload());
   // Restart: the host sends everyone back to the start of the level with fresh heroes.
-  const restart = button('Restart level', () => { if (game?.isHost()) { game.restart(); pause.remove(); lock(); toast('Level restarted'); } else toast('Only the host can restart the level'); });
-  restart.className = 'ghost';
-  const pRow = document.createElement('div');
-  pRow.className = 'btn-col';
-  pRow.append(resume, toLobby, restart, openSet, invite);
-  pauseCard.append(pRow);
-  pause.append(pauseCard);
+  const restart = item('Restart level', () => { if (game?.isHost()) { game.restart(); pause.remove(); lock(); toast('Level restarted'); } else toast('Only the host can restart the level'); });
+  (pauseCard.querySelector('.pm-items') as HTMLElement).append(resume, openSet, toLobby, restart, invite);
+  pause.append(pauseCard, pauseSide);
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) pause.remove();
-    else if (game && !start.isConnected && !testMode) openPause();
+    else if (game && !title && !testMode) openPause();
   });
   addEventListener('keydown', (e) => { if (e.code === 'KeyR' && game?.run.phase === 'victory') game.restart(); });
-
-  const help = document.createElement('div');
-  help.className = 'help muted';
-  help.textContent = 'Click to capture the mouse · Esc for menu and settings · F3 performance';
-  ui.append(help);
 
   // Performance log
   const perf = new Perf({
@@ -258,10 +239,7 @@ async function main(): Promise<void> {
       sendAcc += dt;
       if (sendAcc >= 1 / 20) { sendAcc = 0; net.broadcast(game.player.state()); }
     } else {
-      // Title camera: slow drift over the islands toward the storm spire.
-      const t = now / 1000;
-      camera.position.set(Math.sin(t * 0.05) * 30, 14 + Math.sin(t * 0.1) * 2, 30);
-      camera.lookAt(0, 4, -120);
+      title?.update(dt);
       world.update(dt, idle);
     }
 
@@ -278,7 +256,8 @@ async function main(): Promise<void> {
     if (warmFrames.length && --warmFrames[0] <= 0) { warmFrames.shift(); prewarmRender(); } else pipeline.render();
   });
 
-  (window as unknown as Record<string, unknown>).dbg = { renderer, scene, camera, net, perf, game: () => game, pause: openPause };
+  // registries are exposed so automated tests can add sample combos / transformers at runtime
+  (window as unknown as Record<string, unknown>).dbg = { renderer, scene, camera, net, perf, game: () => game, pause: openPause, combos: COMBOS, transformers: TRANSFORMERS };
 }
 
 async function gpuName(): Promise<string> {

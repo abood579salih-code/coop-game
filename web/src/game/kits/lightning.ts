@@ -15,6 +15,11 @@ import { type Cloud, LightningFx, makeCloud, makeField, RodArt, type RodMesh } f
  *  Q         Skyfall: a storm cloud over a 10 m circle; 8 bolts fall over 4 s, each chaining to 2 more.
  * Evolutions: evo1 Triangle (third rod; three rods form a field); evo2 Afterimage (blink leaves a rod behind);
  *             evo3 Jumping Tether (on kill it jumps to the nearest enemy).
+ * Combos (combos.ts): Arc Ricochet (Shift while tethered: blink through the foe, the stored current ricochets on),
+ * Rod Surge (blink onto your Rod, then LMB: the rod takes a bolt from the sky and lashes every foe around it),
+ * Thunderfall (Blink in the air, then C: you come down inside a lightning strike).
+ * Transformers (mods.ts): lightning.static_charge (rods charge up and release a nova every few seconds),
+ * lightning.phase_step (Blink goes 40% further and leaves a live wire along its path).
  */
 
 const ARC_RANGE = 14;
@@ -34,8 +39,14 @@ const HEAD = 1.8;
 const WIRE = 1.15;
 const ROD_DISC = 1.35;
 const COS30 = Math.cos(Math.PI / 6);
+/** Combo windows (s): LMB after blinking onto a rod, C after an air blink. */
+const SURGE_WINDOW = 1.0, FALL_WINDOW = 1.4;
+/** Reused bolt options for effects that fire every few frames (no allocation per bolt). */
+const CRACKLE = { w: 0.03, branch: 0, jag: 0.3, levels: 3, life: 0.05, after: 0.06 };
+const WIRE_OPTS = { w: 0.06, branch: 1, jag: 0.14, life: 0.08, after: 0.1, levels: 5, inten: 1 };
+interface Wire { on: boolean; ax: number; ay: number; az: number; bx: number; by: number; bz: number; t: number; drawT: number; tick: number; mine: boolean }
 
-interface Rod { id: number; owner: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; flying: boolean; t: number; live: boolean; art: RodMesh; humT: number }
+interface Rod { chg: number; id: number; owner: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; flying: boolean; t: number; live: boolean; art: RodMesh; humT: number }
 interface RemoteTether { ax: number; ay: number; az: number; bx: number; by: number; bz: number; ramp: number; ttl: number }
 
 export function lightningKit(c: Combat, remote: boolean): Kit {
@@ -193,7 +204,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
   const spawnRod = (id: number, owner: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, flying: boolean) => {
     let artM = rodMeshes.find((m) => !rods.some((r) => r.art === m));
     if (!artM) { const old = rods.shift()!; hideRod(old); artM = old.art; }
-    const r: Rod = { id, owner, x, y, z, vx, vy, vz, flying, t: 0, live: true, art: artM, humT: 0 };
+    const r: Rod = { chg: 0, id, owner, x, y, z, vx, vy, vz, flying, t: 0, live: true, art: artM, humT: 0 };
     rods.push(r);
     artM.g.visible = true;
     if (!flying) landRod(r, x, y, z, 0, 0);
@@ -278,6 +289,13 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
           bolts.fork(r.x, h + 0.05, r.z, r.x + Math.cos(a) * 0.7, h - 0.3 + Math.random() * 0.9, r.z + Math.sin(a) * 0.7, { w: 0.022, branch: 0, jag: 0.32, levels: 3, life: 0.05, after: 0.07 });
         }
         if (Math.random() < 0.3) spark(r.x, h, r.z, 1, 2, 0.04);
+      }
+      // Static Charge: my rods fill up (they crackle harder and harder), then let it all go in a nova
+      if (targets && r.owner === me && c.hasMod('lightning.static_charge')) {
+        r.chg += dt / 3;
+        const h = headOf(r);
+        if (Math.random() < dt * (4 + r.chg * 30)) bolts.fork(r.x, h, r.z, r.x + (Math.random() - 0.5) * 2 * r.chg, h + (Math.random() - 0.3) * 1.5, r.z + (Math.random() - 0.5) * 2 * r.chg, CRACKLE);
+        if (r.chg >= 1) { r.chg = 0; nova(r, targets); }
       }
       const fade = r.t > ROD_LIFE - 1 ? 0.5 + 0.5 * Math.sin(r.t * 30) : 1;
       r.art.disc.scale.setScalar(ROD_DISC * (0.85 + 0.15 * fade));
@@ -531,6 +549,11 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       if (cs > bc) { bc = cs; best = r; }
     }
     if (!c.useCharge()) return;
+    c.verb('move');
+    // in the air the blink runs along the ground under you (so it stays on the island) and keeps your height
+    const air = !b.grounded, gy0 = c.groundY(sx, sz), lift = air && gy0 > -50 ? sy - gy0 : 0;
+    if (lift) p.y = gy0;
+    const phase = c.hasMod('lightning.phase_step') ? 1.4 : 1;
     let end: { x: number; y: number; z: number };
     if (best) {
       const dx = best.x - sx, dz = best.z - sz, d = Math.hypot(dx, dz);
@@ -538,7 +561,11 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       end = c.io.blink(dx * k, dz * k);
       c.charges = Math.min(BLINK_CHARGES, c.charges + 0.5);
       fx.flash(best.x, headOf(best), best.z, 1.2, 0.18);
-    } else end = c.io.blink(lx * BLINK * c.stats.size, lz * BLINK * c.stats.size);
+      surgeAt = clock; surgeRod = best;
+    } else end = c.io.blink(lx * BLINK * c.stats.size * phase, lz * BLINK * c.stats.size * phase);
+    if (lift) { p.y += lift; end.y += lift; }
+    if (air) fallAt = clock;
+    if (phase > 1) { const g1 = c.groundY(sx, sz), g2 = c.groundY(end.x, end.z); startWire(sx, (g1 > -50 ? g1 : sy) + 0.35, sz, end.x, (g2 > -50 ? g2 : end.y) + 0.35, end.z, true); c.send('pw', [sx, (g1 > -50 ? g1 : sy) + 0.35, sz, end.x, (g2 > -50 ? g2 : end.y) + 0.35, end.z]); }
     if (c.stats.evo2) { const gy = c.groundY(sx, sz); if (gy > -50) placeRod(sx, gy, sz); }
     for (const o of c.inLine(sx, sz, end.x, end.z, 2.4)) if (Math.abs(o.y - sy) < 3) c.dealt(o.id, 18, 2, sx, sz, o.x, o.y + o.h, o.z);
     blinkFx(sx, sy, sz, end.x, end.y, end.z);
@@ -564,6 +591,156 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     c.send('skyb', msg);
   };
 
+  // ------------------------------------------------------------ combos
+  let clock = 0, surgeAt = -9, fallAt = -9;
+  let surgeRod: Rod | null = null;
+  const BIG: { w: number; branch: number; jag: number; life: number; after: number; restrike: number; levels: number; inten: number } = { w: 0.42, branch: 3, jag: 0.09, life: 0.22, after: 0.55, restrike: 0.05, levels: 6, inten: 1.5 };
+  const THIN = { w: 0.07, branch: 2, jag: 0.16, life: 0.12, after: 0.3, levels: 5, inten: 0.9 };
+
+  /** Heavy, long-lived bolts for combo chains (pairs from index `from`), with a flash and a ring on each foe. */
+  const HEAVY = { w: 0.2, branch: 2, jag: 0.12, life: 0.3, after: 0.45, restrike: 0.05, levels: 5, inten: 1.3 };
+  const heavyArcs = (d: number[], from: number) => {
+    for (let i = from; i + 5 < d.length; i += 6) {
+      bolts.fork(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4], d[i + 5], HEAVY);
+      bolts.fork(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4], d[i + 5], THIN);
+      fx.flash(d[i + 3], d[i + 4], d[i + 5], 1.3, 0.22);
+      const gy = c.groundY(d[i + 3], d[i + 5]);
+      fx.ring(d[i + 3], gy > -50 ? gy : d[i + 4] - 1, d[i + 5], 1.8, 0.35);
+      spark(d[i + 3], d[i + 4], d[i + 5], 12, 8);
+    }
+  };
+  /** Arc Ricochet: the stored current jumping foe to foe. */
+  const ricFx = (d: number[]) => heavyArcs(d, 0);
+  const ricochet = (targets: Target[]) => {
+    const tt = teth!;
+    const o = targets.find((q2) => q2.id === tt.id);
+    if (!o) { blink(); return; }
+    if (!c.useCharge()) return;
+    c.verb('move');
+    const b = c.body, p = b.pos, sx = p.x, sy = p.y, sz = p.z;
+    let dx = o.x - sx, dz = o.z - sz;
+    const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+    const air = !b.grounded, gy0 = c.groundY(sx, sz), lift = air && gy0 > -50 ? sy - gy0 : 0;
+    if (lift) p.y = gy0;
+    const end = c.io.blink(dx * (d + 4.5), dz * (d + 4.5));
+    if (lift) { p.y += lift; end.y += lift; }
+    const ramp = tt.ramp;
+    hit.clear(); msg.length = 0;
+    hit.add(o.id);
+    pushPair(sx, sy + 1.2, sz, o.x, o.y + o.h * 0.6, o.z);
+    c.dealt(o.id, 32 + 48 * ramp, 4, sx, sz, o.x, o.y + o.h, o.z, 3);
+    // the current stored in the tether jumps on, foe to foe
+    chain(targets, o, 4, 10, 24 + 20 * ramp);
+    blinkFx(sx, sy, sz, end.x, end.y, end.z);
+    c.send('blink', [sx, sy, sz, end.x, end.y, end.z]);
+    ricFx(msg);
+    c.send('ric', msg);
+    endTether();
+    holdT = -9; // the held LMB does not re-latch until you press it again
+    c.vfx.shake = Math.max(c.vfx.shake, 0.3);
+    c.combo('lightning.ricochet');
+  };
+
+  /** Rod Surge: a bolt from the sky into the rod, and the rod lashes out at everything around it. */
+  const surgeFx = (d: number[]) => {
+    const x = d[0], y = d[1], z = d[2], h = y + HEAD;
+    bolts.fork(x + 1.5, y + 18, z - 1, x, h, z, BIG);
+    bolts.fork(x - 1, y + 18, z + 1.2, x, h, z, THIN);
+    fx.flash(x, h, z, 2.6, 0.26, 1.4);
+    fx.ring(x, y, z, 5, 0.35, 0.7);
+    fx.ring(x, y, z, 4, 0.3, 0.8);
+    fx.scorch(x, y, z, 2.4, 7);
+    fx.crawl(x, z, 12, 6);
+    spark(x, h, z, 26, 11, 0.08);
+    heavyArcs(d, 3);
+  };
+  const rodSurge = (r: Rod, targets: Target[]) => {
+    const h = headOf(r);
+    hit.clear(); msg.length = 0;
+    msg.push(r.x, r.y, r.z);
+    let n = 0;
+    for (const o of targets) {
+      if (n >= 8 || (o.x - r.x) ** 2 + (o.z - r.z) ** 2 > 64 || Math.abs(o.y - r.y) > 5) continue;
+      n++;
+      c.dealt(o.id, 46, 3, r.x, r.z, o.x, o.y + o.h, o.z, 2);
+      pushPair(r.x, h, r.z, o.x, o.y + o.h * 0.6, o.z);
+    }
+    c.zone('shock', r.x, r.z, 3.2, 2, r.y);
+    surgeFx(msg);
+    c.send('surge', msg);
+    removeRod(r, true); c.send('rodx', [r.id]);
+    surgeAt = -9; surgeRod = null;
+    c.vfx.shake = Math.max(c.vfx.shake, 0.35);
+    c.combo('lightning.rod_surge');
+  };
+
+  /** Thunderfall: you land inside a lightning strike: a column from the sky, the ground split by arcs. */
+  const fallFx = (x: number, y: number, z: number, r: number) => {
+    bolts.fork(x + 1, y + 22, z - 0.5, x, y, z, BIG);
+    bolts.fork(x - 1.5, y + 22, z + 1, x + 0.3, y, z, THIN);
+    bolts.fork(x + 0.5, y + 22, z + 1.5, x - 0.3, y, z, THIN);
+    fx.flash(x, y + 1.5, z, 3.4, 0.3, 1.5);
+    fx.ring(x, y, z, r * 0.9, 0.45, 0.7);
+    fx.ring(x, y, z, r * 0.7, 0.35, 0.8);
+    fx.scorch(x, y, z, r * 0.6, 8);
+    fx.crawl(x, z, 14, r);
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + Math.random() * 0.3, d = r * (0.8 + Math.random() * 0.4);
+      const ex = x + Math.cos(a) * d, ez = z + Math.sin(a) * d, gy = c.groundY(ex, ez);
+      bolts.fork(x, y + 0.15, z, ex, (gy > -50 ? gy : y) + 0.08, ez, { w: 0.06, branch: 1, jag: 0.2, life: 0.14, after: 0.25, levels: 4 });
+    }
+    for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2; c.vfx.dust.add(x + Math.cos(a) * r * 0.4, y + 0.1, z + Math.sin(a) * r * 0.4, Math.cos(a) * r, 0.4, Math.sin(a) * r, 0.6, 0.4, -0.2, 3, 1.5); }
+    spark(x, y + 0.5, z, 30, 12);
+  };
+
+  /** Phase Step: a live wire left along the blink, crackling and biting what crosses it. */
+  const wires: Wire[] = [0, 1, 2].map(() => ({ on: false, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, t: 0, drawT: 0, tick: 0, mine: false }));
+  function startWire(ax: number, ay: number, az: number, bx: number, by: number, bz: number, mine: boolean): void {
+    const w = wires.find((q) => !q.on) ?? wires[0];
+    w.on = true; w.ax = ax; w.ay = ay; w.az = az; w.bx = bx; w.by = by; w.bz = bz; w.t = 1.6; w.drawT = 0; w.tick = 0.1; w.mine = mine;
+  }
+  const tickWiresPS = (dt: number, targets: Target[] | null) => {
+    for (const w of wires) {
+      if (!w.on) continue;
+      w.t -= dt;
+      if (w.t <= 0) { w.on = false; continue; }
+      if ((w.drawT -= dt) <= 0) {
+        w.drawT = 0.09;
+        WIRE_OPTS.inten = Math.min(1, w.t);
+        bolts.fork(w.ax, w.ay, w.az, w.bx, w.by, w.bz, WIRE_OPTS);
+        spark(w.ax + (w.bx - w.ax) * Math.random(), w.ay, w.az + (w.bz - w.az) * Math.random(), 2, 3, 0.05);
+      }
+      if (w.mine && targets && (w.tick -= dt) <= 0) {
+        w.tick = 0.3;
+        for (const o of c.inLine(w.ax, w.az, w.bx, w.bz, 1.6)) if (Math.abs(o.y - w.ay) < 2.5) c.dealt(o.id, 12, 0, o.x, o.z, o.x, o.y + o.h, o.z);
+      }
+    }
+  };
+
+  /** Static Charge: the full rod lets go: arcs to everything near it and a shock ring. */
+  const novaFx = (d: number[]) => {
+    const x = d[0], y = d[1], z = d[2];
+    fx.flash(x, y + HEAD, z, 1.8, 0.2);
+    fx.ring(x, y, z, 7, 0.45);
+    fx.crawl(x, z, 8, 5);
+    spark(x, y + HEAD, z, 16, 9);
+    heavyArcs(d, 3);
+  };
+  function nova(r: Rod, targets: Target[]): void {
+    const h = headOf(r);
+    hit.clear(); msg.length = 0;
+    msg.push(r.x, r.y, r.z);
+    let n = 0;
+    for (const o of targets) {
+      if (n >= 6 || (o.x - r.x) ** 2 + (o.z - r.z) ** 2 > 49 || Math.abs(o.y - r.y) > 5) continue;
+      n++;
+      c.dealt(o.id, 30, 2, r.x, r.z, o.x, o.y + o.h, o.z);
+      pushPair(r.x, h, r.z, o.x, o.y + o.h * 0.6, o.z);
+    }
+    novaFx(msg);
+    c.send('nova', msg);
+  }
+
   // ------------------------------------------------------------ the kit
 
   return {
@@ -572,11 +749,15 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       tickRods(dt, targets);
       tickWires(dt, targets);
       tickClouds(dt);
+      tickWiresPS(dt, targets);
       if (remote || !targets) { fx.update(dt); bolts.update(dt); return; }
       const aim = inp.aim;
+      clock += dt;
 
+      // combo: blink onto your Rod, then LMB = Rod Surge (instead of an Arc)
+      if (inp.fireDown && !teth && surgeRod && clock - surgeAt < SURGE_WINDOW && surgeRod.live && c.useFire()) { rodSurge(surgeRod, targets); c.verb('basic'); holdT = -9; }
       // LMB: tap = Arc on press, hold = Tether
-      if (inp.fireDown && !teth && c.useFire()) arc(aim);
+      else if (inp.fireDown && !teth && c.useFire()) { arc(aim); c.verb('basic'); }
       if (inp.fire) {
         holdT += dt;
         if (!teth && holdT > HOLD) {
@@ -584,6 +765,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
           if (o) {
             teth = { id: o.id, ramp: 0, tick: 0, lost: 0, x: o.x, y: o.y + o.h * 0.6, z: o.z, sendT: 0 };
             c.io.cast('basic');
+            c.verb('lightning.tether');
             spark(o.x, o.y + o.h * 0.6, o.z, 10, 6);
           }
         }
@@ -596,12 +778,13 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       // RMB: Rod (own charges)
       const maxCh = c.stats.evo1 ? 3 : 2, rt = ROD_CD * c.stats.cd;
       if (rodCh < maxCh) { rodT += dt; if (rodT >= rt) { rodT = 0; rodCh++; } } else rodT = 0;
-      if (inp.techDown && rodCh >= 1) { rodCh--; c.io.cast('tech'); throwRod(aim); }
+      if (inp.techDown && rodCh >= 1) { rodCh--; c.io.cast('tech'); throwRod(aim); c.verb('tech'); }
       c.techCd = rodCh >= 1 ? 0 : rt - rodT;
 
       // Shift: Blink (2 charges)
       if (c.charges > BLINK_CHARGES) c.charges = BLINK_CHARGES;
-      if (inp.moveDown && c.charges >= 1) blink();
+      // combo: Shift while tethered = Arc Ricochet (blink through the foe)
+      if (inp.moveDown && c.charges >= 1) { if (teth) ricochet(targets); else blink(); }
 
       // Q: Skyfall bolts
       if (sky) {
@@ -622,12 +805,25 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       let y = c.groundY(x, z);
       if (y < -50) { x = aim.px; z = aim.pz; y = aim.py; }
       sky = { x, y, z, next: 0.45, left: SKY_BOLTS };
+      c.verb('ult');
       startCloud(x, y, z, SKY_R);
       fx.flash(aim.hx, aim.hy, aim.hz, 0.4, 0.14, 0.7);
       c.send('sky', [x, y, z, SKY_R]);
     },
 
     slam(x, y, z, fall) {
+      // combo: Blink in the air, then C = Thunderfall (instead of a Thunderdrop)
+      if (clock - fallAt < FALL_WINDOW) {
+        fallAt = -9;
+        const r = 7 * c.stats.size;
+        fallFx(x, y, z, r);
+        c.send('tfall', [x, y, z, r]);
+        c.area(x, z, r, 80 + Math.min(30, fall * 0.6), 8, y, 5);
+        c.zone('shock', x, z, r * 0.75, 3, y);
+        c.vfx.shake = Math.max(c.vfx.shake, 0.6);
+        c.combo('lightning.thunderfall');
+        return;
+      }
       const r = 5 * c.stats.size;
       c.zone('shock', x, z, r, 2.5, y);
       c.area(x, z, r, 24 + Math.min(40, fall * 0.9), 5, y, 2);
@@ -649,9 +845,15 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       else if (t === 'drop') dropFx(d[0], d[1], d[2], d[3]);
       else if (t === 'sky') startCloud(d[0], d[1], d[2], d[3]);
       else if (t === 'skyb') strikeFx(d[0], d[1], d[2], d, 3);
+      else if (t === 'ric') ricFx(d);
+      else if (t === 'surge') surgeFx(d);
+      else if (t === 'tfall') fallFx(d[0], d[1], d[2], d[3]);
+      else if (t === 'nova') novaFx(d);
+      else if (t === 'pw') startWire(d[0], d[1], d[2], d[3], d[4], d[5], false);
     },
 
     tickRemote(dt) {
+      tickWiresPS(dt, null);
       tickRods(dt, null);
       tickWires(dt, null);
       tickClouds(dt);

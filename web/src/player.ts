@@ -95,6 +95,10 @@ export class LocalPlayer {
   onFall: () => void = () => {};
   onSlam: (x: number, y: number, z: number, fall: number) => void = () => {};
   speedMul = 1;
+  /** Run speed and speed cap bonus from Flow tiers (set by the game every frame). */
+  flowSpeed = 1;
+  /** Reports slide / jump for the Flow meter (slam is reported where it lands, in game.ts). */
+  onVerb: (tag: string) => void = () => {};
   shake = 0;
   /** 0..1: how far into the long-run stride you are (builds while running forward on the ground). */
   stride = 0;
@@ -164,7 +168,7 @@ export class LocalPlayer {
     // Stride: keep running forward on the ground and you build up to a faster stride (lost when you stop).
     if (this.grounded && fwd > 0 && this.sliding <= 0) this.stride = Math.min(1, this.stride + dt / STRIDE_TIME);
     else if (this.grounded && fwd <= 0) this.stride = Math.max(0, this.stride - dt * 3);
-    const run = (RUN + STRIDE_BONUS * this.stride) * this.speedMul;
+    const run = (RUN + STRIDE_BONUS * this.stride) * this.speedMul * this.flowSpeed;
     const want = this.tmp.set(side, 0, -fwd);
     if (want.lengthSq() > 0) want.normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.camYaw).multiplyScalar(run);
     const hs = Math.hypot(this.vel.x, this.vel.z);
@@ -177,6 +181,7 @@ export class LocalPlayer {
         const boost = Math.max(hs + 1.5, SLIDE * this.speedMul) / (hs || 1);
         this.vel.x *= boost; this.vel.z *= boost;
         this.sliding = 0.8; this.slideCd = 0.75;
+        this.onVerb('slide');
       } else if (!this.grounded && !this.slamming) {
         this.slamming = true; this.vel.y = -34; this.vel.x *= 0.35; this.vel.z *= 0.35; this.dashT = 0;
       }
@@ -253,6 +258,7 @@ export class LocalPlayer {
         // hop off the crest: the faster you surf, the higher you fly
         this.riding = false; this.hopped = true; this.hopT = 0;
         this.vel.y = 8.5 + this.surfSpd * 0.22; this.vel.x *= 1.08; this.vel.z *= 1.08;
+        this.onVerb('jump');
         this.rideH = 1; this.airJumps = 1;
       }
       this.jumpHeld = jump;
@@ -273,8 +279,9 @@ export class LocalPlayer {
           this.jumpBuf = 0; this.sinceGround = 9;
           const bounce = this.bounceT > 0;
           this.vel.y = bounce ? 14.5 : JUMP; this.grounded = false; this.sliding = 0;
+          this.onVerb('jump');
           if (bounce) this.bounceT = 0;
-        } else if (this.airJumps > 0) { this.jumpBuf = 0; this.vel.y = Math.max(this.vel.y, 8.2); this.airJumps--; }
+        } else if (this.airJumps > 0) { this.jumpBuf = 0; this.vel.y = Math.max(this.vel.y, 8.2); this.airJumps--; this.onVerb('jump'); }
       }
       this.jumpHeld = jump;
       this.gliding = this.canGlide && !this.grounded && jump && this.vel.y < 0 && !this.slamming;
@@ -283,7 +290,7 @@ export class LocalPlayer {
     }
     this.bounceT -= dt;
 
-    const hcap = 30, h2 = Math.hypot(this.vel.x, this.vel.z);
+    const hcap = 30 * this.flowSpeed, h2 = Math.hypot(this.vel.x, this.vel.z);
     if (h2 > hcap) { this.vel.x *= hcap / h2; this.vel.z *= hcap / h2; }
     // canyon walls: you can't leave the walkable ground; slide along the edge instead
     const ox = this.pos.x, oz = this.pos.z;
