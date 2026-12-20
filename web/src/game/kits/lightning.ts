@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import type { Aim, Combat, Input, MoveBody, Target } from '../combat';
 import { type Kit, type KitRes, slamDmg, slamK, slamSize } from './kit';
 import { ComboCds } from './combos';
+import { ledgeBlinkTarget } from './climb';
 import { crackle, cue } from './sfx';
 import { El } from '../elements';
 import { statusFx } from './status';
@@ -35,6 +36,14 @@ import { type Cloud, LightningFx, makeCloud, makeField, RodArt, type RodMesh } f
  */
 
 const ARC_RANGE = 14;
+/** Arc: how much wider than the bolt line a foe's hit volume counts (m). */
+const ARC_PAD = 0.15;
+/** Arc damage over the element's base (it must now be aimed: no slack around the foe). */
+const ARC_DMG = 1.1;
+/** Tether: slack around the hit volume while tracking, grace off target before it snaps, crit weight on the weak
+ *  point, damage per 0.2 s tick (base + ramp). It used to hold while the foe was within 2.4 m + its radius of the
+ *  aim line and ramp to 16 a tick (80/s) with no aim at all. */
+const TETHER_PAD = 0.35, TETHER_LOST = 0.3, TETHER_CRIT = 0.6, TETHER_DMG0 = 3, TETHER_DMG1 = 8;
 const TETHER_RANGE = 16;
 const HOLD = 0.22;
 const ROD_CD = 8;
@@ -495,16 +504,18 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     hit.clear(); msg.length = 0;
     let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
     const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-    const t = c.rayHit(aim, ARC_RANGE);
+    // precise: the bolt lands on the foe the crosshair is really over (hit volumes; its weak point crits)
+    const ah = c.aimRay(aim, ARC_RANGE, ARC_PAD, 1);
+    const t = ah ? ah.o : null, crit = ah ? ah.crit : null;
     let ex: number, ey: number, ez: number;
-    const dmg = c.info.basic.dmg;
-    if (t) { ex = t.x; ey = t.y + t.h * 0.6; ez = t.z; }
+    const dmg = c.info.basic.dmg * ARC_DMG;
+    if (ah) { ex = ah.x; ey = ah.y; ez = ah.z; }
     else if (l <= ARC_RANGE) { ex = aim.ax; ey = aim.ay; ez = aim.az; }
     else { ex = aim.hx + dx * ARC_RANGE; ey = aim.hy + dy * ARC_RANGE; ez = aim.hz + dz * ARC_RANGE; }
     pushPair(aim.hx, aim.hy, aim.hz, ex, ey, ez);
     if (t) {
       hit.add(t.id);
-      c.dealt(t.id, dmg, 0.5, aim.px, aim.pz, ex, ey, ez);
+      c.dealt(t.id, dmg, 0.5, aim.px, aim.pz, ex, ey, ez, 0, crit);
       const extra = stat >= STATIC_MID ? 1 : 0;
       if (c.hasMod('lightning.overclock')) chain(targets, t, 4 + extra, 9, dmg * 0.55);
       else chain(targets, t, 2 + extra, 7, dmg * 0.7);
@@ -555,17 +566,17 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     // range and line checks
     const d = Math.hypot(ex - aim.hx, ey - aim.hy, ez - aim.hz);
     if (d > TETHER_RANGE) { endTether(); return; }
-    let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
-    const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-    const cx = ex - aim.hx, cy = ey - aim.hy, cz = ez - aim.hz, along = cx * dx + cy * dy + cz * dz;
-    const off = Math.hypot(cx - dx * along, cy - dy * along, cz - dz * along);
-    if (along < 0 || off > 2.4 + o.r) { tt.lost += dt; if (tt.lost > 0.2) { endTether(); return; } } else tt.lost = 0;
-    tt.ramp = Math.min(1, tt.ramp + dt / 2);
+    // tracking: the crosshair has to stay on the foe (its hit volume, a little slack). Off it, the current stops
+    // feeding; off it for TETHER_LOST, it snaps. On its weak point the beam burns hotter (a crit tick).
+    const on = c.aimRay(aim, TETHER_RANGE, TETHER_PAD, TETHER_CRIT);
+    const onIt = on !== null && on.o.id === o.id;
+    if (!onIt) { tt.lost += dt; if (tt.lost > TETHER_LOST) { endTether(); return; } } else tt.lost = 0;
+    if (onIt) tt.ramp = Math.min(1, tt.ramp + dt / 2);
     c.charge = tt.ramp;
     tt.tick -= dt;
-    if (tt.tick <= 0) {
+    if (tt.tick <= 0 && onIt) {
       tt.tick = 0.2;
-      c.dealt(o.id, 4 + 12 * tt.ramp, 0, aim.px, aim.pz, ex, ey, ez);
+      c.dealt(o.id, TETHER_DMG0 + TETHER_DMG1 * tt.ramp, 0, aim.px, aim.pz, on.x, on.y, on.z, 0, on.crit);
       addStatic(0.012 + 0.018 * tt.ramp);
     }
     tetherFx(aim.hx, aim.hy, aim.hz, ex, ey, ez, tt.ramp, me * 8);
@@ -616,8 +627,10 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     }
     if (!c.useCharge()) return;
     c.verb('move');
+    // Ledge Blink (kits/climb.ts): aiming over a ledge in range snaps you up onto it (any face)
+    const ledge = best ? null : ledgeBlinkTarget(c);
     // in the air the blink runs along the ground under you (so it stays on the island) and keeps your height
-    const air = !b.grounded, gy0 = c.groundY(sx, sz), lift = air && gy0 > -50 ? sy - gy0 : 0;
+    const air = !ledge && !b.grounded, gy0 = c.groundY(sx, sz), lift = air && gy0 > -50 ? sy - gy0 : 0;
     if (lift) p.y = gy0;
     const phase = c.hasMod('lightning.phase_step') ? 1.4 : 1;
     let end: { x: number; y: number; z: number };
@@ -628,6 +641,9 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       c.charges = Math.min(BLINK_CHARGES, c.charges + 0.5);
       fx.flash(best.x, headOf(best), best.z, 1.2, 0.18);
       surgeAt = clock; surgeRod = best; surgeCue = false;
+    } else if (ledge) {
+      p.set(ledge.x, ledge.y + 0.02, ledge.z); b.vel.set(b.vel.x * 0.3, 0, b.vel.z * 0.3);
+      end = ledge;
     } else end = c.io.blink(lx * BLINK * c.stats.size * phase, lz * BLINK * c.stats.size * phase);
     if (lift) { p.y += lift; end.y += lift; }
     if (air) { airBlinks++; fallAt = -9; if (airBlinks === 2) { fallAt = clock; if (cds.ok(c, 'lightning.thunderfall')) handCue(end.x, end.y + 1.2, end.z); } }

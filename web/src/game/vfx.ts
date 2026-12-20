@@ -21,6 +21,8 @@ export interface Proj {
   up: number; spear?: boolean;
   /** Seconds since launch (squash and stretch). Set by addProj. */
   age?: number;
+  /** Crit weight of a direct hit (0 = this projectile can't crit; see hitboxes.ts critMul). */
+  crit?: number;
 }
 
 interface Burst { mesh: THREE.Mesh; op: ReturnType<typeof uniform>; t: number; dur: number; r0: number; r1: number; ring: boolean }
@@ -286,10 +288,33 @@ export class Vfx {
     const el = this.numbers.find((d) => d.style.display === 'none');
     if (!el) return;
     el.textContent = text;
+    el.style.textShadow = '';
+    el.style.fontWeight = '';
     el.style.color = color;
     el.style.fontSize = big ? '26px' : '16px';
     el.style.display = 'block';
     this.numberState.push({ el, x: x + (Math.random() - 0.5) * 0.6, y, z: z + (Math.random() - 0.5) * 0.6, t: 0, dur: big ? 1.3 : 0.7 });
+  }
+
+  /**
+   * A critical hit: a bigger gold number with its weak point named above it (HEADSHOT, CORE...), held a little
+   * longer and rising less, so it reads apart from the stream of normal numbers.
+   */
+  critNumber(x: number, y: number, z: number, dmg: number, label: string): void {
+    if (!settings.numbers) return;
+    const el = this.numbers.find((d) => d.style.display === 'none');
+    if (!el) return;
+    el.textContent = '';
+    const tag = document.createElement('span');
+    tag.textContent = label;
+    tag.style.cssText = 'display:block;font-size:11px;letter-spacing:.18em;color:#fff3c4;font-weight:800';
+    el.append(tag, String(dmg));
+    el.style.color = '#ffd23a';
+    el.style.fontSize = '25px';
+    el.style.fontWeight = '900';
+    el.style.textShadow = '0 0 8px rgba(255,150,20,.9), 0 2px 2px #000';
+    el.style.display = 'block';
+    this.numberState.push({ el, x: x + (Math.random() - 0.5) * 0.3, y: y + 0.2, z: z + (Math.random() - 0.5) * 0.3, t: 0, dur: 0.95 });
   }
 
   private initElemental(scene: THREE.Scene): void {

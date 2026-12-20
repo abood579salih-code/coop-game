@@ -13,7 +13,7 @@ import { El, INFO, REACTION_COLOR, REACTION_NAME, Rx } from './elements';
 import { EnemySim, HZ, type ReactionEvent, type TargetPlayer } from './enemies';
 import { EnemyView } from './enemyView';
 import { Hud } from './hud';
-import { BRIDGES, DIFFICULTIES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, groundAt, inPool, solidAt, islandAt, partyScale, setDifficulty, spawnPoint, tickPools, wallAt, wallGap, WALLS as WALLS_REF, SIDE } from './level';
+import { BRIDGES, DIFF, DIFFICULTIES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, groundAt, inPool, solidAt, islandAt, partyScale, setDifficulty, spawnPoint, tickPools, wallAt, wallGap, WALLS as WALLS_REF, SIDE } from './level';
 import { resetWallState, tickWalls, type CoverEvent } from './cover';
 import { LEVELS } from '../levels';
 import type { FoeEvent, SeenFoe } from './enemyView';
@@ -182,25 +182,8 @@ export class Game {
     const sp = spawnPoint(0);
     this.player.teleport(sp.x, sp.y, sp.z);
 
-    this.combat = new Combat(el, this.vfx, this.view, {
-      hit: (h) => {
-        const src = (h.src ?? 0) | ((h as { crit?: boolean }).crit ? CRIT_BIT : 0);
-        if (this.net.isHost()) this.hostHit(h.id, h.el, h.dmg, SELF, h.sx, h.sz, h.knock, src);
-        if (this.net.isHost()) { if (h.up) this.sim.launch(h.id, h.up); }
-        else this.pendingHits.push(h.id, h.el, h.dmg, h.knock, Math.round(h.sx * 10) / 10, Math.round(h.sz * 10) / 10, h.up, src);
-      },
-      fx: (f) => { this.send.fx(f); audio.fx(f, 'me', this.player.pos); },
-      heal: (x, z, r, a) => { this.healAt(x, z, r, a); this.send.heal([x, z, r, a]); },
-      blink: (dx, dz) => this.blink(dx, dz),
-      cast: (k, alt) => this.onCast(k, alt),
-      zone: (z) => { this.zones.add(z); this.send.zone(z); },
-      body: this.player,
-    }, scene);
-    this.combat.powers.allies = () => this.allyView;
-    this.combat.onCombo = (id) => this.onCombo(id);
-    this.combat.comboUnlocked = (id) => profile.comboUnlocked(el, id);
-    this.combat.flow.onGain = (n, why) => this.hud.flowGain(n, why);
-    this.combat.flow.onLoss = (n) => this.hud.flowLoss(n);
+    this.openGate = open;
+    this.combat = this.makeCombat(el);
     this.player.onSlam = (x, y, z, fall) => { this.combat.slamming(); this.vm.gesture('slam'); heroOf(this.player.avatar)?.anim.slam(fall); this.combat.slam(x, y, z, fall); };
     // V switches third / first person
     addEventListener('keydown', (e) => { if (matches('view', e.code) && !e.repeat && !(e.target instanceof HTMLInputElement)) { settings.view = settings.view === 'first' ? 'third' : 'first'; changed(); } });
@@ -209,11 +192,7 @@ export class Game {
     this.zones.onCharge = (x, y, z, r) => { this.vfx.burst(x, y + 0.2, z, r * 1.2, [2.5, 2, 5], 0.5, true); this.vfx.number(x, y + 1.2, z, 'CHARGED', '#c9b6ff', true); };
     scene.add(camera);
     this.vm = new ViewModel(camera, el);
-    this.combat.groundY = (x, z) => groundAt(x, z, open) ?? -100;
-    this.combat.coverAt = (x, y, z) => wallAt(x, y, z) !== null;
     this.vfx.ground = (x, z) => groundAt(x, z, open) ?? -100;
-    this.combat.zoneAt = (x, z, kinds) => this.zones.at(x, z, kinds);
-    this.combat.wet = (x, z) => inPool(x, z) || this.zones.list.some((q) => q.k === 'water' && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r);
     this.hud.setElement(el);
 
     this.view.onDeath = (f) => {
@@ -315,6 +294,99 @@ export class Game {
   // ---------------------------------------------------------------- meta progress (talents, Shards, saved run)
 
   /** Talent effects on a fresh base: stats, pick pool, skill meter, combo cooldowns. */
+  private openGate: (gate: number) => boolean = () => false;
+  /** One Combat per element this player has used (switching back reuses it: no new pools or meshes). */
+  private combats = new Map<El, Combat>();
+  /** Combats of heroes you switched away from: ticked with no input for a few seconds so their rocks, rods and
+   *  projectiles finish naturally instead of freezing in the air. */
+  private retired: { c: Combat; t: number }[] = [];
+
+  /** Build (or reuse) this element's Combat, wired to the game. */
+  private makeCombat(el: El): Combat {
+    const had = this.combats.get(el);
+    if (had) return had;
+    const open = this.openGate;
+    const c = new Combat(el, this.vfx, this.view, {
+      hit: (h) => {
+        const src = (h.src ?? 0) | ((h as { crit?: boolean }).crit ? CRIT_BIT : 0);
+        if (this.net.isHost()) this.hostHit(h.id, h.el, h.dmg, SELF, h.sx, h.sz, h.knock, src);
+        if (this.net.isHost()) { if (h.up) this.sim.launch(h.id, h.up); }
+        else this.pendingHits.push(h.id, h.el, h.dmg, h.knock, Math.round(h.sx * 10) / 10, Math.round(h.sz * 10) / 10, h.up, src);
+      },
+      fx: (f) => { this.send.fx(f); audio.fx(f, 'me', this.player.pos); },
+      heal: (x, z, r, a) => { this.healAt(x, z, r, a); this.send.heal([x, z, r, a]); },
+      blink: (dx, dz) => this.blink(dx, dz),
+      cast: (k, alt) => { if (c === this.combat) this.onCast(k, alt); },
+      zone: (z) => { this.zones.add(z); this.send.zone(z); },
+      body: this.player,
+    }, this.scene);
+    c.powers.allies = () => this.allyView;
+    c.onCombo = (id) => { if (c === this.combat) this.onCombo(id); };
+    c.onHitmarker = (k) => this.hud.hitmarker(k);
+    c.comboUnlocked = (id) => profile.comboUnlocked(el, id);
+    c.flow.onGain = (n, why) => { if (c === this.combat) this.hud.flowGain(n, why); };
+    c.flow.onLoss = (n) => { if (c === this.combat) this.hud.flowLoss(n); };
+    c.groundY = (x, z) => groundAt(x, z, open) ?? -100;
+    c.coverAt = (x, y, z) => wallAt(x, y, z) !== null;
+    c.zoneAt = (x, z, kinds) => this.zones.at(x, z, kinds);
+    c.wet = (x, z) => inPool(x, z) || this.zones.list.some((q) => q.k === 'water' && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r);
+    this.combats.set(el, c);
+    return c;
+  }
+
+  /** Why switching hero is not possible right now ('' = it is). */
+  switchBlock(): string {
+    if (this.run.phase === 'fight') return 'Finish the fight first';
+    if (this.player.down) return 'Not while you are down';
+    if (this.run.phase === 'victory') return '';
+    return '';
+  }
+
+  /**
+   * Change hero inside the run, no lobby or loading. Keeps health, ult, Embers, Shards and run progress.
+   * Upgrades are replayed on the new hero: shared ones stay, evolutions map by tier (evo1 -> evo1), and
+   * hero-only cards (transformers, F powers) come back as Shardstones to choose again.
+   * Returns '' on success, else why not.
+   */
+  switchHero(el: El): string {
+    const why = this.switchBlock();
+    if (why) return why;
+    const prev = this.combat;
+    if (prev.el === el) return '';
+    const c = this.makeCombat(el);
+    this.retired = this.retired.filter((r) => r.c !== c);
+    this.retired.push({ c: prev, t: 12 });
+    c.ult = prev.ult; c.embers = prev.embers;
+    this.combat = c;
+    const st = c.stats = baseStats();
+    this.applyTalents();
+    const kept: string[] = [];
+    let refund = 0;
+    for (const id of this.taken) { const u = upgradeById(el, id); if (u) { u.apply(st); kept.push(id); } else refund++; }
+    this.taken = kept;
+    for (let i = 0; i < c.embers; i++) st.dmg *= 1.03;
+    c.powers.reset();
+    this.shards += refund;
+    this.player.speedMul = st.speed;
+    this.player.hp = Math.min(st.maxHp, Math.max(1, this.player.hp));
+    // the body: new hero model where the old one stood
+    const old = this.player.avatar;
+    const av = makeAvatar(el);
+    av.position.copy(old.position); av.quaternion.copy(old.quaternion);
+    this.scene.remove(old); this.scene.add(av);
+    this.player.avatar = av;
+    this.vm.setElement(el);
+    this.hud.setElement(el);
+    this.net.updateMe({ el, color: INFO[el].color });
+    this.refreshPerks();
+    const p = this.player.pos;
+    this.vfx.burst(p.x, p.y + 0.2, p.z, 2.6, INFO[el].glow, 0.45, true);
+    this.vfx.sparksAt(p.x, p.y + 1, p.z, el, 24, 6, 0.12);
+    this.hud.flash(INFO[el].name.toUpperCase(), '#' + INFO[el].color.toString(16).padStart(6, '0'), refund ? `${refund} hero upgrade${refund > 1 ? 's' : ''} returned as Shardstone${refund > 1 ? 's' : ''}` : 'Hero changed');
+    this.saveRun();
+    return '';
+  }
+
   private applyTalents(): void {
     const el = this.combat.el, st = this.combat.stats, has = (id: string) => profile.has(id);
     if (has(T.vital2)) st.maxHp = Math.round(st.maxHp * 1.1);
@@ -442,7 +514,7 @@ export class Game {
   private hostHit(id: number, el: El, dmg: number, by: string, sx: number, sz: number, knock: number, src = -1): void {
     const crit = src >= 0 && (src & CRIT_BIT) !== 0;
     if (src >= 0) src &= CRIT_BIT - 1;
-    const dealt = this.sim.hit(id, el, dmg, by, sx, sz, knock, src);
+    const dealt = this.sim.hit(id, el, dmg, by, sx, sz, knock, src, crit);
     const s = this.statFor(by);
     s.dmg += dealt;
     if (crit && dealt > 0) s.crits++;
@@ -478,11 +550,15 @@ export class Game {
     const extra = Math.round(foes.length * ps.count) - foes.length;
     const all = [...list];
     for (let i = 0; i < extra; i++) all.push(foes[i % foes.length]);
+    const made: ReturnType<EnemySim["spawn"]>[] = [];
     for (const f of all) {
       const e = this.sim.spawn(f, island, f === Foe.Boss ? ps.boss : ps.hp);
       // attack sooner after spawning (they used to idle 1-2 s)
       e.cd = 0.4 + Math.random() * 0.6;
+      made.push(e);
     }
+    // elites (enemies.ts ELITE): none in the first area, then DIFF.elites per wave, one more per extra player
+    if (island > 0 && !list.includes(Foe.Boss)) this.sim.promote(made, DIFF.elites + Math.floor((party - 1) / 2));
     if (island === this.run.active) this.waveSize = all.length;
   }
 
@@ -1124,6 +1200,13 @@ export class Game {
     const canAct = locked && !this.player.down && this.run.phase !== 'victory';
     this.combat.powers.firstPerson = !third;
     this.syncMouse();
+    // heroes you switched away from wind down first (no input), so the live hero's body settings win
+    for (let i = this.retired.length - 1; i >= 0; i--) {
+      const r = this.retired[i];
+      r.t -= dt;
+      try { r.c.update(dt, false, false, false, false, false, aim, false); } catch { r.t = 0; }
+      if (r.t <= 0) this.retired.splice(i, 1);
+    }
     this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && held('ult'), canAct && held('move'), canAct && held('jump'), aim, canAct && held('power'));
     this.player.aura = this.combat.powers.auraBits();
     this.combat.powers.beginAuras();
@@ -1188,7 +1271,7 @@ export class Game {
           r.slam = air ? (mb & 4) !== 0 : false;
           r.air = air;
           h.update(dt, { vx: r.vel.x, vy: r.vel.y, vz: r.vel.z, grounded: st.anim === 0, down: st.anim === 2, riding: st.anim === 3, carve: 0,
-            sliding: (mb & 1) !== 0, gliding: (mb & 2) !== 0, aimYaw: st.yaw, aimPitch: st.pi ?? 0, holding: (mb & 8) !== 0 });
+            sliding: (mb & 1) !== 0, gliding: (mb & 2) !== 0, aimYaw: st.yaw, aimPitch: st.pi ?? 0, holding: (mb & 8) !== 0, mantle: st.anim === 4 });
         }
         if (st.anim === 3) this.vfx.column(id, r.obj.position.x, r.obj.position.y, r.obj.position.z);
         // a teammate's power on their hero (Bubble Shell, Stone Armor, Slipstream)

@@ -31,7 +31,12 @@ export interface Drive {
   holding: boolean;
   /** 0..1 extra glow in the palms from the hero's resource (Fire: heat, white-hot at 1). Optional. */
   hand?: number;
+  /** Pulling up onto a ledge (remote heroes: starts the mantle animation on the rising edge). Optional. */
+  mantle?: boolean;
 }
+
+/** Air floats: how high the hero hovers above its feet (m), lower while sliding. Visual only: gameplay stays at the feet. */
+export const AIR_FLOAT = 0.3, AIR_FLOAT_SLIDE = 0.14;
 
 const LOWER = /^(root|DEF-hips|DEF-thigh|DEF-shin|DEF-foot|DEF-toe)/;
 const CLIPS = ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Jump_Start', 'Jump_Loop', 'Jump_Land', 'Roll', 'Crouch_Idle_Loop',
@@ -175,6 +180,18 @@ export class HeroAnimator {
   private dip = 0;
   private dipV = 0;
   private aimYaw = 0; private aimPitch = 0;
+  /** Mantle: time since it started, its length, a quick vault or a full pull-up, and the remote edge detector. */
+  private mantleT = 9;
+  private mantleDur = 0.35;
+  private mantleVault = false;
+  private wasMantle = false;
+  /** Air's float: height, a landing spring on top of it, and the bob clock. */
+  private float = AIR_FLOAT;
+  private floatOff = 0;
+  private floatV = 0;
+  private floatT = 0;
+  /** 0..1: how much Air's float is showing (0 when downed). heroes.ts scales the wind under the feet by it. */
+  get floatAmt(): number { return this.el === El.Air ? this.float / AIR_FLOAT : 0; }
   /** World position of the hand that will cast next (for shots that leave the hand). */
   readonly handR: THREE.Object3D | null;
   readonly handL: THREE.Object3D | null;
@@ -280,6 +297,14 @@ export class HeroAnimator {
     this.dipV -= 1.2;
   }
 
+  /** Ledge grab (player.ts tryMantle): hands on the edge, haul up, knees over. A vault is a quick one-hand hop. */
+  mantle(vault: boolean, up: number): void {
+    this.mantleT = 0;
+    this.mantleVault = vault;
+    this.mantleDur = vault ? 0.17 + up * 0.05 : 0.22 + up * 0.055;
+    this.dipV -= vault ? 0.2 : 0.5;
+  }
+
   /** Took damage. */
   hit(): void { this.play(Math.random() < 0.5 ? 'Hit_Chest' : 'Hit_Chest', { t0: 0, t1: 0.33, rate: 0.8, w: 1, fin: 0.03, fout: 0.2, kind: 'hit' }); }
 
@@ -294,6 +319,7 @@ export class HeroAnimator {
     if (k <= 0.02) { this.dipV -= fall * 0.04; return; }
     const moving = this.speed > 2.5 && !heavy;
     this.dipV -= fall * 0.05;
+    if (this.el === El.Air) this.floatV -= Math.min(1.6, fall * 0.06); // the float gives under you, then lifts back
     // full landing crouch when standing; a quick soft version while running (legs keep running)
     this.play('Jump_Land', { t0: 0.02, t1: heavy ? 0.9 : 0.62, rate: heavy ? 1.0 : 1.5, w: (moving ? 0.45 : 0.95) * (0.45 + 0.55 * k), fin: 0.03, fout: 0.22, full: true, legs: moving ? 0.25 : 1, kind: 'full' });
   }
@@ -305,7 +331,9 @@ export class HeroAnimator {
     this.aimYaw = d.aimYaw; this.aimPitch = d.aimPitch;
     if (d.holding) this.combatT = Math.max(this.combatT, 0.5);
     this.combatT -= dt;
-    this.techT += dt; this.kickT += dt; this.riseT += dt;
+    this.techT += dt; this.kickT += dt; this.riseT += dt; this.mantleT += dt;
+    if (d.mantle && !this.wasMantle && this.mantleT > 0.5) this.mantle(false, 2);
+    this.wasMantle = !!d.mantle;
     const aiming = this.combatT > 0 && !d.down;
 
     // ---- events: takeoff / landing
@@ -387,10 +415,13 @@ export class HeroAnimator {
     const W: Record<string, number> = {};
     const addW = (n: string, w: number) => { if (w > 1e-4) W[n] = (W[n] ?? 0) + w; };
     const S = this.st, L = this.loco;
+    // Air floats: on the move the legs half-trail (part of the air pose) instead of pounding out a full stride
+    const trail = this.el === El.Air && !d.down ? 0.5 * smooth((s - 1.5) / 4) : 0;
     addW('Idle_Loop', S.loco * L.idle);
-    addW('Walk_Loop', S.loco * L.walk);
-    addW('Jog_Fwd_Loop', S.loco * L.jog);
-    addW('Sprint_Loop', S.loco * L.sprint);
+    addW('Walk_Loop', S.loco * L.walk * (1 - trail));
+    addW('Jog_Fwd_Loop', S.loco * L.jog * (1 - trail));
+    addW('Sprint_Loop', S.loco * L.sprint * (1 - trail));
+    addW('Jump_Loop', S.loco * (1 - L.idle) * trail);
     const js = this.jumpKick > 0 ? smooth(this.jumpKick * 1.6) : 0;
     addW('Jump_Start', S.air * js);
     addW('Jump_Loop', S.air * (1 - js));
@@ -445,7 +476,8 @@ export class HeroAnimator {
     this.bankG.rotation.z = this.bank;
     const acc = dt > 0 ? (hs - this.prevHs) / dt : 0;
     this.prevHs = hs;
-    this.lean = damp(this.lean, d.grounded && !d.down ? clamp(acc * 0.012, -0.12, 0.16) + (reverse ? -0.05 : 0.04) * Math.min(1, this.speed / 7) : 0, 6, dt);
+    const airLean = this.el === El.Air && !reverse ? 0.1 * Math.min(1, this.speed / 8) : 0;
+    this.lean = damp(this.lean, d.grounded && !d.down ? clamp(acc * 0.012, -0.12, 0.16) + (reverse ? -0.05 : 0.04) * Math.min(1, this.speed / 7) + airLean : 0, 6, dt);
     const fly = air && hs > 10 ? clamp((hs - 10) / 9, 0, 1) * (d.vy > -6 ? 1 : 0.5) : 0;
     this.wholePitch = damp(this.wholePitch, fly * 1.05 + (d.gliding ? 0.25 * Math.min(1, hs / 8) : 0) + (S.slide > 0.5 ? -0.32 : 0), 6, dt);
     this.pitchG.rotation.x = -this.wholePitch;
@@ -454,6 +486,16 @@ export class HeroAnimator {
     this.dipV += (-this.dip * 160 - this.dipV * 16) * dt;
     this.dip += this.dipV * dt;
     this.dip = clamp(this.dip, -0.25, 0.08);
+
+    // Air: the whole body floats a little above its feet, bobbing gently; settles to the ground when downed
+    if (this.el === El.Air) {
+      this.floatT += dt;
+      this.float = damp(this.float, d.down ? 0 : S.slide > 0.5 ? AIR_FLOAT_SLIDE : AIR_FLOAT, d.down ? 3 : 6, dt);
+      this.floatV += (-this.floatOff * 90 - this.floatV * 11) * dt;
+      this.floatOff = clamp(this.floatOff + this.floatV * dt, -0.22, 0.12);
+      const bob = Math.sin(this.floatT * 2.3) * 0.03 + Math.sin(this.floatT * 3.7 + 1) * 0.012;
+      this.bankG.position.y = Math.max(0, this.float + this.floatOff + bob * (this.float / AIR_FLOAT));
+    }
 
     this.yawG.updateMatrixWorld(true);
     this.procedural(dt, d, aiming, fly);
@@ -514,6 +556,33 @@ export class HeroAnimator {
       if (B['DEF-spine001']) rotW(B['DEF-spine001'], right, (-0.3 + 0.45 * heave) * w);
     }
 
+    // Mantle: hands reach up onto the edge, the body hauls up past them (arms press down to the hips), knees tuck
+    // over the lip; a vault is a quick one-hand-plant hop with both knees tucked
+    const mt = this.mantleT, md = this.mantleDur;
+    if (mt < md + 0.18 && alive) {
+      const u = clamp(mt / md, 0, 1);
+      const w = Math.min(smooth(mt / 0.05), mt > md ? 1 - smooth((mt - md) / 0.18) : 1);
+      const tuck = Math.sin(Math.PI * clamp(u * 1.1, 0, 1));
+      if (this.mantleVault) {
+        const plant = 1.25 - 1.0 * smooth((u - 0.2) / 0.7);
+        if (B['DEF-upper_armR']) rotW(B['DEF-upper_armR'], right, plant * w);
+        if (B['DEF-upper_armL']) rotW(B['DEF-upper_armL'], fwd, -0.6 * w);
+        for (const sd of ['DEF-thighR', 'DEF-thighL']) if (B[sd]) rotW(B[sd], right, 1.25 * tuck * w);
+        for (const sd of ['DEF-shinR', 'DEF-shinL']) if (B[sd]) rotW(B[sd], right, -1.6 * tuck * w);
+        if (B['DEF-spine001']) rotW(B['DEF-spine001'], right, -0.3 * tuck * w);
+      } else {
+        // 2.7 rad = both arms straight up, hands on the lip; down to 0.35 = palms pressing beside the hips
+        const arms = 2.7 - 2.35 * smooth((u - 0.18) / 0.72);
+        for (const sd of ['DEF-upper_armR', 'DEF-upper_armL']) if (B[sd]) rotW(B[sd], right, arms * w);
+        // the right knee comes up onto the ledge first, the left trails
+        if (B['DEF-thighR']) rotW(B['DEF-thighR'], right, 1.55 * tuck * w);
+        if (B['DEF-shinR']) rotW(B['DEF-shinR'], right, -1.9 * tuck * w);
+        if (B['DEF-thighL']) rotW(B['DEF-thighL'], right, 0.6 * tuck * w);
+        if (B['DEF-shinL']) rotW(B['DEF-shinL'], right, -0.9 * tuck * w);
+        if (B['DEF-spine001']) rotW(B['DEF-spine001'], right, -0.5 * tuck * w);
+      }
+    }
+
     // spine twist back toward the aim (legs may face the movement), and pitch toward the aim when fighting
     const tw = this.torso * alive;
     const pitch = clamp(this.aimPitch, -1.0, 1.0) * alive;
@@ -570,7 +639,7 @@ export class HeroAnimator {
       if (B['DEF-spine002']) rotW(B['DEF-spine002'], UP, -0.5 * this.stance);
       if (B['DEF-spine003']) rotW(B['DEF-spine003'], UP, -0.3 * this.stance);
     }
-    const ao = this.armsOut * alive * (1 - this.holdW * 0.8) * (1 - this.castW);
+    const ao = this.armsOut * alive * (1 - this.holdW * 0.8) * (1 - this.castW) * (mt < md + 0.18 ? 0.15 : 1);
     if (Math.abs(ao) > 0.01) {
       for (const sd of [1, -1]) {
         const ua = B[sd > 0 ? 'DEF-upper_armR' : 'DEF-upper_armL'];

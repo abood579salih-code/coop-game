@@ -10,6 +10,7 @@ import { Flow, HURT_LOSS, KS } from './flow';
 import { COMBOS } from './kits/combos';
 import { Powers } from './kits/powers';
 import { tickStatusFx } from './kits/status';
+import { critMul, type HitTest, rayShape, shapeOf, sweep } from './hitboxes';
 
 /**
  * The local player's combat core. Each player simulates their own attacks and movement powers,
@@ -48,7 +49,7 @@ export type Fx =
   | { k: 'c'; id: string };
 
 /** `src`: what kind of move dealt it: 0 basic, 1 tech, 2 move, 3 ult, 4 slam, 5 combo (the enemies read `row.src ?? 0`). */
-export interface HitRow { id: number; el: El; dmg: number; knock: number; sx: number; sz: number; up: number; src?: number }
+export interface HitRow { id: number; el: El; dmg: number; knock: number; sx: number; sz: number; up: number; src?: number; /** a crit-point hit (sent as CRIT_BIT for the stats) */ crit?: boolean }
 
 /** HitRow.src values. */
 export const SRC = { basic: 0, tech: 1, move: 2, ult: 3, slam: 4, combo: 5 } as const;
@@ -85,6 +86,14 @@ export interface Aim { hx: number; hy: number; hz: number; ax: number; ay: numbe
 export interface Input { fire: boolean; fireDown: boolean; fireUp: boolean; tech: boolean; techDown: boolean; ult: boolean; move: boolean; moveDown: boolean; moveUp: boolean; jump: boolean; aim: Aim }
 
 export type Target = ReturnType<EnemyView['targets']>[number];
+
+/** A critical hit: damage multiplier (already weighted by the attack) and the word shown with the number. */
+export interface Crit { mul: number; label: string }
+/** What a precise aim ray found: the foe, how far along the ray, the point hit and the crit (null = body). */
+export interface AimHit { o: Target; t: number; x: number; y: number; z: number; crit: Crit | null }
+/** Hitmarker kinds for the HUD (strongest one per frame wins). */
+export type Mark = 'hit' | 'crit' | 'kill';
+const MARK_RANK: Record<Mark, number> = { hit: 1, crit: 2, kill: 3 };
 
 /** Most health life steal (Vigor) can give back per second. */
 export const LEECH_CAP = 4;
@@ -145,6 +154,16 @@ export class Combat {
   private lastHitAt = new Map<number, number>();
   /** A learned combo landed (game shows its name and tells the other players). */
   onCombo: (id: string) => void = () => {};
+  /** HUD hitmarker (set by the game): one call per frame at most, the strongest kind. */
+  onHitmarker: (kind: Mark) => void = () => {};
+  private mark: Mark | null = null;
+  private sfxT = 0;
+  /** Counters (tests and the end screen): my hits that landed, and how many were critical. */
+  hitCount = 0;
+  critCount = 0;
+  /** Hits that could have been crits (precise single-target ones), for the crit rate. */
+  critChances = 0;
+  private couldCrit = false;
   /** Bonus stacks from Ember drops (each +3% damage, already folded into stats.dmg). */
   embers = 0;
   /** 0..1: how much of Momentum's bonus applies at your current speed. */
@@ -209,6 +228,8 @@ export class Combat {
     this.lastHitAt.delete(id);
     if (this.clock - t > 2) return false;
     this.flow.gain('kill');
+    this.marked('kill');
+    this.flushMark();
     return true;
   }
   /** Damage multiplier from Flow (1 = none). Applied inside dealt(). */
@@ -236,6 +257,7 @@ export class Combat {
 
   update(dt: number, fire: boolean, tech: boolean, ult: boolean, move: boolean, jump: boolean, aim: Aim, power = false): void {
     this.flush();
+    this.couldCrit = false;
     this.clock += dt;
     this.fireCd -= dt;
     this.keystones();
@@ -257,7 +279,7 @@ export class Combat {
     this.kit.update(dt, inp);
     this.powers.update(dt, powerDown, aim);
     if (ult && this.ult >= 1) { this.ult = 0; this.io.cast('ult'); this.vfx.shake = Math.max(this.vfx.shake, 0.5); this.kit.ultimate(inp.aim); }
-    this.collide();
+    this.collide(dt);
     for (const k of remoteKits.values()) k.tickRemote?.(dt);
     tickStatusFx(this, dt);
     this.flush();
@@ -273,7 +295,15 @@ export class Combat {
       this.io.hit(r);
     }
     this.queueN = 0;
+    if (this.mark) {
+      const m = this.mark;
+      this.mark = null;
+      this.onHitmarker(m);
+    }
   }
+  /** A kill arrives between frames (from the host): show its mark now. */
+  private flushMark(): void { const m = this.mark; if (!m) return; this.mark = null; this.onHitmarker(m); }
+  private marked(k: Mark): void { if (!this.mark || MARK_RANK[k] > MARK_RANK[this.mark]) this.mark = k; }
 
   /** Skill meter rewards for one of my hits landing on enemy `id`. */
   private skillHit(id: number): boolean {
@@ -346,7 +376,7 @@ export class Combat {
   }
 
   /** Report damage on one enemy (host applies it, plus my element's status). `up` launches it. */
-  dealt(id: number, dmg: number, knock: number, sx: number, sz: number, x: number, y: number, z: number, up = 0): void {
+  dealt(id: number, dmg: number, knock: number, sx: number, sz: number, x: number, y: number, z: number, up = 0, crit: Crit | null = null): void {
     let glass = 1;
     if (this.hasMod(KS.glass) && !this.struck.has(id)) {
       // Glass Core: the first hit on each enemy lands triple
@@ -354,13 +384,22 @@ export class Combat {
       this.struck.add(id); glass = 3;
       this.vfx.sparksAt(x, y, z, this.el, 10, 7);
     }
-    const d = Math.round(dmg * glass * this.stats.dmg * (1 + this.stats.momentum * this.momentumFrac()) * this.flowMul());
-    audio.hit(this.skillHit(id));
+    const cm = crit && crit.mul > 1 ? crit.mul : 1;
+    const d = Math.round(dmg * glass * cm * this.stats.dmg * (1 + this.stats.momentum * this.momentumFrac()) * this.flowMul());
+    const weak = this.skillHit(id);
+    audio.hit(cm > 1 || weak); // one sound per hit (audio mixer); crits ring brighter
+    this.hitCount++;
+    if (this.couldCrit || cm > 1) { this.critChances++; this.couldCrit = false; }
+    if (cm > 1) { this.critCount++; this.marked('crit'); } else this.marked('hit');
     if (this.stats.leech > 0) this.leechAcc += d * this.stats.leech;
     const row = this.queue[this.queueN] ?? (this.queue[this.queueN] = { id: 0, el: this.el, dmg: 0, knock: 0, sx: 0, sz: 0, up: 0, src: 0 });
     this.queueN++;
-    row.id = id; row.el = this.el; row.dmg = d; row.knock = knock; row.sx = sx; row.sz = sz; row.up = up; row.src = this.src;
-    this.vfx.number(x, y, z, String(d), '#' + INFO[this.el].color.toString(16).padStart(6, '0'));
+    row.id = id; row.el = this.el; row.dmg = d; row.knock = knock; row.sx = sx; row.sz = sz; row.up = up; row.src = this.src; row.crit = cm > 1;
+    if (cm > 1) {
+      this.vfx.critNumber(x, y, z, d, crit!.label);
+      // a small kick for heavy crits only (a stream of light crits must never shake the view)
+      if (d >= 40) this.vfx.shake = Math.max(this.vfx.shake, 0.07);
+    } else this.vfx.number(x, y, z, String(d), '#' + INFO[this.el].color.toString(16).padStart(6, '0'));
     this.gain(d * 0.0008);
     this.kit.onHit?.(id, x, y, z);
   }
@@ -372,7 +411,7 @@ export class Combat {
     if (d <= 0) return;
     const row = this.queue[this.queueN] ?? (this.queue[this.queueN] = { id: 0, el: this.el, dmg: 0, knock: 0, sx: 0, sz: 0, up: 0, src: 0 });
     this.queueN++;
-    row.id = id; row.el = -1 as El; row.dmg = d; row.knock = 0; row.sx = x; row.sz = z; row.up = 0; row.src = SRC.move;
+    row.id = id; row.el = -1 as El; row.dmg = d; row.knock = 0; row.sx = x; row.sz = z; row.up = 0; row.src = SRC.move; row.crit = false;
     this.vfx.number(x, y, z, String(d), '#ffa860');
   }
 
@@ -424,7 +463,7 @@ export class Combat {
   send(t: string, d: number[]): void { this.io.fx({ k: 'k', e: this.el, t, d: d.map(r2) }); }
 
   /** Fire a projectile along the aim. Collision, splash and ground marks are handled here. */
-  shoot(aim: Aim, o: { spread?: number; scale?: number; speed?: number; dmg?: number; splash?: number; up?: number; grav?: number; knock?: number; pierce?: boolean; radius?: number; life?: number; el?: El; spear?: boolean } = {}): void {
+  shoot(aim: Aim, o: { spread?: number; scale?: number; speed?: number; dmg?: number; splash?: number; up?: number; grav?: number; knock?: number; pierce?: boolean; radius?: number; life?: number; el?: El; spear?: boolean; crit?: number } = {}): void {
     const b = this.info.basic;
     let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
     const l = Math.hypot(dx, dy, dz) || 1;
@@ -436,24 +475,71 @@ export class Combat {
     const lift = grav ? Math.min(0.25, (l / sp) * grav * 0.5 / sp) : 0;
     const scale = o.scale ?? 1;
     const el = o.el ?? this.el;
-    this.vfx.addProj({ el, x: aim.hx, y: aim.hy, z: aim.hz, vx: dx * sp, vy: (dy + lift) * sp, vz: dz * sp, life: o.life ?? 1.6, dmg: o.dmg ?? b.dmg, r: (o.radius ?? b.radius) * this.stats.size, splash: (o.splash ?? b.splash) * this.stats.size, pierce: o.pierce ?? b.pierce, mine: true, scale, grav, knock: o.knock ?? 0, up: o.up ?? 0, spear: o.spear });
+    this.vfx.addProj({ el, x: aim.hx, y: aim.hy, z: aim.hz, vx: dx * sp, vy: (dy + lift) * sp, vz: dz * sp, life: o.life ?? 1.6, dmg: o.dmg ?? b.dmg, r: (o.radius ?? b.radius) * this.stats.size, splash: (o.splash ?? b.splash) * this.stats.size, pierce: o.pierce ?? b.pierce, mine: true, scale, grav, knock: o.knock ?? 0, up: o.up ?? 0, spear: o.spear, crit: o.crit ?? 0 });
     this.io.fx({ k: 'p', e: el, o: [r2(aim.hx), r2(aim.hy), r2(aim.hz)], v: [r2(dx * sp), r2((dy + lift) * sp), r2(dz * sp)], s: scale, g: grav });
   }
 
-  /** First enemy along the aim ray within range. */
-  rayHit(aim: Aim, range: number): Target | null {
+  /** The last aimRay()/rayHit() result (valid until the next call). */
+  lastRay: AimHit | null = null;
+  private rayOut: AimHit = { o: null as unknown as Target, t: 0, x: 0, y: 0, z: 0, crit: null };
+  private critOut: Crit = { mul: 1, label: '' };
+
+  /**
+   * The first enemy along the aim ray (hand -> point under the crosshair) within range, tested against the real
+   * hit volumes in hitboxes.ts. No magnetism: a miss is a miss. `pad` widens the body test (the attack's own
+   * thickness); `critK` weights the weak-point multiplier for this attack (1 = precise single-target hit).
+   */
+  aimRay(aim: Aim, range: number, pad = 0.1, critK = 1): AimHit | null {
     let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
     const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-    let best: Target | null = null, bt = range;
+    let best: Target | null = null, bt = range, bc = false, bm = 1, bl = '';
     for (const o of this.foes.targets()) {
-      const cx = o.x - aim.hx, cy = o.y + o.h * 0.5 - aim.hy, cz = o.z - aim.hz;
-      const t = cx * dx + cy * dy + cz * dz;
-      if (t < 0 || t > bt) continue;
-      const px = cx - dx * t, py = cy - dy * t, pz = cz - dz * t;
-      const rr = o.r + 0.35, hh = o.h * 0.5 + 0.3;
-      if (px * px + pz * pz < rr * rr && Math.abs(py) < hh) { bt = t; best = o; }
+      const s = shapeOf(this.foes, o);
+      const h = rayShape(s, aim.hx, aim.hy, aim.hz, dx, dy, dz, bt, pad, pad, pad * 0.5);
+      if (h && h.t < bt) { bt = h.t; best = o; bc = h.crit; bm = s.mul; bl = s.label; }
     }
-    return best;
+    if (!best) { this.lastRay = null; return null; }
+    const r = this.rayOut;
+    r.o = best; r.t = bt; r.x = aim.hx + dx * bt; r.y = aim.hy + dy * bt; r.z = aim.hz + dz * bt;
+    r.crit = bc && critK > 0 && this.critAllowed(best.id) ? this.critOf(bm, bl, critK) : null;
+    this.couldCrit = critK > 0;
+    this.lastRay = r;
+    return r;
+  }
+  /** First enemy along the aim ray within range (precise; see aimRay). Its crit is in `lastRay`. */
+  rayHit(aim: Aim, range: number, pad = 0.1): Target | null { return this.aimRay(aim, range, pad)?.o ?? null; }
+
+  /** A crit for an attack with weight k on a weak point with multiplier `mul`. One shared object: pass it straight to dealt(). */
+  critOf(mul: number, label: string, k = 1): Crit | null {
+    if (k <= 0) return null;
+    const c = this.critOut;
+    c.mul = critMul(mul, k); c.label = label;
+    return c;
+  }
+
+  /**
+   * Sweep a segment (a projectile's step, a blade's path) against enemy `o`'s hit volume. `padH` / `padV` = the
+   * attack's half width / half height, `padC` = extra reach on the weak point. Returns the hit (t = 0..1 along
+   * the segment) with `crit` set, or null. Use critFrom() to turn it into the Crit for dealt().
+   */
+  sweepHit(o: Target, ax: number, ay: number, az: number, bx: number, by: number, bz: number, padH: number, padV = padH, padC = 0): HitTest | null {
+    // cheap reject first (many projectiles x many foes every frame): too far from the segment to touch anything
+    const mx = (ax + bx) * 0.5 - o.x, mz = (az + bz) * 0.5 - o.z, lim = Math.hypot(bx - ax, bz - az) * 0.5 + o.r * 1.6 + 2 + padH;
+    if (mx * mx + mz * mz > lim * lim) return null;
+    return sweep(this.foes, o, ax, ay, az, bx, by, bz, padH, padV, padC);
+  }
+  /** No crits through a raised shield: a shield bearer facing me keeps its head behind it (and a crit's extra
+   *  damage must not turn a basic into the heavy hit that shatters the shield). */
+  private critAllowed(id: number): boolean {
+    const adv = (this.foes as unknown as { advantage?: (id: number, el: El, x: number, z: number) => { shielded: boolean } }).advantage;
+    return !adv || !adv.call(this.foes, id, this.el, this.body.pos.x, this.body.pos.z).shielded;
+  }
+  /** The Crit for a sweepHit result on `o`, weighted by k (null when it hit the body only). */
+  critFrom(o: Target, h: HitTest | null, k = 1): Crit | null {
+    if (h && k > 0) this.couldCrit = true;
+    if (!h || !h.crit || k <= 0 || !this.critAllowed(o.id)) return null;
+    const s = shapeOf(this.foes, o);
+    return this.critOf(s.mul, s.label, k);
   }
 
   /** A lightning strike from the sky at (x, z). */
@@ -467,19 +553,21 @@ export class Combat {
   }
 
   /** Check my projectiles against enemies and the ground. */
-  private collide(): void {
+  private collide(dt: number): void {
     const targets = this.foes.targets();
     for (const p of this.vfx.projs) {
       if (!p.mine || p.life <= 0) continue;
       const gy = this.groundY(p.x, p.z);
       let hitSomething = false;
+      // the step this projectile just flew (swept, so fast shots can't pass through a thin foe)
+      const ax = p.x - p.vx * dt, ay = p.y - p.vy * dt, az = p.z - p.vz * dt, pad = p.r * p.scale * 0.6;
       for (const o of targets) {
         if (p.hit.has(o.id)) continue;
-        const rr = o.r + p.r * p.scale;
-        if ((o.x - p.x) ** 2 + (o.z - p.z) ** 2 < rr * rr && p.y > o.y - 0.3 && p.y < o.y + o.h + 0.4) {
+        const h = this.sweepHit(o, ax, ay, az, p.x, p.y, p.z, pad, pad, pad * 0.5);
+        if (h) {
           p.hit.add(o.id);
-          this.dealt(o.id, p.dmg, p.knock, p.x - p.vx, p.z - p.vz, p.x, p.y + 0.5, p.z, p.up);
-          this.vfx.impact(p.el, p.x, p.y, p.z, 0.5, 0.4);
+          this.dealt(o.id, p.dmg, p.knock, p.x - p.vx, p.z - p.vz, h.x, h.y + 0.3, h.z, p.up, this.critFrom(o, h, p.crit ?? 0));
+          this.vfx.impact(p.el, h.x, h.y, h.z, 0.5, 0.4);
           if (!p.pierce) { hitSomething = true; break; }
         }
       }

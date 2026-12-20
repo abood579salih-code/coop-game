@@ -44,9 +44,11 @@ export interface Settings {
   masterVol: number; // 0..1
   musicVol: number;
   sfxVol: number; // effects and menus
+  /** Developer mode: testing tools, such as changing hero mid-run from the pause menu. */
+  dev: boolean;
 }
 
-const DEFAULTS: Settings = { sens: 1, invertY: false, fov: 76, speedFov: true, shake: 1, quality: 'auto', showFps: true, bloom: true, shadows: true, numbers: true, view: 'third', camDist: 3.6, masterVol: 0.8, musicVol: 0.6, sfxVol: 0.8 };
+const DEFAULTS: Settings = { sens: 1, invertY: false, fov: 76, speedFov: true, shake: 1, quality: 'auto', showFps: true, bloom: true, shadows: true, numbers: true, view: 'third', camDist: 3.6, masterVol: 0.8, musicVol: 0.6, sfxVol: 0.8, dev: false };
 
 export const settings: Settings = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem('settings') ?? '{}') as Partial<Settings>) };
 // older saves had a separate Detail setting and only Auto/High/Low
@@ -109,7 +111,7 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
     return wrap;
   };
   /** On/off: a gem in a carved socket. */
-  const toggle = (key: 'invertY' | 'speedFov' | 'bloom' | 'shadows' | 'numbers' | 'showFps'): HTMLElement => {
+  const toggle = (key: 'invertY' | 'speedFov' | 'bloom' | 'shadows' | 'numbers' | 'showFps' | 'dev'): HTMLElement => {
     const c = document.createElement('input');
     c.type = 'checkbox'; c.className = 'gem-toggle'; c.checked = settings[key];
     c.setAttribute('aria-label', key);
@@ -161,6 +163,9 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
       sheet.className = 'ctl-edit';
       page.append(sheet);
       wireControls(sheet, myElement());
+    } },
+    { name: 'Dev', build: () => {
+      row('Developer mode', toggle('dev'), 'Testing tools: change hero mid-run from the pause menu (upgrades carry over)');
     } },
     { name: 'Save', build: () => {
       // loaded on demand (cloud/backup import this module: no import cycle at startup)

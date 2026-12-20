@@ -39,8 +39,11 @@ import { statusFx } from './status';
  */
 
 const TAP = 0.18;
-const LASH_RANGE = 12, LASH_DMG = 22, LASH_RATE = 2.6;
-const STREAM_RANGE = 9, STREAM_TICK = 0.12, STREAM_DMG = 4.5;
+/** Ember Lash: reach, damage, rate, and the half width of its hit line (it used to hit 0.75 m + the foe's radius off the line). */
+const LASH_RANGE = 12, LASH_DMG = 24, LASH_RATE = 2.6, LASH_W = 0.3;
+/** Flame Stream: a close-range spray. Narrower and softer than it was (4.5 a tick, a cone opening to 0.5 rad + a foe-size margin):
+ * holding it on a crowd must not out-damage aimed lashes. It can't crit. */
+const STREAM_RANGE = 9, STREAM_TICK = 0.12, STREAM_DMG = 3.4, STREAM_HALF0 = 0.14, STREAM_HALF1 = 0.3;
 /** Heat (0..1): per lash, per second of stream, per Kindling; cooling delay and rate; overheat vent; damage bonus at full. */
 const HEAT_LASH = 0.11, HEAT_STREAM = 0.26, HEAT_KIN = 0.15, COOL_DELAY = 0.6, COOL_RATE = 0.28, VENT = 1.3, VENT_TO = 0.2, HEAT_DMG = 0.35;
 const BREAK_CD = 8, BREAK_LEN = 10, BREAK_GAP = 1.25, BREAK_LIFE = 6, BREAK_REACH = 24;
@@ -103,16 +106,17 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       const swing = (k - (yaws.length - 1) / 2 || (rnd() < 0.5 ? -1 : 1)) * 0.55;
       drawLash(aim.hx, aim.hy, aim.hz, ex, ey, ez, swing);
       c.send('lash', [aim.hx, aim.hy, aim.hz, ex, ey, ez, swing]);
-      const vx = ex - aim.hx, vz = ez - aim.hz, l2 = vx * vx + vz * vz || 1;
-      for (const o of c.inLine(aim.hx, aim.hz, ex, ez, 1.5 * c.stats.size)) {
+      // the lash is a thin line of flame: it hits what it really passes through (hit volumes, hitboxes.ts),
+      // everything along it, and the weak point it crosses takes a critical
+      const lw = LASH_W * c.stats.size;
+      for (const o of c.foes.targets()) {
         if (hit.has(o.id)) continue;
-        const k2 = Math.max(0, Math.min(1, ((o.x - aim.hx) * vx + (o.z - aim.hz) * vz) / l2));
-        const ly = aim.hy + (ey - aim.hy) * k2;
-        if (ly < o.y - 1 || ly > o.y + o.h + 1) continue;
+        const h = c.sweepHit(o, aim.hx, aim.hy, aim.hz, ex, ey, ez, lw, lw, 0.05);
+        if (!h) continue;
         hit.add(o.id);
-        c.dealt(o.id, LASH_DMG * heatMul() * (yaws.length > 1 ? 0.8 : 1), 2.5, aim.hx, aim.hz, o.x, o.y + o.h * 0.6, o.z);
-        c.vfx.sparksAt(o.x, o.y + o.h * 0.6, o.z, El.Fire, 8, 7, 0.06);
-        for (let i = 0; i < 6; i++) fx.embers.add(o.x, o.y + o.h * 0.6, o.z, (rnd() - 0.5) * 8, 2 + rnd() * 5, (rnd() - 0.5) * 8, 0.4 + rnd() * 0.4, 0.035, 9, 1);
+        c.dealt(o.id, LASH_DMG * heatMul() * (yaws.length > 1 ? 0.8 : 1), 2.5, aim.hx, aim.hz, h.x, h.y + 0.2, h.z, 0, c.critFrom(o, h, 1));
+        c.vfx.sparksAt(h.x, h.y, h.z, El.Fire, 8, 7, 0.06);
+        for (let i = 0; i < 6; i++) fx.embers.add(h.x, h.y, h.z, (rnd() - 0.5) * 8, 2 + rnd() * 5, (rnd() - 0.5) * 8, 0.4 + rnd() * 0.4, 0.035, 9, 1);
       }
       // Slow Burn: the tip of the lash plants a seed of fire in the ground that erupts a moment later
       if (k === (yaws.length - 1) >> 1 && c.hasMod('fire.slow_burn')) {
@@ -871,7 +875,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
           streamT += dt;
           let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
           const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-          const half = 0.2 + Math.min(1, streamT / 1.5) * 0.3;
+          const half = STREAM_HALF0 + Math.min(1, streamT / 1.5) * (STREAM_HALF1 - STREAM_HALF0);
           const s = streams[0];
           s.x = aim.hx; s.y = aim.hy; s.z = aim.hz; s.dx = dx; s.dy = dy; s.dz = dz; s.half = half; s.ttl = 0.05;
           sendT -= dt;
@@ -886,7 +890,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
               const d = Math.hypot(ox, oy, oz);
               if (d > range + o.r || d < 0.01) continue;
               const cos = (ox * dx + oy * dy + oz * dz) / d;
-              if (cos < Math.cos(half + Math.atan2(o.r + 0.3, d))) continue;
+              if (cos < Math.cos(half + Math.atan2(o.r * 0.8, d))) continue;
               c.dealt(o.id, dmg, 0.6, aim.hx, aim.hz, o.x, o.y + o.h, o.z);
             }
           }

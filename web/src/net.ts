@@ -9,7 +9,7 @@ import { BUILD, isNewer } from './version';
  */
 export interface Hello { v: string; name: string; color: number; el: number; joinedAt: number }
 /**
- * anim: 0 ground, 1 air, 2 down, 3 riding. Optional (third-person animation): pi = look pitch,
+ * anim: 0 ground, 1 air, 2 down, 3 riding, 4 pulling up onto a ledge. Optional (third-person animation): pi = look pitch,
  * m = movement bits (1 sliding, 2 gliding, 4 slamming, 8 holding an ability), c = [cast counter, kind, charged].
  */
 export interface AvatarState { p: [number, number, number]; yaw: number; anim: number; t: number; hp: number; pi?: number; m?: number; c?: [number, number, number] }

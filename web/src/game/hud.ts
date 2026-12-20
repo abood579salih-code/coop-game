@@ -276,6 +276,33 @@ export class Hud {
 
   hit(): void { restart(this.hurt, 'show'); }
 
+  private marker: HTMLDivElement | null = null;
+  private markerAnim: Animation | null = null;
+  /**
+   * Crosshair hitmarker (combat owner): four short diagonal ticks around the crosshair. White for a hit, gold and
+   * bigger for a critical, red and biggest for a kill. Styled inline (no stylesheet change).
+   */
+  hitmarker(kind: 'hit' | 'crit' | 'kill'): void {
+    if (!this.marker) {
+      const m = document.createElement('div');
+      m.style.cssText = 'position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;pointer-events:none';
+      for (const r of [45, 135, 225, 315]) {
+        const i = document.createElement('i');
+        i.style.cssText = `position:absolute;left:-1px;top:-1px;width:2px;height:7px;border-radius:1px;background:currentColor;box-shadow:0 0 2px #000;transform:rotate(${r}deg) translateY(7px)`;
+        m.append(i);
+      }
+      this.root.append(m);
+      this.marker = m;
+    }
+    const m = this.marker, s = kind === 'kill' ? 1.6 : kind === 'crit' ? 1.3 : 1;
+    m.style.color = kind === 'kill' ? '#ff4a3a' : kind === 'crit' ? '#ffd23a' : '#ffffff';
+    this.markerAnim?.cancel();
+    this.markerAnim = m.animate(
+      [{ opacity: 1, transform: `scale(${s * 1.35})` }, { opacity: 1, transform: `scale(${s})`, offset: 0.25 }, { opacity: 0, transform: `scale(${s})` }],
+      { duration: kind === 'hit' ? 160 : kind === 'crit' ? 260 : 380, easing: 'ease-out' },
+    );
+  }
+
   setCenter(html: string): void { this.set('center', html, () => { this.center.innerHTML = html; this.center.style.display = html ? 'block' : 'none'; }); }
 
   showPicks(list: Upgrade[], onPick: (u: Upgrade) => void, title = 'Island won! Choose a power', opts?: PickOpts): void {

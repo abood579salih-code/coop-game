@@ -27,6 +27,8 @@ import { moveBookHtml } from './game/movebook';
 import { HeroInfo } from './ui/heroinfo';
 import { TalentScreen } from './ui/talents';
 import { VictoryScreen } from './ui/victory';
+import { openHeroPick } from './ui/heropick';
+import { confirmBox } from './ui/confirm';
 import { COMBOS } from './game/kits/combos';
 import { TRANSFORMERS } from './game/kits/mods';
 import { profile, type SavedRun } from './game/profile';
@@ -497,6 +499,7 @@ async function main(): Promise<void> {
     pause.style.setProperty('--el', '#' + INFO[(me.el as El)].color.toString(16).padStart(6, '0'));
     (pause.querySelector('.pause-note') as HTMLElement).textContent = net.peers.size ? 'Friends are still playing' : 'Game paused';
     (pause.querySelector('.pm-room') as HTMLElement).innerHTML = `Room <b>${esc(net.code)}</b> &middot; ${net.peers.size + 1}/4`;
+    devHero.style.display = settings.dev ? '' : 'none';
     ui.append(pause);
   };
   const item = (label: string, fn: () => void, cls = '') => { const b = button(label, fn); b.className = 'pm-item ' + cls; return b; };
@@ -509,11 +512,47 @@ async function main(): Promise<void> {
   const openTal = item('Talents', () => { pauseCard.style.display = 'none'; pauseSide.style.display = 'none'; openTalents(() => { pauseCard.style.display = ''; pauseSide.style.display = ''; fillPerks(); }); });
   const invite = item('Invite friends', () => void copyInvite());
   invite.innerHTML = `${UI_ICON.link}<span>Invite friends</span>`;
-  // Back to lobby: reload into the start screen in the same room, so you can pick another hero.
-  const toLobby = item('Change hero', () => location.reload());
+  // One rule for leaving: hero choice and new runs happen in the lobby. Leaving keeps a solo run saved at the
+  // last island cleared (the lobby then offers Continue); in co-op your friends keep playing and you can rejoin.
+  const toLobby = item('Leave to lobby', () => {
+    const solo = net.peers.size === 0;
+    const saved = solo && !!profile.savedRun();
+    const text = !solo ? 'Your friends keep playing. You can pick a hero and join them again from the lobby.'
+      : saved ? 'Your run is saved at the last island you cleared. Continue it from the lobby.'
+      : 'This run has no save yet (runs save after the first island). It will be lost.';
+    void confirmBox(ui, 'Leave to lobby?', text, 'Leave').then((ok) => { if (ok) location.reload(); });
+  });
+  // Developer mode only: change hero on the spot (same run, same place, upgrades carried over).
+  const devHero = item('Change hero', () => {
+    if (!game) return;
+    const g = game;
+    pauseCard.style.display = 'none'; pauseSide.style.display = 'none';
+    const back = () => { pauseCard.style.display = ''; pauseSide.style.display = ''; };
+    const friends = [...net.peers.values()].filter((p) => p.hello).map((p) => ({ name: p.hello!.name, el: p.hello!.el }));
+    openHeroPick(ui, {
+      current: g.combat.el, friends, block: g.switchBlock(),
+      close: back,
+      pick: (el) => {
+        const why = g.switchHero(el);
+        back();
+        if (why) { toast(why); return; }
+        me.el = el; me.color = INFO[el].color;
+        localStorage.setItem('player', JSON.stringify({ name: me.name, el }));
+        warmedKits.add(el);
+        void warm(() => queueFullWarm());
+        pause.remove(); lock();
+      },
+    });
+  }, 'dev');
   // Restart: the host sends everyone back to the start of the level with fresh heroes.
-  const restart = item('Restart level', () => { if (game?.isHost()) { game.restart(); pause.remove(); lock(); toast('Level restarted'); } else toast('Only the host can restart the level'); });
-  (pauseCard.querySelector('.pm-items') as HTMLElement).append(resume, openSet, openTal, toLobby, restart, invite);
+  const restart = item('Restart run', () => {
+    if (!game?.isHost()) { toast('Only the host can restart the run'); return; }
+    void confirmBox(ui, 'Restart the run?', net.peers.size ? 'Everyone goes back to the start with fresh heroes. Shards and talents stay.' : 'You go back to the start with a fresh hero. Shards and talents stay.', 'Restart').then((ok) => {
+      if (!ok || !game) return;
+      game.restart(); pause.remove(); lock(); toast('Run restarted');
+    });
+  });
+  (pauseCard.querySelector('.pm-items') as HTMLElement).append(resume, openSet, openTal, devHero, restart, invite, toLobby);
   pause.append(pauseCard, pauseSide);
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) pause.remove();

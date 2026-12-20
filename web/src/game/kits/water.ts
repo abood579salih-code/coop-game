@@ -35,6 +35,9 @@ import * as THREE from 'three/webgpu';
  * sf (surfer or riderless wave ~15 Hz), spl (splash), hit (small hit splash), crt (crashing wave trail), spr (spring).
  */
 const TAU = Math.PI * 2;
+/** Clicked whips may come this much faster than held ones (was 1.6: mashing out-damaged the rhythm); held whips hit this
+ *  soft, clicked ones a little harder (they are aimed one by one). */
+const CLICK_RATE = 1.3, HELD_DMG = 0.7, TAP_DMG = 1.1;
 /**
  * Combos. Whirlpool: swing the held Current a full circle around you (WHIRL_TURN radians of sweep, within WHIRL_R).
  * Tidal Surge: after a pause, exactly three whips in rhythm (the third lashes wide), wait for the swell
@@ -165,14 +168,15 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     // tide: a full whip spends some; with none left the lash is a thin, weak trickle
     const dry = tide < TIDE_WHIP;
     if (!dry) tide -= TIDE_WHIP;
-    const dmg = c.info.basic.dmg * (flow && !dry ? 1.4 : 1) * (dry ? 0.6 : tide >= 0.8 ? 1.15 : 1);
+    // held whips are the easy steady stream: softer than clicked ones (and never in rhythm)
+    const dmg = c.info.basic.dmg * (flow && !dry ? 1.4 : 1) * (dry ? 0.6 : tide >= 0.8 ? 1.15 : 1) * (held ? HELD_DMG : TAP_DMG);
     whipSide = -whipSide;
     fx.whip(aim.hx, aim.hy, aim.hz, aim.ax, aim.ay, aim.az, whipSide, wide);
     c.send('wh', [aim.hx, aim.hy, aim.hz, aim.ax, aim.ay, aim.az, whipSide, wide ? 1 : 0]);
     if (wide && c.hasMod('water.undertow')) {
       // Undertow: the lash hooks everyone in front of you (14 m, a wide cone) and hauls them in
       let fx0 = aim.ax - aim.px, fz0 = aim.az - aim.pz; const fl = Math.hypot(fx0, fz0) || 1; fx0 /= fl; fz0 /= fl;
-      for (const sp of [-0.22, 0, 0.22]) c.shoot(aim, { spread: sp, scale: 1.7, speed: c.info.basic.speed * 0.85, dmg: dmg, up: 0, knock: 0 });
+      for (const sp of [-0.22, 0, 0.22]) c.shoot(aim, { spread: sp, scale: 1.7, speed: c.info.basic.speed * 0.85, dmg: dmg, up: 0, knock: 0, crit: sp ? 0 : 0.5 });
       for (const o of c.foes.targets()) {
         const dx = o.x - aim.px, dz = o.z - aim.pz, d = Math.hypot(dx, dz) || 1;
         if (d > 14 || d < 1.8 || (dx * fx0 + dz * fz0) / d < 0.75 || Math.abs(o.y - aim.py) > 4) continue;
@@ -181,9 +185,9 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       }
       c.vfx.shake = Math.max(c.vfx.shake, 0.1);
     } else if (wide) {
-      for (const sp of [-0.22, 0, 0.22]) c.shoot(aim, { spread: sp, scale: 1.7, speed: c.info.basic.speed * 0.85, dmg: dmg * 1.2, up: 8, knock: 5 });
+      for (const sp of [-0.22, 0, 0.22]) c.shoot(aim, { spread: sp, scale: 1.7, speed: c.info.basic.speed * 0.85, dmg: dmg * 1.2, up: 8, knock: 5, crit: sp ? 0 : 0.5 });
       c.vfx.shake = Math.max(c.vfx.shake, 0.1);
-    } else c.shoot(aim, { scale: dry ? 0.7 : flow ? 1.35 : 1, dmg, knock: dry ? 1 : 3 });
+    } else c.shoot(aim, { scale: dry ? 0.7 : flow ? 1.35 : 1, dmg, knock: dry ? 1 : 3, crit: 1 });
     if (flow) for (let i = 0; i < 6; i++) fx.drops.add(aim.hx, aim.hy, aim.hz, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.4, 0.03 + Math.random() * 0.03, 12);
   };
 
@@ -471,7 +475,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       if (inp.fireDown && inHop) hopPresses++;
       if (inp.fireDown && overWater && hopPresses === 1 && !crashing && cds.ok(c, 'water.crashing_wave')) { startCrash(); c.verb('basic'); }
       // LMB: Water Whip
-      else if (inp.fireDown && !crashing && c.useFire(1.6)) { whip(aim, false); c.verb('basic'); }
+      else if (inp.fireDown && !crashing && c.useFire(CLICK_RATE)) { whip(aim, false); c.verb('basic'); }
       else if (inp.fire && !inp.fireDown && !crashing && c.useFire()) whip(aim, true);
       tickCrash(dt);
       // combo: three whips in rhythm, wait for the swell, RMB = Tidal Surge (instead of the Current)

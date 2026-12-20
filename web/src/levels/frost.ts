@@ -1,4 +1,4 @@
-import { Foe, growLevel, rimSteps } from '../game/level';
+import { Foe, growLevel, rimSteps, terrace } from '../game/level';
 import type { Island } from '../game/level';
 import type { LevelData } from './index';
 import { El } from '../game/elements';
@@ -94,10 +94,14 @@ export const FROST: LevelData = {
     { x: -15, z: -38, w: 5, d: 4, yaw: 0.3, h: 1.4, island: 1, kind: 'ice' },
     { x: 8, z: -56, w: 4, d: 4, h: 2.4, island: 1, kind: 'rock' },
     ...rimSteps(ISL, 1, [[1.2, 1.2], [1.55, 2.4], [1.9, 3.4]], 'ice'),
+    // upper tier: a rock walkway above the lake shore, steps up its inner face
+    ...terrace(ISL, 1, -2.69, 12, 4.2, 'rock'),
     // Shattered Halls: rooftops and a tower
     { x: 31, z: -86, w: 5, d: 4, yaw: 0.2, h: 3, island: 2, kind: 'ruin' },
     { x: 12, z: -110, w: 4, d: 5, h: 2.6, island: 2, kind: 'ruin' },
     { x: 33, z: -104, r: 2, h: 5, island: 2, kind: 'ruin', climb: false },
+    // upper tier: a broken gallery along the hall wall
+    ...terrace(ISL, 2, -1.04, 12, 4.2, 'ruin'),
     // Avalanche Ridge
     ...rimSteps(ISL, 3, [[-1.8, 1.2], [-2.18, 2.4], [-2.55, 3.6]], 'rock'),
     { x: 12, z: -142, w: 4, d: 4, h: 3.6, island: 3, kind: 'rock', climb: false },
