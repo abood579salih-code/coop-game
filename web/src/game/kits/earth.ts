@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { color, interleavedGradientNoise, mix, mx_noise_float, positionView, positionWorld, screenCoordinate, smoothstep, time, vec3 } from 'three/tsl';
-import type { Aim, Combat, Input } from '../combat';
+import type { Aim, Combat, Input, MoveBody } from '../combat';
 import { El } from '../elements';
+import { DYN_PILLARS } from '../level';
 import { nearAt, stoneMaterial } from '../materials';
 import type { Kit } from './kit';
 
@@ -20,6 +21,11 @@ import type { Kit } from './kit';
  *  C         Faultline: slam; the ground ahead breaks into tilted slabs that launch enemies.
  *  Q         Cataclysm: three chained slams; a fissure races 25 m, the ground heaves, a wall of spires erupts, boulders rain.
  * Evolutions: evo1 boulder splits into 3 on first hit; evo2 the launch pillar is wider and lasts longer; evo3 fissure forks at its end.
+ * Combos (combos.ts): Shrapnel Burst (kick a boulder into a stone pillar: it bursts into a fan of shards),
+ * Tectonic Quake (Pillar Launch, then C in the air: three rings of rock heave up around your landing and launch everything),
+ * Avalanche Kick (RMB while sliding: you rip a boulder up mid-slide and kick it rolling along the ground, bowling through).
+ * Transformers (mods.ts): earth.aftershock (every fissure erupts a second time and launches),
+ * earth.rampart (a fully charged fissure leaves a wall of stone pillars as cover).
  */
 
 const SLABS = 90;
@@ -34,7 +40,7 @@ interface Slab { mesh: THREE.Mesh; t: number; dur: number; h: number; rise: numb
 interface Runner { x: number; y: number; z: number; dx: number; dz: number; d: number; len: number; w: number; next: number; gap: number; h: number; hit: Set<number>; dmg: number; up: number; endUp: number; rubble: boolean; live: boolean; fork: boolean }
 type Prime = 'none' | 'magma' | 'lode' | 'shrap';
 /** x/y/z = the rock's centre; gy = the ground it came out of; kickAt = rock time the kick started (-1: not yet). */
-interface Boulder { id: number; x: number; y: number; z: number; gy: number; r: number; t: number; erupted: boolean; kickAt: number; kicked: boolean; vx: number; vy: number; vz: number; dx: number; dz: number; dist: number; hit: Set<number>; prime: Prime; zapT: number; sx: number; sz: number; live: boolean; mesh: THREE.Group }
+interface Boulder { roll: boolean; rolled: number; id: number; x: number; y: number; z: number; gy: number; r: number; t: number; erupted: boolean; kickAt: number; kicked: boolean; vx: number; vy: number; vz: number; dx: number; dz: number; dist: number; hit: Set<number>; prime: Prime; zapT: number; sx: number; sz: number; live: boolean; mesh: THREE.Group }
 
 // Uproot & Kick timing (s from the RMB press): the stomp's foot lands at ERUPT and the rock bursts out, it is up
 // at UP, a tap kicks it at AUTO_KICK (wind-up WINDUP before the foot connects), holding keeps it up to HANG_MAX.
@@ -43,6 +49,10 @@ const KICK_SPEED = 34, ROCK_GRAV = 7, ROCK_RANGE = 42, ROCK_AHEAD = 2.0;
 /** Pillar Launch: column height (zones.ts pillars are 4.2 m) and how long it takes to rise (matches its grow-in). */
 const PILLAR_H = 4.2, RISE = 0.15;
 const _ax = new THREE.Vector3(), _q = new THREE.Quaternion();
+/** Avalanche Kick: rolling speed and reach. Tectonic Quake ring radii. */
+const ROLL_SPEED = 28, ROLL_RANGE = 30, QUAKE_RINGS = [2.4, 4.8, 7.4];
+interface QuakeRing { x: number; y: number; z: number; t: number; i: number; s: number }
+interface Aftershock { t: number; x: number; y: number; z: number; dx: number; dz: number; len: number; w: number; dmg: number }
 
 export function earthKit(c: Combat, remote: boolean): Kit {
   const scene = c.scene;
@@ -226,7 +236,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     g.visible = true; g.rotation.set(Math.random() * 6, Math.random() * 6, 0);
     g.scale.setScalar(0.01);
     g.position.set(x, y - r, z);
-    const b: Boulder = { id, x, y: y - r, z, gy: y, r, t: 0, erupted: false, kickAt: -1, kicked: false, vx: 0, vy: 0, vz: 0, dx, dz, dist: 0, hit: new Set(), prime: 'none', zapT: 0, sx: 0, sz: 1, live: true, mesh: g };
+    const b: Boulder = { roll: false, rolled: 0, id, x, y: y - r, z, gy: y, r, t: 0, erupted: false, kickAt: -1, kicked: false, vx: 0, vy: 0, vz: 0, dx, dz, dist: 0, hit: new Set(), prime: 'none', zapT: 0, sx: 0, sz: 1, live: true, mesh: g };
     boulders.push(b);
     return b;
   };
@@ -326,6 +336,116 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     c.vfx.shake = Math.max(c.vfx.shake, 0.22);
     c.send('kick', [b.id, b.x, b.y, b.z, b.vx, b.vy, b.vz, b.prime === 'magma' ? 1 : b.prime === 'lode' ? 2 : b.prime === 'shrap' ? 3 : 0]);
   };
+  // ---- Combos
+  /** Shrapnel Burst: the rock explodes against the pillar into a fan of shards thrown on along its flight. */
+  const shardFx = (x: number, y: number, z: number, dx: number, dz: number, live: boolean) => {
+    const base = Math.atan2(dx, dz);
+    for (let i = 0; i < 11; i++) {
+      const a = base + (i / 10 - 0.5) * 2.2, sp = 26 + Math.random() * 6;
+      c.vfx.addProj({ el: El.Earth, x, y, z, vx: Math.sin(a) * sp, vy: 2 + Math.random() * 3, vz: Math.cos(a) * sp, life: 0.9, dmg: live ? 26 : 0, r: 0.3, splash: live ? 1.4 : 0, pierce: false, mine: live, scale: 0.9 + Math.random() * 0.5, grav: 12, knock: 6, up: 2 });
+    }
+    // chips and grit spraying off the impact, the pillar's face cracking
+    for (let i = 0; i < 26; i++) {
+      const a = base + (Math.random() - 0.5) * 3, k = 6 + Math.random() * 10;
+      c.vfx.rocks.add(x, y, z, Math.sin(a) * k, 2 + Math.random() * 6, Math.cos(a) * k, 1.2, 0.08 + Math.random() * 0.2, 22);
+    }
+    for (let i = 0; i < 8; i++) { const a = base + (Math.random() - 0.5) * 2.5; c.vfx.dust.add(x, y, z, Math.sin(a) * 6, 0.5 + Math.random(), Math.cos(a) * 6, 0.8, 0.5 + Math.random() * 0.3, -0.2, 2.4, 1.7); }
+    c.vfx.burst(x, y, z, 3.6, [2.6, 1.8, 0.9], 0.3, true);
+    c.vfx.shake = Math.max(c.vfx.shake, fromEye(x, z) < 14 ? 0.35 : 0.15);
+  };
+  const shrapnel = (b: Boulder) => {
+    const sp = Math.hypot(b.vx, b.vz) || 1, dx = b.vx / sp, dz = b.vz / sp;
+    shardFx(b.x, b.y, b.z, dx, dz, true);
+    c.send('shr', [b.x, b.y, b.z, dx, dz]);
+    c.area(b.x, b.z, 4, 45, 8, b.y - b.r, 4);
+    shatter(b, true);
+    c.combo('earth.shrapnel');
+  };
+
+  /** Avalanche Kick: the rock rolls along the ground, bowling through everything, cracking the ground behind it. */
+  const tickRoll = (b: Boulder, dt: number) => {
+    const nx = b.x + b.vx * dt, nz = b.z + b.vz * dt, gy = c.groundY(nx, nz);
+    const step = Math.hypot(b.vx, b.vz) * dt;
+    b.dist += step;
+    const owner = b === mine;
+    if (gy < -50 || gy - (b.y - b.r) > 1.1 || b.dist > ROLL_RANGE) { if (owner || !remote) shatter(b, owner); else removeBoulder(b); return; }
+    b.x = nx; b.z = nz; b.y += (gy + b.r - b.y) * Math.min(1, dt * 20);
+    b.mesh.position.set(b.x, b.y, b.z);
+    _ax.set(b.sx, 0, b.sz); _q.setFromAxisAngle(_ax, step / b.r); b.mesh.quaternion.premultiply(_q);
+    // a bow wave of dust and grit, pebbles spat out of the sides
+    const sp = Math.hypot(b.vx, b.vz) || 1, ux = b.vx / sp, uz = b.vz / sp;
+    if (Math.random() < 0.8) { const sd = Math.random() < 0.5 ? -1 : 1; c.vfx.dust.add(b.x - uz * sd * b.r * 0.8, gy + 0.2, b.z + ux * sd * b.r * 0.8, -uz * sd * 3 - ux, 0.6, ux * sd * 3 - uz, 0.6, 0.35 + Math.random() * 0.2, -0.2, 2.4, 1.6); }
+    if (Math.random() < 0.7) c.vfx.rocks.add(b.x, gy + 0.2, b.z, -uz * (Math.random() - 0.5) * 10, 2 + Math.random() * 3, ux * (Math.random() - 0.5) * 10, 0.9, 0.06 + Math.random() * 0.1, 20);
+    b.rolled += step;
+    if (b.rolled > 1.7) { b.rolled = 0; slab(b.x - ux * b.r, gy, b.z - uz * b.r, 0.35 + Math.random() * 0.25, 0.5, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, 1.2, false); }
+    if (!owner) return;
+    for (const o of c.foes.targets()) {
+      if (b.hit.has(o.id) || (o.x - b.x) ** 2 + (o.z - b.z) ** 2 > (o.r + b.r + 0.3) ** 2 || Math.abs(o.y - gy) > 2.5) continue;
+      b.hit.add(o.id);
+      c.dealt(o.id, 52, 11, b.x - ux * 2, b.z - uz * 2, o.x, o.y + o.h, o.z, 6);
+      c.vfx.burst(o.x, o.y + 0.6, o.z, 1.6, [2.4, 1.7, 0.9], 0.2, true);
+      for (let i = 0; i < 6; i++) c.vfx.rocks.add(o.x, o.y + 0.6, o.z, (Math.random() - 0.5) * 6, 3 + Math.random() * 4, (Math.random() - 0.5) * 6, 1, 0.08 + Math.random() * 0.1, 22);
+      b.vx *= 0.93; b.vz *= 0.93;
+      c.vfx.shake = Math.max(c.vfx.shake, 0.15);
+    }
+  };
+  const avalanche = (aim: Aim) => {
+    const p = c.body.pos;
+    const [dx, dz] = aimDir(aim);
+    const x = p.x + dx * 1.8, z = p.z + dz * 1.8;
+    let y = c.groundY(x, z);
+    if (y < -50 || Math.abs(y - aim.py) > 1.5) y = aim.py;
+    const id = (Math.random() * 1e9) | 0, r = 1.0 * c.stats.size;
+    const b = makeBoulder(id, x, y, z, r, dx, dz);
+    mine = b;
+    b.erupted = true; b.t = UP; b.roll = true; b.y = y + r;
+    b.mesh.scale.setScalar(r); b.mesh.position.set(x, b.y, z);
+    eruptFx(b);
+    c.send('up', [id, x, y, z, r, dx, dz]);
+    launch(b, dx * ROLL_SPEED, 0, dz * ROLL_SPEED);
+    c.send('kick', [b.id, b.x, b.y, b.z, b.vx, b.vy, b.vz, 0, 1]);
+    c.vfx.shake = Math.max(c.vfx.shake, 0.25);
+    c.combo('earth.avalanche');
+  };
+
+  /** Tectonic Quake: rings of rock slabs heave up around the landing, one after another, leaning outward. */
+  const quakes: QuakeRing[] = [];
+  const quakeRing = (x: number, y: number, z: number, r: number, s: number) => {
+    const n = Math.round(r * 3.2);
+    // roughly where my camera is (over the shoulder, behind me): no dust there, or the ring fogs my own view
+    const look = c.body.look(v), hl = Math.hypot(look.x, look.z) || 1;
+    const cx = c.body.pos.x - (look.x / hl) * 3.6, cz = c.body.pos.z - (look.z / hl) * 3.6;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.2, ca = Math.cos(a), sa = Math.sin(a);
+      const px = x + ca * r * s, pz = z + sa * r * s, gy = c.groundY(px, pz);
+      if (gy < -50) continue;
+      slab(px, gy, pz, (1.1 + Math.random() * 1.1) * (1.2 - r / 14), 0.8 + Math.random() * 0.4, sa * 0.55, -ca * 0.55, 1.6 + r * 0.06, false);
+      if ((px - cx) ** 2 + (pz - cz) ** 2 < 16) continue;
+      if (i % 2 === 0) c.vfx.dust.add(px, gy + 0.2, pz, ca * 4, 0.6, sa * 4, 0.7, 0.45 + Math.random() * 0.25, -0.2, 2.4, 1.7);
+      if (i % 3 === 0) c.vfx.rocks.add(px, gy + 0.4, pz, ca * 3, 5 + Math.random() * 4, sa * 3, 1.2, 0.1 + Math.random() * 0.14, 22);
+    }
+    c.vfx.burst(x, y + 0.1, z, r * s + 1, [2.4, 1.6, 0.8], 0.35, true);
+  };
+  const startQuake = (x: number, y: number, z: number, s: number) => {
+    quakes.push({ x, y, z, t: 0, i: 0, s });
+    // the ground bursts under your feet: rock thrown up and out (no dust cloud here, it would fill your own view)
+    for (let i = 0; i < 18; i++) { const a = Math.random() * Math.PI * 2, k = 3 + Math.random() * 5; c.vfx.rocks.add(x + Math.cos(a) * 0.8, y + 0.3, z + Math.sin(a) * 0.8, Math.cos(a) * k, 6 + Math.random() * 6, Math.sin(a) * k, 1.4, 0.12 + Math.random() * 0.22, 22); }
+    c.vfx.burst(x, y + 0.1, z, 3.2 * s, [2.4, 1.6, 0.8], 0.3, true);
+  };
+  const tickQuakes = (dt: number) => {
+    for (let k = quakes.length - 1; k >= 0; k--) {
+      const q = quakes[k];
+      q.t -= dt;
+      if (q.t > 0) continue;
+      quakeRing(q.x, q.y, q.z, QUAKE_RINGS[q.i], q.s);
+      q.t = 0.13; q.i++;
+      if (q.i >= QUAKE_RINGS.length) quakes.splice(k, 1);
+    }
+  };
+
+  // ---- Transformers: Aftershock (the fissure erupts again) and Rampart (charged fissures leave pillars)
+  const shocks: Aftershock[] = [];
+
   const tickBoulders = (dt: number) => {
     for (const b of boulders) {
       if (!b.live) continue;
@@ -355,6 +475,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
         } else if (b.t > HANG_MAX + 1.5) removeBoulder(b); // a remote rock whose kick never arrived
         continue;
       }
+      if (b.roll) { tickRoll(b, dt); continue; }
       // flying: heavy, a slight drop, tumbling end over end
       b.vy -= ROCK_GRAV * dt;
       const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt, nz = b.z + b.vz * dt;
@@ -372,6 +493,12 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       const owner = b === mine;
       if (gy < -50 || b.y - b.r * 0.6 < gy || b.dist > ROCK_RANGE) { if (owner || !remote) shatter(b, owner); else removeBoulder(b); continue; }
       if (owner) {
+        // combo: a kicked rock that meets a stone pillar bursts into a fan of shrapnel
+        if (b.dist > 3) {
+          let hitP = false;
+          for (const p of DYN_PILLARS) if ((b.x - p.x) ** 2 + (b.z - p.z) ** 2 < (p.r + b.r * 0.8) ** 2 && b.y < p.top + 0.4) { hitP = true; break; }
+          if (hitP) { shrapnel(b); continue; }
+        }
         if (b.prime === 'magma' && Math.random() < dt * 8 && b.y - gy < 2) c.zone('fire', b.x, b.z, 1.4, 4);
         for (const o of c.foes.targets()) {
           if (b.hit.has(o.id) || (o.x - b.x) ** 2 + (o.z - b.z) ** 2 > (o.r + b.r) ** 2 || b.y < o.y - b.r || b.y > o.y + o.h + b.r) continue;
@@ -443,14 +570,24 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   const aimDir = (aim: Aim): [number, number] => { const dx = aim.ax - aim.px, dz = aim.az - aim.pz, l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
   const v = new THREE.Vector3();
   let quake: { t: number; step: number; x: number; y: number; z: number; dx: number; dz: number } | null = null;
+  const pl = c.body as MoveBody & { sliding?: number };
 
   return {
     update(dt, inp: Input) {
       tickSlabs(dt);
       tickRunners(dt);
       tickBoulders(dt);
+      tickQuakes(dt);
       if (remote) return;
       const aim = inp.aim, b = c.body;
+      // Aftershock: the fissure's line erupts a second time
+      for (let i = shocks.length - 1; i >= 0; i--) {
+        const q = shocks[i];
+        if ((q.t -= dt) > 0) continue;
+        shocks.splice(i, 1);
+        startRunner(q.x, q.y, q.z, q.dx, q.dz, q.len, q.w * 1.15, q.dmg, 7, 10, false, true);
+        c.vfx.shake = Math.max(c.vfx.shake, 0.12);
+      }
       // LMB: tap fissure / hold deep fissure. LMB while your rock hangs kicks it instead.
       if (inp.fireDown && mine && !mine.kicked && mine.kickAt < 0 && mine.t > EARLY) { mine.kickAt = mine.t; c.io.cast('tech'); holdT = -1; }
       if (inp.fire && holdT >= 0 && c.fireCd <= 0) { holdT += dt; c.charge = Math.min(1, Math.max(0, holdT - TAP) / 0.8); }
@@ -459,8 +596,19 @@ export function earthKit(c: Combat, remote: boolean): Kit {
           const ch = Math.min(1, Math.max(0, holdT - TAP) / 0.8);
           const [dx, dz] = aimDir(aim);
           const size = c.stats.size;
-          startRunner(aim.px, aim.py, aim.pz, dx, dz, (11 + ch * 8) * size, (1.8 + ch * 1.4) * size, 24 + ch * 24, 3 + ch * 2, ch > 0.5 ? 11 : 5, ch > 0.3, true, c.stats.evo3);
+          const len = (11 + ch * 8) * size, w = (1.8 + ch * 1.4) * size;
+          startRunner(aim.px, aim.py, aim.pz, dx, dz, len, w, 24 + ch * 24, 3 + ch * 2, ch > 0.5 ? 11 : 5, ch > 0.3, true, c.stats.evo3);
           punchFx(aim.px, aim.py, aim.pz, dx, dz, ch);
+          c.verb('basic');
+          if (c.hasMod('earth.aftershock') && shocks.length < 4) shocks.push({ t: 0.5, x: aim.px, y: aim.py, z: aim.pz, dx, dz, len, w, dmg: (24 + ch * 24) * 0.6 });
+          if (c.hasMod('earth.rampart') && ch >= 0.6) {
+            // a wall of stone pillars rises along the line, alternating sides of the crack
+            let k = 0;
+            for (let d = 4.5; d <= len - 1 && k < 5; d += 3, k++) {
+              const sd = (k % 2 ? 1 : -1) * 1.2, x = aim.px + dx * d - dz * sd, z = aim.pz + dz * d + dx * sd, gy = c.groundY(x, z);
+              if (gy > -50) c.zone('pillar', x, z, 0.95, 6, gy + PILLAR_H);
+            }
+          }
           c.send('pun', [aim.px, aim.py, aim.pz, dx, dz, ch]);
           c.vfx.shake = Math.max(c.vfx.shake, 0.12 + ch * 0.2);
         }
@@ -468,7 +616,9 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       }
       // RMB: stomp, the rock jumps out in front of you, you kick it. Tap = kick as soon as it is up;
       // hold = keep it hanging (teammates can prime it) and kick on release; click again to kick early.
-      if (inp.techDown && !mine && c.useTech()) {
+      if (inp.techDown && !mine && (pl.sliding ?? 0) > 0 && b.grounded && c.useTech()) { avalanche(aim); c.verb('tech'); }
+      else if (inp.techDown && !mine && c.useTech()) {
+        c.verb('tech');
         const [dx, dz] = aimDir(aim);
         // in front and a little to the kicking (right) side, so the foot meets it
         const x = aim.px + dx * ROCK_AHEAD - dz * 0.25, z = aim.pz + dz * ROCK_AHEAD + dx * 0.25;
@@ -484,11 +634,12 @@ export function earthKit(c: Combat, remote: boolean): Kit {
         if ((inp.techDown && m.t > EARLY) || (m.t >= AUTO_KICK - WINDUP && !inp.tech) || m.t >= HANG_MAX) { m.kickAt = m.t; c.io.cast('tech'); }
       }
       // the foot connects a beat after the kick starts (the wind-up)
-      if (mine && !mine.kicked && mine.kickAt >= 0 && mine.t >= mine.kickAt + WINDUP && mine.t >= UP) kickNow(mine, aim);
+      if (mine && !mine.kicked && mine.kickAt >= 0 && mine.t >= mine.kickAt + WINDUP && mine.t >= UP) { kickNow(mine, aim); c.verb('earth.kick'); }
 
       // Shift: Pillar Launch. The column rises under you (carrying you), then throws you up. Standing still you
       // come back down on top of it (a perch); running, you arc forward off it. Look up for extra height.
       if (inp.moveDown && !ride.on && c.useCharge()) {
+        c.verb('move');
         const p = b.pos, look = b.look(v);
         const big = c.stats.evo2 ? 1.35 : 1;
         const gy = c.groundY(p.x, p.z);
@@ -549,10 +700,23 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     ultimate(aim) {
       const [dx, dz] = aimDir(aim);
       quake = { t: 0, step: 0, x: aim.px, y: aim.py, z: aim.pz, dx, dz };
+      c.verb('ult');
       c.vfx.impact(El.Earth, aim.px, aim.py, aim.pz, 5, 1.5);
     },
 
     slam(x, y, z, fall) {
+      // combo: Pillar Launch, then C in the air = Tectonic Quake (instead of a Faultline)
+      if (stepAir) {
+        stepAir = false;
+        const s = c.stats.size;
+        startQuake(x, y, z, s);
+        c.send('qk', [x, y, z, s]);
+        c.area(x, z, 8.2 * s, 60 + Math.min(30, fall * 0.6), 7, y, 11);
+        for (let i = 0; i < 3; i++) { const a = Math.random() * Math.PI * 2, d = 2 + Math.random() * 5; rubble(x + Math.cos(a) * d, z + Math.sin(a) * d, 1.8, 7); }
+        c.vfx.shake = Math.max(c.vfx.shake, 0.7);
+        c.combo('earth.quake');
+        return;
+      }
       // Faultline: the ground ahead breaks into tilted slabs
       const look = c.body.look(v), l = Math.hypot(look.x, look.z) || 1, dx = look.x / l, dz = look.z / l;
       const power = 1 + Math.min(1, fall / 30), size = c.stats.size;
@@ -577,11 +741,13 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       else if (t === 'land') landFx(d[0], d[1], d[2]);
       else if (t === 'fis') startRunner(d[0], d[1], d[2], d[3], d[4], d[5], d[6], 0, 0, 0, false, false);
       else if (t === 'up') makeBoulder(d[0], d[1], d[2], d[3], d[4], d[5] ?? 0, d[6] ?? 1);
-      else if (t === 'kick') { const b = boulders.find((q) => q.id === d[0]); if (b) { b.x = d[1]; b.y = d[2]; b.z = d[3]; if (!b.erupted) { b.erupted = true; eruptFx(b); } setPrime(b, (['none', 'magma', 'lode', 'shrap'] as Prime[])[d[7]] ?? 'none'); launch(b, d[4], d[5], d[6]); } }
+      else if (t === 'kick') { const b = boulders.find((q) => q.id === d[0]); if (b) { b.x = d[1]; b.y = d[2]; b.z = d[3]; if (!b.erupted) { b.erupted = true; eruptFx(b); } setPrime(b, (['none', 'magma', 'lode', 'shrap'] as Prime[])[d[7]] ?? 'none'); b.roll = d[8] === 1; if (b.roll) b.mesh.scale.setScalar(b.r); launch(b, d[4], d[5], d[6]); } }
+      else if (t === 'shr') shardFx(d[0], d[1], d[2], d[3], d[4], false);
+      else if (t === 'qk') startQuake(d[0], d[1], d[2], d[3]);
       else if (t === 'shat') { const b = boulders.find((q) => q.id === d[0]); if (b) { b.x = d[1]; b.y = d[2]; b.z = d[3]; shatter(b, false); } }
       else if (t === 'slam') { for (let i = 0; i < 14; i++) { const dd = 1.5 + (i / 14) * 9; const sx = d[0] + d[3] * dd + (Math.random() - 0.5) * dd * 0.6, sz = d[2] + d[4] * dd + (Math.random() - 0.5) * dd * 0.6; slab(sx, c.groundY(sx, sz), sz, 1.2 + Math.random(), 1, d[4] * 0.6, -d[3] * 0.6, 1.4); } }
     },
-    tickRemote(dt) { tickSlabs(dt); tickRunners(dt); tickBoulders(dt); },
+    tickRemote(dt) { tickSlabs(dt); tickRunners(dt); tickBoulders(dt); tickQuakes(dt); },
   };
 }
 

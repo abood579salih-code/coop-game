@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import type { Aim, Combat, Input, Target } from '../combat';
+import type { Aim, Combat, Input, MoveBody, Target } from '../combat';
 import { El, INFO } from '../elements';
 import { AirFx, Swarm, type Center, type Cone, type Storm } from './air-fx';
 import { pushTracker } from './air-push';
@@ -17,6 +17,11 @@ import type { Kit } from './kit';
  *            (evo3 Second Wind: kills refill hover fuel.)
  *  C         Downburst: a quick slam pulls enemies to you; a long fall (> 18 m/s) blows them outward.
  *  Q         Eye of the Storm: a 13 m cyclone at the crosshair lifts every non-boss enemy for 4 s and swallows any element thrown in.
+ * Combos (combos.ts): Cyclone Dash (Shift while sliding: a low spinning gust dash that bats enemies aside),
+ * Twister Seed (Cutter, then RMB while it flies: the blade blooms into a bigger Cyclone where it is),
+ * Pressure Drop (hover, then C: the air is sucked in around your landing, then blasts everything skyward).
+ * Transformers (mods.ts): air.lensing (cutters curve onto the foe nearest your crosshair),
+ * air.wind_wall (sliding leaves a wall of wind that shoves back enemies who touch it).
  */
 
 const TAP = 0.2;
@@ -26,6 +31,8 @@ const CUT_RANGE = 26;
 const CUT_SPEED = 44;
 /** Gust Leap: updraft time, wind-stream speed, and how long you ride it (tap / holding Shift). */
 const LIFT_T = 0.18, RIDE_SPEED = 16, RIDE_MIN = 0.7, RIDE_MAX = 1.6;
+/** Combos: Cyclone Dash speed and time, Twister Seed window after a cutter, Pressure Drop window after hovering. */
+const CDASH_SPEED = 24, CDASH_T = 0.55, SEED_WINDOW = 0.9, PD_WINDOW = 0.8;
 
 const AIR_GLOW = INFO[El.Air].glow;
 // streak tints: wind, fire, water, shock
@@ -33,7 +40,7 @@ const TINTS: Record<string, [number, number, number]> = {
   none: [1, 1, 1], fire: [2.2, 0.75, 0.25], water: [0.45, 0.9, 1.6], shock: [1.2, 1.0, 2.2],
 };
 
-interface Cutter { live: boolean; mine: boolean; x: number; y: number; z: number; dx: number; dy: number; dz: number; d: number; back: boolean; backT: number; boom: boolean; roll: number; s: number; ox: number; oy: number; oz: number; hit: Set<number> }
+interface Cutter { tg: number; live: boolean; mine: boolean; x: number; y: number; z: number; dx: number; dy: number; dz: number; d: number; back: boolean; backT: number; boom: boolean; roll: number; s: number; ox: number; oy: number; oz: number; hit: Set<number> }
 interface Cyc { live: boolean; id: number; mine: boolean; ctr: Center; vx: number; vz: number; t: number; life: number; r: number; steer: boolean; reT: number; carry: string; carryT: number; zapT: number }
 interface Trail { t: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }
 interface Peer { ctr: Center; seen: number; cone: Cone | null; hx: number; hy: number; hz: number; dx: number; dy: number; dz: number; gSeen: number }
@@ -102,14 +109,15 @@ export function airKit(c: Combat, remote: boolean): Kit {
 
   // ------------------------------------------------------------------ Cutter
   const cutters: Cutter[] = [];
-  for (let i = 0; i < 28; i++) cutters.push({ live: false, mine: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, d: 0, back: false, backT: 0, boom: false, roll: 0, s: 1, ox: 0, oy: 0, oz: 0, hit: new Set() });
+  for (let i = 0; i < 28; i++) cutters.push({ tg: -1, live: false, mine: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, d: 0, back: false, backT: 0, boom: false, roll: 0, s: 1, ox: 0, oy: 0, oz: 0, hit: new Set() });
   let rollSign = 1;
   const spawnCutter = (mine: boolean, x: number, y: number, z: number, dx: number, dy: number, dz: number, roll: number, boom: boolean, s: number) => {
     const cu = cutters.find((q) => !q.live) ?? cutters[0];
     cu.live = true; cu.mine = mine; cu.x = x; cu.y = y; cu.z = z; cu.dx = dx; cu.dy = dy; cu.dz = dz; cu.d = 0;
-    cu.back = false; cu.backT = 0; cu.boom = boom; cu.roll = roll; cu.s = s; cu.ox = x; cu.oy = y; cu.oz = z; cu.hit.clear();
+    cu.tg = -1; cu.back = false; cu.backT = 0; cu.boom = boom; cu.roll = roll; cu.s = s; cu.ox = x; cu.oy = y; cu.oz = z; cu.hit.clear();
     // release puff at the hand
     for (let i = 0; i < 5; i++) streak(x, y, z, dx * 14 + (rnd() - 0.5) * 6, dy * 14 + (rnd() - 0.5) * 3, dz * 14 + (rnd() - 0.5) * 6, 0.18, 0.06, 0.9, 6);
+    return cu;
   };
   const turnBack = (cu: Cutter) => { cu.back = true; cu.backT = 0; cu.hit.clear(); };
   const endCutter = (cu: Cutter) => {
@@ -135,6 +143,21 @@ export function airKit(c: Combat, remote: boolean): Kit {
         cu.dx += (ex - cu.dx) * k; cu.dy += (ey - cu.dy) * k; cu.dz += (ez - cu.dz) * k;
         const dl = Math.hypot(cu.dx, cu.dy, cu.dz) || 1; cu.dx /= dl; cu.dy /= dl; cu.dz /= dl;
         sp = CUT_SPEED * 1.05;
+      }
+      // Lensing Cutter: the blade bends onto its target
+      if (cu.tg >= 0 && !cu.back) {
+        targets ??= c.foes.targets();
+        let o: Target | null = null;
+        for (const q of targets) if (q.id === cu.tg) { o = q; break; }
+        if (!o || cu.hit.has(o.id)) cu.tg = -1;
+        else {
+          let ex = o.x - cu.x, ey = o.y + o.h * 0.6 - cu.y, ez = o.z - cu.z;
+          const l = Math.hypot(ex, ey, ez) || 1; ex /= l; ey /= l; ez /= l;
+          const k = Math.min(1, dt * 7);
+          cu.dx += (ex - cu.dx) * k; cu.dy += (ey - cu.dy) * k; cu.dz += (ez - cu.dz) * k;
+          const dl = Math.hypot(cu.dx, cu.dy, cu.dz) || 1; cu.dx /= dl; cu.dy /= dl; cu.dz /= dl;
+          if (rnd() < 0.7) streak(cu.x, cu.y, cu.z, -cu.dx * 3, -cu.dy * 3, -cu.dz * 3, 0.35, 0.07, 1.4, 2, TINTS.none);
+        }
       }
       cu.x += cu.dx * sp * dt; cu.y += cu.dy * sp * dt; cu.z += cu.dz * sp * dt;
       cu.d += sp * dt;
@@ -433,6 +456,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
     tickStorms(dt);
     tickTrails(dt);
     tickPeers(dt);
+    tickPosts(dt);
     fx.update(dt);
   };
 
@@ -444,6 +468,130 @@ export function airKit(c: Combat, remote: boolean): Kit {
   let eye: { x: number; y: number; z: number; t: number; tick: number } | null = null;
   const hoverCtr: Center = { x: 0, y: 0, z: 0 };
   const myCone = fx.cones[0];
+  // ---- combo state
+  const pl = c.body as MoveBody & { sliding?: number };
+  let lastCut: Cutter | null = null, cutAt = -9, hoverAt = -9, cdashT = 0, cdx = 0, cdz = 1, cdSend = 0, pdT = -1, pdX = 0, pdY = 0, pdZ = 0, wallT = 0;
+  const cdHit = new Set<number>();
+
+  /** Cyclone Dash: a tight spiral of wind wraps you as you shoot along the ground; dust and leaves torn up behind. */
+  const cdashFx = (x: number, y: number, z: number, dx: number, dz: number, n: number) => {
+    // a spiral of short gusts wound round you (front and sides only: nothing streams back over the camera)
+    for (let i = 0; i < n; i++) {
+      const a = (rnd() - 0.5) * 3.6, ca = Math.cos(a), sa = Math.sin(a);
+      const ox = dx * ca - dz * sa, oz = dz * ca + dx * sa, h = 0.2 + rnd() * 1.6;
+      streak(x + ox * 1.5, y + h, z + oz * 1.5, dx * 24 - oz * 9, 2.5, dz * 24 + ox * 9, 0.14, 0.07, 0.9, 1);
+    }
+    // dust thrown out to both sides (not back into the camera), leaves, and short rails of wind along you
+    const g = c.groundY(x, z), sd = rnd() < 0.5 ? -1 : 1;
+    if (g > -50 && rnd() < 0.8) c.vfx.dust.add(x - dz * sd * 0.9, g + 0.15, z + dx * sd * 0.9, -dz * sd * 5 - dx, 0.5, dx * sd * 5 - dz, 0.5, 0.3 + rnd() * 0.15, -0.2, 2.4, 1.5);
+    if (rnd() < 0.5) leaf(x - dz * sd * 1.2, y + 0.3, z + dx * sd * 1.2, -dz * sd * 6, 3 + rnd() * 3, dx * sd * 6, 0.8);
+    for (const side of [-1, 1]) streak(x - dz * side * 1.3 + dx * 2, y + 0.7, z + dx * side * 1.3 + dz * 2, -dx * 20, 0, -dz * 20, 0.12, 0.06, 1.8, 0.5);
+  };
+  const tickCdash = (dt: number) => {
+    if (cdashT <= 0) return;
+    const b = c.body;
+    cdashT -= dt;
+    b.vel.x = cdx * CDASH_SPEED * c.stats.speed; b.vel.z = cdz * CDASH_SPEED * c.stats.speed;
+    cdashFx(b.pos.x, b.pos.y, b.pos.z, cdx, cdz, 3);
+    if ((cdSend -= dt) <= 0) { cdSend = 0.05; c.send('cds', [b.pos.x, b.pos.y, b.pos.z, cdx, cdz]); }
+    for (const o of c.foes.targets()) {
+      if (cdHit.has(o.id) || (o.x - b.pos.x) ** 2 + (o.z - b.pos.z) ** 2 > (2.6 + o.r) ** 2 || Math.abs(o.y - b.pos.y) > 2.5) continue;
+      cdHit.add(o.id);
+      // batted aside: away from your line, and up
+      const side = (o.x - b.pos.x) * -cdz + (o.z - b.pos.z) * cdx >= 0 ? 1 : -1;
+      const nx = -cdz * side * 0.8 + cdx * 0.6, nz = cdx * side * 0.8 + cdz * 0.6;
+      hit(o.id, 30, 10, o.x - nx * 2, o.z - nz * 2, o.x, o.y + o.h, o.z, 5);
+      ringBurst(o.x, o.y + o.h * 0.6, o.z, cdx, 0, cdz, 10, 8, 1);
+    }
+    if (cdashT <= 0) ringBurst(b.pos.x + cdx, b.pos.y + 0.8, b.pos.z + cdz, cdx, 0, cdz, 14, 8, 1);
+  };
+  const cycloneDash = () => {
+    const b = c.body, look = b.look(v), hl = Math.hypot(look.x, look.z) || 1;
+    cdx = look.x / hl; cdz = look.z / hl; cdashT = CDASH_T; cdHit.clear();
+    riding = 0;
+    ringBurst(b.pos.x, b.pos.y + 0.8, b.pos.z, cdx, 0, cdz, 18, 10, 1.4);
+    c.vfx.burst(b.pos.x, b.pos.y + 0.1, b.pos.z, 2.4, AIR_GLOW, 0.25, true);
+    c.vfx.shake = Math.max(c.vfx.shake, 0.15);
+    c.combo('air.cyclone_dash');
+  };
+
+  /** Twister Seed: the flying blade blooms into a cyclone where it is. */
+  const twister = (cu: Cutter): boolean => {
+    const gy = c.groundY(cu.x, cu.z);
+    if (gy < -50 || cu.y - gy > 7) return false;
+    if (!c.useTech()) return false;
+    const r = 2.9 * c.stats.size, id = (Math.random() * 1e9) | 0, vx = cu.dx * 2, vz = cu.dz * 2;
+    endCutter(cu);
+    ringBurst(cu.x, cu.y, cu.z, 0, 1, 0, 22, 12, 1.6);
+    c.zone('wind', cu.x, cu.z, r, 5.5, gy, vx, vz);
+    startCyc(true, id, cu.x, gy, cu.z, vx, vz, 5.5, r, false);
+    c.send('cyc', [id, cu.x, gy, cu.z, vx, vz, 5.5, r]);
+    c.send('tws', [cu.x, cu.y, cu.z]);
+    c.area(cu.x, cu.z, r + 1.5, 30, 0, gy, 6);
+    c.vfx.burst(cu.x, gy + 0.2, cu.z, r * 1.6, AIR_GLOW, 0.4, true);
+    c.combo('air.twister');
+    return true;
+  };
+
+  /** Pressure Drop: first the air is sucked in from all around (a contracting ring), then it blasts straight up. */
+  const pdInFx = (x: number, y: number, z: number, r: number, local: boolean) => {
+    // the rim streams inward; on my own screen the part of the ring behind me (where the camera is) is left out
+    const look = c.body.look(v), hl = Math.hypot(look.x, look.z) || 1, lx = look.x / hl, lz = look.z / hl;
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * 6.28, ca = Math.cos(a), sa = Math.sin(a);
+      if (local && ca * lx + sa * lz < -0.35) continue;
+      streak(x + ca * r, y + 0.3 + rnd() * 1.4, z + sa * r, -ca * r * 2.4, 0, -sa * r * 2.4, 0.38, 0.09, 2.4, 0.5);
+      if (i % 2 === 0) c.vfx.dust.add(x + ca * r, y + 0.25, z + sa * r, -ca * r * 1.8, 0.4, -sa * r * 1.8, 0.6, 0.4 + rnd() * 0.25, -0.2, 2.4, 1.5);
+    }
+    for (let i = 0; i < 12; i++) { const a = rnd() * 6.28; leaf(x + Math.cos(a) * r, y + 0.3, z + Math.sin(a) * r, -Math.cos(a) * r * 2, 1.5, -Math.sin(a) * r * 2, 0.6); }
+  };
+  const pdOutFx = (x: number, y: number, z: number, r: number) => {
+    for (let i = 0; i < 40; i++) { const a = rnd() * 6.28, d = rnd() * r * 0.6; streak(x + Math.cos(a) * d, y + 0.2, z + Math.sin(a) * d, Math.cos(a) * 2, 22 + rnd() * 10, Math.sin(a) * 2, 0.45, 0.1, 3.2, 1); }
+    ringBurst(x, y + 0.3, z, 0, 1, 0, 24, 12, 1.4);
+    dustRing(x, y, z, 1, 10, 6);
+    for (let i = 0; i < 14; i++) { const a = rnd() * 6.28; const p = B.add(x + Math.cos(a) * 2, y + 0.3, z + Math.sin(a) * 2, Math.cos(a) * 2, 12 + rnd() * 8, Math.sin(a) * 2, 1.6, 0.1 + rnd() * 0.15, 1, 0.5, 12); p.spin = 9; }
+    c.vfx.burst(x, y + 0.2, z, r * 0.8, AIR_GLOW, 0.4, true);
+  };
+  const tickPd = (dt: number) => {
+    if (pdT < 0) return;
+    pdT -= dt;
+    if (pdT > 0) return;
+    pdT = -1;
+    const r = 5.5 * c.stats.size;
+    pdOutFx(pdX, pdY, pdZ, r);
+    c.send('pd', [pdX, pdY, pdZ, r, 1]);
+    c.area(pdX, pdZ, r, 55, 3, pdY, 13);
+    c.vfx.shake = Math.max(c.vfx.shake, 0.4);
+  };
+
+  /** Wind Wall: posts of rising wind left along the slide; foes that touch it are shoved back off it. */
+  const posts: { x: number; y: number; z: number; t: number; mine: boolean }[] = Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: 0, t: 0, mine: false }));
+  let postI = 0;
+  const wallHit = new Map<number, number>();
+  const addPost = (x: number, y: number, z: number, mine: boolean) => {
+    const p = posts[postI]; postI = (postI + 1) % posts.length;
+    p.x = x; p.y = y; p.z = z; p.t = 3; p.mine = mine;
+    dustRing(x, y, z, 0.3, 2, 2);
+  };
+  const tickPosts = (dt: number) => {
+    let targets: Target[] | null = null;
+    for (const p of posts) {
+      if (p.t <= 0) continue;
+      p.t -= dt;
+      if (rnd() < dt * 9) streak(p.x + (rnd() - 0.5) * 0.6, p.y + 0.1, p.z + (rnd() - 0.5) * 0.6, (rnd() - 0.5) * 0.6, 7 + rnd() * 4, (rnd() - 0.5) * 0.6, 0.4, 0.06, 1.8, 1.5);
+      if (rnd() < dt * 3) sand(p.x, p.y + 0.2, p.z, (rnd() - 0.5) * 2, 4 + rnd() * 3, (rnd() - 0.5) * 2, 0.8);
+      if (!p.mine) continue;
+      targets ??= c.foes.targets();
+      for (const o of targets) {
+        if ((o.x - p.x) ** 2 + (o.z - p.z) ** 2 > (1.2 + o.r) ** 2 || Math.abs(o.y - p.y) > 3) continue;
+        if (clock - (wallHit.get(o.id) ?? -9) < 0.6) continue;
+        wallHit.set(o.id, clock);
+        const dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz) || 1;
+        push(o, 8, 9, dx / d, dz / d, o.y + o.h);
+        ringBurst(o.x, o.y + o.h * 0.5, o.z, dx / d, 0, dz / d, 8, 6, 0.9);
+      }
+    }
+  };
   if (!remote) c.body.canGlide = true;
 
   const aimDir3 = (aim: Aim): [number, number, number] => {
@@ -455,8 +603,21 @@ export function airKit(c: Combat, remote: boolean): Kit {
     const [dx, dy, dz] = aimDir3(aim);
     rollSign = -rollSign;
     const roll = rollSign * (0.18 + rnd() * 0.2), boom = c.stats.evo2, s = c.stats.size;
-    spawnCutter(true, aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom, s);
+    lastCut = spawnCutter(true, aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom, s);
     c.send('cut', [aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom ? 1 : 0, s]);
+    cutAt = clock;
+    if (lastCut && c.hasMod('air.lensing')) {
+      // the foe closest to the crosshair, within a narrow cone
+      let best = -1, bs = 0.3;
+      for (const o of c.foes.targets()) {
+        const ox = o.x - aim.hx, oy = o.y + o.h * 0.5 - aim.hy, oz = o.z - aim.hz, t = ox * dx + oy * dy + oz * dz;
+        if (t < 1 || t > CUT_RANGE) continue;
+        const off = Math.hypot(ox - dx * t, oy - dy * t, oz - dz * t) / t;
+        if (off < bs) { bs = off; best = o.id; }
+      }
+      lastCut.tg = best;
+    }
+    c.verb('basic');
   };
 
   const tickGale = (dt: number, aim: Aim, on: boolean) => {
@@ -466,7 +627,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
       if (galeIdle > 0.4) galeFuel = Math.min(GALE_MAX, galeFuel + dt * 1.25);
       return;
     }
-    if (!galing) { galing = true; c.io.cast('basic'); galeTick = 0; }
+    if (!galing) { galing = true; c.io.cast('basic'); galeTick = 0; c.verb('air.gale'); }
     galeFuel = Math.max(0, galeFuel - dt);
     const [dx, dy, dz] = aimDir3(aim);
     myCone.show(aim.hx + dx * 0.6, aim.hy + dy * 0.6, aim.hz + dz * 0.6, dx, dy, dz);
@@ -511,6 +672,8 @@ export function airKit(c: Combat, remote: boolean): Kit {
     wasGrounded = b.grounded;
     hovering = !b.grounded && inp.jump && b.vel.y <= 0 && b.vel.y > -5 && hoverFuel > 0;
     if (hovering) {
+      if (clock - hoverAt > 0.3) c.verb('air.hover');
+      hoverAt = clock;
       hoverFuel = Math.max(0, hoverFuel - dt);
       // hold altitude with a gentle sink instead of just falling slowly
       b.vel.y += (-0.35 - b.vel.y) * Math.min(1, dt * 12);
@@ -521,7 +684,10 @@ export function airKit(c: Combat, remote: boolean): Kit {
     b.canGlide = hoverFuel > 0;
 
     // ---- Shift: Gust Leap. Phase 1: a spiral updraft lifts you. Phase 2: you ride a wind stream along your look.
-    if (inp.moveDown && c.useCharge()) {
+    // combo: Shift while sliding = Cyclone Dash (instead of a Gust Leap)
+    if (inp.moveDown && (pl.sliding ?? 0) > 0 && b.grounded && cdashT <= 0 && c.useCharge()) { c.verb('move'); cycloneDash(); }
+    else if (inp.moveDown && cdashT <= 0 && c.useCharge()) {
+      c.verb('move');
       const look = b.look(v), p = b.pos;
       const hl = Math.hypot(look.x, look.z) || 1;
       // the updraft takes most of your speed and turns it upward, nudging you the way you look
@@ -556,6 +722,16 @@ export function airKit(c: Combat, remote: boolean): Kit {
     }
   };
 
+  const tickSecondWindAndCombos = (dt: number) => {
+    tickCdash(dt);
+    tickPd(dt);
+    const b = c.body;
+    if (c.hasMod('air.wind_wall') && (pl.sliding ?? 0) > 0 && b.grounded && (wallT -= dt) <= 0) {
+      wallT = 0.1;
+      const g = c.groundY(b.pos.x, b.pos.z);
+      if (g > -50) { addPost(b.pos.x, g, b.pos.z, true); c.send('ww', [b.pos.x, g, b.pos.z]); }
+    }
+  };
   const tickSecondWind = () => {
     if (!c.stats.evo3 || recent.size === 0) return;
     const targets = c.foes.targets();
@@ -595,8 +771,12 @@ export function airKit(c: Combat, remote: boolean): Kit {
       if (inp.fire) holdT += dt; else holdT = 0;
       const galeOn = inp.fire && holdT > TAP && (galing ? galeFuel > 0 : galeFuel > 0.3);
       tickGale(dt, aim, galeOn);
+      // combo: Cutter, then RMB while it flies = Twister Seed (the cyclone blooms where the blade is)
+      let seeded = false;
+      if (inp.techDown && lastCut && lastCut.live && lastCut.mine && !lastCut.back && lastCut.d > 5 && clock - cutAt < SEED_WINDOW && c.techCd <= 0) seeded = twister(lastCut);
+      if (seeded) { lastCut = null; c.verb('tech'); }
       // RMB: Cyclone
-      if (inp.techDown || (inp.tech && c.techCd <= 0)) {
+      else if (inp.techDown || (inp.tech && c.techCd <= 0)) {
         const fx0 = aim.ax - aim.px, fz0 = aim.az - aim.pz, fl = Math.hypot(fx0, fz0) || 1, dx = fx0 / fl, dz = fz0 / fl;
         let x = aim.px + dx * 4.5, z = aim.pz + dz * 4.5, gy = c.groundY(x, z);
         if (gy < -50) { x = aim.px + dx * 2; z = aim.pz + dz * 2; gy = c.groundY(x, z); }
@@ -606,11 +786,13 @@ export function airKit(c: Combat, remote: boolean): Kit {
           if (!steer) c.zone('wind', x, z, r, 5, gy, vx, vz);
           else c.zone('wind', x, z, r, 0.5, gy, vx, vz);
           startCyc(true, id, x, gy, z, vx, vz, 5, r, steer);
+          c.verb('tech');
           c.send('cyc', [id, x, gy, z, vx, vz, 5, r]);
           c.area(x, z, r + 1, c.info.tech.dmg, 0, gy, 4);
         }
       }
       tickMovement(dt, inp);
+      tickSecondWindAndCombos(dt);
       tickSecondWind();
       tickEye(dt);
       c.charge = galing ? galeFuel / GALE_MAX : hovering ? hoverFuel / HOVER_MAX : 0;
@@ -631,12 +813,27 @@ export function airKit(c: Combat, remote: boolean): Kit {
         pullHit(o, x, z, 30, 4, 11);
       }
       eye = { x, y, z, t: 0, tick: 0.5 };
+      c.verb('ult');
       startStorm(x, y, z, 4.8);
       c.send('eye', [x, y, z, 4.8]);
       c.vfx.shake = Math.max(c.vfx.shake, 0.6);
     },
 
     slam(x, y, z, fall) {
+      // combo: hover, then C = Pressure Drop (suck in, then blast up)
+      if (clock - hoverAt < PD_WINDOW) {
+        hoverAt = -9;
+        const r = 9 * c.stats.size;
+        pdInFx(x, y, z, r, true);
+        c.send('pd', [x, y, z, r, 0]);
+        for (const o of c.foes.targets()) {
+          if ((o.x - x) ** 2 + (o.z - z) ** 2 > (r + o.r) ** 2 || Math.abs(o.y - y) > 4) continue;
+          pullHit(o, x, z, 14, 10, 0);
+        }
+        pdT = 0.4; pdX = x; pdY = y; pdZ = z;
+        c.combo('air.pressure_drop');
+        return;
+      }
       const out = fall > 18;
       const size = c.stats.size;
       if (out) {
@@ -666,6 +863,10 @@ export function airKit(c: Combat, remote: boolean): Kit {
       else if (t === 'jmp') jumpFx(d[0], d[1], d[2]);
       else if (t === 'down') downFx(d[0], d[1], d[2], d[3], d[4] > 0);
       else if (t === 'eye') startStorm(d[0], d[1], d[2], d[3]);
+      else if (t === 'cds') cdashFx(d[0], d[1], d[2], d[3], d[4], 6);
+      else if (t === 'tws') ringBurst(d[0], d[1], d[2], 0, 1, 0, 22, 12, 1.6);
+      else if (t === 'pd') { if (d[4] > 0) pdOutFx(d[0], d[1], d[2], d[3]); else pdInFx(d[0], d[1], d[2], d[3], false); }
+      else if (t === 'ww') addPost(d[0], d[1], d[2], false);
     },
     tickRemote(dt) { tickAll(dt, null); },
   };

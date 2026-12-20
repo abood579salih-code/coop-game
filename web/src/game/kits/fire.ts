@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import type { Aim, Combat, Input } from '../combat';
+import type { Aim, Combat, Input, MoveBody } from '../combat';
 import { El, INFO } from '../elements';
 import { FireFx } from './fire-fx';
 import type { Kit } from './kit';
@@ -18,7 +18,14 @@ import type { Kit } from './kit';
  * Evolutions: evo1 Triple Lash (three ribbons in a fan); evo2 Ring of Fire (close the firebreak near its start
  * for a ring that keeps burning what stands on it); evo3 Flashpoint (the jet ends in an explosion).
  *
- * Network tags (c.send): lash, fs (stream pulse), vent, fb (firebreak point), ring, jet (on/kick/off), boom, comet, met, wf.
+ * Combos (learned, see combos.ts): Kindling (LMB x3 in rhythm: a white-hot whip that leaves a burning line),
+ * Meteor Dive (Flame Jet, then RMB in the air: dive onto the crosshair as a comet), Flame Wheel (LMB while sliding:
+ * a spinning kick of fire all around you).
+ * Transformers (mods.ts): fire.slow_burn (the lash tip plants a seed that erupts into a flame pillar),
+ * fire.afterburner (Flame Jet drops ember mines that blow up on contact; the jet burns fuel faster).
+ *
+ * Network tags (c.send): lash, fs (stream pulse), vent, fb (firebreak point), ring, jet (on/kick/off), boom, comet, met, wf,
+ * kin (kindling), dive (meteor dive crater), whl (flame wheel), seed, emine.
  */
 
 const TAP = 0.18;
@@ -28,6 +35,9 @@ const BREAK_CD = 8, BREAK_LEN = 10, BREAK_GAP = 1.25, BREAK_LIFE = 6, BREAK_REAC
 /** Flame Jet: cruise speed, ignition kick, fuel to start, cost of the kick, height it holds over the ground. */
 const JET_SPEED = 17, JET_KICK = 21, JET_MIN = 0.35, JET_KICK_COST = 0.25, JET_ALT = 1.7;
 const WILD_LEN = 30, WILD_W = 6, WILD_SPEED = 15;
+/** Combos: rhythm window between lashes, meteor dive speed / reach / window after the jet, flame wheel radius. */
+const KIN_MIN = 0.22, KIN_MAX = 0.85, DIVE_SPEED = 38, DIVE_REACH = 26, DIVE_WINDOW = 1.0, WHEEL_R = 4.6;
+const TAU = Math.PI * 2;
 
 interface Stream { x: number; y: number; z: number; dx: number; dy: number; dz: number; half: number; ttl: number }
 /** A flame jet in flight (mine, or a teammate's drawn from their updates). */
@@ -35,6 +45,8 @@ interface Jet { x: number; y: number; z: number; vx: number; vy: number; vz: num
 interface Ring { x: number; y: number; z: number; t: number; dur: number; max: number; live: boolean; hit: Set<number>; sheet: number; floor: number }
 interface Wild { x: number; y: number; z: number; dx: number; dz: number; d: number; len: number; w: number; live: boolean; hit: Set<number>; mark: number; sheet: number; h: number }
 interface FireRing { pts: number[]; t: number; tick: number; cx: number; cz: number; r: number }
+/** A Slow Burn seed or an Afterburner ember mine on the ground. */
+interface Seed { x: number; y: number; z: number; t: number; live: boolean; mine: boolean; pulse: number }
 
 export function fireKit(c: Combat, remote: boolean): Kit {
   const fx = new FireFx(c.scene, (x, z) => c.groundY(x, z));
@@ -81,6 +93,11 @@ export function fireKit(c: Combat, remote: boolean): Kit {
         c.dealt(o.id, LASH_DMG * (yaws.length > 1 ? 0.8 : 1), 2.5, aim.hx, aim.hz, o.x, o.y + o.h * 0.6, o.z);
         c.vfx.sparksAt(o.x, o.y + o.h * 0.6, o.z, El.Fire, 8, 7, 0.06);
         for (let i = 0; i < 6; i++) fx.embers.add(o.x, o.y + o.h * 0.6, o.z, (rnd() - 0.5) * 8, 2 + rnd() * 5, (rnd() - 0.5) * 8, 0.4 + rnd() * 0.4, 0.035, 9, 1);
+      }
+      // Slow Burn: the tip of the lash plants a seed of fire in the ground that erupts a moment later
+      if (k === (yaws.length - 1) >> 1 && c.hasMod('fire.slow_burn')) {
+        const g = c.groundY(ex, ez);
+        if (g > -50 && ey - g < 2.5) { plantSeed(seeds, ex, g, ez, 0.75, true); c.send('seed', [ex, g, ez]); }
       }
     }
   };
@@ -237,14 +254,21 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     fx.embers.add(x, y + 0.5, z, (rnd() - 0.5) * 5, 5 + rnd() * 4, (rnd() - 0.5) * 5, 0.6, 0.04, 6, 1);
   };
   const rings: Ring[] = [];
+  /** Is direction (ca, sa) from my position toward the over-the-shoulder camera behind me? */
+  const behindMe = (ca: number, sa: number) => { const look = c.body.look(v), hl = Math.hypot(look.x, look.z) || 1; return (ca * look.x + sa * look.z) / hl < -0.2; };
   const meteorFx = (x: number, y: number, z: number, r: number, live: boolean) => {
     // Your own meteor lands on you: a full fireball would fill the screen, so you see the ring and crater instead.
     if (!live) { fx.explode(x, y + 0.3, z, r * 0.8, y); c.vfx.burst(x, y + 0.5, z, r * 1.3, glow, 0.45); }
     c.vfx.burst(x, y + 0.1, z, r * 2, glow, 0.6, true);
-    c.vfx.impact(El.Earth, x, y, z, r * 0.6, 1);
+    c.vfx.impact(El.Earth, x, y, z, r * (live ? 0.35 : 0.6), 1);
     fx.scorch.add(x, y, z, r * 1.15, 11, 1.6);
-    // a crater of standing flames
-    for (let i = 0; i < 16; i++) { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.9; const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d; fx.tongues.add(px, c.groundY(px, pz), pz, 0.5 + rnd() * 0.4, 0.9 + rnd() * 1.4, 4 + rnd() * 1.5, d * 0.03); }
+    // a crater of standing flames (on your own screen, none on the camera's side: they would wall off the view)
+    for (let i = 0; i < 16; i++) {
+      const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.9, ca = Math.cos(a), sa = Math.sin(a);
+      if (live && d > 1.2 && behindMe(ca, sa)) continue;
+      const px = x + ca * d, pz = z + sa * d;
+      fx.tongues.add(px, c.groundY(px, pz), pz, 0.5 + rnd() * 0.4, 0.9 + rnd() * 1.4, 4 + rnd() * 1.5, d * 0.03);
+    }
     const si = fx.rings.findIndex((s) => !s.busy);
     if (si >= 0) fx.rings[si].busy = true;
     rings.push({ x, y, z, t: 0, dur: 0.75, max: r * 2, live, hit: new Set(), sheet: si, floor: y });
@@ -341,11 +365,190 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     }
   };
 
+  // ------------------------------------------------------------ Combos
+  let clock = 0, lashChain = 0, lastLash = -9, jetOff = -9, wheelLock = false;
+  let diveT = -1, ddx = 0, ddy = -1, ddz = 0, diveSend = 0;
+  const pl = c.body as MoveBody & { sliding?: number };
+  /** A burning ring sheet rolling out from (x, z) (the meteor's ring look). `live` = it also burns what it crosses. */
+  const ringSheet = (x: number, y: number, z: number, max: number, dur: number, live: boolean) => {
+    const si = fx.rings.findIndex((s) => !s.busy);
+    if (si >= 0) fx.rings[si].busy = true;
+    rings.push({ x, y, z, t: 0, dur, max, live, hit: new Set(), sheet: si, floor: y });
+  };
+
+  /** Kindling: two white-hot lashes crack together and the ground along them bursts into a line of standing flame. */
+  const kindleFx = (hx: number, hy: number, hz: number, ex: number, ey: number, ez: number, gx: number, gz: number) => {
+    drawLash(hx, hy, hz, ex, ey, ez, 0.85);
+    drawLash(hx, hy, hz, ex, ey, ez, -0.6);
+    c.vfx.burst(ex, ey, ez, 1.8, [5, 2.4, 0.9], 0.3, true);
+    const dx = ex - gx, dz = ez - gz, l = Math.hypot(dx, dz) || 1;
+    for (let d = 1.6; d <= l; d += 0.85) {
+      const x = gx + (dx * d) / l, z = gz + (dz * d) / l, y = c.groundY(x, z);
+      if (y < -50) continue;
+      fx.tongues.add(x + (rnd() - 0.5) * 0.4, y, z + (rnd() - 0.5) * 0.4, 0.5 + rnd() * 0.3, 1.1 + rnd() * 1.0, 3.2 - rnd() * 0.5, d * 0.018);
+      fx.scorch.add(x, y, z, 0.95, 6, 1);
+      for (let i = 0; i < 3; i++) fx.embers.add(x, y + 0.3, z, (rnd() - 0.5) * 3, 3 + rnd() * 4, (rnd() - 0.5) * 3, 0.6 + rnd() * 0.3, 0.035, 6, 1);
+    }
+  };
+  const kindling = (aim: Aim) => {
+    const [ex, ey, ez] = lashEnd(aim, 0);
+    kindleFx(aim.hx, aim.hy, aim.hz, ex, ey, ez, aim.px, aim.pz);
+    c.send('kin', [aim.hx, aim.hy, aim.hz, ex, ey, ez, aim.px, aim.pz]);
+    const size = c.stats.size;
+    for (const o of c.inLine(aim.hx, aim.hz, ex, ez, 2.8 * size)) {
+      if (Math.abs(o.y - aim.py) > 4) continue;
+      c.dealt(o.id, 50, 6, aim.hx, aim.hz, o.x, o.y + o.h * 0.6, o.z, 4);
+      c.vfx.sparksAt(o.x, o.y + o.h * 0.6, o.z, El.Fire, 14, 9, 0.07);
+    }
+    // the line keeps burning for a few seconds
+    const dx = ex - aim.px, dz = ez - aim.pz, l = Math.hypot(dx, dz) || 1;
+    for (let d = 2; d <= l; d += 2.2) { const x = aim.px + (dx * d) / l, z = aim.pz + (dz * d) / l, y = c.groundY(x, z); if (y > -50) c.zone('fire', x, z, 1.15 * size, 3.5, y); }
+    c.vfx.shake = Math.max(c.vfx.shake, 0.16);
+    c.combo('fire.kindling');
+  };
+
+  /** Meteor Dive: fold the jet into a dive at the crosshair. */
+  const startDive = (aim: Aim) => {
+    const b = c.body;
+    let tx = aim.ax, tz = aim.az;
+    const hx = tx - b.pos.x, hz = tz - b.pos.z, hd = Math.hypot(hx, hz) || 1;
+    let ty = c.groundY(tx, tz);
+    if (ty < -50 || hd > DIVE_REACH) { const k = Math.min(hd, ty < -50 ? 12 : DIVE_REACH) / hd; tx = b.pos.x + hx * k; tz = b.pos.z + hz * k; ty = c.groundY(tx, tz); }
+    if (ty < -50) ty = b.pos.y - 8;
+    let dx = tx - b.pos.x, dy = Math.min(-2.5, ty - b.pos.y), dz = tz - b.pos.z;
+    const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+    ddx = dx; ddy = dy; ddz = dz; diveT = 0; diveSend = 0;
+    if (jetting) { jetting = false; c.send('jet', [0, b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.y, b.vel.z]); }
+    // the jets fold back and fire all at once: a bloom of flame behind you
+    ignite(b.pos.x, b.pos.y, b.pos.z, -dx, -dz);
+    c.io.cast('ult');
+    c.vfx.shake = Math.max(c.vfx.shake, 0.25);
+  };
+  /** The crater: a ring of fire rolls out, tall flames stand around the rim, smoke rises. */
+  const diveFx = (x: number, y: number, z: number, r: number, local: boolean) => {
+    // the rim: a crown of tall flames well out from the centre; on your own screen the ones between you and the
+    // camera are left out (they would be a wall of fire across the view), so you see the crown ahead of you
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * TAU + rnd() * 0.2, ca = Math.cos(a), sa = Math.sin(a);
+      if (local && behindMe(ca, sa)) continue;
+      const d = r * (1.05 + rnd() * 0.2), px = x + ca * d, pz = z + sa * d, g = c.groundY(px, pz);
+      if (g > -50) fx.tongues.add(px, g, pz, 0.55 + rnd() * 0.3, 1.6 + rnd() * 1.2, 3.5 + rnd(), 0.05 + rnd() * 0.08);
+    }
+    for (let i = 0; i < 18; i++) { const a = rnd() * TAU, sp = 7 + rnd() * 5; fx.flames.add(x + Math.cos(a) * 1.5, y + 0.3, z + Math.sin(a) * 1.5, Math.cos(a) * sp, 0.6 + rnd() * 1.2, Math.sin(a) * sp, 0.35 + rnd() * 0.2, 0.22 + rnd() * 0.12, -2, 2.4, 2, y); }
+    for (let i = 0; i < 24; i++) { const a = rnd() * TAU; fx.embers.add(x, y + 0.6, z, Math.cos(a) * 9, 6 + rnd() * 8, Math.sin(a) * 9, 0.9 + rnd() * 0.5, 0.04 + rnd() * 0.03, 8, 1); }
+    for (let i = 0; i < 3; i++) { const a = rnd() * TAU; c.vfx.smoke.add(x + Math.cos(a) * r * 1.1, y + 1.5, z + Math.sin(a) * r * 1.1, 0, 2.5 + rnd() * 2, 0, 2, 0.7, -0.6, 1, 2.4); }
+  };
+  const tickDive = (dt: number) => {
+    if (diveT < 0) return;
+    const b = c.body;
+    diveT += dt;
+    b.vel.set(ddx * DIVE_SPEED, ddy * DIVE_SPEED, ddz * DIVE_SPEED);
+    cometTrail(b.pos.x, b.pos.y, b.pos.z);
+    if (rnd() < 0.7) fx.flames.add(b.pos.x, b.pos.y + 1, b.pos.z, -ddx * 10 + (rnd() - 0.5) * 3, -ddy * 10, -ddz * 10 + (rnd() - 0.5) * 3, 0.35, 0.45 + rnd() * 0.2, 0, 2, 1.6);
+    if ((diveSend -= dt) <= 0) { diveSend = 0.05; c.send('comet', [b.pos.x, b.pos.y, b.pos.z]); }
+    if ((b.grounded && diveT > 0.06) || diveT > 1.3) {
+      diveT = -1;
+      const r = 6 * c.stats.size, x = b.pos.x, z = b.pos.z, g = c.groundY(x, z), y = g > -50 ? g : b.pos.y;
+      b.vel.set(0, 0, 0);
+      meteorFx(x, y, z, r * 0.8, true);
+      diveFx(x, y, z, r, true);
+      c.send('met', [x, y, z, r]);
+      c.send('dive', [x, y, z, r]);
+      c.area(x, z, r * 0.9, 75, 12, y, 9);
+      c.zone('fire', x, z, r * 0.7, 6, y);
+      c.vfx.shake = Math.max(c.vfx.shake, 0.65);
+      c.combo('fire.meteor_dive');
+    }
+  };
+
+  /** Flame Wheel: a low spinning kick that throws a disc of fire all around you. */
+  const wheelFx = (x: number, y: number, z: number, r: number, local: boolean) => {
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * TAU, ca = Math.cos(a), sa = Math.sin(a), d = r * (0.35 + rnd() * 0.25);
+      if (local && behindMe(ca, sa)) continue;
+      fx.flames.add(x + ca * d, y + 0.3 + rnd() * 0.3, z + sa * d, -sa * 9 + ca * 5, rnd() * 0.6, ca * 9 + sa * 5, 0.18 + rnd() * 0.08, 0.1 + rnd() * 0.05, -1, 3, 1.1, y);
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU, px = x + Math.cos(a) * r * 0.8, pz = z + Math.sin(a) * r * 0.8, g = c.groundY(px, pz);
+      if (local && behindMe(Math.cos(a), Math.sin(a))) continue;
+      if (g > -50) { fx.tongues.add(px, g, pz, 0.45, 0.7 + rnd() * 0.8, 1.5 + rnd() * 0.5, i * 0.012); fx.scorch.add(px, g, pz, 0.8, 4, 0.8); }
+    }
+    for (let i = 0; i < 18; i++) { const a = rnd() * TAU; fx.embers.add(x, y + 0.6, z, Math.cos(a) * 10, 2 + rnd() * 4, Math.sin(a) * 10, 0.5 + rnd() * 0.3, 0.035, 8, 1); }
+    ringSheet(x, y, z, r, 0.45, false);
+  };
+  const flameWheel = () => {
+    const b = c.body, r = WHEEL_R * c.stats.size, g = c.groundY(b.pos.x, b.pos.z), y = g > -50 ? g : b.pos.y;
+    wheelFx(b.pos.x, y, b.pos.z, r, true);
+    c.send('whl', [b.pos.x, y, b.pos.z, r]);
+    c.area(b.pos.x, b.pos.z, r, 40, 9, y, 5);
+    c.zone('fire', b.pos.x, b.pos.z, r * 0.55, 2.5, y);
+    b.vel.x *= 1.12; b.vel.z *= 1.12; // the spin carries you on through the slide
+    c.vfx.shake = Math.max(c.vfx.shake, 0.18);
+    c.combo('fire.flame_wheel');
+  };
+
+  // ------------------------------------------------------------ Transformers: Slow Burn seeds, Afterburner mines
+  const seeds: Seed[] = Array.from({ length: 6 }, () => ({ x: 0, y: 0, z: 0, t: 0, live: false, mine: false, pulse: 0 }));
+  const emines: Seed[] = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, t: 0, live: false, mine: false, pulse: 0 }));
+  function plantSeed(pool: Seed[], x: number, y: number, z: number, t: number, mine: boolean): void {
+    const s = pool.find((q) => !q.live) ?? pool[0];
+    s.x = x; s.y = y; s.z = z; s.t = t; s.live = true; s.mine = mine; s.pulse = 0;
+    fx.scorch.add(x, y, z, 0.6, t + 2, 1.4);
+    for (let i = 0; i < 8; i++) fx.embers.add(x, y + 0.1, z, (rnd() - 0.5) * 3, 1 + rnd() * 2, (rnd() - 0.5) * 3, 0.4, 0.03, 6, 1);
+  }
+  /** The seed erupts: a pillar of flame bursts out of the ground. */
+  const bloomFx = (x: number, y: number, z: number) => {
+    for (let i = 0; i < 6; i++) fx.tongues.add(x + (rnd() - 0.5) * 1.2, y, z + (rnd() - 0.5) * 1.2, 0.55 + rnd() * 0.3, 2.4 + rnd() * 1.4, 1.6 + rnd() * 0.6, i * 0.02);
+    for (let i = 0; i < 18; i++) fx.flames.add(x + (rnd() - 0.5) * 0.6, y + 0.3, z + (rnd() - 0.5) * 0.6, (rnd() - 0.5) * 3, 9 + rnd() * 6, (rnd() - 0.5) * 3, 0.5 + rnd() * 0.3, 0.3 + rnd() * 0.2, -3, 2, 2.2, y);
+    for (let i = 0; i < 12; i++) fx.embers.add(x, y + 0.5, z, (rnd() - 0.5) * 6, 8 + rnd() * 6, (rnd() - 0.5) * 6, 0.8, 0.035, 7, 1);
+    c.vfx.burst(x, y + 0.1, z, 2.4, glow, 0.3, true);
+    fx.scorch.add(x, y, z, 1.6, 6, 1.2);
+  };
+  const tickSeeds = (dt: number) => {
+    for (const s of seeds) {
+      if (!s.live) continue;
+      s.t -= dt; s.pulse -= dt;
+      // the seed glows and spits embers, faster as it is about to go
+      if (s.pulse <= 0) { s.pulse = 0.05 + s.t * 0.12; fx.embers.add(s.x + (rnd() - 0.5) * 0.3, s.y + 0.1, s.z + (rnd() - 0.5) * 0.3, (rnd() - 0.5) * 1.5, 2 + rnd() * 2, (rnd() - 0.5) * 1.5, 0.4, 0.035, 2, 1); fx.flames.add(s.x, s.y + 0.15, s.z, 0, 1.2, 0, 0.25, 0.12, -1, 2, 2, s.y); }
+      if (s.t > 0) continue;
+      s.live = false;
+      bloomFx(s.x, s.y, s.z);
+      if (s.mine) { c.area(s.x, s.z, 2.3 * c.stats.size, 32, 3, s.y, 6); c.zone('fire', s.x, s.z, 1.8 * c.stats.size, 3, s.y); }
+    }
+    for (const m of emines) {
+      if (!m.live) continue;
+      m.t -= dt; m.pulse -= dt;
+      if (m.pulse <= 0) { m.pulse = 0.12; fx.embers.add(m.x + (rnd() - 0.5) * 0.4, m.y + 0.15, m.z + (rnd() - 0.5) * 0.4, 0, 1.5 + rnd(), 0, 0.5, 0.045, 1, 1); fx.tongues.add(m.x, m.y, m.z, 0.3, 0.35 + rnd() * 0.2, 0.3); }
+      let go = m.t <= 0;
+      if (m.mine && !go) for (const o of c.foes.targets()) if ((o.x - m.x) ** 2 + (o.z - m.z) ** 2 < (1.7 + o.r) ** 2 && Math.abs(o.y - m.y) < 2.5) { go = true; break; }
+      if (!go) continue;
+      m.live = false;
+      if (m.mine) {
+        const r = 3 * c.stats.size;
+        boom(m.x, m.y, m.z, r);
+        c.send('boom', [m.x, m.y, m.z, r]);
+        c.send('emx', [m.x, m.z]);
+        c.area(m.x, m.z, r, 42, 8, m.y, 5);
+      }
+    }
+  };
+  let mineT = 0, minesThisJet = 0;
+  const dropMine = (dt: number) => {
+    const b = c.body;
+    if ((mineT -= dt) > 0 || minesThisJet >= 3) return;
+    const g = c.groundY(b.pos.x, b.pos.z);
+    if (g < -50 || b.pos.y - g > 3.5) return;
+    mineT = 0.45; minesThisJet++;
+    plantSeed(emines, b.pos.x, g, b.pos.z, 8, true);
+    c.send('emine', [b.pos.x, g, b.pos.z]);
+  };
+
   const tickAll = (dt: number) => {
     for (const s of streams) if (s.ttl > 0) { s.ttl -= dt; emitStream(s, dt); }
     tickJets(dt);
     tickRings(dt);
     tickWilds(dt);
+    tickSeeds(dt);
     fx.update(dt);
   };
 
@@ -365,10 +568,13 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       ignite(b.pos.x, b.pos.y, b.pos.z, fx0, fz0);
       c.send('jet', [1, b.pos.x, b.pos.y, b.pos.z, fx0 * k, 4.5, fz0 * k]);
       c.vfx.shake = Math.max(c.vfx.shake, 0.18);
+      c.verb('move');
+      mineT = 0.15; minesThisJet = 0;
     }
     if (jetting && (!inp.move || c.charges <= 0)) {
       // let go (or out of fuel): you keep your speed and coast
       jetting = false;
+      jetOff = clock;
       flameout(b.pos.x, b.pos.y, b.pos.z);
       c.send('jet', [0, b.pos.x, b.pos.y, b.pos.z, b.vel.x, b.vel.y, b.vel.z]);
       if (c.stats.evo3 && jetT > 0.4) {
@@ -383,7 +589,11 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     }
     if (!jetting) return;
     jetT += dt;
-    c.charges = Math.max(0, c.charges - dt);
+    jetOff = clock;
+    // Afterburner: ember mines dropped behind you, paid for with fuel
+    const ab = c.hasMod('fire.afterburner');
+    if (ab) dropMine(dt);
+    c.charges = Math.max(0, c.charges - dt * (ab ? 1.25 : 1));
     // steer toward your aim at cruise speed; hold a low flying height, or climb when you look up
     const look = b.look(v), hl = Math.hypot(look.x, look.z) || 1;
     const cruise = JET_SPEED * c.stats.speed;
@@ -427,6 +637,12 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     update(dt, inp: Input) {
       if (remote) return;
       const aim = inp.aim, b = c.body;
+      clock += dt;
+      const sliding = (pl.sliding ?? 0) > 0 && b.grounded;
+
+      // ---- combo: LMB while sliding = Flame Wheel (instead of a lash); the press is used up until you let go
+      if (inp.fireDown && sliding && vent <= 0 && diveT < 0 && c.useFire(LASH_RATE / c.info.basic.rate)) { flameWheel(); wheelLock = true; c.verb('basic'); }
+      if (wheelLock) { if (!inp.fire) wheelLock = false; holdT = 0; streaming = false; }
 
       // ---- LMB: tap = Ember Lash, hold = Flame Stream (with heat and a vent lockout)
       if (vent > 0) {
@@ -435,10 +651,12 @@ export function fireKit(c: Combat, remote: boolean): Kit {
         if (ventSendT <= 0) { ventSendT = 0.12; ventFx(aim.hx, aim.hy, aim.hz); c.send('vent', [aim.hx, aim.hy, aim.hz]); }
         heat = Math.max(0, vent / VENT);
         streaming = false; holdT = 0;
+      } else if (wheelLock) {
+        heat = Math.max(0, heat - dt * 0.5);
       } else if (inp.fire) {
         holdT += dt;
         if (holdT > TAP) {
-          if (!streaming) { streaming = true; streamT = 0; tickT = 0; sendT = 0; zoneT = 0.25; c.io.cast('basic'); }
+          if (!streaming) { streaming = true; streamT = 0; tickT = 0; sendT = 0; zoneT = 0.25; c.io.cast('basic'); c.verb('fire.stream'); }
           streamT += dt;
           heat = Math.min(1, heat + dt / STREAM_HEAT);
           let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
@@ -480,14 +698,26 @@ export function fireKit(c: Combat, remote: boolean): Kit {
           }
         }
       } else {
-        if (inp.fireUp && !streaming && holdT > 0 && holdT <= TAP && c.useFire(LASH_RATE / c.info.basic.rate)) lash(aim);
+        if (inp.fireUp && !streaming && holdT > 0 && holdT <= TAP && c.useFire(LASH_RATE / c.info.basic.rate)) {
+          // three lashes in rhythm: the third is Kindling
+          const gap = clock - lastLash;
+          lastLash = clock;
+          lashChain = gap > KIN_MIN && gap < KIN_MAX ? lashChain + 1 : 1;
+          if (lashChain >= 3) { lashChain = 0; kindling(aim); } else lash(aim);
+          c.verb('basic');
+        }
         streaming = false; holdT = 0;
         heat = Math.max(0, heat - dt * 0.5);
       }
       c.charge = heat;
 
+      // ---- combo: Flame Jet, then RMB in the air = Meteor Dive (instead of a Firebreak)
+      if (inp.techDown && !drawing && diveT < 0 && !b.grounded && (jetting || clock - jetOff < DIVE_WINDOW) && c.useTech()) { startDive(aim); c.verb('tech'); }
+      tickDive(dt);
+
       // ---- RMB: Firebreak (hold and sweep)
-      if (inp.techDown && !drawing && c.useTech()) {
+      if (inp.techDown && !drawing && diveT < 0 && c.useTech()) {
+        c.verb('tech');
         const g = c.groundY(aim.ax, aim.az);
         const reach = Math.hypot(aim.ax - aim.px, aim.az - aim.pz);
         let x = aim.ax, z = aim.az;
@@ -515,7 +745,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       tickFireRings(dt);
 
       // ---- Shift: Flame Jet (hold)
-      tickJet(dt, inp);
+      if (diveT < 0) tickJet(dt, inp);
 
       // ---- comet trail while slamming down (C in the air)
       if (!b.grounded && b.vel.y < -30) {
@@ -531,6 +761,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       const lx = aim.ax - aim.px, lz = aim.az - aim.pz, l = Math.hypot(lx, lz) || 1;
       const dx = lx / l, dz = lz / l, len = WILD_LEN * c.stats.size, w = WILD_W * c.stats.size;
       const sx = aim.px + dx * 3, sz = aim.pz + dz * 3;
+      c.verb('ult');
       startWild(sx, aim.py, sz, dx, dz, len, w, true);
       c.send('wf', [sx, aim.py, sz, dx, dz, len, w]);
       c.vfx.shake = Math.max(c.vfx.shake, 0.5);
@@ -562,6 +793,12 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       else if (t === 'comet') cometTrail(d[0], d[1], d[2]);
       else if (t === 'met') meteorFx(d[0], d[1], d[2], d[3], false);
       else if (t === 'wf') startWild(d[0], d[1], d[2], d[3], d[4], d[5], d[6], false);
+      else if (t === 'kin') kindleFx(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]);
+      else if (t === 'dive') diveFx(d[0], d[1], d[2], d[3], false);
+      else if (t === 'whl') wheelFx(d[0], d[1], d[2], d[3], false);
+      else if (t === 'seed') plantSeed(seeds, d[0], d[1], d[2], 0.75, false);
+      else if (t === 'emine') plantSeed(emines, d[0], d[1], d[2], 8, false);
+      else if (t === 'emx') { for (const m of emines) if (m.live && (m.x - d[0]) ** 2 + (m.z - d[1]) ** 2 < 1) { m.live = false; break; } }
     },
     tickRemote(dt) { tickAll(dt); },
   };

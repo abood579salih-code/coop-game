@@ -1,4 +1,4 @@
-import type { Aim, Combat, Input } from '../combat';
+import type { Aim, Combat, Input, MoveBody } from '../combat';
 import { El } from '../elements';
 import type { Kit } from './kit';
 import { WaterFx } from './water-fx';
@@ -16,9 +16,20 @@ import * as THREE from 'three/webgpu';
  *  Q         Riptide: ride a huge fast wave for a few seconds, ploughing enemies ahead of you, then crash.
  * Evolutions: evo1 stream crash throws 3 bolts; evo2 surf leaves puddles; evo3 hopping off splashes a burst.
  *
+ * Combos (combos.ts): Crashing Wave (hop off the surf, then LMB in the air: dive down as a breaking wave),
+ * Tidal Surge (the wide third whip, then RMB: a riderless wave rolls out and ploughs enemies),
+ * Whirlpool (hold Current, then Shift: the stream coils around you, drags enemies in, heals you, then bursts).
+ * Transformers (mods.ts): water.spring_tide (the Current's crash leaves a healing spring),
+ * water.undercurrent (sliding cuts a trench of water that soaks and shoves enemies).
+ *
  * Visuals live in water-fx.ts. Network tags (c.send): cur (stream head ~15 Hz), cux (stream crash), wh (whip lash),
- * sf (surfer ~15 Hz), spl (splash), hit (small hit splash).
+ * sf (surfer or riderless wave ~15 Hz), spl (splash), hit (small hit splash), crt (crashing wave trail), spr (spring).
  */
+const TAU = Math.PI * 2;
+/** Combo windows (s): after a hop, after the wide whip. Whirlpool length. Tidal Surge speed and reach. */
+const CRASH_WINDOW = 1.2, SURGE_WINDOW = 0.8, WHIRL_T = 1.4, SURGE_SPEED = 17, SURGE_LEN = 18;
+interface Surge { on: boolean; id: number; x: number; y: number; z: number; dx: number; dz: number; d: number; len: number; hit: Set<number>; sendT: number }
+interface Spring { on: boolean; x: number; y: number; z: number; t: number; tick: number; mine: boolean }
 export function waterKit(c: Combat, remote: boolean): Kit {
   let combo = 0, lastWhip = -9, clock = 0;
   let stream: { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; hitT: Map<number, number>; sendT: number } | null = null;
@@ -39,6 +50,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     if (pm?.[El.Water]) pm[El.Water].visible = false;
   };
   fx.projs = () => c.vfx.projs;
+  const rnd = Math.random;
   const splash = (x: number, y: number, z: number, r: number, big = false) => { fx.splash(x, y, z, r, big); c.send('spl', [x, y, z, r, big ? 1 : 0]); };
 
   const handPoints = (aim: Aim, out: number[][]) => {
@@ -63,6 +75,10 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     c.area(s.x, s.z, r, c.info.tech.dmg * power, 8, s.y, 4 * power);
     c.zone('water', s.x, s.z, 1 + power * 0.5, 3.5);
     c.vfx.shake = Math.max(c.vfx.shake, 0.1 * power);
+    if (c.hasMod('water.spring_tide')) {
+      const g = c.groundY(s.x, s.z);
+      if (g > -50) { startSpring(s.x, g, s.z, true); c.send('spr', [s.x, g, s.z]); c.zone('water', s.x, s.z, 3.2 * c.stats.size, 5, g); }
+    }
     if (c.stats.evo1) {
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2 + Math.random();
@@ -78,6 +94,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     const flow = !held && gap > 0.24 && gap < 0.6;
     combo = gap < 1.0 ? combo + 1 : 1;
     const wide = combo % 3 === 0;
+    if (wide) wideAt = clock;
     const dmg = c.info.basic.dmg * (flow ? 1.4 : 1);
     whipSide = -whipSide;
     fx.whip(aim.hx, aim.hy, aim.hz, aim.ax, aim.ay, aim.az, whipSide, wide);
@@ -93,6 +110,8 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     const s = stream;
     if (!s) return;
     s.t += dt;
+    // Whirlpool: the head of the stream circles you instead of following the crosshair
+    if (whirlT > 0) { tickWhirl(dt, s, aim); return; }
     // a soft spring toward the crosshair: it bends and swings instead of snapping
     const kx = aim.ax - s.x, ky = aim.ay + 0.3 - s.y, kz = aim.az - s.z;
     s.vx += (kx * 55 - s.vx * 11) * dt; s.vy += (ky * 55 - s.vy * 11) * dt; s.vz += (kz * 55 - s.vz * 11) * dt;
@@ -138,6 +157,183 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     }
   };
 
+  // ---------------------------------------------------------------- Combos
+  const pl = c.body as MoveBody & { sliding?: number };
+  let hopAt = -9, wideAt = -9, crashing = false, crashT = 0, crashSend = 0, whirlT = 0, whirlA = 0, whirlTick = 0, ucT = 0;
+  const ucHit = new Map<number, number>();
+
+  /** Crashing Wave: water gathers around you as you dive, then you hit the ground as a breaking wave. */
+  const crashTrail = (x: number, y: number, z: number) => {
+    for (let i = 0; i < 3; i++) { const a = rnd() * TAU; fx.drops.add(x + Math.cos(a) * 0.7, y + 0.6 + rnd() * 1.2, z + Math.sin(a) * 0.7, -Math.sin(a) * 4, 6 + rnd() * 4, Math.cos(a) * 4, 0.35, 0.05 + rnd() * 0.04, 8); }
+    if (rnd() < 0.5) fx.spray.add(x, y + 1.2, z, 0, 4, 0, 0.35, 0.3, 0, 3, 1.4);
+  };
+  const startCrash = () => {
+    const b = c.body;
+    crashing = true; crashT = 0; crashSend = 0;
+    b.impulse(b.vel.x * 0.5, -26, b.vel.z * 0.5, true);
+    c.io.cast('ult');
+  };
+  const tickCrash = (dt: number) => {
+    if (!crashing) return;
+    const b = c.body;
+    crashT += dt;
+    if (b.vel.y > -26) b.vel.y = -26;
+    crashTrail(b.pos.x, b.pos.y, b.pos.z);
+    if ((crashSend -= dt) <= 0) { crashSend = 0.05; c.send('crt', [b.pos.x, b.pos.y, b.pos.z]); }
+    if (!(b.grounded || b.riding || crashT > 1.5)) return;
+    crashing = false;
+    const g = c.groundY(b.pos.x, b.pos.z), y = g > -50 ? g : b.pos.y, r = 6 * c.stats.size;
+    splash(b.pos.x, y + 0.2, b.pos.z, r, true);
+    splash(b.pos.x, y + 0.2, b.pos.z, r * 0.5, true);
+    // the wave you came down on rolls on ahead of you
+    const look = b.look(v3), hl = Math.hypot(look.x, look.z) || 1;
+    startSurge(b.pos.x + (look.x / hl) * 1.5, y, b.pos.z + (look.z / hl) * 1.5, look.x / hl, look.z / hl, 10);
+    c.area(b.pos.x, b.pos.z, r, 65, 12, y, 7);
+    c.zone('water', b.pos.x, b.pos.z, r * 0.65, 5, y);
+    c.vfx.shake = Math.max(c.vfx.shake, 0.45);
+    c.combo('water.crashing_wave');
+  };
+
+  /** Tidal Surge: a wave with nobody on it rolls out along the ground and ploughs what it meets. */
+  const surges: Surge[] = [0, 1].map(() => ({ on: false, id: 0, x: 0, y: 0, z: 0, dx: 0, dz: 1, d: 0, len: 0, hit: new Set<number>(), sendT: 0 }));
+  const v3 = new THREE.Vector3();
+  function startSurge(x: number, y: number, z: number, dx: number, dz: number, len: number): void {
+    const w = surges.find((q) => !q.on) ?? surges[0];
+    w.on = true; w.id = 1000 + ((Math.random() * 8000) | 0); w.x = x; w.y = y; w.z = z; w.dx = dx; w.dz = dz; w.d = 0; w.len = len; w.hit.clear(); w.sendT = 0;
+  }
+  const tickSurges = (dt: number) => {
+    for (const w of surges) {
+      if (!w.on) continue;
+      const prev = w.d;
+      w.d = Math.min(w.len, w.d + SURGE_SPEED * dt);
+      const px = w.x + w.dx * w.d, pz = w.z + w.dz * w.d, g = c.groundY(px, pz);
+      if (g < -50 || w.d >= w.len) {
+        w.on = false;
+        const ex = w.x + w.dx * prev, ez = w.z + w.dz * prev, eg = c.groundY(ex, ez);
+        splash(ex, (eg > -50 ? eg : w.y) + 0.2, ez, 3.6, true);
+        c.zone('water', ex, ez, 2.6, 4, eg > -50 ? eg : w.y);
+        continue;
+      }
+      w.y += (g - w.y) * Math.min(1, dt * 10);
+      const h = 2.1 * Math.min(1, w.d / 2.5 + 0.4);
+      fx.ride(w.id, px, w.y + h, pz, w.dx, w.dz, SURGE_SPEED, true, 0, true);
+      surgeFront(px, w.y, pz, w.dx, w.dz, h, dt);
+      if ((w.sendT -= dt) <= 0) { w.sendT = 0.066; c.send('sf', [w.id, px, w.y + h, pz, w.dx * SURGE_SPEED, w.dz * SURGE_SPEED, SURGE_SPEED, 1, 0]); }
+      for (const o of c.inLine(w.x + w.dx * Math.max(0, prev - 1), w.z + w.dz * Math.max(0, prev - 1), px + w.dx, pz + w.dz, 5 * c.stats.size)) {
+        if (w.hit.has(o.id) || Math.abs(o.y - w.y) > 3) continue;
+        w.hit.add(o.id);
+        c.dealt(o.id, 48, 14, o.x - w.dx * 3, o.z - w.dz * 3, o.x, o.y + o.h, o.z, 5);
+        fx.hit(o.x, o.y + o.h * 0.6, o.z, w.dx, w.dz, 1.4);
+      }
+    }
+  };
+  /** The breaking front of a riderless wave: spray thrown off the lip all along its width, foam left behind. */
+  const surgeFront = (x: number, y: number, z: number, dx: number, dz: number, h: number, dt: number) => {
+    const n = Math.round(dt * 160 + rnd());
+    for (let i = 0; i < n; i++) {
+      const sd = (rnd() - 0.5) * 5;
+      fx.drops.add(x - dz * sd + dx * 0.6, y + h * (0.7 + rnd() * 0.4), z + dx * sd + dz * 0.6, dx * (SURGE_SPEED + 3) + (rnd() - 0.5) * 3, 2 + rnd() * 4, dz * (SURGE_SPEED + 3) + (rnd() - 0.5) * 3, 0.45, 0.05 + rnd() * 0.05, 12);
+    }
+    if (rnd() < dt * 30) { const sd = (rnd() - 0.5) * 5; fx.spray.add(x - dz * sd + dx * 0.5, y + h * 0.9, z + dx * sd + dz * 0.5, dx * SURGE_SPEED, 1 + rnd(), dz * SURGE_SPEED, 0.4, 0.35 + rnd() * 0.2, 0, 2.5, 1.6); }
+    if (rnd() < dt * 14) fx.decals.add(x - dx * 1.5, y, z - dz * 1.5, 1.6, 2.2, 0, Math.atan2(dx, dz), 2.2);
+  };
+  const tidalSurge = (aim: Aim) => {
+    const b = c.body, dx = aim.ax - aim.px, dz = aim.az - aim.pz, l = Math.hypot(dx, dz) || 1;
+    const g = c.groundY(b.pos.x, b.pos.z);
+    startSurge(b.pos.x + (dx / l) * 1.2, g > -50 ? g : b.pos.y, b.pos.z + (dz / l) * 1.2, dx / l, dz / l, SURGE_LEN * c.stats.size);
+    splash(b.pos.x + (dx / l) * 1.5, (g > -50 ? g : b.pos.y) + 0.2, b.pos.z + (dz / l) * 1.5, 2.2, true);
+    c.io.cast('ult');
+    c.vfx.shake = Math.max(c.vfx.shake, 0.2);
+    c.combo('water.tidal_surge');
+  };
+
+  /** Whirlpool: the stream wraps around you; foes near it are dragged in, soaked, and feed you; then it bursts. */
+  const startWhirl = () => {
+    whirlT = WHIRL_T; whirlTick = 0;
+    const b = c.body;
+    whirlA = stream ? Math.atan2(stream.z - b.pos.z, stream.x - b.pos.x) : 0;
+    c.io.cast('ult');
+    c.combo('water.whirlpool');
+  };
+  function tickWhirl(dt: number, s: NonNullable<typeof stream>, aim: Aim): void {
+    const b = c.body, px = b.pos.x, pz = b.pos.z, g = c.groundY(px, pz), gy = g > -50 ? g : b.pos.y;
+    whirlT -= dt;
+    whirlA += dt * 8.5;
+    const R = 3 * c.stats.size;
+    s.x = px + Math.cos(whirlA) * R; s.z = pz + Math.sin(whirlA) * R; s.y = gy + 1 + Math.sin(whirlA * 2) * 0.25;
+    fx.stream(s.id, aim.hx, aim.hy, aim.hz, s.x, s.y, s.z, 0.6, true);
+    s.sendT -= dt;
+    if (s.sendT <= 0) { s.sendT = 0.066; c.send('cur', [s.id, aim.hx, aim.hy, aim.hz, s.x, s.y, s.z, 0.6]); }
+    // water flung off the spinning head, and a foam ring on the ground
+    const tx = -Math.sin(whirlA), tz = Math.cos(whirlA);
+    for (let i = 0; i < 3; i++) fx.drops.add(s.x, s.y, s.z, tx * 9 + (rnd() - 0.5) * 2, 1 + rnd() * 2, tz * 9 + (rnd() - 0.5) * 2, 0.5, 0.04 + rnd() * 0.04, 12);
+    if (rnd() < dt * 25) fx.spray.add(s.x, gy + 0.2, s.z, tx * 4, 0.6, tz * 4, 0.5, 0.3, 0, 2.5, 1.4);
+    if (rnd() < dt * 6) fx.decals.add(px, gy, pz, R * 1.2, 0.8, 1);
+    c.charge = whirlT / WHIRL_T;
+    if ((whirlTick -= dt) <= 0) {
+      whirlTick = 0.25;
+      let n = 0;
+      for (const o of c.foes.targets()) {
+        const dx = o.x - px, dz = o.z - pz, d = Math.hypot(dx, dz) || 1;
+        if (d > 6 * c.stats.size || Math.abs(o.y - gy) > 3) continue;
+        // pull: knock away from a point on the far side of the foe
+        c.dealt(o.id, 10, d > 2.5 ? 5 : 0, o.x + (dx / d) * 2, o.z + (dz / d) * 2, o.x, o.y + o.h, o.z);
+        n++;
+      }
+      if (n) c.io.heal(px, pz, 1.5, 3 * n);
+    }
+    if (whirlT > 0) return;
+    // the whirl bursts outward
+    whirlT = 0;
+    stream = null;
+    c.techCd = c.techCooldown();
+    fx.streamEnd(s.id, 1.2);
+    c.send('cux', [s.id, s.x, s.y, s.z, 1.2]);
+    splash(px, gy + 0.2, pz, 4.5 * c.stats.size, true);
+    c.area(px, pz, 5 * c.stats.size, 45, 12, gy, 6);
+    c.zone('water', px, pz, 3, 4, gy);
+    c.vfx.shake = Math.max(c.vfx.shake, 0.3);
+  }
+
+  /** Spring Tide: a spring wells up where the Current crashed and heals whoever stands in it. */
+  const springs: Spring[] = [0, 1].map(() => ({ on: false, x: 0, y: 0, z: 0, t: 0, tick: 0, mine: false }));
+  function startSpring(x: number, y: number, z: number, mine: boolean): void {
+    const sp = springs.find((q) => !q.on) ?? springs[0];
+    sp.on = true; sp.x = x; sp.y = y; sp.z = z; sp.t = 5; sp.tick = 0; sp.mine = mine;
+    fx.splash(x, y + 0.1, z, 2.4, true);
+  }
+  const tickSprings = (dt: number) => {
+    for (const sp of springs) {
+      if (!sp.on) continue;
+      sp.t -= dt;
+      if (sp.t <= 0) { sp.on = false; continue; }
+      // a fountain bubbling up, rings of foam spreading
+      const n = Math.round(dt * 70 + rnd());
+      for (let i = 0; i < n; i++) fx.drops.add(sp.x + (rnd() - 0.5) * 0.5, sp.y + 0.2, sp.z + (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 3, 6 + rnd() * 4, (rnd() - 0.5) * 3, 0.8, 0.05 + rnd() * 0.05, 12);
+      if (rnd() < dt * 12) fx.spray.add(sp.x, sp.y + 0.3, sp.z, (rnd() - 0.5), 4 + rnd() * 2, (rnd() - 0.5), 0.6, 0.35 + rnd() * 0.2, 2, 2, 1.5);
+      if (rnd() < dt * 2.5) { fx.decals.add(sp.x, sp.y, sp.z, 3.2, 1.2, 1); fx.crowns.add(sp.x, sp.y, sp.z, 0.5, 1.1, 0.6); }
+      if (sp.mine && (sp.tick -= dt) <= 0) { sp.tick = 0.5; c.io.heal(sp.x, sp.z, 3.2 * c.stats.size, 4); }
+    }
+  };
+
+  /** Undercurrent: the slide cuts a trench of water; enemies it passes are knocked aside and soaked. */
+  const tickUndercurrent = (dt: number) => {
+    const b = c.body;
+    if ((ucT -= dt) > 0) return;
+    ucT = 0.12;
+    c.zone('water', b.pos.x, b.pos.z, 1.3, 4);
+    const sp = Math.hypot(b.vel.x, b.vel.z) || 1, ux = b.vel.x / sp, uz = b.vel.z / sp;
+    for (const sd of [-1, 1]) for (let i = 0; i < 4; i++) fx.drops.add(b.pos.x - uz * sd * 0.5, b.pos.y + 0.15, b.pos.z + ux * sd * 0.5, -uz * sd * (3 + rnd() * 3) - ux * 2, 2 + rnd() * 3, ux * sd * (3 + rnd() * 3) - uz * 2, 0.5, 0.04 + rnd() * 0.04, 12);
+    fx.decals.add(b.pos.x, b.pos.y, b.pos.z, 0.9, 2.5, 0, Math.atan2(ux, uz), 1.8);
+    c.send('hit', [b.pos.x, b.pos.y + 0.2, b.pos.z, -uz, ux, 1]);
+    for (const o of c.foes.targets()) {
+      if ((o.x - b.pos.x) ** 2 + (o.z - b.pos.z) ** 2 > (1.8 + o.r) ** 2 || Math.abs(o.y - b.pos.y) > 2) continue;
+      if (clock - (ucHit.get(o.id) ?? -9) < 0.8) continue;
+      ucHit.set(o.id, clock);
+      c.dealt(o.id, 14, 7, b.pos.x, b.pos.z, o.x, o.y + o.h, o.z, 2);
+    }
+  };
+
   return {
     regenMul: () => (c.wet(c.body.pos.x, c.body.pos.z) ? 2 : 1),
     meterBusy: () => c.body.riding,
@@ -146,23 +342,34 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       if (remote) return;
       clock += dt;
       const aim = inp.aim, b = c.body;
+      // combo: hop off the surf, then LMB in the air = Crashing Wave
+      if (inp.fireDown && !crashing && !b.grounded && !b.riding && clock - hopAt < CRASH_WINDOW) { startCrash(); c.verb('basic'); }
       // LMB: Water Whip
-      if (inp.fireDown && c.useFire(1.6)) whip(aim, false);
-      else if (inp.fire && !inp.fireDown && c.useFire()) whip(aim, true);
+      else if (inp.fireDown && !crashing && c.useFire(1.6)) { whip(aim, false); c.verb('basic'); }
+      else if (inp.fire && !inp.fireDown && !crashing && c.useFire()) whip(aim, true);
+      tickCrash(dt);
+      // combo: the wide third whip, then RMB = Tidal Surge (instead of the Current)
+      if (inp.techDown && !stream && c.techCd <= 0 && clock - wideAt < SURGE_WINDOW && c.useTech()) { tidalSurge(aim); c.verb('tech'); }
       // RMB: Current (hold to steer)
-      if (inp.techDown && !stream && c.techCd <= 0) {
+      else if (inp.techDown && !stream && c.techCd <= 0) {
+        c.verb('tech');
         stream = { id: 1 + ((Math.random() * 9998) | 0), x: aim.hx, y: aim.hy, z: aim.hz, vx: 0, vy: 0, vz: 0, t: 0, hitT: new Map(), sendT: 0 };
         const dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz, l = Math.hypot(dx, dy, dz) || 1;
         stream.vx = (dx / l) * 18; stream.vy = (dy / l) * 18; stream.vz = (dz / l) * 18;
         c.io.cast('tech');
       }
+      // combo: hold the Current, then Shift = Whirlpool
+      if (inp.moveDown && stream && whirlT <= 0) { startWhirl(); c.verb('move'); }
       tickStream(dt, aim, inp.tech);
       if (!stream) c.charge = 0;
+      tickSurges(dt);
+      tickSprings(dt);
+      if (c.hasMod('water.undercurrent') && (pl.sliding ?? 0) > 0 && b.grounded) tickUndercurrent(dt);
 
       // Shift: Surf. Riptide (ultimate) rides for you.
-      const wantRide = ultT > 0 || (inp.move && c.charges > (b.riding ? 0 : 0.35));
+      const wantRide = ultT > 0 || (inp.move && whirlT <= 0 && !crashing && c.charges > (b.riding ? 0 : 0.35));
       if (wantRide && b.ride(ultT > 0 ? 1 : 0)) {
-        if (!b.riding) { c.io.cast('move'); splash(b.pos.x, b.pos.y - 0.3, b.pos.z, 1.3); }
+        if (!b.riding) { c.io.cast('move'); splash(b.pos.x, b.pos.y - 0.3, b.pos.z, 1.3); if (ultT <= 0) c.verb('move'); }
         const wet = c.wet(b.pos.x, b.pos.z);
         if (ultT <= 0) c.charges = wet ? Math.min(c.maxCharges, c.charges + dt * 0.5) : Math.max(0, c.charges - dt * 0.85);
         if (wet) b.surfSpd = Math.min(25, b.surfSpd + dt * 9);
@@ -176,6 +383,8 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       if (b.hopped) {
         // hop off the crest: a splash under your feet
         splash(b.pos.x, b.pos.y - 0.8, b.pos.z, 1.2);
+        hopAt = clock;
+        c.verb('water.hop');
         if (c.stats.evo3) c.area(b.pos.x, b.pos.z, 3.2, 18, 9, b.pos.y - 1.5, 2);
       }
       if (b.riding && b.chain >= 2 && b.surfSpd > 15 && Math.random() < dt * 0.5) c.vfx.number(b.pos.x, b.pos.y + 1.2, b.pos.z, `FLOW x${b.chain}`, '#9fe3ff');
@@ -197,6 +406,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
 
     ultimate() {
       ultT = 4; ultTick = 0;
+      c.verb('ult');
       const b = c.body;
       splash(b.pos.x, b.pos.y, b.pos.z, 3);
       c.vfx.shake = Math.max(c.vfx.shake, 0.2);
@@ -216,9 +426,11 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       else if (t === 'sf') fx.ride(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] > 0, d[8], false);
       else if (t === 'spl') fx.splash(d[0], d[1], d[2], d[3], d[4] > 0);
       else if (t === 'hit') fx.hit(d[0], d[1], d[2], d[3], d[4], d[5] > 1.2 ? 1.4 : 1);
+      else if (t === 'crt') crashTrail(d[0], d[1], d[2]);
+      else if (t === 'spr') startSpring(d[0], d[1], d[2], false);
     },
 
-    tickRemote(dt) { fx.update(dt); },
+    tickRemote(dt) { tickSprings(dt); fx.update(dt); },
 
     slam(x, y, z, fall) {
       const r = (4 + Math.min(2.5, fall / 18)) * c.stats.size;

@@ -5,6 +5,7 @@ import type { Vfx } from './vfx';
 import type { ZoneMsg } from './zones';
 import type { Kit } from './kits/kit';
 import { makeKit } from './kits';
+import { Flow, KS } from './flow';
 
 /**
  * The local player's combat core. Each player simulates their own attacks and movement powers,
@@ -23,8 +24,9 @@ export interface Stats {
   /** Share of damage dealt that heals you. */ leech: number;
   /** Extra movement charges. */ extraCharges: number;
   evo1: boolean; evo2: boolean; evo3: boolean; duo: boolean;
+  /** Transformer upgrades taken (ids from kits/mods.ts). Kits check them with `c.hasMod(id)`. */ mods: Set<string>;
 }
-export const baseStats = (): Stats => ({ dmg: 1, rate: 1, cd: 1, size: 1, maxHp: 100, speed: 1, ultGain: 1, momentum: 0, leech: 0, extraCharges: 0, evo1: false, evo2: false, evo3: false, duo: false });
+export const baseStats = (): Stats => ({ dmg: 1, rate: 1, cd: 1, size: 1, maxHp: 100, speed: 1, ultGain: 1, momentum: 0, leech: 0, extraCharges: 0, evo1: false, evo2: false, evo3: false, duo: false, mods: new Set() });
 
 /** Network effect message so other players see my attacks. `k: 'k'` is free-form per kit (see Kit.remote). */
 export type Fx =
@@ -34,7 +36,9 @@ export type Fx =
   | { k: 's'; p: number[]; r: number }
   | { k: 'o'; id: number; p: number[]; r: number; end?: boolean }
   | { k: 'w'; p: number[]; d: number[]; len: number; w: number }
-  | { k: 'k'; e: El; t: string; d: number[] };
+  | { k: 'k'; e: El; t: string; d: number[] }
+  /** A learned combo landed (teammates show its name over my head). */
+  | { k: 'c'; id: string };
 
 export interface HitRow { id: number; el: El; dmg: number; knock: number; sx: number; sz: number; up: number }
 
@@ -85,6 +89,12 @@ export class Combat {
   private leechT = 0;
   /** Bumps every time Vigor's life steal heals you (the HUD lights its icon). */
   leechPulses = 0;
+  /** Style meter: rotating your moves fills it, spamming one doesn't (see flow.ts). */
+  readonly flow = new Flow();
+  /** Verbs the kit reports itself; for the rest, Flow listens to the cast events instead. */
+  private kitVerbs = new Set<string>();
+  /** A learned combo landed (game shows its name and tells the other players). */
+  onCombo: (id: string) => void = () => {};
   /** Bonus stacks from Ember drops (each +3% damage, already folded into stats.dmg). */
   embers = 0;
   /** 0..1: how much of Momentum's bonus applies at your current speed. */
@@ -103,8 +113,42 @@ export class Combat {
   constructor(public el: El, readonly vfx: Vfx, readonly foes: EnemyView, readonly io: CombatIO, readonly scene: THREE.Scene) {
     this.charges = INFO[el].move.charges;
     io.body.canGlide = false;
+    // Every ability use reaches io.cast: feed Flow from it unless the kit reports that verb itself.
+    const cast = io.cast;
+    io.cast = (k) => { cast(k); if (!this.kitVerbs.has(k)) this.flow.verb(k); };
     this.kit = makeKit(el, this);
   }
+
+  // ---- Phase 2 contract (kits call these; the core owner fills in Flow, HUD and rewards) ----
+  /** A transformer upgrade is active. */
+  hasMod(id: string): boolean { return this.stats.mods.has(id); }
+  /** Report a distinct action for the Flow meter: 'basic' | 'tech' | 'move' | 'ult' | 'slide' | 'jump' | 'slam' or a kit-specific verb. */
+  verb(tag: string): void { this.kitVerbs.add(tag); this.flow.verb(tag); }
+  /** A learned combo landed (id from kits/combos.ts). Shows its name, feeds Flow and ultimate. */
+  combo(id: string): void {
+    this.flow.combo();
+    this.gain(this.hasMod(KS.purist) ? 0.12 : 0.06);
+    this.onCombo(id);
+  }
+  /** Damage multiplier from Flow (1 = none). Applied inside dealt(). */
+  flowMul(): number {
+    const f = this.flow;
+    return f.dmgMul() * (f.tier >= 2 && this.hasMod(KS.daredevil) ? 1.5 : 1);
+  }
+  /** Keystone rules that read your movement and Flow, refreshed every frame. */
+  private keystones(): void {
+    const f = this.flow, s = this.stats.mods;
+    f.floor = s.has(KS.overflow) ? 25 : 0;
+    const restless = s.has(KS.restless);
+    f.bonusScale = restless ? 2 : 1;
+    const b = this.body;
+    f.extraDrain = restless && b.grounded && Math.hypot(b.vel.x, b.vel.z) < 2 ? 30 : 0;
+    const purist = s.has(KS.purist);
+    f.staleMul = purist ? 1.6 : 1; f.comboMul = purist ? 2 : 1;
+    f.hurtLoss = s.has(KS.daredevil) ? 30 : 12;
+  }
+  /** Standing still under Restless (the HUD shows its icon as draining). */
+  get restlessDrain(): boolean { return this.flow.extraDrain > 0; }
 
   get info() { return INFO[this.el]; }
   get body(): MoveBody { return this.io.body; }
@@ -112,6 +156,8 @@ export class Combat {
 
   update(dt: number, fire: boolean, tech: boolean, ult: boolean, move: boolean, jump: boolean, aim: Aim): void {
     this.fireCd -= dt;
+    this.keystones();
+    this.flow.update(dt);
     this.techCd = Math.max(0, this.techCd - dt);
     const m = this.info.move;
     this.leechT -= dt;
@@ -145,13 +191,14 @@ export class Combat {
     else if (f.k === 'w') this.vfx.wave(f.p[0], f.p[1], f.p[2], f.d[0], f.d[1], f.len, f.w);
     else if (f.k === 's') this.vfx.spire(f.p[0], f.p[1], f.p[2], f.r);
     else if (f.k === 'k') remoteKit(f.e, this).remote?.(f.t, f.d);
+    // 'c' (combo names) is shown by the game, next to the sender's name
   }
 
   // ---------------------------------------------------------------- helpers for kits
 
-  gain(amount: number): void { this.ult = Math.min(1, this.ult + amount * this.stats.ultGain); }
+  gain(amount: number): void { this.ult = Math.min(1, this.ult + amount * this.stats.ultGain * this.flow.ultMul()); }
   /** Reactions I caused charge my ultimate fast: teamwork is the fastest way to ults. */
-  onMyReaction(): void { this.gain(0.09); }
+  onMyReaction(): void { this.gain(0.09); this.flow.reaction(); }
 
   /** Start the technique cooldown if it is ready. Returns false if still cooling down. */
   useTech(): boolean {
@@ -177,7 +224,8 @@ export class Combat {
 
   /** Report damage on one enemy (host applies it, plus my element's status). `up` launches it. */
   dealt(id: number, dmg: number, knock: number, sx: number, sz: number, x: number, y: number, z: number, up = 0): void {
-    const d = Math.round(dmg * this.stats.dmg * (1 + this.stats.momentum * this.momentumFrac()));
+    const d = Math.round(dmg * this.stats.dmg * (1 + this.stats.momentum * this.momentumFrac()) * this.flowMul());
+    this.flow.hit();
     if (this.stats.leech > 0) this.leechAcc += d * this.stats.leech;
     this.io.hit({ id, el: this.el, dmg: d, knock, sx, sz, up });
     this.vfx.number(x, y, z, String(d), '#' + INFO[this.el].color.toString(16).padStart(6, '0'));
