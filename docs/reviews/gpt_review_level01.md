@@ -26,9 +26,9 @@ Elapsed minutes from street control, with tension from 1 (breathing room) to 5 (
 | Solo | Beat · fire escape and terrace zip | Tension |
 |---|---|---|
 | 0:00 | Find the pen and learn the street | 1 |
-| 1:35 | Set zipline and locate the high rung | 2 |
-| 3:10 | Use Doodle to reach the terrace | 3 |
-| 4:05 | Scout the mezzanine and mark the return door | 2 |
+| 1:35 | Choose zipline and locate the high rung | 2 |
+| 3:10 | Use Doodle to reach the terrace and hook the line | 3 |
+| 4:05 | Enter the roof hatch route, scout the mezzanine and mark the return door | 2 |
 | 5:20 | Reach security via Laser Hall, watching the patrol | 4 |
 | 7:25 | Read and retain the code alone | 3 |
 | 8:35 | Return through the hall to the keypad | 4 |
@@ -36,7 +36,7 @@ Elapsed minutes from street control, with tension from 1 (breathing room) to 5 (
 | 11:20 | Lift and retrace to the terrace | 5 |
 | 11:55 | Zip arrival if the listed 35 s holds | 1 |
 
-The solo trace assumes the terrace approach and reverse hall traversal are available on the first visit. Test those prerequisites before adopting it as guidance. If blocked, record the detour separately. The solo route skips the gallery reward loop, so timing it like a slower four-player trip would conceal a design difference.
+The solo trace takes the roof option from the fire escape after planting the zip. It assumes the roof hatch and reverse hall traversal are available on the first visit. Test those prerequisites before adopting it as guidance. If blocked, record the detour separately. The solo route skips the gallery reward loop, so timing it like a slower four-player trip would conceal a design difference.
 
 **Clock correction.** `LEVEL_01_EXPERIENCE_FLOW.md` budgets 90 s and labels an 11:45 table as about 14 minutes. `level_01.gd` reads the 48 s difficulty override before the 90 s fallback. The authored 35/40/70 s routes leave +13/+8/−22 s. The difficulty note instead reports 37.5 s for the long way, leaving +10.5 s. Neither figure proves a solo carry. Time from lift to accepted extraction, including door actions and the final player, with the same loadout on each run.
 
