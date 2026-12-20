@@ -45,7 +45,7 @@ const ARC_DMG = 1;
  *  aim line and ramp to 16 a tick (80/s) with no aim at all. */
 /** Bolt economy (STATIC 0..1): a shot costs SHOT_COST, a body hit refunds HIT_BACK, a crit CRIT_BACK, a chain jump CHAIN_BACK.
  *  Idle (nothing fired for IDLE s) static eases to STATIC_BASE. Empty = DRAINED: DRAIN_T of weak sputters. */
-const SHOT_COST = 0.04, HIT_BACK = 0.04, CRIT_BACK = 0.1, CHAIN_BACK = 0.02, STATIC_BASE = 0.55, IDLE = 0.7, REGEN = 0.22, DRAIN_T = 1.3, SPUTTER = 0.3;
+const SHOT_COST = 0.04, HIT_BACK = 0.022, CRIT_BACK = 0.12, CHAIN_BACK = 0.02, STATIC_BASE = 0.55, IDLE = 0.7, REGEN = 0.22, DRAIN_T = 1.3, SPUTTER = 0.3;
 const CHAIN_R = 7, CHAIN_DMG = 0.8, RIC_WINDOW = 1.6;
 const ROD_CD = 8;
 const ROD_LIFE = 12;
