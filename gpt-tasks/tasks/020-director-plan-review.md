@@ -1,4 +1,4 @@
-Status: TODO
+Status: IN PROGRESS (codex)
 
 # 020 · Second opinion on the director plan (decisions, no game code)
 
