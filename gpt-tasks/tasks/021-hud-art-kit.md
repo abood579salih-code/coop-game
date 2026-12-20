@@ -1,4 +1,4 @@
-Status: TODO
+Status: IN PROGRESS (codex)
 
 # 021: HUD art kit (key-cap glyphs, power icons, ping stickers, caption portrait frames)
 
