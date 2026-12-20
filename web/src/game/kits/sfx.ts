@@ -36,3 +36,19 @@ function burst(freq: number, q: number, dur: number, vol: number, sweep = 1): vo
 export const hiss = (dur = 1.1, vol = 0.12): void => burst(5200, 0.9, dur, vol, 0.55);
 /** A sharp electric crackle. */
 export const crackle = (vol = 0.14): void => { burst(2600, 3, 0.18, vol, 1.8); burst(900, 1.5, 0.3, vol * 0.6, 0.6); };
+
+/** A combo window just opened: a short bright ping (pitch per element so each hero has its own). */
+export function cue(pitch = 880, vol = 0.09): void {
+  const a = audio();
+  if (!a || a.state === 'closed') return;
+  if (a.state === 'suspended') void a.resume();
+  const t = a.currentTime;
+  for (const [mul, delay] of [[1, 0], [1.5, 0.06]] as const) {
+    const o = a.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(pitch * mul, t + delay);
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, t + delay); g.gain.exponentialRampToValueAtTime(vol, t + delay + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.22);
+    o.connect(g).connect(a.destination);
+    o.start(t + delay); o.stop(t + delay + 0.25);
+  }
+}

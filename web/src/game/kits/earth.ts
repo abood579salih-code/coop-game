@@ -6,6 +6,8 @@ import { DYN_PILLARS } from '../level';
 import { nearAt, stoneMaterial } from '../materials';
 import { type Kit, type KitRes, slamDmg, slamK } from './kit';
 import { ComboCds } from './combos';
+import { cue } from './sfx';
+import { held } from '../../input/bindings';
 
 /**
  * EARTH, "The Breaker": knockdown, cover, heavy hits. Break the ground and kick it at them.
@@ -25,7 +27,8 @@ import { ComboCds } from './combos';
  *  C         Faultline: slam; the ground ahead breaks into tilted slabs that launch enemies.
  *  Q         Cataclysm: three chained slams; a fissure races 25 m, the ground heaves, a wall of spires erupts, boulders rain.
  * Evolutions: evo1 boulder splits into 3 on first hit; evo2 the launch pillar is wider and lasts longer; evo3 fissure forks at its end.
- * Combos (combos.ts): Shrapnel Burst (kick a boulder into a stone pillar: it bursts into a fan of shards),
+ * Combos (combos.ts): Avalanche Kick (slide, then the slide's first RMB), Tectonic Quake (C at once while the
+ * Pillar Launch is still rising: stomp it home), Shrapnel Burst (kick a boulder into a stone pillar: a fan of shards),
  * Tectonic Quake (Pillar Launch, then C in the air: three rings of rock heave up around your landing and launch everything),
  * Avalanche Kick (RMB while sliding: you rip a boulder up mid-slide and kick it rolling along the ground, bowling through).
  * Transformers (mods.ts): earth.aftershock (every fissure erupts a second time and launches),
@@ -63,6 +66,9 @@ const SLOTS: [number, number, number][] = [[-1.4, 1.45, 0.35], [1.75, 0.95, 0.45
 const KICK_SPEED = 34, ROCK_GRAV = 7, ROCK_RANGE = 42, ROCK_AHEAD = 2.0, SKY_GRAV = 24;
 /** Pillar Launch: column height (zones.ts pillars are 4.2 m) and how long it takes to rise (matches its grow-in). */
 const PILLAR_H = 4.2, RISE = 0.15;
+/** Combos: Tectonic Quake = C within QUAKE_WINDOW of a Pillar Launch from the ground (stomp the rising pillar);
+ *  Avalanche Kick = the first RMB of a slide, not if RMB was pressed in the AVA_GUARD before the slide started. */
+const QUAKE_WINDOW = 0.45, AVA_GUARD = 0.4;
 const _ax = new THREE.Vector3(), _q = new THREE.Quaternion();
 /** Avalanche Kick: rolling speed and reach. Tectonic Quake ring radii. */
 const ROLL_SPEED = 28, ROLL_RANGE = 30, QUAKE_RINGS = [2.4, 4.8, 7.4];
@@ -646,7 +652,32 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   };
   let stepAir = false, stepT = 0;
   /** The column's rise, while it carries you (x, z, base, how long, where you leave it with what velocity). */
-  const ride = { on: false, t: 0, x: 0, z: 0, base: 0, h: PILLAR_H, vx: 0, vy: 0, vz: 0 };
+  const ride = { on: false, t: 0, x: 0, z: 0, base: 0, h: PILLAR_H, vx: 0, vy: 0, vz: 0, hold: false };
+  // combo state (see QUAKE_WINDOW, AVA_GUARD)
+  let eclock = 0, avaBlocked = false, launchAt = -9, techAt = -9, wasSliding = false, slideTech = 0, cPrev = false, cueGlow = 0;
+  /** A combo window opened: grit and pebbles swirl up around both hands, and a low ping. */
+  const handCue = (aim: Aim) => {
+    for (let i = 0; i < 10; i++) { const a = Math.random() * Math.PI * 2; c.vfx.rocks.add(aim.hx + Math.cos(a) * 0.3, aim.hy - 0.2, aim.hz + Math.sin(a) * 0.3, -Math.sin(a) * 2, 2 + Math.random() * 2, Math.cos(a) * 2, 0.5, 0.04 + Math.random() * 0.04, 10); }
+    cue(440);
+    cueGlow = 0.35;
+  };
+  /** Tectonic Quake: stomp the pillar that is still rising under you. It slams home and three rings of rock heave
+   *  up around its foot; you stay standing on top (no throw). */
+  const tectonicQuake = () => {
+    const b = c.body;
+    launchAt = -9;
+    cds.start('earth.quake');
+    const x = ride.x, z = ride.z, y = ride.base, s = c.stats.size;
+    if (ride.on) ride.hold = true; else { b.vel.set(0, Math.min(0, b.vel.y), 0); stepAir = false; }
+    (b as MoveBody & { slamming?: boolean }).slamming = false;
+    startQuake(x, y, z, s);
+    c.send('qk', [x, y, z, s]);
+    c.area(x, z, 8.2 * s, 62, 7, y, 11);
+    for (let i = 0; i < 3; i++) { const a = Math.random() * Math.PI * 2, d = 2.5 + Math.random() * 5; rubble(x + Math.cos(a) * d, z + Math.sin(a) * d, 1.8, 7); }
+    c.vfx.shake = Math.max(c.vfx.shake, 0.6);
+    c.io.cast('ult');
+    c.combo('earth.quake');
+  };
 
   // ---- LMB state
   let holdT = 0;
@@ -703,6 +734,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       const max = maxRocks();
       res.v = stock.length / max; res.label = stoneLabel(stock.length, max);
       res.state = stock.length >= max ? 1 : 0;
+      res.hand = cueGlow > 0 ? 1 : 0;
       return res;
     },
     update(dt, inp: Input) {
@@ -713,7 +745,16 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       if (remote) return;
       const aim = inp.aim, b = c.body;
       cds.tick(dt);
-      (b as MoveBody & { slamCombo?: boolean }).slamCombo = stepAir && cds.ok(c, 'earth.quake');
+      eclock += dt;
+      cueGlow = Math.max(0, cueGlow - dt);
+      // combo bookkeeping: the slide (Avalanche Kick) and C straight after a Pillar Launch (Tectonic Quake)
+      const sliding = (pl.sliding ?? 0) > 0 && b.grounded;
+      if (sliding && !wasSliding) { slideTech = 0; avaBlocked = eclock - techAt <= AVA_GUARD; if (!avaBlocked && cds.ok(c, 'earth.avalanche')) handCue(aim); }
+      wasSliding = sliding;
+      if (inp.techDown) { techAt = eclock; if (sliding) slideTech++; }
+      const cNow = held('slide'), cDown = cNow && !cPrev;
+      cPrev = cNow;
+      if (cDown && eclock - launchAt < QUAKE_WINDOW && cds.ok(c, 'earth.quake')) tectonicQuake();
       // Aftershock: the fissure's line erupts a second time
       for (let i = shocks.length - 1; i >= 0; i--) {
         const q = shocks[i];
@@ -785,7 +826,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
         holdT = 0; c.charge = 0;
       }
       // RMB: Raise Stone (one per 1.6 s; up to 3 hover beside you). While sliding: Avalanche Kick.
-      if (inp.techDown && c.techCd <= 0 && (pl.sliding ?? 0) > 0 && b.grounded && cds.ok(c, 'earth.avalanche')) { c.techCd = ROCK_CD * c.stats.cd; c.io.cast('tech'); avalanche(aim); c.verb('tech'); }
+      if (inp.techDown && c.techCd <= 0 && sliding && slideTech === 1 && !avaBlocked && cds.ok(c, 'earth.avalanche')) { c.techCd = ROCK_CD * c.stats.cd; c.io.cast('tech'); avalanche(aim); c.verb('tech'); }
       else if (inp.techDown && c.techCd <= 0) raise(aim);
 
       // Shift: Pillar Launch. The column rises under you (carrying you), then throws you up. Standing still you
@@ -801,7 +842,9 @@ export function earthKit(c: Combat, remote: boolean): Kit {
         ride.vy = look.y > 0.35 ? 15 : 12;
         const life = 7 * big;
         if (onGround) {
-          ride.on = true; ride.t = 0; ride.x = p.x; ride.z = p.z; ride.base = gy;
+          ride.on = true; ride.t = 0; ride.x = p.x; ride.z = p.z; ride.base = gy; ride.hold = false;
+          launchAt = eclock;
+          if (cds.ok(c, 'earth.quake')) handCue(aim);
           c.zone('pillar', p.x, p.z, 1.3 * big, life, gy + PILLAR_H);
           c.area(p.x, p.z, 3.2, 25, 7, gy, 11);
           stepFx(p.x, gy, p.z, life, true);
@@ -823,7 +866,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
         const k = Math.min(1, ride.t / RISE);
         b.pos.set(ride.x, ride.base + ride.h * k + 0.02, ride.z);
         b.vel.set(0, ride.h / RISE, 0);
-        if (k >= 1) { ride.on = false; b.impulse(ride.vx, ride.vy, ride.vz, true); stepAir = true; stepT = 0; }
+        if (k >= 1) { ride.on = false; if (ride.hold) b.vel.set(0, 0, 0); else { b.impulse(ride.vx, ride.vy, ride.vz, true); stepAir = true; stepT = 0; } }
       }
       if (stepAir) {
         stepT += dt;
@@ -860,19 +903,6 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     },
 
     slam(x, y, z, fall) {
-      // combo: Pillar Launch, then C in the air = Tectonic Quake (instead of a Faultline)
-      if (stepAir && cds.ok(c, 'earth.quake')) {
-        stepAir = false;
-        cds.start('earth.quake');
-        const s = c.stats.size;
-        startQuake(x, y, z, s);
-        c.send('qk', [x, y, z, s]);
-        c.area(x, z, 8.2 * s, 55 + 15 * slamK(fall), 7, y, 11);
-        for (let i = 0; i < 3; i++) { const a = Math.random() * Math.PI * 2, d = 2 + Math.random() * 5; rubble(x + Math.cos(a) * d, z + Math.sin(a) * d, 1.8, 7); }
-        c.vfx.shake = Math.max(c.vfx.shake, 0.7);
-        c.combo('earth.quake');
-        return;
-      }
       // Faultline: the ground ahead breaks into tilted slabs
       const look = c.body.look(v), l = Math.hypot(look.x, look.z) || 1, dx = look.x / l, dz = look.z / l;
       const power = 0.8 + 0.6 * slamK(fall), size = c.stats.size;

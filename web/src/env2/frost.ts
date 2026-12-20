@@ -22,7 +22,7 @@ import type { LevelWorld } from '../world';
 /** Toward the low sun: right of the route and ahead, just above the ridges. */
 const SUN = new THREE.Vector3(0.7, 0.38, -0.6).normalize();
 const sunNode = vec3(SUN.x, SUN.y, SUN.z);
-const X0 = -95, X1 = 115, Z0 = -275, Z1 = 55;
+const X0 = -115, X1 = 140, Z0 = -340, Z1 = 65; // grown with the areas (level.ts GROW)
 const allOpen = (): boolean => true;
 
 /** Visual ground height: walkable ground exact; outside it, benched granite walls that rise into peaks. */
@@ -391,7 +391,7 @@ function buildPeaks(scene: THREE.Scene, rnd: () => number): void {
   const cap = smoothstep(0.0, 0.25, wp.y.sub(45.0).div(60.0).add(normalWorld.y.mul(0.35)).add(mx_noise_float(wp.mul(0.05)).mul(0.15)));
   mat.colorNode = mix(color(0x55608a), color(0xeef0ff), cap);
   const list: THREE.Matrix4[] = [];
-  const cx = 10, cz = -110;
+  const cx = 12, cz = -138;
   for (let j = 0; j < 46; j++) {
     const a = (j / 46) * Math.PI * 2 + rnd() * 0.1;
     const d = 190 + rnd() * 110;

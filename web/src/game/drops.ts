@@ -28,7 +28,8 @@ export const SHARD_CHANCE = 0.2;
  */
 export function rollDrops(type: Foe): Drop[] {
   if (type === Foe.Boss) return [Drop.Shard, Drop.Ember, Drop.Ember, Drop.Health, Drop.Ult];
-  if (type === Foe.Brute) {
+  if (type === Foe.Pylon) return []; // boss pylons are part of the fight, not loot
+  if (type === Foe.Brute || type === Foe.Bulwark || type === Foe.Shellback) {
     const elite = (): Drop => { const r = Math.random(); return r < 0.35 ? Drop.Health : r < 0.7 ? Drop.Ult : Drop.Ember; };
     const first = Math.random() < SHARD_CHANCE ? Drop.Shard : elite();
     return Math.random() < 0.4 ? [first, elite()] : [first];

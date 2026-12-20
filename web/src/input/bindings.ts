@@ -53,6 +53,11 @@ export function rebind(a: Action, code: string): { swapped?: Action } | null {
 }
 
 export function resetBindings(): void { Object.assign(bindings, DEFAULT_BINDINGS); save(); }
+/** Replace every binding (cloud save / backup). Unknown actions and reserved keys are ignored. */
+export function setBindings(b: Partial<Record<string, string>>): void {
+  for (const a of Object.keys(DEFAULT_BINDINGS) as Action[]) { const c = b[a]; if (typeof c === 'string' && c && !FIXED.has(c)) bindings[a] = c; }
+  save();
+}
 
 const NAMES: Record<string, string> = {
   Space: 'Space', ShiftLeft: 'Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', MetaLeft: 'Win', Tab: 'Tab', CapsLock: 'Caps', Enter: 'Enter', Backspace: 'Bksp',

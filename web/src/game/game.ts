@@ -11,7 +11,7 @@ import { El, INFO, REACTION_COLOR, REACTION_NAME, Rx } from './elements';
 import { EnemySim, HZ, type ReactionEvent, type TargetPlayer } from './enemies';
 import { EnemyView } from './enemyView';
 import { Hud } from './hud';
-import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, groundAt, inPool, islandAt, partyScale, setDifficulty, spawnPoint, tickPools, wallAt, wallGap, WALLS as WALLS_REF } from './level';
+import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, groundAt, inPool, islandAt, partyScale, setDifficulty, spawnPoint, tickPools, wallAt, wallGap, WALLS as WALLS_REF, SIDE } from './level';
 import { resetWallState, tickWalls, type CoverEvent } from './cover';
 import { LEVELS } from '../levels';
 import type { FoeEvent, SeenFoe } from './enemyView';
@@ -44,12 +44,14 @@ export interface RunState {
   time?: number;
   /** Level of the run (0 = Sunreach Valley, 1 = Rimefall Pass) and difficulty tier (index in DIFFICULTIES). */
   level?: number; diff?: number;
+  /** Side maps cleared this run: bit per level. */
+  side?: number;
 }
 
 /** Difficulty the host picked in the lobby (index in DIFFICULTIES). */
 const chosenDiff = (): number => Number(localStorage.getItem('difficulty') ?? 0) || 0;
 
-const LAST = ISLANDS.length - 1;
+const LAST = ISLANDS.filter((i) => !i.side).length - 1; // the boss area (side maps come after it)
 /** Healing (tuned so a good player still loses health in fights): share of max health back after an island,
  *  health on revive, and what a health crystal gives. */
 const ISLAND_HEAL = 0.3, REVIVE_HP = 0.35, HEALTH_DROP = 18;
@@ -210,7 +212,10 @@ export class Game {
     this.view.onEvent = (k, f) => this.foeEvent(k, f);
     this.view.onHazard = (k, x, y, z, x2, z2) => {
       const frost = LEVEL.index === 1;
+      if (k === HZ.Tide) { this.world.setTide(y); return; }
       const near = Math.hypot(this.player.pos.x - x, this.player.pos.z - z) < 16;
+      if (k === HZ.Lunge) return; // the grunt's own dash is the payoff
+      if (k === HZ.Mortar) { this.vfx.burst(x, y + 0.3, z, 2.4, [2.2, 1.0, 2.6], 0.4, true); this.vfx.sparksAt(x, y + 0.4, z, El.Earth, 8, 6, 0.1); if (near) this.vfx.shake = Math.max(this.vfx.shake, 0.12); return; }
       if (k === HZ.Strike) {
         if (frost) for (let i = 0; i < 8; i++) this.vfx.rocks.add(x + (Math.random() - 0.5), y + 6 + Math.random() * 3, z + (Math.random() - 0.5), (Math.random() - 0.5) * 2, -14, (Math.random() - 0.5) * 2, 0.8, 0.08 + Math.random() * 0.1, 20);
         else this.vfx.bolt(x, y + 16, z, x, y, z, 0.14);
@@ -555,7 +560,13 @@ export class Game {
     const foes = () => this.sim.enemies.filter((e) => !e.dummy).length;
 
     if (this.restartGrace > 0) this.restartGrace -= dt;
-    else if (rs.phase === 'explore' && rs.checkpoint < LAST) {
+    else if (rs.phase === 'explore' && this.sideOpen(rs) && players.some((p) => !p.down && this.inSide(p.x, p.y, p.z))) {
+      // someone came through the hidden door: the side map's challenge starts
+      rs.phase = 'fight'; rs.active = SIDE.island; rs.wave = 0; rs.waves = ENCOUNTERS[SIDE.island].length;
+      this.startWave();
+      if (SIDE.kind === 'tide') this.sim.startFlood(SIDE.island);
+      this.broadcastRun();
+    } else if (rs.phase === 'explore' && rs.checkpoint < LAST) {
       const next = rs.checkpoint + 1;
       const isl = ISLANDS[next];
       const inside = players.some((p) => !p.down && (p.x - isl.x) ** 2 + (p.z - isl.z) ** 2 < (isl.r - 3.5) ** 2 && Math.abs(p.y - isl.y) < 2);
@@ -578,7 +589,12 @@ export class Game {
         if (this.waveDelay <= -0.8) {
           this.waveDelay = 0;
           if (rs.wave + 1 < rs.waves) { rs.wave++; this.startWave(); }
-          else {
+          else if (ISLANDS[rs.active]?.side) {
+            // side map cleared: its prize (a boss's loot, twice) at the way out; the main route is unchanged
+            rs.side = (rs.side ?? 0) | (1 << (rs.level ?? 0)); rs.active = -1; rs.phase = 'explore';
+            this.sim.stopFlood();
+            for (let k = 0; k < 2; k++) this.hostDrops(Foe.Boss, SIDE.exit.x + (k - 0.5) * 2, ISLANDS[SIDE.island].y, SIDE.exit.z + 2);
+          } else {
             rs.checkpoint = rs.active; rs.active = -1;
             rs.phase = rs.checkpoint >= LAST ? 'victory' : 'explore';
             // a level's boss is down and another level follows: on to it (same run, upgrades kept)
@@ -690,6 +706,34 @@ export class Game {
     }
   }
 
+  /** Is this level's side map still to be done, and its door reached (the area holding it is won)? */
+  private sideOpen(rs: RunState): boolean {
+    return !!ISLANDS[SIDE.island]?.side && rs.checkpoint >= SIDE.door.island && !((rs.side ?? 0) & (1 << (rs.level ?? 0)));
+  }
+  private inSide(x: number, y: number, z: number): boolean {
+    const s = ISLANDS[SIDE.island];
+    return !!s?.side && (x - s.x) ** 2 + (z - s.z) ** 2 < s.r * s.r && Math.abs(y - s.y) < 14;
+  }
+  /** Everyone: the hidden door takes you into the side map, the ring there takes you back. */
+  private sidePortals(): void {
+    const s = ISLANDS[SIDE.island];
+    if (!s?.side) return;
+    const rs = this.run, door = this.sideOpen(rs) && rs.phase === 'explore', exit = rs.phase === 'explore';
+    this.world.setPortals(door, exit);
+    if (this.player.down) return;
+    const p = this.player.pos, di = ISLANDS[SIDE.door.island];
+    const near = (x: number, z: number, y: number) => (p.x - x) ** 2 + (p.z - z) ** 2 < 1.6 * 1.6 && Math.abs(p.y - y) < 2;
+    if (door && near(SIDE.door.x, SIDE.door.z, di.y)) {
+      const a = Math.atan2(s.x - SIDE.exit.x, s.z - SIDE.exit.z);
+      this.player.teleport(SIDE.exit.x + Math.sin(a) * 3, s.y + 0.2, SIDE.exit.z + Math.cos(a) * 3);
+      this.vfx.burst(this.player.pos.x, s.y + 1, this.player.pos.z, 2.5, [0.6, 1.6, 2.2], 0.5, true);
+    } else if (exit && near(SIDE.exit.x, SIDE.exit.z, s.y)) {
+      const a = Math.atan2(di.x - SIDE.door.x, di.z - SIDE.door.z);
+      this.player.teleport(SIDE.door.x + Math.sin(a) * 3, di.y + 0.2, SIDE.door.z + Math.cos(a) * 3);
+      this.vfx.burst(this.player.pos.x, di.y + 1, this.player.pos.z, 2.5, [0.6, 1.6, 2.2], 0.5, true);
+    }
+  }
+
   private coverAcc = 0;
   /** Ongoing cover effects, drawn by everyone: arcs from charged metal to the foes it is shocking. */
   private coverFx(dt: number): void {
@@ -785,7 +829,9 @@ export class Game {
       if (this.ownsSave) { profile.clearRun(); this.ownsSave = false; }
     }
     if (rs.phase === 'fight' && prev.phase !== 'fight') {
-      this.hud.flash(ISLANDS[rs.active].name.toUpperCase(), '#ffffff', rs.active === LAST ? `The ${LEVEL.boss} awakens` : 'Defeat every enemy');
+      const sideSub = SIDE.kind === 'tide' ? 'The water is rising: climb!' : 'It learns the move you lean on';
+      this.hud.flash(ISLANDS[rs.active].name.toUpperCase(), '#ffffff', rs.active === LAST ? `The ${LEVEL.boss} awakens` : ISLANDS[rs.active].side ? sideSub : 'Defeat every enemy');
+      const bn = document.querySelector('.boss-name'); if (bn) bn.textContent = (ISLANDS[rs.active].side ? 'Mirror Champion' : LEVEL.boss).toUpperCase();
       if (LEVEL.index === 0 && rs.active === 1) this.tip('pools', 'Enemies in water get <b>Soaked</b>. Hit them with <b>Lightning</b> or <b>Fire</b> for a combo!');
       if (LEVEL.index === 0 && rs.active === 2) this.tip('cover', 'Spitters shoot from range. Use the columns for cover and your Shift move to close the gap.');
       if (LEVEL.index === 0 && rs.active === 3) this.tip('brute', 'Brutes slam the ground: get out of the red ring! <b>Earth</b> staggers them.');
@@ -793,7 +839,8 @@ export class Game {
       if (LEVEL.index === 0 && rs.active === LAST) this.tip('boss', 'Jump or dash over the shockwaves. Combos hit its crystal heart for double damage.');
     } else if (rs.phase === 'fight' && rs.wave > prev.wave) this.hud.flash(`WAVE ${rs.wave + 1}`, '#ffd27a');
     else if (rs.phase === 'explore' && prev.phase === 'fight') {
-      this.hud.flash('AREA CLEARED', '#9dff6a', `Next: ${ISLANDS[rs.checkpoint + 1]?.name ?? ''}`);
+      if (ISLANDS[prev.active]?.side) this.hud.flash('CHALLENGE BEATEN', '#ffd86a', 'Your prize waits by the way out');
+      else this.hud.flash('AREA CLEARED', '#9dff6a', `Next: ${ISLANDS[rs.checkpoint + 1]?.name ?? ''}`);
       // a breather between islands, not a full heal
       this.player.hp = Math.min(this.combat.stats.maxHp, this.player.hp + this.combat.stats.maxHp * ISLAND_HEAL);
       if (this.player.down) this.reviveMe();
@@ -1053,6 +1100,7 @@ export class Game {
 
     this.vfx.update(dt);
     this.view.update(dt);
+    this.sidePortals();
     for (const ev of tickWalls(dt, this.zones.list)) this.coverEvent(ev);
     this.coverFx(dt);
     for (const p of tickPools(dt, this.zones.list)) { // fire melted an ice pool
@@ -1093,7 +1141,7 @@ export class Game {
       this.hud.perkState('vigor', this.leechGlow > 0);
     }
     const boss = this.view.bossFoe();
-    this.hud.setBoss(boss && this.run.active === LAST ? boss.hp : null);
+    this.hud.setBoss(boss && (this.run.active === LAST || ISLANDS[this.run.active]?.side) ? boss.hp : null);
     this.hud.setObjective(this.objective());
     this.hud.setCenter(this.centerText(reviving));
     this.hud.update(dt);

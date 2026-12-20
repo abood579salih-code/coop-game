@@ -31,6 +31,8 @@ export interface Kit {
   meterBusy?(): boolean;
   /** One of my projectiles stopped (hit something or the ground). */
   projectileLanded?(p: Proj, ground: boolean): void;
+  /** One of my hits landed on enemy `id` (every c.dealt; not damage-over-time ticks). On-hit passives live here. */
+  onHit?(id: number, x: number, y: number, z: number): void;
   /** The hero's own resource for the HUD and the hands (Fire heat, Water tide, Lightning static, Air lift). */
   resource?(): KitRes | null;
 }

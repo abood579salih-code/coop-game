@@ -3,12 +3,12 @@ import { pass, renderOutput } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { grade } from './env/grade';
-import { buildWorld } from './world';
+import { buildWorldAsync } from './world';
 import { Game } from './game/game';
 import { createHero, preloadHeroes } from './game/heroes';
 import { El, ELEMENTS, INFO } from './game/elements';
 import { describeMismatch, Net, roomFromUrl } from './net';
-import { DynRes, Perf, button, toast } from './perf';
+import { DynRes, Perf, button, toast, yieldMain } from './perf';
 import { BUILD, watchForUpdates } from './version';
 import { onSettings, settings, settingsPanel } from './settings';
 import { TitleScreen, copyInvite, drawPartyHud } from './ui/lobby';
@@ -23,11 +23,14 @@ import '@fontsource/barlow/latin-600.css';
 import './ui/ui.css';
 import { moveBookHtml } from './game/movebook';
 import { HeroInfo } from './ui/heroinfo';
+import { TalentScreen } from './ui/talents';
 import { COMBOS } from './game/kits/combos';
 import { TRANSFORMERS } from './game/kits/mods';
 import { profile, type SavedRun } from './game/profile';
 import { ISLANDS } from './game/level';
-import { talents, type TalentNode } from './game/talents';
+import { talents } from './game/talents';
+import { cloud } from './cloud'; // cloud save (p3-save)
+import { backup } from './backup'; // backup file (p3-save)
 
 const ui = document.getElementById('ui')!;
 
@@ -35,7 +38,7 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 
 /** Startup phase marks (ms since navigation), shown in the perf report. */
 const startup: Record<string, number> = {};
-const mark = (name: string) => { startup[name] = Math.round(performance.now()); };
+const mark = (name: string) => { startup[name] = Math.round(performance.now()); performance.mark('sb:' + name); };
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 async function main(): Promise<void> {
@@ -86,7 +89,7 @@ async function main(): Promise<void> {
 
   await loading.step(0.4, 'Shaping the valley');
   const heroesLoaded = preloadHeroes();
-  const world = buildWorld(scene);
+  const world = await buildWorldAsync(scene);
   mark('world');
   await loading.step(0.6, 'Waking the heroes');
   await heroesLoaded;
@@ -121,6 +124,11 @@ async function main(): Promise<void> {
     color: INFO[(saved?.el ?? El.Fire) as El].color,
     joinedAt: Date.now() + Math.random(),
   };
+  // ---- cloud save (p3-save): follow the saved name; off when cloud-config.ts is empty
+  cloud.init(); cloud.mountBadge();
+  if (saved?.name && saved.name !== 'Player') void cloud.useName(saved.name);
+  ui.addEventListener('change', (e) => { const t = e.target; if (t instanceof HTMLInputElement && t.closest('.pc-name')) void cloud.useName(t.value); });
+  // ---- end cloud save
   const net = new Net(roomFromUrl(), me);
   let game: Game | null = null;
 
@@ -130,9 +138,8 @@ async function main(): Promise<void> {
   let title: TitleScreen | null = null;
   net.onChange = () => {
     title?.refresh(); drawPartyHud(partyHud, net);
-    if (metaButtons.isConnected) drawMetaButtons(); // Continue is solo only
     // a friend joined mid-game with an element nobody had: build their effects in the background now
-    if (game && warmPeerKits()) void warm(() => queueWarm());
+    if (game && warmPeerKits()) void warm(() => queueFullWarm());
   };
 
   // Version notices: a newer build published, or a friend on a different build.
@@ -164,8 +171,11 @@ async function main(): Promise<void> {
    * when a friend joins with a new element.
    */
   /** Warm-up frames to draw, each after `wait` frames; `casters` limits what draws into the shadow map. */
-  const warmFrames: { wait: number; casters: THREE.Object3D[] | null }[] = [];
-  const queueWarm = (wait = 1, casters: THREE.Object3D[] | null = null) => { warmFrames.push({ wait, casters }); };
+  const warmFrames: { wait: number; casters: THREE.Object3D[] | null; inc: Set<THREE.Object3D> | null }[] = [];
+  const queueWarm = (wait = 1, casters: THREE.Object3D[] | null = null, inc: Set<THREE.Object3D> | null = null) => { warmFrames.push({ wait, casters, inc }); };
+  /** The full warm-up frame (everything drawn once), as one frame per slice of the scene so no frame is huge. */
+  const queueFullWarm = () => { for (const inc of sceneBatches(WARM_SLICES)) queueWarm(1, null, inc); };
+  const WARM_SLICES = 6;
   const afterWarm: (() => void)[] = [];
   const sun = scene.getObjectByName('sun') as THREE.DirectionalLight | undefined;
   const STAGE_LAYER = 30;
@@ -177,10 +187,51 @@ async function main(): Promise<void> {
    * frame. Runs are chained: one at a time.
    */
   let warmChain: Promise<void> = Promise.resolve();
-  const compileScene = async (): Promise<void> => {
+  /**
+   * The scene's top-level children in `n` groups of similar size (by drawable count), so the compile and the
+   * warm-up frames each cover a slice of the scene instead of everything at once (a long main-thread task).
+   * Lights stay in every group: shader variants depend on them.
+   */
+  const lightHolders = (): Set<THREE.Object3D> => {
+    const lit = new Set<THREE.Object3D>();
+    for (const c of scene.children) c.traverse((o) => { if ((o as THREE.Light).isLight) lit.add(c); });
+    return lit;
+  };
+  const sceneBatches = (n: number): Set<THREE.Object3D>[] => {
+    const lit = lightHolders(), weight = new Map<THREE.Object3D, number>();
+    let total = 0;
+    for (const c of scene.children) {
+      if (lit.has(c)) continue;
+      let w = 0;
+      c.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) w++; });
+      if (w) { weight.set(c, w); total += w; }
+    }
+    const per = Math.max(1, Math.ceil(total / n));
+    const out: Set<THREE.Object3D>[] = [];
+    let cur = new Set<THREE.Object3D>(lit), acc = 0;
+    for (const [c, w] of weight) {
+      cur.add(c); acc += w;
+      if (acc >= per) { out.push(cur); cur = new Set(lit); acc = 0; }
+    }
+    if (acc > 0 || !out.length) out.push(cur);
+    return out;
+  };
+  /** Hide every top-level child outside `inc` (all of them stay when null); returns what to put back. */
+  const isolate = (inc: Set<THREE.Object3D> | null): (() => void) => {
+    const hidden = inc ? scene.children.filter((c) => !inc.has(c) && c.visible) : [];
+    for (const c of hidden) c.visible = false;
+    return () => { for (const c of hidden) c.visible = true; };
+  };
+  /** Visit the scene's contents that belong to the group `inc` (everything when null). */
+  const eachIn = (inc: Set<THREE.Object3D> | null, fn: (o: THREE.Object3D) => void) => {
+    fn(scene);
+    for (const c of scene.children) if (!inc || inc.has(c)) c.traverse(fn);
+  };
+  const compileGroup = async (inc: Set<THREE.Object3D> | null): Promise<void> => {
     const shown: THREE.Object3D[] = [];
     const culled: THREE.Object3D[] = [];
-    scene.traverse((o) => {
+    const unhide = isolate(inc);
+    eachIn(inc, (o) => {
       if (!o.visible) { shown.push(o); o.visible = true; }
       if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
     });
@@ -197,17 +248,23 @@ async function main(): Promise<void> {
       renderer.setRenderTarget(rt); renderer.setMRT(mrt); renderer.toneMapping = tm; renderer.outputColorSpace = cs;
       for (const o of shown) o.visible = false;
       for (const o of culled) o.frustumCulled = true;
+      unhide();
     }
-    pipes.recent.push(`${Math.round(performance.now())} warm start`);
     try { await job; } catch (e) { console.warn('warm', e); }
-    pipes.recent.push(`${Math.round(performance.now())} warm end`);
     renderer.setRenderTarget(rt); // compileAsync leaves the last item's target bound
   };
+  /** Compile the whole scene a slice at a time, yielding to the browser between slices. */
+  const compileScene = async (): Promise<void> => {
+    pipes.recent.push(`${Math.round(performance.now())} warm start`);
+    for (const inc of sceneBatches(WARM_SLICES)) { await compileGroup(inc); await yieldMain(); }
+    pipes.recent.push(`${Math.round(performance.now())} warm end`);
+  };
   const warm = (then?: () => void): Promise<void> => (warmChain = warmChain.then(compileScene).then(() => then?.()));
-  const prewarmRender = (casters: THREE.Object3D[] | null) => {
+  const prewarmRender = (casters: THREE.Object3D[] | null, inc: Set<THREE.Object3D> | null = null) => {
     const shown: { o: THREE.Object3D; s: THREE.Vector3 }[] = [];
     const culled: THREE.Object3D[] = [];
-    scene.traverse((o) => {
+    const unhide = isolate(inc);
+    eachIn(inc, (o) => {
       if (!o.visible) { shown.push({ o, s: o.scale.clone() }); o.visible = true; o.scale.multiplyScalar(1e-5); }
       if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
     });
@@ -218,6 +275,7 @@ async function main(): Promise<void> {
     if (casters && sun) { sun.shadow.camera.layers.mask = shadowMask; for (const o of casters) o.layers.disable(STAGE_LAYER); }
     for (const { o, s } of shown) { o.visible = false; o.scale.copy(s); }
     for (const o of culled) o.frustumCulled = true;
+    unhide();
   };
   /**
    * Shadow-map pipelines can't be built in the background (three swaps the material per caster inside the shadow
@@ -235,7 +293,16 @@ async function main(): Promise<void> {
       if (!stagedKeys.has(key)) { stagedKeys.add(key); reps.set(key, o); }
     });
     const list = [...reps.values()];
-    for (let i = 0; i < list.length; i += perFrame) queueWarm(1, list.slice(i, i + perFrame));
+    // each stage frame draws only the slice of the scene holding its casters (plus the lights)
+    const lights = lightHolders();
+    const topOf = (o: THREE.Object3D) => { while (o.parent && o.parent !== scene) o = o.parent; return o; };
+    for (let i = 0; i < list.length; i += perFrame) {
+      const part = list.slice(i, i + perFrame);
+      const inc = new Set<THREE.Object3D>();
+      for (const c of lights) inc.add(c);
+      for (const o of part) inc.add(topOf(o));
+      queueWarm(1, part, inc);
+    }
   };
   /** Other players' kits draw their effects; make them (and their pipelines) before a friend's first cast. */
   const warmedKits = new Set<number>();
@@ -263,11 +330,11 @@ async function main(): Promise<void> {
     const done = warm();
     void Promise.race([done, new Promise((r) => setTimeout(r, 4000))]).then(() => {
       queueShadowStages();
-      queueWarm();
+      queueFullWarm();
       entering = 'warmframe';
       void loading.step(0.85, 'Almost there');
     });
-    setTimeout(() => void warm(() => queueWarm()), 2500);
+    setTimeout(() => void warm(() => queueFullWarm()), 2500);
   };
   /** Play -> a short veil while the game is built and its shaders compile, so the first frames never hitch. */
   let entering: 'build' | 'compiling' | 'warmframe' | null = null;
@@ -291,11 +358,11 @@ async function main(): Promise<void> {
   const play = () => {
     if (!title) return;
     me.name = title.name || 'Player';
+    if (title.name) void cloud.useName(title.name); // cloud save (p3-save)
     localStorage.setItem('player', JSON.stringify({ name: me.name, el: me.el }));
     net.updateMe({ name: me.name, el: me.el, color: me.color });
     title.close(); title = null;
     ui.append(partyHud); drawPartyHud(partyHud, net);
-    metaButtons.remove();
     // the game and its effects take a moment to build: enterGame covers it with the loading screen until warmed up
     if (!game && !entering) void enterGame();
     lock();
@@ -314,69 +381,17 @@ async function main(): Promise<void> {
     play();
     return true;
   };
-  const metaButtons = document.createElement('div');
-  metaButtons.className = 'meta-fallback';
-  metaButtons.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
-  const drawMetaButtons = () => {
-    const r = profile.savedRun();
-    metaButtons.replaceChildren();
-    if (r && !net.peers.size) {
-      const b = button(`Continue run: ${INFO[r.el].name}, ${ISLANDS[r.checkpoint]?.name ?? 'island ' + r.checkpoint}`, () => continueRun());
-      b.className = 'ghost meta-continue';
-      metaButtons.append(b);
-    }
-    const t = button(`Talents (${profile.shards} Shards)`, () => openTalents());
-    t.className = 'ghost meta-talents';
-    metaButtons.append(t);
-  };
-  const placeMetaButtons = () => {
-    const host = document.querySelector('.ts-actions');
-    if (host && title) { drawMetaButtons(); host.prepend(metaButtons); }
-  };
-  placeMetaButtons();
-  profile.onChange(() => { if (metaButtons.isConnected) drawMetaButtons(); });
-
-  /** Minimal talent tree: a plain list with Buy buttons (Core + one element; the UI thread builds the real screen). */
-  let talentTab: El | 'core' = me.el as El;
-  const talentPanel = document.createElement('div');
-  talentPanel.className = 'talent-fallback glass';
-  talentPanel.style.cssText = 'position:fixed;inset:6vh 50% auto auto;transform:translateX(50%);width:min(760px,94vw);max-height:88vh;overflow:auto;z-index:60;padding:18px 20px;border-radius:12px;background:rgba(12,14,22,.94);color:#e8ecf4;font:14px/1.35 Barlow,system-ui,sans-serif';
-  const statusText: Record<ReturnType<typeof profile.canBuy>, string> = { ok: 'Buy', owned: 'Owned', locked: 'Locked', poor: 'Need more', unknown: '?' };
-  const drawTalents = () => {
-    const tabs = (['core', ...ELEMENTS] as (El | 'core')[]).map((t) => `<button class="ghost tl-tab" data-t="${t}" style="${t === talentTab ? 'outline:2px solid #e7a6ff' : ''}">${t === 'core' ? 'Core' : INFO[t].name}</button>`).join(' ');
-    const list = talents.list(talentTab);
-    const rows = list.map((n: TalentNode) => {
-      const st = profile.canBuy(n.id);
-      const req = n.requires.map((r) => talents.get(r)?.name ?? r).join(', ');
-      return `<div class="tl-row" style="display:flex;gap:12px;align-items:center;padding:7px 0;border-top:1px solid #ffffff1a;opacity:${st === 'locked' ? 0.55 : 1}">
-        <div style="flex:1"><b>${esc(n.name)}</b> <small class="muted">${n.kind}${req ? ` &middot; needs ${esc(req)}` : ''}</small><br><span class="muted">${esc(n.desc)}</span></div>
-        <button class="${st === 'ok' ? 'primary' : 'ghost'} tl-buy" data-id="${esc(n.id)}" ${st === 'ok' ? '' : 'disabled'} style="min-width:110px">${statusText[st]}${st === 'owned' ? '' : ` &middot; ${n.cost}`}</button></div>`;
-    }).join('');
-    const starter = talentTab === 'core' ? '' : `<p class="muted">Starts with the ${esc(COMBOS[talentTab].find((c) => c.id === talents.starterCombo(talentTab as El))?.name ?? '')} combo unlocked.</p>`;
-    talentPanel.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Talents</h2><b style="color:#e7a6ff">${profile.shards} Shards</b></div>
-      <p class="muted" style="margin:4px 0 10px">Permanent unlocks, bought with Shards earned by playing. New picks apply from your next run.</p>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${tabs}</div>${starter}${rows}
-      <div style="text-align:right;margin-top:12px"><button class="ghost tl-close">Close</button></div>`;
-  };
-  talentPanel.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest('button');
-    if (!b) return;
-    e.stopPropagation();
-    if (b.classList.contains('tl-close')) closeTalents();
-    else if (b.classList.contains('tl-tab')) { const t = b.dataset.t!; talentTab = t === 'core' ? 'core' : Number(t) as El; drawTalents(); }
-    else if (b.classList.contains('tl-buy') && b.dataset.id) { if (profile.buy(b.dataset.id)) toast(`Unlocked ${talents.get(b.dataset.id)?.name ?? ''}`); }
-  });
-  talentPanel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeTalents(); } });
-  let afterTalents: (() => void) | null = null;
+  // Talents: the tree screen (src/ui/talents.ts). `then` runs after it closes (the pause menu comes back).
+  let talentScreen: TalentScreen | null = null;
   const openTalents = (then?: () => void) => {
-    talentTab = me.el as El;
-    afterTalents = then ?? null;
-    drawTalents(); ui.append(talentPanel);
+    if (talentScreen) return;
+    talentScreen = new TalentScreen(ui, me.el as El, () => { talentScreen = null; then?.(); });
   };
-  const closeTalents = () => { talentPanel.remove(); const f = afterTalents; afterTalents = null; f?.(); };
-  profile.onChange(() => { if (talentPanel.isConnected) drawTalents(); });
+  title.onContinue = () => { continueRun(); };
+  title.onTalents = () => openTalents();
   /** For the UI thread and tests: the title screen's Continue button calls continueRun(). */
   (window as unknown as Record<string, unknown>).shardborn = { profile, talents, continueRun, savedRun: () => profile.savedRun(), openTalents: () => openTalents() };
+  Object.assign((window as unknown as { shardborn: object }).shardborn, { cloud, backup }); // cloud save (p3-save)
   mark('lobby');
 
   /**
@@ -391,8 +406,8 @@ async function main(): Promise<void> {
     await nextFrame(); await nextFrame(); // let the menu paint first
     const spare = new THREE.Group();
     try {
-      const heroes = await Promise.all(ELEMENTS.map((el) => createHero(el)));
-      for (const h of heroes) if (h) spare.add(h.root);
+      // one hero per slice (each clones the skeleton and builds its materials): the menu stays responsive
+      for (const el of ELEMENTS) { const h = await createHero(el); if (h) spare.add(h.root); await yieldMain(); }
     } catch (e) { console.warn(e); }
     spare.visible = false;
     scene.add(spare);
@@ -405,7 +420,7 @@ async function main(): Promise<void> {
     // frames with every pooled object shown: build what the background compile can't (shadow-map variants,
     // whose material three swaps per caster inside the shadow pass, and the post passes)
     queueShadowStages();
-    queueWarm();
+    queueFullWarm();
     stageReady = true;
   };
   void warmLobby();
@@ -427,7 +442,7 @@ async function main(): Promise<void> {
 
   // Pause menu: Esc releases the mouse and opens this; Resume captures it again.
   // Hold F1 (rebindable): hero info slides up from the bottom while you keep playing.
-  new HeroInfo(ui, () => (game && !title && !pause.isConnected ? { el: game.combat.el, perks: game.perkSummary() } : null));
+  new HeroInfo(ui, () => (game && !title && !pause.isConnected ? { el: game.combat.el, perks: game.perkSummary(), res: game.combat.kit.resource?.() ?? null } : null));
   const pause = document.createElement('div');
   pause.className = 'pause-screen';
   const pauseCard = document.createElement('div');
@@ -537,7 +552,8 @@ async function main(): Promise<void> {
     if (renderer.getRenderTarget() !== null) renderer.setRenderTarget(null); // a background compile may leave one bound
     const warmFrame = warmFrames.length > 0 && --warmFrames[0].wait <= 0;
     if (warmFrame) {
-      prewarmRender(warmFrames.shift()!.casters);
+      const wf = warmFrames.shift()!;
+      prewarmRender(wf.casters, wf.inc);
       if (!warmFrames.length) for (const fn of afterWarm.splice(0)) fn();
       if (entering === 'warmframe' && !warmFrames.length) enterDone();
     } else pipeline.render();

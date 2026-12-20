@@ -1,5 +1,5 @@
 import { BURN_DPS, El, HEAVY, Rx, Src, St, STATUS_OF, STATUS_TIME, affinity, reactionFor } from './elements';
-import { DIFF, Foe, ISLANDS, LEVEL, WALLS, inPool, pushOutOfPillars, wallAt, wallBetween, wallGap, wallUp } from './level';
+import { DIFF, Foe, ISLANDS, LEVEL, SIDE, WALLS, inPool, platformAt, pushOutOfPillars, wallAt, wallBetween, wallGap, wallUp } from './level';
 import { BURN_REACH, SHOCK_REACH } from './cover';
 import type { Zone } from './zones';
 
@@ -11,7 +11,8 @@ import type { Zone } from './zones';
 export interface FoeDef { hp: number; speed: number; r: number; dmg: number; range: number; cd: number; height: number }
 export const FOES: Record<Foe, FoeDef> = {
   // damage raised ~25% (was 9 / 11 / 24 / 22) so fights threaten even with good play
-  [Foe.Grunt]: { hp: 55, speed: 4.6, r: 0.6, dmg: 11, range: 1.9, cd: 1.1, height: 1.4 },
+  // lunges down a lane it shows you first: more damage than the old instant swipe, but you can sidestep it
+  [Foe.Grunt]: { hp: 55, speed: 4.6, r: 0.6, dmg: 15, range: 4.2, cd: 1.6, height: 1.4 },
   [Foe.Spitter]: { hp: 42, speed: 3.4, r: 0.55, dmg: 14, range: 15, cd: 2.4, height: 1.8 },
   [Foe.Brute]: { hp: 300, speed: 2.4, r: 1.3, dmg: 30, range: 4.2, cd: 3.2, height: 2.8 },
   [Foe.Boss]: { hp: 2300, speed: 1.6, r: 3.2, dmg: 28, range: 9, cd: 2.6, height: 7 },
@@ -35,7 +36,13 @@ export const EXPOSE = {
   mirrorHeat: 4, mirrorArm: 0.5, mirrorT: 4, mirrorRest: 2.5, mirrorOther: 1.3,
 };
 /** Flag bits in the snapshot (row field 10). Bits 5-7 hold the move a mirror is turned against. */
-export const FL = { Shield: 1, Exposed: 2, Flying: 4, MirrorArm: 8, Mirror: 16 };
+export const FL = { Shield: 1, Exposed: 2, Flying: 4, MirrorArm: 8, Mirror: 16, Champion: 1 << 15 };
+/** The side-map champion is drawn (and hit) this much bigger than its kind. */
+export const CHAMP_SCALE = 2.1;
+/** Side-map champion: health multiplier over its kind, and how much faster it learns your habits. */
+export const CHAMP = { hp: 15, heat: 0.55, adds: 2 };
+/** Rising Tide: the flood starts below the floor and climbs this fast (m/s) up to `top` above the floor; damage while under it. */
+export const TIDE = { rate: 0.11, top: 10.4, dps: 12, foeDps: 14 };
 /** Boss-only flag bits: plates left on the heart in bits 8-10, then these. */
 export const BFL = { Plates: 8, Charged: 1 << 11, Enraged: 1 << 12, Stunned: 1 << 13, Roar: 1 << 14 };
 /** Boss tuning: plates on the heart, how long it stays open, damage taken in each state. */
@@ -48,7 +55,24 @@ export const BOSS = { plates: 4, plateCd: 0.35, openT: 7, platedMul: 0.55, openM
  * Sent to every player as 9 floats: kind, x, y, z, dx, dz, len, w, t.
  */
 export interface Hazard { k: number; x: number; y: number; z: number; dx: number; dz: number; len: number; w: number; t: number; dmg: number }
-export const HZ = { Line: 1, Strike: 2, Arc: 3 };
+export const HZ = { Line: 1, Strike: 2, Arc: 3, Lunge: 4, Mortar: 5, Tide: 6 };
+
+/**
+ * How cleverly ordinary foes fight, per difficulty (index = DIFFICULTIES order). The point is that holding
+ * the trigger on whatever is in front of you stops working:
+ *   tokens   how many grunts may attack one player at once; the rest circle and wait (keeps fights readable)
+ *   wind     grunt lunge wind-up (s): a lane lights up on the ground, then it lunges down it -> sidestep
+ *   dodge    seconds between sidesteps when a foe keeps eating your basic shots; `dodgers` who may do it
+ *   burst    basic hits in a short window that make a foe sidestep
+ *   flank    grunts spread around and behind you instead of queuing in front
+ *   still    seconds of standing in one spot before spitters lob mortars at you; `mortars` per volley
+ */
+export const SMARTS = [
+  { tokens: 2, wind: 0.62, dodge: 4.5, burst: 3, dodgers: [Foe.Spitter, Foe.Prism], flank: false, still: 2.2, mortars: 1 },
+  { tokens: 3, wind: 0.5, dodge: 3, burst: 2, dodgers: [Foe.Spitter, Foe.Prism, Foe.Grunt], flank: true, still: 1.4, mortars: 1 },
+  { tokens: 3, wind: 0.42, dodge: 2, burst: 2, dodgers: [Foe.Spitter, Foe.Prism, Foe.Grunt, Foe.Bulwark], flank: true, still: 0.9, mortars: 3 },
+];
+const smarts = () => SMARTS[DIFF.id === 'nightmare' ? 2 : DIFF.id === 'hard' ? 1 : 0];
 export const HZ_ROW = 9;
 
 export interface Enemy {
@@ -75,6 +99,14 @@ export interface Enemy {
   bp?: number; plates?: number; plateCd?: number; openT?: number; stunT?: number; ring?: number; ringT?: number; atk?: string[]; strikesLeft?: number; strikeT?: number;
   /** Pylon: id of its boss. */
   owner?: number;
+  /** Grunts: allowed to attack now (see SMARTS.tokens), and who it is after. */
+  token?: boolean; tgt?: string;
+  /** Basic hits taken in the current burst, when the burst started (sim clock), and sidestep cooldown. */
+  hb?: number; hbT?: number; dodgeCd?: number;
+  /** Height of the ground it stands on (area floor or a platform top), and time left in a leap. */
+  floor?: number; leapT?: number;
+  /** The side map's champion (bigger, much tougher, learns faster, extra attacks). */
+  champ?: boolean;
 }
 
 /**
@@ -135,12 +167,15 @@ export class EnemySim {
       heat: [0, 0, 0, 0, 0, 0], mirror: -1, mirrorT: 0, dx: 0, dz: 1, struck: new Set(), slamHeat: 0,
     };
     e.hp = e.max = Math.round(def.hp * scale * LEVEL.hp * DIFF.hp);
+    if (type === Foe.Prism && isl.side && SIDE.kind === 'duel' && !this.enemies.some((q) => q.champ)) {
+      e.champ = true; e.hp = e.max = Math.round(e.max * CHAMP.hp); e.attune = LEVEL.bossAttune; e.x = isl.x; e.z = isl.z - isl.r * 0.4; e.atk = [];
+    }
     if (type === Foe.Boss) { e.attune = LEVEL.bossAttune; e.bp = 0; e.plates = BOSS.plates; e.plateCd = 0; e.openT = 0; e.stunT = 0; e.ring = isl.r; e.ringT = 0; e.atk = []; e.strikesLeft = 0; e.strikeT = 0; }
     this.enemies.push(e);
     return e;
   }
 
-  clear(): void { this.enemies = []; this.orbs = []; this.shockwaves = []; this.hazards = []; }
+  clear(): void { this.enemies = []; this.orbs = []; this.shockwaves = []; this.hazards = []; this.stopFlood(); }
 
   /**
    * Damage from a player. Returns the damage actually dealt (after shock bonus).
@@ -151,6 +186,7 @@ export class EnemySim {
     if (!e || e.hp <= 0) return 0;
     const heavy = dmg >= HEAVY.dmg || knock >= HEAVY.knock;
     if (src < 0) src = heavy ? Src.Tech : Src.Basic;
+    if (src === Src.Basic) this.maybeDodge(e, sx, sz);
     let mul = affinity(e.attune, el).mul;
 
     switch (e.type) {
@@ -172,6 +208,7 @@ export class EnemySim {
       case Foe.Prism:
         if (e.mirrorT > 0 && e.mirrorT <= EXPOSE.mirrorT && src === e.mirror) { this.reflect(e, by, dmg); return 0; }
         if (e.mirrorT > 0) mul *= EXPOSE.mirrorOther;
+        if (e.champ && e.state === STATE_STUN) mul *= 1.4; // punish its recovery after a lunge
         e.heat[src] += src === Src.Basic ? 0.5 : 1;
         break;
       case Foe.Boss: {
@@ -251,6 +288,143 @@ export class EnemySim {
   }
 
   /** Ground effects, applied by the host a few times a second. */
+  /**
+   * Mirror Duel champion: a Prism grown huge. It learns the move you lean on fast (and throws it back), and
+   * mixes three telegraphed attacks, never the same twice running:
+   *   fan      five shards in a spread             -> strafe through the gaps
+   *   lunge    a long lane lights up, then it dashes down it, then stands dazed (hit it then: +40%)
+   *   strikes  a circle under every player         -> keep moving
+   * At 2/3 and 1/3 health it splits off two ordinary prisms.
+   */
+  private champThink(e: Enemy, tgt: TargetPlayer | null, dist: number, dt: number, dmg: number): void {
+    const isl = ISLANDS[e.island], frac = e.hp / e.max;
+    if ((e.phase === 0 && frac < 0.66) || (e.phase === 1 && frac < 0.33)) {
+      e.phase++;
+      for (let k = 0; k < CHAMP.adds; k++) { const a = Math.random() * Math.PI * 2; this.spawn(Foe.Prism, e.island, 1, e.x + Math.sin(a) * 4, e.z + Math.cos(a) * 4); }
+    }
+    if (e.state === STATE_MOVE) {
+      if (!tgt || e.cd > 0 || e.status & St.Stagger) return;
+      const last = e.atk!, kinds = ['fan', 'lunge', 'strikes'].filter((a) => a !== last[last.length - 1]);
+      const a = kinds[Math.floor(Math.random() * kinds.length)];
+      last.push(a); if (last.length > 4) last.shift();
+      e.state = STATE_WINDUP;
+      const fl = e.floor ?? isl.y;
+      if (a === 'fan') e.stateT = 0.55;
+      else if (a === 'lunge') {
+        const d = dist || 1; e.dx = (tgt.x - e.x) / d; e.dz = (tgt.z - e.z) / d; e.yaw = Math.atan2(e.dx, e.dz);
+        e.stateT = 0.8;
+        this.hazard({ k: HZ.Lunge, x: e.x, y: fl, z: e.z, dx: e.dx, dz: e.dz, len: 12, w: 1.5, t: 0.85, dmg: dmg * 1.6 });
+      } else {
+        e.stateT = 0.3;
+        for (const p of this.lastPlayers) if (!p.down && (p.x - isl.x) ** 2 + (p.z - isl.z) ** 2 < (isl.r + 2) ** 2) this.hazard({ k: HZ.Strike, x: p.x, y: p.y, z: p.z, dx: 0, dz: 1, len: 0, w: 2.6, t: 1.2, dmg: dmg * 1.3 });
+      }
+    } else if (e.state === STATE_WINDUP) {
+      if (e.atk![e.atk!.length - 1] === 'lunge') e.yaw = Math.atan2(e.dx, e.dz);
+      if ((e.stateT -= dt) > 0) return;
+      const a = e.atk![e.atk!.length - 1];
+      if (a === 'lunge') { e.vx = e.dx * 60; e.vz = e.dz * 60; e.state = STATE_SLAM; e.stateT = 0.3; return; }
+      if (a === 'fan' && tgt) { const [ax, az] = this.aim(e, tgt, 14); for (let k = -2; k <= 2; k++) this.shoot(e, ax, az, 14, dmg, k * 0.15); }
+      e.state = STATE_MOVE; e.cd = (DIFF.smart ? 1.3 : 1.7) * DIFF.cd;
+    } else if (e.state === STATE_SLAM && (e.stateT -= dt) <= 0) { e.state = STATE_STUN; e.stateT = 0.9; }
+    else if (e.state === STATE_STUN && (e.stateT -= dt) <= 0) { e.state = STATE_MOVE; e.cd = 1.1 * DIFF.cd; }
+  }
+
+  /** Rising Tide flood (host): its height, and timers for damage ticks and syncing the level to everyone. */
+  flood: { island: number; y: number } | null = null;
+  private floodAcc = 0;
+  startFlood(island: number): void { this.flood = { island, y: ISLANDS[island].y - 0.6 }; this.floodAcc = 0; this.tideEvent(); }
+  stopFlood(): void {
+    if (!this.flood) return;
+    this.flood.y = ISLANDS[this.flood.island].y - 3; // drained
+    this.tideEvent(); this.flood = null;
+  }
+  private tideEvent(): void {
+    const f = this.flood!, isl = ISLANDS[f.island];
+    this.hazardEvents.push({ k: HZ.Tide, x: isl.x, y: f.y, z: isl.z, dx: 0, dz: 1, len: 0, w: isl.r, t: 0.01, dmg: 0 });
+  }
+  private tickFlood(dt: number): void {
+    const f = this.flood;
+    if (!f) return;
+    const isl = ISLANDS[f.island];
+    f.y = Math.min(isl.y + TIDE.top, f.y + TIDE.rate * dt);
+    if ((this.floodAcc += dt) < 0.5) return;
+    this.floodAcc = 0;
+    this.tideEvent();
+    for (const p of this.lastPlayers) {
+      if (p.down || p.y > f.y - 0.2 || (p.x - isl.x) ** 2 + (p.z - isl.z) ** 2 > (isl.r + 2) ** 2) continue;
+      this.hurts.push({ to: p.id, dmg: TIDE.dps * 0.5 * DIFF.dmg, x: p.x, z: p.z, knock: 0 });
+    }
+    for (const e of this.enemies) if (e.island === f.island && e.alt < 1 && e.y < f.y - 0.2 && e.hp > 0) { this.apply(e, El.Water); this.damage(e, TIDE.foeDps * 0.5); }
+  }
+
+  /**
+   * Grunt footwork. With a token: close in to lunge range. Without: hold a ring around the player and wait
+   * (on Hard+ spread out to the sides and behind). A player who stands still gets the ring pulled in tight.
+   */
+  private gruntMove(e: Enemy, tgt: TargetPlayer, dist: number): [number, number] {
+    const dx = tgt.x - e.x, dz = tgt.z - e.z, d = dist || 1;
+    if (e.token) return dist > 3.4 ? [dx / d, dz / d] : [(-dz / d) * 0.35 * (e.id % 2 ? 1 : -1), (dx / d) * 0.35 * (e.id % 2 ? 1 : -1)];
+    const S = smarts(), camp = (this.still.get(tgt.id)?.t ?? 0) > S.still;
+    const ring = camp ? 4 : 6.5 + (e.id % 3) * 0.8;
+    let ang = Math.atan2(e.x - tgt.x, e.z - tgt.z);
+    if (S.flank) {
+      // drift round to the far side of whoever is attacking from the front
+      let front = 0, n = 0;
+      for (const q of this.enemies) if (q.token && q.tgt === tgt.id && q.type === Foe.Grunt) { front += Math.atan2(q.x - tgt.x, q.z - tgt.z); n++; }
+      if (n) {
+        const want = front / n + Math.PI + ((e.id % 5) - 2) * 0.55;
+        let da = want - ang; da = Math.atan2(Math.sin(da), Math.cos(da));
+        ang += Math.max(-0.6, Math.min(0.6, da));
+      }
+    } else ang += 0.25 * (e.id % 2 ? 1 : -1);
+    const px = tgt.x + Math.sin(ang) * ring - e.x, pz = tgt.z + Math.cos(ang) * ring - e.z, pl = Math.hypot(px, pz);
+    if (pl < 0.6) return [0, 0];
+    const sp = Math.min(1, pl / 2);
+    return [(px / pl) * sp, (pz / pl) * sp];
+  }
+
+  /**
+   * A foe that keeps eating the same stream of basic shots steps out of it (sideways to the shooter),
+   * so spraying one target wastes shots; aim, lead, or switch to a move that can't be sidestepped.
+   */
+  private maybeDodge(e: Enemy, sx: number, sz: number): void {
+    const S = smarts();
+    if (e.dummy || !S.dodgers.includes(e.type) || e.lift > 0.3 || e.status & St.Stagger || e.state !== STATE_MOVE || (e.slowT ?? 0) > 0) return;
+    if (this.clock - (e.hbT ?? -9) > 0.9) { e.hb = 0; e.hbT = this.clock; }
+    e.hb = (e.hb ?? 0) + 1;
+    if (e.hb < S.burst || (e.dodgeCd ?? 0) > this.clock) return;
+    e.hb = 0; e.dodgeCd = this.clock + S.dodge * (0.85 + Math.random() * 0.3);
+    const ax = e.x - sx, az = e.z - sz, l = Math.hypot(ax, az) || 1;
+    let side = Math.random() < 0.5 ? 1 : -1;
+    // step toward open ground: away from the edge of the area
+    const isl = ISLANDS[e.island], px = (-az / l) * side, pz = (ax / l) * side;
+    if ((e.x + px * 3 - isl.x) ** 2 + (e.z + pz * 3 - isl.z) ** 2 > (isl.r - 2) ** 2) side = -side;
+    e.vx += (-az / l) * side * 15; e.vz += (ax / l) * side * 15;
+  }
+
+  /** How long each player has stayed inside a small spot (campers get mortared). */
+  private still = new Map<string, { x: number; z: number; t: number }>();
+  private trackStill(players: TargetPlayer[], dt: number): void {
+    for (const p of players) {
+      const s = this.still.get(p.id);
+      if (!s || p.down || (p.x - s.x) ** 2 + (p.z - s.z) ** 2 > 1.6 * 1.6) this.still.set(p.id, { x: p.x, z: p.z, t: 0 });
+      else s.t += dt;
+    }
+  }
+
+  /** Hand out attack tokens: per player, the nearest few grunts may attack; the others circle. */
+  private assignTokens(): void {
+    const S = smarts(), by = new Map<string, Enemy[]>();
+    for (const e of this.enemies) if (e.type === Foe.Grunt && !e.dummy && e.hp > 0 && e.tgt) { let l = by.get(e.tgt); if (!l) by.set(e.tgt, l = []); l.push(e); }
+    for (const [id, list] of by) {
+      const p = this.lastPlayers.find((q) => q.id === id);
+      if (!p) continue;
+      const busy = (e: Enemy) => e.state !== STATE_MOVE ? 0 : 1; // mid-attack keeps its token
+      list.sort((a, b) => busy(a) - busy(b) || ((a.x - p.x) ** 2 + (a.z - p.z) ** 2) - ((b.x - p.x) ** 2 + (b.z - p.z) ** 2));
+      list.forEach((e, i) => { e.token = i < S.tokens; });
+    }
+  }
+
   /** Burning wood burns foes next to it; charged metal shocks every foe around it. Called with zoneTick. */
   coverTick(dt: number): void {
     for (const w of WALLS) {
@@ -376,6 +550,9 @@ export class EnemySim {
     this.tickHazards(dt);
     this.clock += dt;
     const alive = players.filter((p) => !p.down);
+    this.trackStill(players, dt);
+    this.tickFlood(dt);
+    this.assignTokens();
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
       const def = FOES[e.type];
@@ -401,6 +578,7 @@ export class EnemySim {
         if (d < best && Math.abs(p.y - isl.y) < 4 + (e.type === Foe.Skywing ? 6 : 0)) { best = d; tgt = p; }
       }
       const dist = Math.sqrt(best);
+      e.tgt = tgt?.id;
       const slow = (e.status & St.Stagger ? 0.35 : 1) * (e.status & St.Soak ? 0.8 : 1);
       let mx = 0, mz = 0;
       if (tgt) {
@@ -427,9 +605,11 @@ export class EnemySim {
             mx = (dx / d) * want - (dz / d) * 0.8 * side; mz = (dz / d) * want + (dx / d) * 0.8 * side;
           }
         } else if (e.type === Foe.Spitter || e.type === Foe.Prism) {
-          const far = e.type === Foe.Prism ? 15 : 13, near = e.type === Foe.Prism ? 9 : 8;
+          const far = e.champ ? 10 : e.type === Foe.Prism ? 15 : 13, near = e.champ ? 5 : e.type === Foe.Prism ? 9 : 8;
           const want = dist > far ? 1 : dist < near ? -1 : 0.25; // keep their distance, strafe a little
           if (e.state !== STATE_WINDUP) { mx = (dx / d) * want - (dz / d) * 0.5; mz = (dz / d) * want + (dx / d) * 0.5; }
+        } else if (e.type === Foe.Grunt) {
+          if (e.state === STATE_MOVE) [mx, mz] = this.gruntMove(e, tgt, dist);
         } else if (e.state === STATE_MOVE && dist > def.range * 0.7) { mx = dx / d; mz = dz / d; }
       }
       e.cd -= dt;
@@ -442,14 +622,22 @@ export class EnemySim {
       e.x += (mx * sp + e.vx) * dt;
       e.z += (mz * sp + e.vz) * dt;
       const damp = Math.exp(-6 * dt);
-      e.vx *= damp; e.vz *= damp;
+      if ((e.leapT ?? 0) > 0) e.leapT! -= dt; else { e.vx *= damp; e.vz *= damp; }
       // stay on the island and out of pillars
       const ox = e.x - isl.x, oz = e.z - isl.z, od = Math.hypot(ox, oz), lim = isl.r - def.r - 0.3;
       if (od > lim) { e.x = isl.x + (ox / od) * lim; e.z = isl.z + (oz / od) * lim; }
       const px = e.x, pz = e.z;
-      if (e.alt < 2.5) pushOutOfPillars(e, def.r, isl.y);
+      const feet = (e.floor ?? isl.y) + e.lift;
+      if (e.alt < 2.5) pushOutOfPillars(e, def.r, feet);
       if (e.state === STATE_SLAM && e.type === Foe.Shellback && (px !== e.x || pz !== e.z || od > lim)) { e.state = STATE_MOVE; e.stateT = 0; } // rolled into something
-      e.y = isl.y + e.lift + e.alt;
+      // raised ground: step onto platforms, fall off their edges, land on them from a leap
+      const fl = e.alt < 2.5 ? platformAt(e.x, e.z, feet + 0.01) ?? isl.y : isl.y, prevFl = e.floor ?? isl.y;
+      if (fl !== prevFl) {
+        e.lift += prevFl - fl;
+        if (e.lift <= 0) { e.lift = 0; e.vy = 0; } else if (!e.vy) e.vy = -0.01;
+      }
+      e.floor = fl;
+      e.y = fl + e.lift + e.alt;
     }
     // separation so they don't stack
     const n = this.enemies.length;
@@ -522,16 +710,46 @@ export class EnemySim {
   private think(e: Enemy, def: FoeDef, tgt: TargetPlayer | null, dist: number, dt: number, difficulty: number): void {
     const dmg = def.dmg * difficulty * LEVEL.dmg * DIFF.dmg;
     if (e.type === Foe.Grunt) {
-      if (tgt && dist < def.range && e.cd <= 0 && !(e.status & St.Stagger)) {
-        e.cd = def.cd * DIFF.cd;
-        this.hurts.push({ to: tgt.id, dmg, x: e.x, z: e.z, knock: 5 });
-        e.state = STATE_SLAM; e.stateT = 0.25;
-      }
-      if (e.state === STATE_SLAM && (e.stateT -= dt) <= 0) e.state = STATE_MOVE;
+      // lunge: show a lane on the ground, wait, then dash down it. Step out of the lane and it whiffs,
+      // leaving it open for a moment (recovery).
+      const S = smarts();
+      const floor = e.floor ?? ISLANDS[e.island].y;
+      if (e.state === STATE_MOVE && e.token && tgt && tgt.y > floor + 0.8 && tgt.y < floor + 5.5 && dist < 7 && e.cd <= 0 && !(e.status & St.Stagger)) {
+        // you climbed up out of reach: crouch, then leap up after you
+        e.state = STATE_WINDUP; e.stateT = S.wind; e.leapT = -1;
+        const d = dist || 1; e.dx = (tgt.x - e.x) / d; e.dz = (tgt.z - e.z) / d;
+      } else if (e.state === STATE_WINDUP && e.leapT === -1) {
+        if ((e.stateT -= dt) <= 0) {
+          const dh = (tgt ? tgt.y : floor) - floor, vy = Math.sqrt(2 * 22 * (Math.max(0, dh) + 0.9)), t = (vy + Math.sqrt(Math.max(0, vy * vy - 2 * 22 * dh))) / 22;
+          const run = Math.min(7, dist + 0.6) / t;
+          e.vy = vy; e.lift = 0.02; e.vx = e.dx * run; e.vz = e.dz * run; e.leapT = t;
+          e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd * 0.6;
+        }
+      } else if (e.state === STATE_MOVE && e.token && tgt && dist < def.range && e.cd <= 0 && !(e.status & St.Stagger)) {
+        const d = dist || 1; e.dx = (tgt.x - e.x) / d; e.dz = (tgt.z - e.z) / d;
+        e.yaw = Math.atan2(e.dx, e.dz);
+        e.state = STATE_WINDUP; e.stateT = S.wind; e.leapT = 0;
+        this.hazard({ k: HZ.Lunge, x: e.x, y: floor, z: e.z, dx: e.dx, dz: e.dz, len: def.range + 1.2, w: 0.95, t: S.wind + 0.08, dmg });
+      } else if (e.state === STATE_WINDUP) {
+        e.yaw = Math.atan2(e.dx, e.dz);
+        if ((e.stateT -= dt) <= 0) { e.state = STATE_SLAM; e.stateT = 0.22; e.vx = e.dx * (def.range + 0.6) / 0.22 / 1.25; e.vz = e.dz * (def.range + 0.6) / 0.22 / 1.25; }
+      } else if (e.state === STATE_SLAM && (e.stateT -= dt) <= 0) { e.state = STATE_STUN; e.stateT = 0.55; e.cd = def.cd * DIFF.cd; }
+      else if (e.state === STATE_STUN && (e.stateT -= dt) <= 0) e.state = STATE_MOVE;
     } else if (e.type === Foe.Spitter) {
       if (tgt && dist < def.range + 4 && e.cd <= 0 && !(e.status & St.Stagger)) {
         if (e.state !== STATE_WINDUP) { e.state = STATE_WINDUP; e.stateT = 0.5; }
-        else if ((e.stateT -= dt) <= 0) { const [ax, az] = this.aim(e, tgt, 15); this.shoot(e, ax, az, 15, dmg); e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd; }
+        else if ((e.stateT -= dt) <= 0) {
+          const S = smarts();
+          if ((this.still.get(tgt.id)?.t ?? 0) > S.still) {
+            // you've planted your feet: lob mortars at your spot (and, on Nightmare, where you'd step)
+            const y = tgt.y, a = Math.atan2(tgt.x - e.x, tgt.z - e.z);
+            for (let k = 0; k < S.mortars; k++) {
+              const off = k === 0 ? 0 : 2.6 * (k === 1 ? 1 : -1);
+              this.hazard({ k: HZ.Mortar, x: tgt.x + Math.cos(a) * off, y, z: tgt.z - Math.sin(a) * off, dx: 0, dz: 1, len: 0, w: 2.2, t: 1.15, dmg: dmg * 1.2 });
+            }
+          } else { const [ax, az] = this.aim(e, tgt, 15); this.shoot(e, ax, az, 15, dmg); }
+          e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd;
+        }
       }
     } else if (e.type === Foe.Brute) {
       // telegraphed ground slam: a red ring grows during wind-up, then damages everyone inside
@@ -588,7 +806,8 @@ export class EnemySim {
         }
         if ((e.stateT -= dt) <= 0) { e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd * (0.8 + Math.random() * 0.4); }
       }
-    } else if (e.type === Foe.Prism) {
+    } else if (e.type === Foe.Prism && e.champ) this.champThink(e, tgt, dist, dt, dmg);
+    else if (e.type === Foe.Prism) {
       // a fan of three slow shards; strafe between them
       if (tgt && dist < def.range + 4 && e.cd <= 0 && !(e.status & St.Stagger) && e.mirror < 0) {
         if (e.state !== STATE_WINDUP) { e.state = STATE_WINDUP; e.stateT = 0.6; }
@@ -609,7 +828,7 @@ export class EnemySim {
     } else if (e.type === Foe.Prism) {
       const k = Math.exp(-dt / 2);
       let hot = -1;
-      for (let i = 0; i < e.heat.length; i++) { e.heat[i] *= k; if (e.heat[i] >= EXPOSE.mirrorHeat * (DIFF.smart ? 0.7 : 1) && (hot < 0 || e.heat[i] > e.heat[hot])) hot = i; }
+      for (let i = 0; i < e.heat.length; i++) { e.heat[i] *= k; if (e.heat[i] >= EXPOSE.mirrorHeat * (DIFF.smart ? 0.7 : 1) * (e.champ ? CHAMP.heat : 1) && (hot < 0 || e.heat[i] > e.heat[hot])) hot = i; }
       if (e.mirrorT > 0) {
         e.mirrorT -= dt;
         if (e.mirrorT <= 0) { e.mirror = -1; e.mirrorT = -EXPOSE.mirrorRest; e.heat.fill(0); }
@@ -627,6 +846,7 @@ export class EnemySim {
     if (e.type === Foe.Prism && e.mirrorT > EXPOSE.mirrorT) f |= FL.MirrorArm;
     if (e.type === Foe.Prism && e.mirrorT > 0 && e.mirrorT <= EXPOSE.mirrorT) f |= FL.Mirror;
     if (e.mirror >= 0) f |= e.mirror << 5;
+    if (e.champ) f |= FL.Champion;
     if (e.type === Foe.Boss) {
       f |= (e.plates ?? 0) << 8;
       if (this.pylonsOf(e) > 0) f |= BFL.Charged;
@@ -671,12 +891,12 @@ export class EnemySim {
       for (const p of this.lastPlayers) {
         if (p.down || p.y - h.y > 1.3) continue;
         let hit = false;
-        if (h.k === HZ.Strike) hit = (p.x - h.x) ** 2 + (p.z - h.z) ** 2 < h.w * h.w;
+        if (h.k === HZ.Strike || h.k === HZ.Mortar) hit = (p.x - h.x) ** 2 + (p.z - h.z) ** 2 < h.w * h.w;
         else {
           const rx = p.x - h.x, rz = p.z - h.z, along = rx * h.dx + rz * h.dz, side = Math.abs(rx * h.dz - rz * h.dx);
           hit = along > -0.5 && along < h.len && side < h.w;
         }
-        if (hit) this.hurts.push({ to: p.id, dmg: h.dmg, x: h.x, z: h.z, knock: h.k === HZ.Strike ? 6 : 8 });
+        if (hit) this.hurts.push({ to: p.id, dmg: h.dmg, x: h.x, z: h.z, knock: h.k === HZ.Strike || h.k === HZ.Mortar ? 6 : h.k === HZ.Lunge ? 6 : 8 });
       }
     }
     this.hazards = this.hazards.filter((h) => h.t > 0);

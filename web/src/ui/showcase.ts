@@ -4,6 +4,7 @@ import { El, ELEMENTS, INFO } from '../game/elements';
 import { createHero, type Hero } from '../game/heroes';
 import type { Drive } from '../game/animator';
 import { groundAt } from '../game/level';
+import { yieldMain } from '../perf';
 
 /**
  * The lobby stage: your hero (and your friends' heroes) standing in the valley at the spawn point,
@@ -124,7 +125,9 @@ export class Showcase {
    * for a moment while its shaders were built.
    */
   async prepare(): Promise<void> {
-    const made = await Promise.all(ELEMENTS.map((el) => createHero(el)));
+    // one hero per slice, the main thread yielded between them (the loading screen keeps animating)
+    const made: (Hero | null)[] = [];
+    for (const el of ELEMENTS) { made.push(await createHero(el)); await yieldMain(); }
     made.forEach((h, k) => {
       if (!h) return;
       const el = ELEMENTS[k];

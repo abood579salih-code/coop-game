@@ -129,6 +129,30 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
       page.append(sheet);
       wireControls(sheet, myElement());
     } },
+    { name: 'Save', build: () => {
+      // loaded on demand (cloud/backup import this module: no import cycle at startup)
+      const msg = document.createElement('small');
+      const act = (text: string, fn: (m: typeof import('./backup')) => void | Promise<string>): HTMLElement => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'ghost'; b.textContent = text;
+        b.addEventListener('click', (e) => { e.stopPropagation(); void import('./backup').then(async (m) => { const r = await fn(m); if (r) msg.textContent = r; }); });
+        return b;
+      };
+      const cloudLine = document.createElement('output');
+      cloudLine.textContent = 'Saved in this browser';
+      row('Cloud save', cloudLine, 'Type your name on the title screen: your progress follows it to any computer');
+      void import('./cloud').then(({ cloud }) => {
+        let off: (() => void) | null = null;
+        off = cloud.onStatus((s) => {
+          if (!cloudLine.isConnected) { off?.(); return; } // tab or panel closed
+          cloudLine.textContent = s === 'off' ? (cloud.enabled ? 'Type a name to turn it on' : 'Off (saved in this browser)') : cloud.detail || s;
+        });
+        if (!cloudLine.isConnected) off();
+      });
+      row('Download backup', act('Download', (m) => m.backup.download()), 'A file with all your progress, to keep somewhere safe');
+      row('Load backup', act('Load file', (m) => m.backup.load()), 'Adds a backup to your progress (nothing is lost)');
+      page.append(msg);
+    } },
   ];
   let current = 0;
   const show = (i: number) => {

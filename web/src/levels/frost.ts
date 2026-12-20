@@ -1,4 +1,5 @@
-import { Foe } from '../game/level';
+import { Foe, growLevel, rimSteps } from '../game/level';
+import type { Island } from '../game/level';
 import type { LevelData } from './index';
 import { El } from '../game/elements';
 
@@ -13,15 +14,20 @@ import { El } from '../game/elements';
  *   3 Avalanche Ridge a long ridge; armoured rollers come down it
  *   4 The Crown       the summit; the Rime Colossus
  */
-export const FROST: LevelData = {
-  name: 'Rimefall Pass',
-  islands: [
+const ISL: Island[] = [
     { name: 'Camp', x: 0, z: 0, r: 14, y: 0, theme: 0 },
     { name: 'Frozen Lake', x: -6, z: -46, r: 19, y: 1, theme: 1 },
     { name: 'Shattered Halls', x: 22, z: -98, r: 19, y: 4, theme: 2 },
     { name: 'Avalanche Ridge', x: 0, z: -150, r: 17, y: 8, theme: 3 },
     { name: 'The Crown', x: 6, z: -210, r: 26, y: 11, theme: 4 },
-  ],
+    // side map: a frozen mirror hall west of the ridge, sealed in by cliffs
+    { name: 'Mirror Duel', x: -56, z: -120, r: 13, y: 6, theme: 2, side: true },
+  ];
+
+export const FROST: LevelData = {
+  name: 'Rimefall Pass',
+  islands: ISL,
+
   bridges: [
     { ax: 0, az: -8, bx: -4, bz: -30, w: 11, ay: 0, by: 1, gate: -1 },
     { ax: -2, az: -62, bx: 16, bz: -82, w: 10, ay: 1, by: 4, gate: 1 },
@@ -48,6 +54,9 @@ export const FROST: LevelData = {
     { x: 9, z: -157, r: 1.8, h: 6, island: 3 },
     { x: -5, z: -204, r: 2, h: 7, island: 4 },
     { x: 18, z: -216, r: 2, h: 7, island: 4 },
+    // Mirror Duel: crystal columns to break the champion's line of sight
+    { x: -52, z: -116, r: 1.3, h: 6, island: 5 },
+    { x: -60, z: -124, r: 1.3, h: 6, island: 5 },
     // colliders for the Crown's giant crystals (drawn by env2/frost.ts around bossSpire)
     { x: 6, z: -232, r: 4.5, h: 40, island: 4, hidden: true },
     { x: -1, z: -230, r: 3.2, h: 30, island: 4, hidden: true },
@@ -79,8 +88,28 @@ export const FROST: LevelData = {
     { ax: -4, az: -196, bx: -2, bz: -194, t: 0.6, h: 3.2, mat: 'metal', island: 4 },
     { ax: 13, az: -193, bx: 16, bz: -194, t: 0.6, h: 3.2, mat: 'metal', island: 4 },
   ],
+  platforms: [
+    { x: -9, z: 6, r: 2.2, h: 1.2, island: 0, kind: 'rock' },
+    // Frozen Lake: a tilted ice floe and a rock shelf
+    { x: -15, z: -38, w: 5, d: 4, yaw: 0.3, h: 1.4, island: 1, kind: 'ice' },
+    { x: 8, z: -56, w: 4, d: 4, h: 2.4, island: 1, kind: 'rock' },
+    ...rimSteps(ISL, 1, [[1.2, 1.2], [1.55, 2.4], [1.9, 3.4]], 'ice'),
+    // Shattered Halls: rooftops and a tower
+    { x: 31, z: -86, w: 5, d: 4, yaw: 0.2, h: 3, island: 2, kind: 'ruin' },
+    { x: 12, z: -110, w: 4, d: 5, h: 2.6, island: 2, kind: 'ruin' },
+    { x: 33, z: -104, r: 2, h: 5, island: 2, kind: 'ruin', climb: false },
+    // Avalanche Ridge
+    ...rimSteps(ISL, 3, [[-1.8, 1.2], [-2.18, 2.4], [-2.55, 3.6]], 'rock'),
+    { x: 12, z: -142, w: 4, d: 4, h: 3.6, island: 3, kind: 'rock', climb: false },
+    // The Crown: ice floes to hop onto
+    { x: -12, z: -218, r: 2.5, h: 1.4, island: 4, kind: 'ice' },
+    { x: 22, z: -214, r: 2.5, h: 1.4, island: 4, kind: 'ice' },
+    // Mirror Duel: four low ice daises round the hall, to dodge the champion's lanes from above
+    ...rimSteps(ISL, 5, [[0.8, 1.3], [2.37, 1.3], [3.94, 1.3], [5.5, 1.3]], 'ice'),
+  ],
   dummies: [],
   bossSpire: { x: 6, z: -230, y: 11 },
+  side: { kind: 'duel', island: 5, door: { x: -12, z: -140, island: 3 }, exit: { x: -56, z: -125 } },
   encounters: {
     1: [
       [Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Skywing, Foe.Skywing],
@@ -97,8 +126,11 @@ export const FROST: LevelData = {
       [Foe.Brute, Foe.Brute, Foe.Shellback, Foe.Shellback, Foe.Skywing, Foe.Skywing, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
     ],
     4: [[Foe.Boss]],
+    // Mirror Duel: one champion (a Prism grown huge; see enemies.ts champion)
+    5: [[Foe.Prism]],
   },
   // tougher than the valley; frost, blizzard and ember foes (Lightning, Fire and Water each have prey here)
   rules: { hp: 1.35, dmg: 1.25, attunes: [El.Water, El.Air, El.Fire], attuneChance: 0.45, specials: [Foe.Bulwark, Foe.Shellback, Foe.Skywing, Foe.Prism], bossAttune: El.Water },
   boss: 'Rime Colossus',
 };
+growLevel(FROST);

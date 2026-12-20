@@ -3,6 +3,7 @@ import { El, St } from '../elements';
 import { type Kit, type KitRes, slamDmg, slamSize } from './kit';
 import { ComboCds } from './combos';
 import { WaterFx } from './water-fx';
+import { cue } from './sfx';
 import * as THREE from 'three/webgpu';
 
 /**
@@ -20,9 +21,10 @@ import * as THREE from 'three/webgpu';
  *  Q         Riptide: ride a huge fast wave for a few seconds, ploughing enemies ahead of you, then crash.
  * Evolutions: evo1 stream crash throws 3 bolts; evo2 surf leaves puddles; evo3 hopping off splashes a burst.
  *
- * Combos (combos.ts): Crashing Wave (hop off the surf, then LMB in the air: dive down as a breaking wave),
- * Tidal Surge (the wide third whip, then RMB: a riderless wave rolls out and ploughs enemies),
- * Whirlpool (hold Current, then Shift: the stream coils around you, drags enemies in, heals you, then bursts).
+ * Combos (combos.ts): Whirlpool (swing the held Current a full circle: it coils round you, drags, heals, bursts),
+ * Tidal Surge (pause, exactly three whips in rhythm, wait for the swell, RMB: a riderless wave ploughs enemies),
+ * Crashing Wave (hop off the surf, then the hop's first LMB while over water: dive down as a breaking wave).
+ * SOAK (on-hit) is the host's soak status (slow, reactions); status.ts draws it dripping.
  * Transformers (mods.ts): water.spring_tide (the Current's crash leaves a healing spring),
  * water.undercurrent (sliding cuts a trench of water that soaks and shoves enemies),
  * water.undertow (the wide third whip drags enemies in), water.geyser (the Current's crash is a launching geyser),
@@ -33,8 +35,14 @@ import * as THREE from 'three/webgpu';
  * sf (surfer or riderless wave ~15 Hz), spl (splash), hit (small hit splash), crt (crashing wave trail), spr (spring).
  */
 const TAU = Math.PI * 2;
-/** Combo windows (s): after a hop, after the wide whip. Whirlpool length. Tidal Surge speed and reach. */
-const CRASH_WINDOW = 1.2, SURGE_WINDOW = 0.8, WHIRL_T = 1.4, SURGE_SPEED = 17, SURGE_LEN = 18;
+/**
+ * Combos. Whirlpool: swing the held Current a full circle around you (WHIRL_TURN radians of sweep, within WHIRL_R).
+ * Tidal Surge: after a pause, exactly three whips in rhythm (the third lashes wide), wait for the swell
+ * (SURGE_OPEN after it), RMB before SURGE_CLOSE; any whip in between spoils it. A pause is PAUSE without whipping.
+ * Crashing Wave: hop off the surf, then the first LMB of the hop while over water (pool or puddle), CRASH_H up.
+ */
+const CRASH_WINDOW = 1.2, CRASH_H = 1.2, SURGE_OPEN = 0.3, SURGE_CLOSE = 1.0, PAUSE = 0.8, WHIRL_TURN = Math.PI * 1.7, WHIRL_R = 11;
+const WHIRL_T = 1.4, SURGE_SPEED = 17, SURGE_LEN = 18;
 /** Tide: cost per whip, Current start / drain per second, refill per second in water / surfing / dry, refund per soaked hit. */
 const TIDE_WHIP = 0.07, TIDE_CUR_MIN = 0.12, TIDE_CUR = 0.2, TIDE_WET = 0.45, TIDE_SURF = 0.12, TIDE_DRY = 0.05, TIDE_HIT = 0.012, TIDE_HIT_MAX = 0.03;
 interface Surge { on: boolean; dmg: number; id: number; x: number; y: number; z: number; dx: number; dz: number; d: number; len: number; hit: Set<number>; sendT: number }
@@ -148,9 +156,11 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     lastWhip = clock;
     // rhythm: a click 0.24-0.6 s after the last one keeps the flow going; too slow and the combo resets
     const flow = !held && gap > 0.24 && gap < 0.6;
-    combo = gap < 1.0 ? combo + 1 : 1;
+    combo = gap < PAUSE ? combo + 1 : 1;
     const wide = combo % 3 === 0;
-    if (wide) wideAt = clock;
+    // Tidal Surge needs exactly three whips in rhythm after a pause: a rushed or held whip breaks the string
+    rhythmN = gap >= PAUSE ? 1 : flow && rhythmN > 0 ? rhythmN + 1 : 0;
+    if (wide && rhythmN === 3) { wideAt = clock; surgeCue = false; } else wideAt = -9;
     // tide: a full whip spends some; with none left the lash is a thin, weak trickle
     const dry = tide < TIDE_WHIP;
     if (!dry) tide -= TIDE_WHIP;
@@ -231,6 +241,14 @@ export function waterKit(c: Combat, remote: boolean): Kit {
 
   // ---------------------------------------------------------------- Combos
   const pl = c.body as MoveBody & { sliding?: number };
+  let rhythmN = 0, surgeCue = false, whirlSweep = 0, whirlLast = 0, whirlHalf = false, hopPresses = 0, crashCue = false, cueGlow = 0;
+  /** A combo window opened: water gathers and swirls in both palms, and a ping. */
+  const handCue = (aim: Aim) => {
+    handPoints(aim, hands);
+    for (const h of hands) for (let i = 0; i < 7; i++) { const a = rnd() * TAU; fx.drops.add(h[0] + Math.cos(a) * 0.25, h[1], h[2] + Math.sin(a) * 0.25, -Math.sin(a) * 2.5, 1.5 + rnd(), Math.cos(a) * 2.5, 0.35, 0.04 + rnd() * 0.03, 6); }
+    cue(990);
+    cueGlow = 0.35;
+  };
   let hopAt = -9, wideAt = -9, crashing = false, crashT = 0, crashSend = 0, whirlT = 0, whirlA = 0, whirlTick = 0, ucT = 0;
   const ucHit = new Map<number, number>();
 
@@ -427,7 +445,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     resource() {
       res.v = tide; res.label = inWater && tide < 1 ? 'TIDE +' : 'TIDE';
       res.state = tide < TIDE_WHIP ? 2 : tide >= 0.8 ? 1 : 0;
-      res.hand = 0;
+      res.hand = cueGlow > 0 ? 1 : 0;
       return res;
     },
     regenMul: () => (c.wet(c.body.pos.x, c.body.pos.z) ? 2 : 1),
@@ -443,14 +461,24 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       inWater = (b.pos.y - gNow < 1.6 || b.riding) && (c.wet(b.pos.x, b.pos.z) || c.zoneAt(b.pos.x, b.pos.z, ['water']) !== null);
       tide = Math.min(1, tide + dt * (inWater ? TIDE_WET : b.riding ? TIDE_SURF : TIDE_DRY));
       if (inWater && tide < 1) drawUp(dt, aim);
-      // combo: hop off the surf, then LMB in the air = Crashing Wave
-      if (inp.fireDown && !crashing && !b.grounded && !b.riding && clock - hopAt < CRASH_WINDOW && cds.ok(c, 'water.crashing_wave')) { startCrash(); c.verb('basic'); }
+      // combo: hop off the surf, then LMB over water = Crashing Wave. Only the first LMB of the hop counts.
+      if (b.hopped && hopAt !== clock) { hopAt = clock; hopPresses = 0; crashCue = false; }
+      const inHop = !b.grounded && !b.riding && clock - hopAt < CRASH_WINDOW;
+      const gHop = c.groundY(b.pos.x, b.pos.z);
+      const overWater = inHop && gHop > -50 && b.pos.y - gHop >= CRASH_H && (c.wet(b.pos.x, b.pos.z) || c.zoneAt(b.pos.x, b.pos.z, ['water']) !== null);
+      if (overWater && hopPresses === 0 && !crashCue && !crashing && cds.ok(c, 'water.crashing_wave')) { crashCue = true; handCue(aim); }
+      if (inp.fireDown && inHop) hopPresses++;
+      if (inp.fireDown && overWater && hopPresses === 1 && !crashing && cds.ok(c, 'water.crashing_wave')) { startCrash(); c.verb('basic'); }
       // LMB: Water Whip
       else if (inp.fireDown && !crashing && c.useFire(1.6)) { whip(aim, false); c.verb('basic'); }
       else if (inp.fire && !inp.fireDown && !crashing && c.useFire()) whip(aim, true);
       tickCrash(dt);
-      // combo: the wide third whip, then RMB = Tidal Surge (instead of the Current)
-      if (inp.techDown && !stream && c.techCd <= 0 && clock - wideAt < SURGE_WINDOW && cds.ok(c, 'water.tidal_surge') && c.useTech()) { tidalSurge(aim); c.verb('tech'); }
+      // combo: three whips in rhythm, wait for the swell, RMB = Tidal Surge (instead of the Current)
+      if (inp.fireDown && wideAt !== clock) wideAt = -9; // another press spoils the swell
+      const swell = clock - wideAt >= SURGE_OPEN && clock - wideAt <= SURGE_CLOSE && cds.ok(c, 'water.tidal_surge');
+      if (swell && !surgeCue) { surgeCue = true; handCue(aim); }
+      cueGlow = Math.max(0, cueGlow - dt);
+      if (inp.techDown && !stream && c.techCd <= 0 && swell && c.useTech()) { wideAt = -9; tidalSurge(aim); c.verb('tech'); }
       // RMB: Current (hold to steer); it needs some tide to start
       else if (inp.techDown && !stream && c.techCd <= 0 && tide < TIDE_CUR_MIN) { splash(aim.hx, aim.hy - 0.2, aim.hz, 0.5); }
       else if (inp.techDown && !stream && c.techCd <= 0) {
@@ -460,8 +488,15 @@ export function waterKit(c: Combat, remote: boolean): Kit {
         stream.vx = (dx / l) * 18; stream.vy = (dy / l) * 18; stream.vz = (dz / l) * 18;
         c.io.cast('tech');
       }
-      // combo: hold the Current, then Shift = Whirlpool
-      if (inp.moveDown && stream && whirlT <= 0 && cds.ok(c, 'water.whirlpool')) { startWhirl(); c.verb('move'); }
+      // combo: swing the held Current a full circle around you = Whirlpool
+      if (stream && whirlT <= 0) {
+        const a = Math.atan2(stream.z - b.pos.z, stream.x - b.pos.x), near = (stream.x - b.pos.x) ** 2 + (stream.z - b.pos.z) ** 2 < WHIRL_R * WHIRL_R;
+        if (stream.t < dt * 1.5) { whirlSweep = 0; whirlHalf = false; }
+        else if (near) { let da = a - whirlLast; da = Math.atan2(Math.sin(da), Math.cos(da)); whirlSweep += da; }
+        whirlLast = a;
+        if (!whirlHalf && Math.abs(whirlSweep) > Math.PI && cds.ok(c, 'water.whirlpool')) { whirlHalf = true; handCue(aim); }
+        if (Math.abs(whirlSweep) >= WHIRL_TURN && cds.ok(c, 'water.whirlpool')) { whirlSweep = 0; startWhirl(); c.verb('move'); }
+      }
       tickStream(dt, aim, inp.tech);
       if (!stream) c.charge = 0;
       tickSurges(dt);
