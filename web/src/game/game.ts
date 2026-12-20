@@ -28,6 +28,7 @@ import { powerDef } from './kits/powerdefs';
 import { Vfx } from './vfx';
 import { ViewModel } from './viewmodel';
 import { Zones, type ZoneMsg } from './zones';
+import { Chest, CHEST_REACH, CHEST_SHARDS } from './chest';
 
 /**
  * Level flow and multiplayer glue.
@@ -118,6 +119,9 @@ export class Game {
   private islandPicks = 0;
   /** The pick screen that is open: a Shardstone one is given back on resume. */
   private openPick: 'island' | 'stone' | 'start' | null = null;
+  /** My own treasure chest (the reward for a won island): local, never pauses anything. */
+  private chest: Chest;
+  private eWas = false;
   /** Talents bought, read at run start (unlocks for the pick pool). */
   private allow: (id: string) => boolean = () => true;
   private rerolls = 1;
@@ -174,6 +178,7 @@ export class Game {
     const open = (gate: number) => this.run.checkpoint >= gate;
     this.zones = new Zones(scene);
     this.drops = new Drops(scene);
+    this.chest = new Chest(scene);
     this.drops.ground = (x, z) => groundAt(x, z, open) ?? -100;
     this.drops.onPick = (t, x, y, z) => this.pickDrop(t, x, y, z);
     this.player = new LocalPlayer(makeAvatar(el), camera, canvas, (x, z, y) => groundAt(x, z, open, y));
@@ -405,7 +410,7 @@ export class Game {
   private freshRun(): void {
     this.applyTalents();
     this.combat.resetCombos();
-    this.runShards = 0; this.killAcc = 0; this.unlockedTier = -1; this.secondUsed = false; this.islandPicks = 0; this.openPick = null; this.shardNote = '';
+    this.runShards = 0; this.killAcc = 0; this.unlockedTier = -1; this.secondUsed = false; this.islandPicks = 0; this.openPick = null; this.shardNote = ''; this.chest?.clear();
     this.player.hp = this.combat.stats.maxHp;
     this.combat.ult = profile.has(T.headstart) ? 0.3 : 0;
     this.pendingStart = profile.has(elId(this.combat.el, 'power')) || profile.has(T.prepared);
@@ -585,6 +590,43 @@ export class Game {
     this.vfx.number(x, y + 0.6 + (this.pickStack++ % 3) * 0.45, z, DROP_NAME[t], css, true);
   }
 
+  /** Island won: my own chest appears a few steps ahead (the first island of each level gives none: about 5 picks a run). */
+  private dropChest(earned: number): void {
+    if (this.chest.active) this.leaveChest();
+    if (earned % LAST === 1) { this.islandPicks++; return; }
+    const p = this.player.pos, yaw = this.player.camYaw;
+    const x = p.x - Math.sin(yaw) * 4, z = p.z - Math.cos(yaw) * 4;
+    const open = (gate: number) => this.run.checkpoint >= gate;
+    const y = groundAt(x, z, open, p.y + 1.5) ?? p.y;
+    this.chest.spawn(x, y, z, Math.atan2(p.x - x, p.z - z));
+    this.tip('chest', 'A <b>treasure chest</b> appeared. Walk up and press <b>E</b> to open it, or leave it for Shards.');
+  }
+
+  /** The chest was left closed (or its pick closed): Shards instead, and the pick counts as used. */
+  private leaveChest(): void {
+    this.chest.clear();
+    this.islandPicks++;
+    this.earn(CHEST_SHARDS);
+  }
+
+  /** E at the chest: its pick screen opens (3 cards). Take one, or close it for Shards. */
+  private openChest(): void {
+    this.chest.clear();
+    this.showPick('Treasure chest: take one');
+    const foot = document.querySelector('.picks .pick-foot');
+    if (!foot) return;
+    const btn = document.createElement('button');
+    btn.className = 'ghost';
+    btn.innerHTML = `Leave it &middot; +${CHEST_SHARDS} Shards`;
+    btn.addEventListener('click', () => {
+      const h = this.hud as unknown as { picks: HTMLElement | null; onPickKey: unknown; onReroll: unknown };
+      h.picks?.remove(); h.picks = null; h.onPickKey = null; h.onReroll = null;
+      this.openPick = null; this.pickNo = Math.max(0, this.pickNo - 1);
+      this.leaveChest();
+    });
+    foot.append(btn);
+  }
+
   /** Show an upgrade pick (island reward, Shardstone, or a start-of-run talent pick), never two at once. */
   private showPick(title?: string, after?: (u: Upgrade) => void, kind: 'island' | 'stone' | 'start-tf' | 'start-power' = 'island'): void {
     const el = this.combat.el, shard = kind === 'stone', no = kind === 'island' ? this.pickNo++ : this.pickNo;
@@ -603,10 +645,9 @@ export class Game {
       u.apply(st);
       if (u.kind === 'power' && hadPower !== st.power) this.combat.powers.cd = 0;
       this.player.speedMul = st.speed;
-      if (u.id === 'vigor') this.player.hp += 40; // the new health only, never a full heal
       this.player.hp = Math.min(this.player.hp, st.maxHp);
       const k = classOf(u, el);
-      this.hud.flash(u.name.toUpperCase(), k === 'keystone' ? '#ff7ab0' : k === 'boost' ? '#ffd27a' : '#' + INFO[el].color.toString(16).padStart(6, '0'), u.cost ? `${u.desc} / ${u.cost}` : u.desc);
+      this.hud.flash(u.name.toUpperCase(), k === 'keystone' ? '#ff7ab0' : '#' + INFO[el].color.toString(16).padStart(6, '0'), u.cost ? `${u.desc} / ${u.cost}` : u.desc);
       this.refreshPerks();
       if (kind === 'island' || kind === 'stone') this.saveRun();
       after?.(u);
@@ -933,7 +974,7 @@ export class Game {
 
     if (rs.id !== this.seenRunId) {
       // level restarted: fresh hero
-      this.seenRunId = rs.id; this.picksGiven = 0; this.pickNo = 0; this.taken = []; this.combat.flow.reset();
+      this.seenRunId = rs.id; this.picksGiven = 0; this.pickNo = 0; this.taken = []; this.combat.flow.reset(); this.chest.clear();
       this.combat.stats = baseStats(); this.combat.embers = 0; this.shards = 0; this.combat.powers.reset();
       this.combat.ult = 0; this.player.speedMul = 1;
       if (this.ownsSave) { profile.clearRun(); this.ownsSave = false; }
@@ -959,7 +1000,7 @@ export class Game {
     const earned = (rs.level ?? 0) * LAST + Math.min(rs.checkpoint, LAST - 1); // a level's boss counts as a win too
     if (earned > this.picksGiven && !this.hud.picking) {
       this.picksGiven++;
-      this.showPick();
+      this.dropChest(earned);
     }
     // Compared with the last state SEEN, not `prev`: the host mutates this.run in place, so prev === rs there
     // (before this fix the host, i.e. every solo player, never got phase events: no AREA CLEARED, no island heal).
@@ -1294,6 +1335,19 @@ export class Game {
     // the list of teammates the powers see (same objects every frame; only the length changes)
     this.allyView.length = 0;
     for (let i = 0; i < nAlly; i++) this.allyView.push(this.allyPos[i]);
+    // my chest: E opens it (when nobody needs reviving); walking on or the next fight leaves it behind
+    const eNow = held('revive'), ePress = eNow && !this.eWas; this.eWas = eNow;
+    let chestPrompt = '';
+    if (this.chest.active) {
+      if (this.run.phase !== 'explore' || this.player.down) this.leaveChest();
+      else {
+        let foeD = Infinity;
+        if (this.chest.dist(p.x, p.z) < CHEST_REACH + 1) { const cx = this.chest.x, cz = this.chest.z; for (const o of this.combat.foes.targets()) if (!DUMMIES.some((d) => Math.hypot(d.x - o.x, d.z - o.z) < 3)) foeD = Math.min(foeD, Math.hypot(o.x - cx, o.z - cz) - o.r); } // practice dummies don't count
+        const r = this.chest.update(dt, p.x, p.y, p.z, foeD, ePress && !reviving && !this.hud.picking && locked);
+        if (r === 'leave') this.leaveChest(); else if (r === 'open') this.openChest();
+        chestPrompt = this.hud.picking ? '' : this.chest.prompt;
+      }
+    }
     if (reviving && held('revive')) {
       this.reviveT += dt;
       if (this.reviveT >= 2) { this.reviveT = 0; this.send.revive(reviving); }
@@ -1346,7 +1400,7 @@ export class Game {
     this.hud.setBoss(boss && (inSideFight || (this.run.active === LAST && this.run.phase === 'fight')) ? boss.hp : null);
     if (!inSideFight && this.run.active === LAST) { const bn = document.querySelector('.boss-name'); if (bn && bn.textContent !== LEVEL.boss.toUpperCase()) bn.textContent = LEVEL.boss.toUpperCase(); }
     this.hud.setObjective(this.objective());
-    this.hud.setCenter(this.centerText(reviving));
+    this.hud.setCenter(this.centerText(reviving) || chestPrompt);
     this.hud.update(dt);
   }
 

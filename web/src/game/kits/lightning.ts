@@ -11,20 +11,20 @@ import { type Cloud, LightningFx, makeCloud, makeField, RodArt, type RodMesh } f
 
 /**
  * LIGHTNING, "The Live Wire": precision, chains, tempo. Plant rods, blink between them, chain everything wet.
- *  LMB tap   Arc: instant forked bolt (14 m) that chains to 2 more enemies. On the ground near water it leaves a
- *            small shock zone (water becomes charged). Arcs passing within 3 m of a Rod re-fire from it.
- *  LMB hold  Tether: latch onto one enemy; the current ramps up over 2 s. Breaks past 16 m, or if it leaves your aim.
+ *  LMB       Bolt: a precise hitscan shot along the crosshair, ~4/s. No auto-aim. A shot costs STATIC, a hit refunds it,
+ *            a headshot refunds more AND chains one jump (7 m) to the nearest other foe (the chain can't crit).
+ *            Out of static = DRAINED (1.3 s of weak sputters), so spraying and missing runs you dry.
  *  RMB       Rod: throw a metal rod that sticks in the ground (or at an enemy's feet). 2 charges (8 s), lasts 12 s.
  *            Two rods within 12 m string a damaging tripwire between them.
  *  Shift     Blink: 7 m bolt-step (2 charges). Blink toward a Rod (30 deg, 14 m) to land on it and refund half a charge.
  *  C         Thunderdrop: slam, 5 m shock ring that electrifies puddles.
- *  STATIC    Every hit builds static (0-100); it bleeds away 3 s after your last hit. From 50 your arcs fork to one
- *            more foe and Blink leaves shocked ground; at 100 you are supercharged: the next Blink lands in a
+ *  STATIC    Your bolt fuel (starts at 55%, idles back to it). Hits push it up; from 75% a headshot chain jumps one more
+ *            foe and Blink leaves shocked ground; at 100 you are supercharged: the next Blink lands in a
  *            chain-lightning burst (6 foes, 9 m) and spends it all.
  *  Q         Skyfall: a storm cloud over a 10 m circle; 8 bolts fall over 4 s, each chaining to 2 more.
  * Evolutions: evo1 Triangle (third rod; three rods form a field); evo2 Afterimage (blink leaves a rod behind);
- *             evo3 Jumping Tether (on kill it jumps to the nearest enemy).
- * Combos (combos.ts): Arc Ricochet (Shift once the tether is full: blink through the foe, the current ricochets on),
+ *             evo3 (old Jumping Tether id): headshot chains jump 3 times.
+ * Combos (combos.ts): Arc Ricochet (Shift within 1.6 s of a headshot chain: blink through the foe, the current ricochets on),
  * Rod Surge (blink onto your Rod, wait for its flash, LMB: a bolt from the sky, the rod lashes every foe around it),
  * Thunderfall (exactly two Blinks in one airtime, then C: you come down inside a lightning strike).
  * JOLT (on-hit): every 4th hit on the same foe staggers it (interrupts a wind-up), 5 s per foe.
@@ -35,17 +35,18 @@ import { type Cloud, LightningFx, makeCloud, makeField, RodArt, type RodMesh } f
  * More tags: cap / capx (capacitor node on / gone).
  */
 
-const ARC_RANGE = 14;
+const ARC_RANGE = 40;
 /** Arc: how much wider than the bolt line a foe's hit volume counts (m). */
-const ARC_PAD = 0.15;
+const ARC_PAD = 0.1;
 /** Arc damage over the element's base (it must now be aimed: no slack around the foe). */
-const ARC_DMG = 1.1;
+const ARC_DMG = 1;
 /** Tether: slack around the hit volume while tracking, grace off target before it snaps, crit weight on the weak
  *  point, damage per 0.2 s tick (base + ramp). It used to hold while the foe was within 2.4 m + its radius of the
  *  aim line and ramp to 16 a tick (80/s) with no aim at all. */
-const TETHER_PAD = 0.35, TETHER_LOST = 0.3, TETHER_CRIT = 0.6, TETHER_DMG0 = 3, TETHER_DMG1 = 8;
-const TETHER_RANGE = 16;
-const HOLD = 0.22;
+/** Bolt economy (STATIC 0..1): a shot costs SHOT_COST, a body hit refunds HIT_BACK, a crit CRIT_BACK, a chain jump CHAIN_BACK.
+ *  Idle (nothing fired for IDLE s) static eases to STATIC_BASE. Empty = DRAINED: DRAIN_T of weak sputters. */
+const SHOT_COST = 0.04, HIT_BACK = 0.04, CRIT_BACK = 0.1, CHAIN_BACK = 0.02, STATIC_BASE = 0.55, IDLE = 0.7, REGEN = 0.22, DRAIN_T = 1.3, SPUTTER = 0.3;
+const CHAIN_R = 7, CHAIN_DMG = 0.8, RIC_WINDOW = 1.6;
 const ROD_CD = 8;
 const ROD_LIFE = 12;
 const ROD_PAIR = 12;
@@ -61,7 +62,7 @@ const WIRE = 1.15;
 const ROD_DISC = 1.35;
 const COS30 = Math.cos(Math.PI / 6);
 /**
- * Combos. Arc Ricochet: Blink while the tether is fully charged (2 s on one foe). Rod Surge: blink onto your Rod,
+ * Combos. Arc Ricochet: Blink within RIC_WINDOW of a headshot chain. Rod Surge: blink onto your Rod,
  * wait for it to flash (SURGE_OPEN), then LMB before SURGE_CLOSE; a press before the flash spoils it.
  * Thunderfall: exactly two Blinks in one airtime, then C within FALL_WINDOW of the second (even if you just landed).
  */
@@ -70,14 +71,13 @@ const SURGE_OPEN = 0.35, SURGE_CLOSE = 1.2, FALL_WINDOW = 0.5;
  *  the host's stagger (interrupts a wind-up), JOLT_DMG extra, then that foe can't be jolted for JOLT_ICD. */
 const JOLT_N = 4, JOLT_GAP = 2.5, JOLT_ICD = 5, JOLT_DMG = 10;
 /** Static: bleed delay and rate, the charged threshold, the supercharged burst (range, foes, damage). */
-const STATIC_HOLD = 3, STATIC_BLEED = 0.12, STATIC_MID = 0.5, SUPER_R = 9, SUPER_N = 6, SUPER_DMG = 45;
+const STATIC_HOLD = 3, STATIC_BLEED = 0.12, STATIC_MID = 0.75, SUPER_R = 9, SUPER_N = 6, SUPER_DMG = 45;
 /** Reused bolt options for effects that fire every few frames (no allocation per bolt). */
 const CRACKLE = { w: 0.03, branch: 0, jag: 0.3, levels: 3, life: 0.05, after: 0.06 };
 const WIRE_OPTS = { w: 0.06, branch: 1, jag: 0.14, life: 0.08, after: 0.1, levels: 5, inten: 1 };
 interface Wire { on: boolean; ax: number; ay: number; az: number; bx: number; by: number; bz: number; t: number; drawT: number; tick: number; mine: boolean }
 
 interface Rod { chg: number; id: number; owner: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; flying: boolean; t: number; live: boolean; art: RodMesh; humT: number }
-interface RemoteTether { ax: number; ay: number; az: number; bx: number; by: number; bz: number; ramp: number; ttl: number }
 
 export function lightningKit(c: Combat, remote: boolean): Kit {
   const scene = c.scene;
@@ -402,30 +402,10 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     for (let i = fi; i < fields.length; i++) fields[i].mesh.visible = false;
   };
 
-  // ------------------------------------------------------------ remote tethers
-  const remoteTethers = new Map<number, RemoteTether>();
-  const tetherFx = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, ramp: number, key: number) => {
-    // a living arc: the main strand writhes like a snake and thickens as the current ramps;
-    // extra strands join at higher ramp; bright sparks crawl down it towards the target
-    const len = Math.hypot(bx - ax, by - ay, bz - az);
-    const lv = len > 8 ? 5 : 4;
-    bolts.line(ax, ay, az, bx, by, bz, 0.05 + 0.06 * ramp, 0.07, lv, key, 0.018, 1 + ramp * 0.3);
-    bolts.line(ax, ay, az, bx, by, bz, 0.022 + 0.012 * ramp, 0.13, lv, key + 1, 0.035, 0.7, ramp > 0.6 ? 1 : 0);
-    if (ramp > 0.45) bolts.line(ax, ay, az, bx, by, bz, 0.018, 0.17, lv - 1, key + 2, 0.05, 0.55);
-    const T = bolts.time;
-    for (let k = 0; k < 3; k++) {
-      const s = (T * (1.6 + ramp) + k / 3) % 1, s2 = Math.min(1, s + 0.05);
-      const wob = Math.sin(T * 13 + k * 2.1) * 0.02 * len * Math.sin(Math.PI * s);
-      bolts.line(ax + (bx - ax) * s + wob, ay + (by - ay) * s, az + (bz - az) * s - wob, ax + (bx - ax) * s2 + wob, ay + (by - ay) * s2, az + (bz - az) * s2 - wob, 0.06, 0.2, 1, key + 3 + k, 0, 1.0);
-    }
-    if (Math.random() < 0.5) spark(bx, by, bz, 1 + Math.floor(ramp * 3), 5, 0.06);
-    if (Math.random() < 0.15 + ramp * 0.2) fx.flash(bx, by, bz, 0.5 + ramp * 0.5, 0.1, 0.6 + ramp * 0.4);
-  };
-
   // ------------------------------------------------------------ local state
-  let holdT = 0;
+  let shotAt = -9, drainT = 0, ricId = -1, ricAt = -9, ricCue = false;
   // ---- STATIC
-  let stat = 0, statAt = -9, superT = 0;
+  let stat = STATIC_BASE, statAt = -9, superT = 0;
   const res: KitRes = { v: 0, label: 'STATIC', state: 0, hand: 0 };
   const cds = new ComboCds();
   const addStatic = (k: number) => {
@@ -458,10 +438,9 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     crackle(0.16);
     c.zone('shock', x, z, 3, 1.5, y);
     c.vfx.shake = Math.max(c.vfx.shake, 0.3);
-    stat = 0;
+    stat = STATIC_BASE;
   };
   let rodCh = BLINK_CHARGES, rodT = 0;
-  let teth: { id: number; ramp: number; tick: number; lost: number; x: number; y: number; z: number; sendT: number } | null = null;
   let sky: { x: number; y: number; z: number; next: number; left: number } | null = null;
 
   const dist2Seg = (px: number, py: number, pz: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number) => {
@@ -499,89 +478,87 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     return false;
   };
 
-  const arc = (aim: Aim) => {
+  /** Bolt visuals: kind 0 body hit / miss, 1 crit, 2 sputter. Flat pairs; the first is the bolt from the hand,
+   *  the rest (from index 7 in a bolt message) are chain jumps. */
+  const BOLT = { w: 0.075, branch: 1, jag: 0.07, life: 0.07, after: 0.1, restrike: 0.035, levels: 5, inten: 1 };
+  const CORE = { w: 0.022, branch: 0, jag: 0.1, life: 0.05, after: 0.07, levels: 4, inten: 1.2 };
+  const boltFx = (d: number[], kind: number, endHit: boolean) => {
+    const ax = d[0], ay = d[1], az = d[2], bx = d[3], by = d[4], bz = d[5];
+    BOLT.w = kind === 1 ? 0.13 : kind === 2 ? 0.035 : 0.075;
+    BOLT.inten = kind === 1 ? 1.3 : kind === 2 ? 0.55 : 1;
+    BOLT.after = kind === 1 ? 0.16 : 0.1;
+    bolts.fork(ax, ay, az, bx, by, bz, BOLT);
+    if (kind !== 2) bolts.fork(ax, ay, az, bx, by, bz, CORE);
+    fx.flash(ax, ay, az, kind === 1 ? 0.3 : 0.2, 0.07, 0.6);
+    if (endHit) {
+      fx.flash(bx, by, bz, kind === 1 ? 1.2 : 0.55, kind === 1 ? 0.18 : 0.1);
+      spark(bx, by, bz, kind === 1 ? 14 : kind === 2 ? 2 : 6, kind === 1 ? 9 : 6, 0.06);
+      if (kind === 1) fx.ring(bx, by, bz, 1.0, 0.2);
+    } else if (kind !== 2) spark(bx, by, bz, 2, 4, 0.05);
+    const gy = c.groundY(bx, bz);
+    if (gy > -50 && by - gy < 0.5 && kind !== 2) fx.scorch(bx, gy, bz, 0.5, 4);
+    // the chain arc: thicker and hotter so a headshot reads from across the room
+    for (let i = 7; i + 5 < d.length; i += 6) {
+      const o = d[i];
+      bolts.fork(o, d[i + 1], d[i + 2], d[i + 3], d[i + 4], d[i + 5], { w: 0.1, branch: 2, jag: 0.14, life: 0.14, after: 0.22, restrike: 0.05, levels: 5, inten: 1.2 });
+      fx.flash(d[i + 3], d[i + 4], d[i + 5], 0.8, 0.14);
+      spark(d[i + 3], d[i + 4], d[i + 5], 7, 7, 0.06);
+    }
+  };
+
+  /** LMB: a precise bolt along the crosshair ray. Hits and headshots refund static, misses spend it. */
+  const fireBolt = (aim: Aim) => {
     const targets = c.foes.targets();
     hit.clear(); msg.length = 0;
+    const sput = drainT > 0;
     let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
     const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-    // precise: the bolt lands on the foe the crosshair is really over (hit volumes; its weak point crits)
-    const ah = c.aimRay(aim, ARC_RANGE, ARC_PAD, 1);
+    const ah = c.aimRay(aim, ARC_RANGE, ARC_PAD, sput ? 0 : 1);
     const t = ah ? ah.o : null, crit = ah ? ah.crit : null;
     let ex: number, ey: number, ez: number;
-    const dmg = c.info.basic.dmg * ARC_DMG;
     if (ah) { ex = ah.x; ey = ah.y; ez = ah.z; }
     else if (l <= ARC_RANGE) { ex = aim.ax; ey = aim.ay; ez = aim.az; }
     else { ex = aim.hx + dx * ARC_RANGE; ey = aim.hy + dy * ARC_RANGE; ez = aim.hz + dz * ARC_RANGE; }
     pushPair(aim.hx, aim.hy, aim.hz, ex, ey, ez);
+    const kind = sput ? 2 : crit ? 1 : 0;
+    msg.push(kind);
+    const dmg = c.info.basic.dmg * ARC_DMG * (sput ? SPUTTER : 1);
+    shotAt = clock;
+    if (!sput) stat = Math.max(0, stat - SHOT_COST);
     if (t) {
       hit.add(t.id);
       c.dealt(t.id, dmg, 0.5, aim.px, aim.pz, ex, ey, ez, 0, crit);
-      const extra = stat >= STATIC_MID ? 1 : 0;
-      if (c.hasMod('lightning.overclock')) chain(targets, t, 4 + extra, 9, dmg * 0.55);
-      else chain(targets, t, 2 + extra, 7, dmg * 0.7);
+      if (!sput) {
+        stat = Math.min(1, stat + (crit ? CRIT_BACK : HIT_BACK)); statAt = clock;
+        if (crit) {
+          // Live Wire: a headshot leaves a shock zone under the target for 3 s
+          if (c.hasMod('lightning.live_wire')) { const gz = c.groundY(t.x, t.z); if (gz > -50) c.zone('shock', t.x, t.z, 1.8, 3, gz); }
+          // a headshot chains: one jump to the nearest other foe (no crit on the chain hit)
+          const jumps = c.hasMod('lightning.overclock') || c.stats.evo3 ? 3 : 1 + (stat >= STATIC_MID ? 1 : 0);
+          chain(targets, t, jumps, c.hasMod('lightning.overclock') ? 9 : CHAIN_R, dmg * CHAIN_DMG);
+          if (msg.length > 7) { stat = Math.min(1, stat + CHAIN_BACK * ((msg.length - 7) / 6)); ricId = t.id; ricAt = clock; ricCue = false; }
+          else { ricId = t.id; ricAt = clock; ricCue = false; }
+          // a rod near the bolt re-fires it at the nearest foe: a crit chain into a rod field
+          for (const r of rods) {
+            if (!r.live || r.flying || r.owner !== me) continue;
+            const h = headOf(r);
+            if (dist2Seg(r.x, h, r.z, aim.hx, aim.hy, aim.hz, ex, ey, ez) > 9) continue;
+            const o = nearest(targets, r.x, h, r.z, 12);
+            if (!o) continue;
+            hit.add(o.id);
+            c.dealt(o.id, dmg * CHAIN_DMG, 0.5, r.x, r.z, o.x, o.y + o.h * 0.6, o.z);
+            pushPair(r.x, h, r.z, o.x, o.y + o.h * 0.6, o.z);
+            fx.flash(r.x, h, r.z, 0.9, 0.14);
+          }
+        }
+      }
     } else if (l <= ARC_RANGE) {
       const gy = c.groundY(ex, ez);
       if (gy > -50 && ey - gy < 0.7 && nearWater(ex, ez)) c.zone('shock', ex, ez, 1.6, 1.2, gy);
     }
-    // rods in the path re-fire at the nearest enemy
-    for (const r of rods) {
-      if (!r.live || r.flying || r.owner !== me) continue;
-      const h = headOf(r);
-      if (dist2Seg(r.x, h, r.z, aim.hx, aim.hy, aim.hz, ex, ey, ez) > 9) continue;
-      const o = nearest(targets, r.x, h, r.z, 12);
-      if (!o) continue;
-      hit.add(o.id);
-      c.dealt(o.id, dmg, 0.5, r.x, r.z, o.x, o.y + o.h * 0.6, o.z);
-      pushPair(r.x, h, r.z, o.x, o.y + o.h * 0.6, o.z);
-      fx.flash(r.x, h, r.z, 0.9, 0.14);
-    }
-    arcFx(msg);
-    c.send('arc', msg);
-    if (hit.size) addStatic(0.035 + 0.02 * (hit.size - 1));
-  };
-
-  const endTether = () => {
-    if (!teth) return;
-    teth = null;
-    c.charge = 0;
-    c.send('tx', [me]);
-  };
-
-  const tickTether = (dt: number, aim: Aim, targets: Target[]) => {
-    const tt = teth;
-    if (!tt) return;
-    let o = targets.find((q2) => q2.id === tt.id) ?? null;
-    if (!o) {
-      // it died (or vanished). Jumping Tether hops to the nearest enemy.
-      hit.clear();
-      const nx = c.stats.evo3 ? nearest(targets, tt.x, tt.y, tt.z, 10) : null;
-      if (!nx) { fx.flash(tt.x, tt.y, tt.z, 1.1, 0.18); spark(tt.x, tt.y, tt.z, 14, 7); endTether(); return; }
-      msg.length = 0; pushPair(tt.x, tt.y, tt.z, nx.x, nx.y + nx.h * 0.6, nx.z);
-      arcFx(msg); c.send('arc', msg);
-      tt.id = nx.id; tt.lost = 0;
-      o = nx;
-    }
-    const ex = o.x, ey = o.y + o.h * 0.6, ez = o.z;
-    tt.x = ex; tt.y = ey; tt.z = ez;
-    // range and line checks
-    const d = Math.hypot(ex - aim.hx, ey - aim.hy, ez - aim.hz);
-    if (d > TETHER_RANGE) { endTether(); return; }
-    // tracking: the crosshair has to stay on the foe (its hit volume, a little slack). Off it, the current stops
-    // feeding; off it for TETHER_LOST, it snaps. On its weak point the beam burns hotter (a crit tick).
-    const on = c.aimRay(aim, TETHER_RANGE, TETHER_PAD, TETHER_CRIT);
-    const onIt = on !== null && on.o.id === o.id;
-    if (!onIt) { tt.lost += dt; if (tt.lost > TETHER_LOST) { endTether(); return; } } else tt.lost = 0;
-    if (onIt) tt.ramp = Math.min(1, tt.ramp + dt / 2);
-    c.charge = tt.ramp;
-    tt.tick -= dt;
-    if (tt.tick <= 0 && onIt) {
-      tt.tick = 0.2;
-      c.dealt(o.id, TETHER_DMG0 + TETHER_DMG1 * tt.ramp, 0, aim.px, aim.pz, on.x, on.y, on.z, 0, on.crit);
-      addStatic(0.012 + 0.018 * tt.ramp);
-    }
-    tetherFx(aim.hx, aim.hy, aim.hz, ex, ey, ez, tt.ramp, me * 8);
-    tt.sendT -= dt;
-    if (tt.sendT <= 0) { tt.sendT = 0.066; c.send('teth', [me, aim.hx, aim.hy, aim.hz, ex, ey, ez, tt.ramp]); }
+    boltFx(msg, kind, !!t);
+    c.send('bolt', msg);
+    if (!sput && stat <= 0.001) { drainT = DRAIN_T; stat = 0; fx.flash(aim.hx, aim.hy, aim.hz, 0.5, 0.2, 0.5); spark(aim.hx, aim.hy, aim.hz, 8, 3, 0.05); }
   };
 
   const throwRod = (aim: Aim) => {
@@ -727,7 +704,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
   };
 
   // ------------------------------------------------------------ combos
-  let clock = 0, surgeAt = -9, fallAt = -9, airBlinks = 0, tfPending = false, cPrev = false, surgeCue = false, ricCue = false, cueGlow = 0;
+  let clock = 0, surgeAt = -9, fallAt = -9, airBlinks = 0, tfPending = false, cPrev = false, surgeCue = false, cueGlow = 0;
   let surgeRod: Rod | null = null;
   const handCue = (x: number, y: number, z: number) => { spark(x, y, z, 14, 6, 0.06); fx.flash(x, y, z, 0.8, 0.14, 1.1); cue(1320); cueGlow = 0.35; };
   // JOLT bookkeeping per foe
@@ -751,8 +728,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
   /** Arc Ricochet: the stored current jumping foe to foe. */
   const ricFx = (d: number[]) => heavyArcs(d, 0);
   const ricochet = (targets: Target[]) => {
-    const tt = teth!;
-    const o = targets.find((q2) => q2.id === tt.id);
+    const o = targets.find((q2) => q2.id === ricId);
     if (!o) { blink(); return; }
     if (!c.useCharge()) return;
     c.verb('move');
@@ -763,20 +739,19 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     if (lift) p.y = gy0;
     const end = c.io.blink(dx * (d + 4.5), dz * (d + 4.5));
     if (lift) { p.y += lift; end.y += lift; }
-    const ramp = tt.ramp;
+    const ramp = 1;
     hit.clear(); msg.length = 0;
     hit.add(o.id);
     pushPair(sx, sy + 1.2, sz, o.x, o.y + o.h * 0.6, o.z);
     c.dealt(o.id, 28 + 36 * ramp, 4, sx, sz, o.x, o.y + o.h, o.z, 3);
-    // the current stored in the tether jumps on, foe to foe
+    // the stored current jumps on, foe to foe
     chain(targets, o, 4, 10, 18 + 14 * ramp);
     cds.start('lightning.ricochet');
     blinkFx(sx, sy, sz, end.x, end.y, end.z);
     c.send('blink', [sx, sy, sz, end.x, end.y, end.z]);
     ricFx(msg);
     c.send('ric', msg);
-    endTether();
-    holdT = -9; // the held LMB does not re-latch until you press it again
+    ricId = -1; ricAt = -9; shotAt = clock + 0.3;
     c.vfx.shake = Math.max(c.vfx.shake, 0.3);
     c.combo('lightning.ricochet');
   };
@@ -922,7 +897,8 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     },
     resource() {
       res.v = stat; res.label = stat >= 1 ? 'SUPERCHARGED' : 'STATIC';
-      res.state = stat >= 1 ? 1 : 0;
+      res.state = drainT > 0 ? 2 : stat >= 1 ? 1 : 0;
+      if (drainT > 0) res.label = 'DRAINED';
       res.hand = cueGlow > 0 ? 1 : stat >= STATIC_MID ? stat * 0.6 : 0;
       return res;
     },
@@ -939,7 +915,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       clock += dt;
       cds.tick(dt);
       // static bleeds away once you stop hitting things
-      if (clock - statAt > STATIC_HOLD) stat = Math.max(0, stat - dt * STATIC_BLEED);
+      if (clock - statAt > STATIC_HOLD && stat > STATIC_BASE) stat = Math.max(STATIC_BASE, stat - dt * STATIC_BLEED);
       if (stat >= 1 && (superT -= dt) <= 0) {
         superT = 0.07;
         const p = c.body.pos;
@@ -950,9 +926,10 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       (c.body as MoveBody & { slamCombo?: boolean }).slamCombo = clock - fallAt < FALL_WINDOW && cds.ok(c, 'lightning.thunderfall');
 
       cueGlow = Math.max(0, cueGlow - dt);
-      // the tether is full: Blink now is an Arc Ricochet
-      if (teth && teth.ramp >= 1 && !ricCue && cds.ok(c, 'lightning.ricochet')) { ricCue = true; handCue(aim.hx, aim.hy, aim.hz); }
-      if (!teth) ricCue = false;
+      // a fresh headshot chain: Blink now is an Arc Ricochet
+      const ricLive = ricId >= 0 && clock - ricAt < RIC_WINDOW;
+      if (ricLive && !ricCue && cds.ok(c, 'lightning.ricochet')) { ricCue = true; handCue(aim.hx, aim.hy, aim.hz); }
+      if (!ricLive) { ricId = -1; ricCue = false; }
       // Thunderfall: count blinks in this airtime; C in the window after exactly two drives you down into the strike
       // (read here, not only from the slam, so it works from a low jump too)
       const cNow = held('slide'), cDown = cNow && !cPrev;
@@ -971,25 +948,11 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       if (surgeRod && (!surgeRod.live || surgeAge > SURGE_CLOSE)) surgeRod = null;
       if (surgeRod && inp.fireDown && surgeAge < SURGE_OPEN) surgeRod = null;
       if (surgeRod && !surgeCue && surgeAge >= SURGE_OPEN && cds.ok(c, 'lightning.rod_surge')) { surgeCue = true; handCue(surgeRod.x, headOf(surgeRod), surgeRod.z); handCue(aim.hx, aim.hy, aim.hz); }
-      if (inp.fireDown && !teth && surgeRod && surgeAge >= SURGE_OPEN && cds.ok(c, 'lightning.rod_surge') && c.useFire()) { rodSurge(surgeRod, targets); c.verb('basic'); holdT = -9; }
-      // LMB: tap = Arc on press, hold = Tether
-      else if (inp.fireDown && !teth && c.useFire()) { arc(aim); c.verb('basic'); }
-      if (inp.fire) {
-        holdT += dt;
-        if (!teth && holdT > HOLD) {
-          const o = c.rayHit(aim, TETHER_RANGE);
-          if (o) {
-            teth = { id: o.id, ramp: 0, tick: 0, lost: 0, x: o.x, y: o.y + o.h * 0.6, z: o.z, sendT: 0 };
-            c.io.cast('basic');
-            c.verb('lightning.tether');
-            spark(o.x, o.y + o.h * 0.6, o.z, 10, 6);
-          }
-        }
-        tickTether(dt, aim, targets);
-      } else {
-        holdT = 0;
-        endTether();
-      }
+      if (inp.fireDown && surgeRod && surgeAge >= SURGE_OPEN && cds.ok(c, 'lightning.rod_surge') && c.useFire()) { rodSurge(surgeRod, targets); c.verb('basic'); shotAt = clock; }
+      // LMB: precise bolts (tap or hold). Misses spend static; hits and headshots earn it back. Empty = drained sputters.
+      else if (inp.fire && c.useFire(drainT > 0 ? 0.7 : 1)) { fireBolt(aim); c.verb('basic'); }
+      if (drainT > 0) { drainT -= dt; if (drainT <= 0) stat = 0.2; }
+      else if (clock - shotAt > IDLE && stat < STATIC_BASE) stat = Math.min(STATIC_BASE, stat + dt * REGEN);
 
       // RMB: Rod (own charges)
       const maxCh = c.stats.evo1 ? 3 : 2, rt = ROD_CD * c.stats.cd;
@@ -999,8 +962,8 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
 
       // Shift: Blink (2 charges)
       if (c.charges > BLINK_CHARGES) c.charges = BLINK_CHARGES;
-      // combo: Shift while tethered = Arc Ricochet (blink through the foe)
-      if (inp.moveDown && c.charges >= 1) { if (teth && teth.ramp >= 1 && cds.ok(c, 'lightning.ricochet')) ricochet(targets); else { if (teth) endTether(); blink(); } }
+      // combo: Shift right after a headshot chain = Arc Ricochet (blink through the foe)
+      if (inp.moveDown && c.charges >= 1) { if (ricId >= 0 && clock - ricAt < RIC_WINDOW && cds.ok(c, 'lightning.ricochet')) ricochet(targets); else blink(); }
 
       // Q: Skyfall bolts
       if (sky) {
@@ -1044,11 +1007,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
 
     remote(t, d) {
       if (t === 'arc') arcFx(d);
-      else if (t === 'teth') {
-        let rt = remoteTethers.get(d[0]);
-        if (!rt) { rt = { ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, ramp: 0, ttl: 0 }; remoteTethers.set(d[0], rt); }
-        rt.ax = d[1]; rt.ay = d[2]; rt.az = d[3]; rt.bx = d[4]; rt.by = d[5]; rt.bz = d[6]; rt.ramp = d[7]; rt.ttl = 0.2;
-      } else if (t === 'tx') remoteTethers.delete(d[0]);
+      else if (t === 'bolt') boltFx(d, d[6], true);
       else if (t === 'rod') spawnRod(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8] === 1);
       else if (t === 'rodl') { const r = rods.find((k) => k.id === d[0]); if (r) { if (r.flying) landRod(r, d[1], d[2], d[3], r.vx, r.vz); else { r.x = d[1]; r.y = d[2]; r.z = d[3]; r.art.g.position.set(d[1], d[2], d[3]); r.art.disc.position.set(d[1], d[2] + 0.04, d[3]); } } }
       else if (t === 'rodx') { const r = rods.find((k) => k.id === d[0]); if (r) removeRod(r, true); }
@@ -1073,11 +1032,6 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       tickRods(dt, null);
       tickWires(dt, null);
       tickClouds(dt);
-      for (const [k, rt] of remoteTethers) {
-        rt.ttl -= dt;
-        if (rt.ttl <= 0) { remoteTethers.delete(k); continue; }
-        tetherFx(rt.ax, rt.ay, rt.az, rt.bx, rt.by, rt.bz, rt.ramp, k * 8);
-      }
       fx.update(dt); bolts.update(dt);
     },
   };

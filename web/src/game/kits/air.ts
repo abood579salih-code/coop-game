@@ -10,8 +10,8 @@ import { cue } from './sfx';
 
 /**
  * AIR, "The Drifter": mobility, grouping, spreading other elements. Stay aloft, gather enemies, carry other elements.
- *  LMB tap   Cutter: a wide, fast crescent of compressed air that pierces. (evo2 Boomerang: it flies back, hitting again.)
- *  LMB hold  Gale: a 10 m push stream that herds enemies away; 3 s meter that refills when not used.
+ *  LMB       Cutter: a thin, fast aimed wind slice (60 m/s), crits on heads, pierces one extra foe, no shove unless it crits.
+ *            AIR BONUS: thrown while airborne it is +35% damage, crits a wider weak spot, shoves, and refunds hover fuel. (evo2 Boomerang: it flies back.)
  *  RMB       Cyclone: a 5 s tornado ahead that drifts forward, pulls enemies in and picks up fire/water/shock it crosses.
  *            (evo1 Steered Cyclone: it follows your crosshair.)
  *  Shift     Gust Leap: 3 charges. A spiral updraft whips up around you and lifts you, then you ride a wind
@@ -35,12 +35,14 @@ import { cue } from './sfx';
 const TAP = 0.2;
 const GALE_MAX = 3;
 const HOVER_MAX = 2.5;
-const CUT_RANGE = 26;
-const CUT_SPEED = 44;
+const CUT_RANGE = 42;
+const CUT_SPEED = 60;
 /** Cutter blade: half width and half thickness of its hit sweep (m, times its size). */
-const CUT_HALF = 0.5, CUT_THICK = 0.22;
+const CUT_HALF = 0.2, CUT_THICK = 0.18;
+/** Air bonus: blades thrown while airborne hit this much harder, reach a bigger weak spot, and refund hover fuel. */
+const AIR_DMG = 1.35, AIR_CRIT_PAD = 0.2, GROUND_CRIT_PAD = 0.06, AIR_REFUND = 0.22, AIR_STREAK_LIFT = 0.08, CUT_PIERCE = 2;
 /** Cutter rate multiplier on the element rate (5/s -> 4.5/s: each throw should be worth aiming). */
-const CUT_RATE = 0.9, CUT_DMG = 1.1;
+const CUT_RATE = 0.8, CUT_DMG = 1.25;
 /** Gust Leap: updraft time, wind-stream speed, and how long you ride it (tap / holding Shift). */
 const LIFT_T = 0.18, RIDE_SPEED = 16, RIDE_MIN = 0.7, RIDE_MAX = 1.6;
 /**
@@ -50,7 +52,7 @@ const LIFT_T = 0.18, RIDE_SPEED = 16, RIDE_MIN = 0.7, RIDE_MAX = 1.6;
  */
 const CDASH_SPEED = 24, CDASH_T = 0.55, SEED_WINDOW = 0.9, SEED_LONE = 0.6, CDASH_LATE = 0.6, PD_H = 5;
 /** Lift: gain per second airborne, extra when fast (over LIFT_FAST m/s), grace on the ground, drain on it; bonus at full. */
-const LIFT_AIR = 0.32, LIFT_SPEED = 0.25, LIFT_FAST = 12, LIFT_GRACE = 0.3, LIFT_DRAIN = 1.1, LIFT_DMG = 0.4, LIFT_KNOCK = 0.6;
+const LIFT_AIR = 0.32, LIFT_SPEED = 0.25, LIFT_FAST = 12, LIFT_GRACE = 0.3, LIFT_DRAIN = 1.1, LIFT_DMG = 0.2, LIFT_KNOCK = 0.3;
 
 const AIR_GLOW = INFO[El.Air].glow;
 // streak tints: wind, fire, water, shock
@@ -58,7 +60,7 @@ const TINTS: Record<string, [number, number, number]> = {
   none: [1, 1, 1], fire: [2.2, 0.75, 0.25], water: [0.45, 0.9, 1.6], shock: [1.2, 1.0, 2.2],
 };
 
-interface Cutter { k: number; tg: number; live: boolean; mine: boolean; x: number; y: number; z: number; dx: number; dy: number; dz: number; d: number; back: boolean; backT: number; boom: boolean; roll: number; s: number; ox: number; oy: number; oz: number; hit: Set<number> }
+interface Cutter { trailAt: number; k: number; tg: number; live: boolean; mine: boolean; x: number; y: number; z: number; dx: number; dy: number; dz: number; d: number; back: boolean; backT: number; boom: boolean; air: boolean; hits: number; roll: number; s: number; ox: number; oy: number; oz: number; hit: Set<number> }
 interface Cyc { live: boolean; id: number; mine: boolean; ctr: Center; vx: number; vz: number; t: number; life: number; r: number; steer: boolean; reT: number; carry: string; carryT: number; zapT: number }
 interface Trail { t: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }
 interface Peer { ctr: Center; seen: number; cone: Cone | null; hx: number; hy: number; hz: number; dx: number; dy: number; dz: number; gSeen: number }
@@ -132,17 +134,18 @@ export function airKit(c: Combat, remote: boolean): Kit {
 
   // ------------------------------------------------------------------ Cutter
   const cutters: Cutter[] = [];
-  for (let i = 0; i < 28; i++) cutters.push({ k: 1, tg: -1, live: false, mine: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, d: 0, back: false, backT: 0, boom: false, roll: 0, s: 1, ox: 0, oy: 0, oz: 0, hit: new Set() });
+  for (let i = 0; i < 28; i++) cutters.push({ trailAt: 0, k: 1, tg: -1, live: false, mine: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, d: 0, back: false, backT: 0, boom: false, air: false, hits: 0, roll: 0, s: 1, ox: 0, oy: 0, oz: 0, hit: new Set() });
   let rollSign = 1;
-  const spawnCutter = (mine: boolean, x: number, y: number, z: number, dx: number, dy: number, dz: number, roll: number, boom: boolean, s: number) => {
+  const spawnCutter = (mine: boolean, x: number, y: number, z: number, dx: number, dy: number, dz: number, roll: number, boom: boolean, s: number, air = false) => {
     const cu = cutters.find((q) => !q.live) ?? cutters[0];
-    cu.live = true; cu.mine = mine; cu.x = x; cu.y = y; cu.z = z; cu.dx = dx; cu.dy = dy; cu.dz = dz; cu.d = 0;
-    cu.k = 1; cu.tg = -1; cu.back = false; cu.backT = 0; cu.boom = boom; cu.roll = roll; cu.s = s; cu.ox = x; cu.oy = y; cu.oz = z; cu.hit.clear();
+    cu.live = true; cu.mine = mine; cu.x = x; cu.y = y; cu.z = z; cu.dx = dx; cu.dy = dy; cu.dz = dz; cu.d = 0; cu.trailAt = 3;
+    cu.k = 1; cu.tg = -1; cu.back = false; cu.backT = 0; cu.boom = boom; cu.air = air; cu.hits = 0; cu.roll = roll; cu.s = s; cu.ox = x; cu.oy = y; cu.oz = z; cu.hit.clear();
     // release puff at the hand
     for (let i = 0; i < 5; i++) streak(x, y, z, dx * 14 + (rnd() - 0.5) * 6, dy * 14 + (rnd() - 0.5) * 3, dz * 14 + (rnd() - 0.5) * 6, 0.18, 0.06, 0.9, 6);
     return cu;
   };
-  const turnBack = (cu: Cutter) => { cu.back = true; cu.backT = 0; cu.hit.clear(); };
+  const turnBack = (cu: Cutter) => { cu.back = true; cu.backT = 0; cu.hits = 0; cu.hit.clear(); };
+  let airStreak = 0, airStreakT = 0;
   const endCutter = (cu: Cutter) => {
     cu.live = false;
     ringBurst(cu.x, cu.y, cu.z, cu.dx, cu.dy, cu.dz, 8, 7, 0.8);
@@ -185,6 +188,11 @@ export function airKit(c: Combat, remote: boolean): Kit {
       cu.x += cu.dx * sp * dt; cu.y += cu.dy * sp * dt; cu.z += cu.dz * sp * dt;
       cu.d += sp * dt;
       const gy = c.groundY(cu.x, cu.z);
+      // Slipstream Blades: an airborne throw leaves a slowing wind trail on the ground below it every 3 m
+      if (cu.mine && cu.air && !cu.back && cu.d >= cu.trailAt && gy > -50 && cu.y - gy < 4 && c.hasMod('air.slipstream')) {
+        cu.trailAt = cu.d + 3;
+        c.zone('mud', cu.x, cu.z, 1.2 * c.stats.size, 1.6, gy);
+      }
       // ground or wall: kick dust, then end (or come back)
       if (gy < -50 || cu.y < gy + 0.15) {
         const ky = Math.max(cu.y, gy > -50 ? gy : cu.y);
@@ -201,25 +209,36 @@ export function airKit(c: Combat, remote: boolean): Kit {
         targets ??= c.foes.targets();
         for (const o of targets) {
           if (cu.hit.has(o.id)) continue;
-          const h = c.sweepHit(o, px, py, pz, cu.x, cu.y, cu.z, half, CUT_THICK, 0.08);
+          const h = c.sweepHit(o, px, py, pz, cu.x, cu.y, cu.z, half, CUT_THICK, cu.air ? AIR_CRIT_PAD : GROUND_CRIT_PAD);
           if (!h) continue;
           cu.hit.add(o.id);
           const hl = Math.hypot(cu.dx, cu.dz) || 1;
-          push(o, c.info.basic.dmg * CUT_DMG * cu.k * (cu.back ? 0.8 : 1), 5, cu.dx / hl, cu.dz / hl, h.y + 0.3, 0, c.critFrom(o, h, cu.k < 1 ? 0.6 : 1));
+          const crit = c.critFrom(o, h, cu.k < 1 ? 0.6 : 1);
+          // no shove on a plain hit: knockback comes from a crit or the air bonus
+          const kb = crit ? 5 : cu.air ? 3 : 0;
+          push(o, c.info.basic.dmg * CUT_DMG * cu.k * (cu.air ? AIR_DMG : 1) * (cu.back ? 0.8 : 1), kb, cu.dx / hl, cu.dz / hl, h.y + 0.3, 0, crit);
+          if (cu.air) {
+            // a run of airborne hits keeps you up: refund hover fuel, and lift on every other one
+            airStreak = clock - airStreakT < 1.6 ? airStreak + 1 : 1; airStreakT = clock;
+            hoverFuel = Math.min(HOVER_MAX, hoverFuel + AIR_REFUND * (airStreak > 1 ? 1.4 : 1));
+            if (airStreak > 1) lift = Math.min(1, lift + AIR_STREAK_LIFT);
+          }
+          if (++cu.hits >= CUT_PIERCE && !(cu.boom && !cu.back)) { endCutter(cu); break; }
+          if (cu.boom && !cu.back && cu.hits >= CUT_PIERCE) { turnBack(cu); break; }
           c.vfx.impact(El.Air, h.x, h.y, h.z, 0.5, 0.4);
           for (let i = 0; i < 4; i++) c.vfx.dust.add(o.x + (rnd() - 0.5), o.y + 0.2, o.z + (rnd() - 0.5), cu.dx * 2, 0.6, cu.dz * 2, 0.5, 0.3 + rnd() * 0.2, -0.3, 2.5, 1.6);
           ringBurst(h.x, h.y, h.z, cu.dx, cu.dy, cu.dz, 6, 6, 0.7);
         }
       }
       // draw: blade + two afterimages
-      const s = cu.s * 1.15;
-      fx.blade(cu.x, cu.y, cu.z, cu.dx, cu.dy, cu.dz, cu.roll, s, 1);
-      fx.blade(cu.x - cu.dx * 0.9, cu.y - cu.dy * 0.9, cu.z - cu.dz * 0.9, cu.dx, cu.dy, cu.dz, cu.roll * 0.8, s * 0.88, 0.45);
-      fx.blade(cu.x - cu.dx * 1.9, cu.y - cu.dy * 1.9, cu.z - cu.dz * 1.9, cu.dx, cu.dy, cu.dz, cu.roll * 0.6, s * 0.74, 0.2);
+      const s = cu.s * 0.62, f0 = cu.air ? 2 : 1;
+      fx.blade(cu.x, cu.y, cu.z, cu.dx, cu.dy, cu.dz, cu.roll, s, f0);
+      fx.blade(cu.x - cu.dx * 0.9, cu.y - cu.dy * 0.9, cu.z - cu.dz * 0.9, cu.dx, cu.dy, cu.dz, cu.roll * 0.8, s * 0.88, 0.4 * f0);
+      fx.blade(cu.x - cu.dx * 1.9, cu.y - cu.dy * 1.9, cu.z - cu.dz * 1.9, cu.dx, cu.dy, cu.dz, cu.roll * 0.6, s * 0.74, 0.18 * f0);
       // streak lines peeling off both tips and the middle
       const rx = cu.dz, rz = -cu.dx, rl = Math.hypot(rx, rz) || 1;
       for (const side of [-1, 1]) {
-        const tx = cu.x + (rx / rl) * side * s * 0.95 - cu.dx * 0.5, tz = cu.z + (rz / rl) * side * s * 0.95 - cu.dz * 0.5;
+        const tx = cu.x + (rx / rl) * side * s * 1.1 - cu.dx * 0.5, tz = cu.z + (rz / rl) * side * s * 1.1 - cu.dz * 0.5;
         streak(tx, cu.y - cu.dy * 0.5, tz, -cu.dx * 4 + (rx / rl) * side * 2, -cu.dy * 4, -cu.dz * 4 + (rz / rl) * side * 2, 0.22, 0.05, 1.6, 3);
       }
       if (rnd() < 0.6) streak(cu.x - cu.dx, cu.y + (rnd() - 0.5) * 0.3, cu.z - cu.dz, -cu.dx * 2, 0, -cu.dz * 2, 0.25, 0.06, 2.2);
@@ -649,15 +668,16 @@ export function airKit(c: Combat, remote: boolean): Kit {
     rollSign = -rollSign;
     const roll = rollSign * (0.18 + rnd() * 0.2), boom = c.stats.evo2, s = c.stats.size;
     const fan = c.hasMod('air.fan');
-    lastCut = spawnCutter(true, aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom, fan ? s * 0.7 : s);
-    c.send('cut', [aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom ? 1 : 0, fan ? s * 0.7 : s]);
+    const air = !c.body.grounded;
+    lastCut = spawnCutter(true, aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom, fan ? s * 0.7 : s, air);
+    c.send('cut', [aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom ? 1 : 0, fan ? s * 0.7 : s, air ? 1 : 0]);
     if (fan) {
       // Fan of Blades: two more, smaller blades spreading out to the sides (each hits for 55%)
       lastCut.k = 0.55;
       for (const a of [-0.3, 0.3]) {
         const cs = Math.cos(a), sn = Math.sin(a), fx1 = dx * cs - dz * sn, fz1 = dx * sn + dz * cs;
-        spawnCutter(true, aim.hx, aim.hy, aim.hz, fx1, dy, fz1, -roll, boom, s * 0.6).k = 0.55;
-        c.send('cut', [aim.hx, aim.hy, aim.hz, fx1, dy, fz1, -roll, boom ? 1 : 0, s * 0.6]);
+        spawnCutter(true, aim.hx, aim.hy, aim.hz, fx1, dy, fz1, -roll, boom, s * 0.6, air).k = 0.55;
+        c.send('cut', [aim.hx, aim.hy, aim.hz, fx1, dy, fz1, -roll, boom ? 1 : 0, s * 0.6, air ? 1 : 0]);
       }
     }
     cutAt = clock;
@@ -885,7 +905,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
         if (over && !pdCue && cds.ok(c, 'air.pressure_drop')) { pdCue = true; handCue(aim); }
         if (b.grounded) pdCue = false; }
       if (inp.fire) holdT += dt; else holdT = 0;
-      const galeOn = inp.fire && holdT > TAP && (galing ? galeFuel > 0 : galeFuel > 0.3);
+      const galeOn = false; // the Gale hold stream is gone: LMB is tap-to-aim blades only
       tickGale(dt, aim, galeOn);
       // combo: Cutter, then RMB while it flies = Twister Seed (the cyclone blooms where the blade is)
       let seeded = false;
@@ -922,7 +942,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
       tickSecondWindAndCombos(dt);
       tickSecondWind();
       tickEye(dt);
-      c.charge = galing ? galeFuel / GALE_MAX : hovering ? hoverFuel / HOVER_MAX : 0;
+      c.charge = !c.body.grounded ? 0.6 + 0.4 * lift : hovering ? hoverFuel / HOVER_MAX : 0;
       tickAll(dt, aim);
     },
 
@@ -984,7 +1004,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
 
     remote(t, d) {
       if (pusher.remote(t, d)) return;
-      if (t === 'cut') spawnCutter(false, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] > 0, d[8] || 1);
+      if (t === 'cut') spawnCutter(false, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] > 0, d[8] || 1, d[9] > 0);
       else if (t === 'gale') { const p = peer(d[0]); p.gSeen = 0; p.hx = d[1]; p.hy = d[2]; p.hz = d[3]; p.dx = d[4]; p.dy = d[5]; p.dz = d[6]; }
       else if (t === 'hov') { const p = peer(d[0]); p.seen = 0; p.ctr.x = d[1]; p.ctr.y = d[2]; p.ctr.z = d[3]; }
       else if (t === 'cyc') startCyc(false, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], false);

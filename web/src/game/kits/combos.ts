@@ -9,7 +9,7 @@ export const COMBOS: Record<El, ComboDef[]> = {
   // Each element: easy (the starter, talents.ts), medium, hard. None is a plain button count: each needs a pause
   // spam can't make, a place to be, or one of your own objects (and extra presses spoil the timed ones).
   [El.Fire]: [
-    { id: 'fire.kindling', name: 'Kindling', input: 'LMB twice quickly, wait for your hands to flare, LMB', desc: 'A white-hot lash sets the ground ablaze.', cd: 5 },
+    { id: 'fire.kindling', name: 'Kindling', input: 'Tap LMB twice quickly, wait for the palms to flare, tap a third time', desc: 'A white-hot fireball sets the ground ablaze.', cd: 5 },
     { id: 'fire.flame_wheel', name: 'Flame Wheel', input: 'Slide (C) through your Firebreak, then LMB', desc: 'A spinning kick throws a disc of fire around you.', cd: 6 },
     { id: 'fire.meteor_dive', name: 'Meteor Dive', input: 'Flame Jet upward (Shift), let go, RMB at the peak', desc: 'Dive onto the crosshair as a comet. Crater of fire.', cd: 9 },
   ],
@@ -24,7 +24,7 @@ export const COMBOS: Record<El, ComboDef[]> = {
     { id: 'earth.quake', name: 'Tectonic Quake', input: 'Pillar Launch (Shift), then C at once, while it rises', desc: 'Stomp the pillar home: three rings of rock launch enemies.', cd: 9 },
   ],
   [El.Lightning]: [
-    { id: 'lightning.ricochet', name: 'Arc Ricochet', input: 'Hold LMB on an enemy until the tether peaks, then Shift', desc: 'Blink through them; the current jumps to 4 more.', cd: 8 },
+    { id: 'lightning.ricochet', name: 'Arc Ricochet', input: 'Headshot an enemy so the bolt chains, then Shift within 1.6 s.', desc: 'Blink through them; the current jumps to 4 more.', cd: 8 },
     { id: 'lightning.rod_surge', name: 'Rod Surge', input: 'Blink (Shift) onto your Rod, wait for its flash, LMB', desc: 'A sky bolt hits the rod; it lashes everything within 8 m.', cd: 7 },
     { id: 'lightning.thunderfall', name: 'Thunderfall', input: 'Blink (Shift) twice in the air, then C', desc: 'Land inside a lightning strike: a 7 m ring of arcs.', cd: 8 },
   ],
