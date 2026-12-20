@@ -289,6 +289,8 @@ export class Juice {
   }
 
   private get q(): number { return QUALITY[tier()] ?? 1; }
+  /** Effect amount for the current Quality preset (0.45 low .. 1.25 ultra). */
+  get quality(): number { return this.q; }
 
   /** Effects and enemy animation run at this speed (0 during a hit-stop). */
   get timeScale(): number { return this.stopT > 0 ? 0.04 : 1; }

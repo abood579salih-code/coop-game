@@ -13,4 +13,5 @@ three.js (WebGPURenderer, falls back to WebGL2) + TypeScript + Vite. 1 to 4 play
 
 - Hero body and animations: [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius, CC0 1.0 (`public/models/hero.glb`, license in `public/models/hero-LICENSE.txt`). Converted to a compact GLB with only the clips the game uses.
 - Fonts: Barlow and Barlow Condensed by Jeremy Tribby, SIL Open Font License 1.1 (bundled from @fontsource).
+- Smoke, dust and steam puff shapes: [Particle Pack](https://kenney.nl/assets/particle-pack) by Kenney (kenney.nl), CC0 1.0. Four smoke sprites (smoke_04, 07, 05, 08) packed into the channels of `public/fx/puffs.png`, license in `public/fx/puffs-LICENSE.txt`. Fetched from the CC0 mirror github.com/Calinou/kenney-particle-pack.
 - Sound effects and music: made by the game itself in the browser (Web Audio synthesis, `src/audio/`), no third-party audio files, nothing to license.

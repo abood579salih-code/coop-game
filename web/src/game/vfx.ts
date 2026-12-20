@@ -3,7 +3,7 @@ import { settings } from '../settings';
 import { float, interleavedGradientNoise, positionView, screenCoordinate, smoothstep, uniform, vec3 } from 'three/tsl';
 import { El, INFO } from './elements';
 import { Juice } from './juice';
-import { electricMaterial, flameMaterial, nearAt, nearFade, puffMaterial, stoneMaterial, waterMaterial, windMaterial } from './materials';
+import { electricMaterial, puffSpriteMaterial, flameMaterial, nearAt, nearFade, puffMaterial, stoneMaterial, waterMaterial, windMaterial } from './materials';
 
 /**
  * Pooled visual effects: projectiles, bursts, bolts, spires, sparks and floating numbers.
@@ -37,7 +37,16 @@ class Particles {
   private free: Part[] = [];
   private evict = 0;
   mesh: THREE.InstancedMesh;
-  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, private max: number, private mode: 'stretch' | 'spin' | 'none' = 'none', shadow = false) {
+  private data: THREE.InstancedBufferAttribute | null = null;
+  /** Camera for 'sprite' mode (camera-facing puffs). */
+  cam: THREE.Camera | null = null;
+  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, private max: number, private mode: 'stretch' | 'spin' | 'none' | 'sprite' = 'none', shadow = false) {
+    if (mode === 'sprite') {
+      // per-instance age (0..1) and seed, read by puffSpriteMaterial
+      this.data = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2);
+      this.data.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('iData', this.data);
+    }
     this.mesh = new THREE.InstancedMesh(geo, mat, max);
     this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = shadow;
     scene.add(this.mesh);
@@ -61,7 +70,14 @@ class Particles {
       if (p.grav > 0) { const g = ground(p.x, p.z); if (p.y < g + p.s * 0.5) { p.y = g + p.s * 0.5; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6; if (this.mode === 'stretch') p.life = Math.min(p.life, 0.05); } }
       const k = p.life / p.max;
       const size = p.s * (p.grow ? 1 + (1 - k) * p.grow : Math.min(1, k * 3));
-      if (this.mode === 'stretch') {
+      if (this.mode === 'sprite') {
+        // camera-facing, slowly turning; grows as it rises and erodes away (the shader eats the edges with age)
+        const sz = p.s * (p.grow ? 1 + (1 - k) * p.grow : 1) * (0.55 + 0.45 * Math.min(1, (1 - k) * 8)) * 2.3;
+        _q.copy(this.cam!.quaternion).multiply(_qz.setFromAxisAngle(_z, p.rx + (1 - k) * (p.ry - 3) * 0.35));
+        _m.compose(_a.set(p.x, p.y, p.z), _q, _b.setScalar(sz));
+        const d = this.data!.array as Float32Array;
+        d[n * 2] = 1 - k; d[n * 2 + 1] = p.ry / 6;
+      } else if (this.mode === 'stretch') {
         const sp = Math.hypot(p.vx, p.vy, p.vz) || 1;
         _q.setFromUnitVectors(_a.set(0, 0, 1), _b.set(p.vx / sp, p.vy / sp, p.vz / sp));
         _m.compose(_a.set(p.x, p.y, p.z), _q, _b.set(size, size, size * Math.min(3, 1 + sp * 0.08)));
@@ -77,8 +93,10 @@ class Particles {
     if (this.evict >= w) this.evict = 0;
     this.mesh.count = n;
     uploadUsed(this.mesh.instanceMatrix, n);
+    if (this.data) uploadUsed(this.data, n);
   }
 }
+const _qz = new THREE.Quaternion(), _z = new THREE.Vector3(0, 0, 1);
 /** Upload only the first n instances (nothing when none are drawn). */
 function uploadUsed(attr: THREE.BufferAttribute, n: number): void {
   if (n <= 0) return;
@@ -118,6 +136,8 @@ export class Vfx {
   private orbs = new Map<number, Orb>();
   private waves: Wave[] = [];
   private columns = new Map<string, Column>();
+  /** Ground zones to give a living look (steam vents up, fire smokes). game.ts points this at zones.list. */
+  zoneSource: () => readonly { k: string; x: number; y: number; z: number; r: number }[] = () => [];
   private waterRings: { mesh: THREE.Mesh; t: number; dur: number; r: number }[] = [];
   private waterMat!: THREE.Material;
   private colMat!: THREE.Material;
@@ -277,13 +297,14 @@ export class Vfx {
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
     const flameGeo = new THREE.SphereGeometry(1, 10, 8); flameGeo.scale(0.7, 1.4, 0.7);
     this.drops = new Particles(scene, new THREE.IcosahedronGeometry(1, 1), this.waterMat, 700, 'stretch');
-    this.foam = new Particles(scene, new THREE.IcosahedronGeometry(1, 1), puffMaterial(0xf4fbff, 0.45), 200);
+    this.foam = new Particles(scene, new THREE.PlaneGeometry(1, 1), puffSpriteMaterial(0xf4fbff, 0xb9d2e6, 0.7), 200, 'sprite');
     const rockMat = stoneMaterial(0x7d6247, 0xc9a77c);
     // flying rock chunks dissolve (dithered) right in front of the camera instead of covering the screen
     rockMat.maskNode = interleavedGradientNoise(screenCoordinate.xy).lessThan(nearAt(0.9, 2.2));
     this.rocks = new Particles(scene, rockGeo, rockMat, 400, 'spin', true);
-    this.dust = new Particles(scene, new THREE.IcosahedronGeometry(1, 2), puffMaterial(0xd9c29a, 0.38), 300);
-    this.smoke = new Particles(scene, new THREE.IcosahedronGeometry(1, 2), puffMaterial(0x4d4643, 0.5), 260);
+    this.dust = new Particles(scene, new THREE.PlaneGeometry(1, 1), puffSpriteMaterial(0xead6ae, 0xa88a62, 0.6), 300, 'sprite');
+    this.smoke = new Particles(scene, new THREE.PlaneGeometry(1, 1), puffSpriteMaterial(0x8a807a, 0x3a3432, 0.8), 260, 'sprite');
+    for (const ps of [this.foam, this.dust, this.smoke]) ps.cam = this.camera;
     this.flames = new Particles(scene, flameGeo, flameMaterial(), 360);
     this.gusts = new Particles(scene, new THREE.TorusGeometry(1, 0.12, 4, 20, Math.PI * 1.3), windMaterial(), 160, 'spin');
     // waves and surf columns are made on first use: a hidden stand-in with their material gets it built at warm-up
@@ -324,6 +345,34 @@ export class Vfx {
       for (let i = 0; i < 3; i++) { const [vx, vy, vz] = out(r, 0, 1); this.dust.add(x, y + 0.2, z, vx, vy, vz, 0.7, 0.4, 0, 2, 1.5); }
     } else {
       this.sparksAt(x, y, z, el, 14, 8);
+    }
+  }
+
+  /** Fire meets water: a thick white cloud that rolls up and out, then hangs for a moment. */
+  steamBurst(x: number, y: number, z: number, r: number): void {
+    const n = Math.round((8 + r * 4) * this.juice.quality);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, k = (0.4 + Math.random()) * (1.2 + r * 0.5);
+      this.foam.add(x + Math.cos(a) * r * 0.4, y + 0.3 + Math.random() * 0.6, z + Math.sin(a) * r * 0.4, Math.cos(a) * k, 2.2 + Math.random() * 2.5, Math.sin(a) * k, 1.4 + Math.random() * 0.8, 0.45 + Math.random() * 0.35 * Math.min(3, r), -0.6, 1.6, 2.4);
+    }
+    this.juice.hit(El.Water, x, y, z, Math.max(1, r * 0.6), { decal: false, debris: 0.4 });
+  }
+
+  /** Living ground zones: steam keeps venting up, fire patches send up thin smoke. */
+  private tickZones(dt: number): void {
+    const q = this.juice.quality;
+    for (const z of this.zoneSource()) {
+      if (z.k === 'steam') {
+        if (Math.random() < dt * (3 + z.r * 2.5) * q) {
+          const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * z.r * 0.8;
+          this.foam.add(z.x + Math.cos(a) * d, z.y + 0.15, z.z + Math.sin(a) * d, (Math.random() - 0.5) * 0.5, 1.3 + Math.random() * 1.2, (Math.random() - 0.5) * 0.5, 1.5 + Math.random() * 0.8, 0.3 + Math.random() * 0.25, -0.4, 0.8, 2.6);
+        }
+      } else if (z.k === 'fire') {
+        if (Math.random() < dt * (0.8 + z.r * 0.6) * q) {
+          const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * z.r * 0.7;
+          this.smoke.add(z.x + Math.cos(a) * d, z.y + 0.6, z.z + Math.sin(a) * d, (Math.random() - 0.5) * 0.3, 1.1 + Math.random() * 0.6, (Math.random() - 0.5) * 0.3, 1.6 + Math.random() * 0.8, 0.22 + Math.random() * 0.15, -0.3, 0.8, 2.4);
+        }
+      }
     }
   }
 
@@ -439,6 +488,7 @@ export class Vfx {
     this.juice.ground = this.ground;
     // hit-stop: effects slow to a near freeze for a few frames on big hits
     const dt = this.juice.update(realDt);
+    this.tickZones(dt);
     this.updateElemental(dt);
     // projectiles (movement and drawing; hits are checked by combat for my own)
     const counts = this.counts;
