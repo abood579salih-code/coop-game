@@ -90,7 +90,7 @@ One owner per area. Others hand code changes to the owner (a note, a PR comment 
 | `gpt/016-hero-polish` (DONE, PR #77) | 016 · Standalone low-poly hero using the task 006 crew rig | No playable crew changes |
 | `gpt/017-pets-jar` (DONE, PR #78) | 017 · Three pets and display jar states | Standalone models |
 | `codex/meshy-powers` | Rigged heroes, gauntlets, power-up gear | Integrated on the main branch |
-| `gpt/021-hud-art-kit` (IN PROGRESS, codex) | 021 · Comic HUD glyphs and speaker frames | Assets only, HUD owner wires them |
+| `gpt/021-hud-art-kit` (DONE, PR #106) | 021 · Comic HUD glyphs and speaker frames | Assets only, HUD owner wires them |
 | PR #21 `codex/capers-screens` | Animated title, crew lobby, win/loss reveal | Being merged by the main thread (no Claude task overlaps, except the newspaper debrief from #26, which will play after GPT's reveal) |
 | `gpt/030-character-design-meshy-refs` (DONE, PR #61) | 030 · Ten P0 packs and contact sheet ready. P1–P3 deferred in done note. | Waits for Meshy GLBs, then guards swap per CHARACTER_PIPELINE section 7 |
 | `gpt/002-big-guy-model` | 002 · Big Guy suit | DONE (PR #32) |
