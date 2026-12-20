@@ -93,6 +93,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
 
   /** Ground-level hit: shock ring, Lichtenberg scorch, a few arcs licking out. */
   const groundHit = (x: number, gy: number, z: number, r: number) => {
+    c.vfx.juice.hit(El.Lightning, x, gy, z, Math.max(0.7, r)); // juice.ts: flash, debris, decal, linger, shake
     fx.ring(x, gy, z, r * 1.3, 0.35);
     fx.scorch(x, gy, z, r * 0.9);
     for (let i = 0; i < 3; i++) {
@@ -124,6 +125,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
   };
 
   const blinkFx = (sx: number, sy: number, sz: number, ex: number, ey: number, ez: number) => {
+    c.vfx.juice.hit(El.Lightning, ex, ey, ez, 0.9, { decal: false }); // juice.ts: flash, debris, decal, linger, shake
     // a lightning streak start -> end: one thick bolt, two thin strands, a long afterimage
     bolts.fork(sx, sy + 1, sz, ex, ey + 1, ez, { w: 0.24, branch: 2, jag: 0.08, life: 0.14, after: 0.5, restrike: 0.045, inten: 1.3 });
     bolts.fork(sx, sy + 0.5, sz, ex, ey + 1.4, ez, { w: 0.05, branch: 1, jag: 0.2, life: 0.08, after: 0.25, inten: 0.8 });
@@ -144,6 +146,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
   };
 
   const dropFx = (x: number, y: number, z: number, r: number) => {
+    c.vfx.juice.hit(El.Lightning, x, y, z, r); // juice.ts: flash, debris, decal, linger, shake
     // three bolts come down out of nowhere onto the slam point, the ground shatters into a ring of arcs
     for (let i = 0; i < 3; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -198,6 +201,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
 
   /** One Skyfall bolt at (x, gy, z) plus its chains (flat pairs). */
   const strikeFx = (x: number, gy: number, z: number, chains: number[], from: number) => {
+    c.vfx.juice.hit(El.Lightning, x, gy, z, 2.6); // juice.ts: flash, debris, decal, linger, shake
     const cl = cloudAt(x, z);
     const top = (cl ? cl.y : gy) + CLOUD_H - 1;
     const tx = x + (Math.random() - 0.5) * 4, tz = z + (Math.random() - 0.5) * 4;
@@ -237,6 +241,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     hideRod(r);
   };
   const landRod = (r: Rod, x: number, y: number, z: number, vx: number, vz: number) => {
+    c.vfx.juice.hit(El.Lightning, x, y, z, 1.3); // juice.ts: flash, debris, decal, linger, shake
     r.flying = false; r.x = x; r.y = y; r.z = z;
     const l = Math.hypot(vx, vz);
     // lean back along the throw a little, like a stuck spear
@@ -762,6 +767,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
 
   /** Rod Surge: a bolt from the sky into the rod, and the rod lashes out at everything around it. */
   const surgeFx = (d: number[]) => {
+    c.vfx.juice.hit(El.Lightning, d[0], d[1], d[2], 3.2); // juice.ts: flash, debris, decal, linger, shake
     const x = d[0], y = d[1], z = d[2], h = y + HEAD;
     bolts.fork(x + 1.5, y + 18, z - 1, x, h, z, BIG);
     bolts.fork(x - 1, y + 18, z + 1.2, x, h, z, THIN);
@@ -796,6 +802,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
 
   /** Thunderfall: you land inside a lightning strike: a column from the sky, the ground split by arcs. */
   const fallFx = (x: number, y: number, z: number, r: number) => {
+    c.vfx.juice.hit(El.Lightning, x, y, z, r); // juice.ts: flash, debris, decal, linger, shake
     bolts.fork(x + 1, y + 22, z - 0.5, x, y, z, BIG);
     bolts.fork(x - 1.5, y + 22, z + 1, x + 0.3, y, z, THIN);
     bolts.fork(x + 0.5, y + 22, z + 1.5, x - 0.3, y, z, THIN);
@@ -854,6 +861,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
 
   /** Static Charge: the full rod lets go: arcs to everything near it and a shock ring. */
   const novaFx = (d: number[]) => {
+    c.vfx.juice.hit(El.Lightning, d[0], d[1], d[2], 4); // juice.ts: flash, debris, decal, linger, shake
     const x = d[0], y = d[1], z = d[2];
     fx.flash(x, y + HEAD, z, 1.8, 0.2);
     fx.ring(x, y, z, 7, 0.45);

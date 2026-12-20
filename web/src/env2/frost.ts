@@ -9,7 +9,8 @@ import { seeThrough } from '../game/materials';
 import { settings } from '../settings';
 import { mulberry32 } from '../util';
 import { buildGateMeshes } from '../env/rocks';
-import { pathDist, rockGeometry, smoothstep01, type N } from '../env/shared';
+import { pathDist, propsFromInstances, rockGeometry, smoothstep01, type N } from '../env/shared';
+import { addProp } from '../game/level';
 import { poolWater } from '../env/water';
 import type { LevelWorld } from '../world';
 
@@ -26,7 +27,7 @@ const X0 = -115, X1 = 140, Z0 = -340, Z1 = 65; // grown with the areas (level.ts
 const allOpen = (): boolean => true;
 
 /** Visual ground height: walkable ground exact; outside it, benched granite walls that rise into peaks. */
-function heightAt(x: number, z: number): number {
+export function heightAt(x: number, z: number): number {
   const r = regionAt(x, z, allOpen);
   if (r.d <= 0) return r.y;
   const cliffT = smoothstep01(r.d / 4);
@@ -236,8 +237,10 @@ function buildTerrain(scene: THREE.Scene): void {
 
 const tq = new THREE.Quaternion(), te = new THREE.Euler(), tp = new THREE.Vector3(), ts = new THREE.Vector3(), tm = new THREE.Matrix4();
 
-function instanced(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[], shadow = true): void {
+/** `solid` (a shrink factor, see propsFromInstances) makes the pieces block walking. */
+function instanced(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[], shadow = true, solid = 0): void {
   if (!list.length) return;
+  if (solid) propsFromInstances(geo, list, solid);
   const im = new THREE.InstancedMesh(geo, mat, list.length);
   list.forEach((m, i) => im.setMatrixAt(i, m));
   im.castShadow = shadow; im.receiveShadow = true;
@@ -276,8 +279,8 @@ function buildRocks(scene: THREE.Scene, rnd: () => number): { geos: THREE.Buffer
     tm.compose(tp.set(x, y + s * 0.3, z), tq, ts.set(s * (1 + rnd() * 0.5), s * (0.75 + rnd() * 0.5), s));
     boulders[n++ % 3].push(tm.clone());
   }
-  slabGeos.forEach((g, i) => instanced(scene, g, mat, slabs[i]));
-  boulderGeos.forEach((g, i) => instanced(scene, g, mat, boulders[i]));
+  slabGeos.forEach((g, i) => instanced(scene, g, mat, slabs[i], true, 0.6));
+  boulderGeos.forEach((g, i) => instanced(scene, g, mat, boulders[i], true, 0.8));
   return { geos: boulderGeos, mat };
 }
 
@@ -325,7 +328,7 @@ function buildPines(scene: THREE.Scene, rnd: () => number): void {
     tm.compose(tp.set(x, y - 0.25, z), tq, ts.set(s, s * (0.9 + rnd() * 0.35), s));
     lists[k++ % 2].push(tm.clone());
   }
-  geos.forEach((g, i) => instanced(scene, g, mat, lists[i]));
+  geos.forEach((g, i) => instanced(scene, g, mat, lists[i], true, 0.35)); // pines: the trunk and dense lower boughs
 }
 
 /** A faceted ice crystal: hexagonal prism with a pointed tip. Height 1, base radius 1. */
@@ -377,7 +380,7 @@ function buildIce(scene: THREE.Scene, rnd: () => number): void {
     const R = 6 + Math.abs(j - 4) * 1.6;
     put(BOSS_SPIRE.x + Math.cos(a) * R, BOSS_SPIRE.y - 1, BOSS_SPIRE.z + Math.sin(a) * R * 0.5, 1.6 + rnd() * 1.4, 14 + (4 - Math.abs(j - 4)) * 4.5 + rnd() * 3, 0.5);
   }
-  geos.forEach((g, i) => instanced(scene, g, mat, lists[i]));
+  geos.forEach((g, i) => instanced(scene, g, mat, lists[i], true, 0.7));
 }
 
 /** Far peaks beyond the walls, snow-capped, fading into the dusk haze. */
@@ -411,11 +414,13 @@ function buildCamp(scene: THREE.Scene, rnd: () => number): { update: (t: number)
   for (const [x, z, col, yaw] of [[-7, 2, 0xc2523e, 0.6], [-4.5, 6.5, 0xd98a3a, -0.3]] as const) {
     const t = new THREE.Mesh(tentGeo, cloth(col)); t.position.set(c.x + x, c.y, c.z + z); t.rotation.y = yaw + Math.PI / 4;
     t.castShadow = true; t.receiveShadow = true; scene.add(t);
+    addProp(c.x + x, c.z + z, 1.3, c.y, c.y + 2.2);
   }
   const wood = cloth(0x7a5236);
   const crate = new THREE.BoxGeometry(0.9, 0.9, 0.9);
   for (const [x, z, s] of [[6.5, 3.5, 1], [7.4, 4.2, 0.7], [6.8, 4.6, 0.8]]) {
     const b = new THREE.Mesh(crate, wood); b.position.set(c.x + x, c.y + 0.45 * s, c.z + z); b.scale.setScalar(s); b.rotation.y = rnd(); b.castShadow = true; scene.add(b);
+    addProp(c.x + x, c.z + z, 0.55 * s, c.y, c.y + 0.9 * s);
   }
   // fire: crossed logs and three flickering flame tongues (unlit, HDR so bloom makes them glow)
   const fire = new THREE.Group(); fire.position.set(c.x - 2, c.y, c.z + 6);

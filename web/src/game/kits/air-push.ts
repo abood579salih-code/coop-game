@@ -42,6 +42,7 @@ export function pushTracker(c: Combat, f: PushFx) {
 
   /** Bodies colliding: a burst of dust and debris at the contact point, a ring of air. Also drawn for teammates. */
   const impactFx = (x: number, y: number, z: number, big: number) => {
+    c.vfx.juice.hit(El.Air, x, y, z, 1.2 + big); // juice.ts: flash, debris, decal, linger, shake
     c.vfx.burst(x, y + 0.1, z, 1.6 + big, [1.6, 2.4, 2.0], 0.25, true);
     for (let i = 0; i < 8; i++) {
       const a = rnd() * Math.PI * 2;
