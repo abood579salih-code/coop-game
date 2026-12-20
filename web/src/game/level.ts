@@ -165,21 +165,33 @@ export function segT(x: number, z: number, ax: number, az: number, bx: number, b
 
 export enum Foe { Grunt = 0, Spitter = 1, Brute = 2, Boss = 3 }
 
-/** Waves per island. Counts are for 1 player; more players add more foes and health. */
+/**
+ * Waves per island, for 1 player. More players add foes and health (partyScale). Later waves lean harder:
+ * a spitter joins the Tide Pools, the Pillar Court gets a third pack, and the Rise ends on two brutes.
+ */
 export const ENCOUNTERS: Record<number, Foe[][]> = {
   1: [
-    [Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
-    [Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Spitter],
   ],
   2: [
-    [Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt],
-    [Foe.Spitter, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
-    [Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Spitter, Foe.Spitter],
+    [Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Spitter, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Brute, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Spitter, Foe.Spitter],
   ],
   3: [
-    [Foe.Brute, Foe.Grunt, Foe.Grunt, Foe.Grunt],
-    [Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
-    [Foe.Brute, Foe.Brute, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Brute, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Spitter, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Brute, Foe.Brute, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
   ],
   4: [[Foe.Boss]],
 };
+
+/**
+ * Difficulty for the number of players: enemy count and health grow with every extra player.
+ * 1 player: x1 / x1 / x1. 2: x1.5 foes, x1.35 hp, boss x1.6. 4: x2.5 foes, x2.05 hp, boss x2.8.
+ */
+export function partyScale(players: number): { count: number; hp: number; boss: number } {
+  const k = Math.max(0, Math.min(3, players - 1));
+  return { count: 1 + 0.5 * k, hp: 1 + 0.35 * k, boss: 1 + 0.6 * k };
+}

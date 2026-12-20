@@ -155,6 +155,7 @@ async function main(): Promise<void> {
     // ground zones get their mesh when first made (first fire trail, first pillar...): make one of each, far below
     // the world and short-lived, so they are part of the warm-up frame too
     (['fire', 'water', 'shock', 'charged', 'steam', 'wind', 'pillar', 'rubble', 'mud'] as const).forEach((k, i) => game?.zones.add({ k, x: 5000 + i * 40, y: -500, z: 5000, r: 1, life: 0.6 }));
+    game?.drops.warm();
   };
   const play = button('Play', () => {
     me.name = nameInput.value.trim().slice(0, 16) || 'Player';
@@ -188,7 +189,15 @@ async function main(): Promise<void> {
   pause.className = 'start pause';
   const pauseCard = document.createElement('div');
   pauseCard.className = 'card panel';
-  pauseCard.innerHTML = `<h1>Paused</h1><p class="muted pause-note"></p>`;
+  pauseCard.innerHTML = `<h1>Paused</h1><p class="muted pause-note"></p><div class="perk-list"></div>`;
+  // Your perks this run, with what each does (the HUD only has room for the icons).
+  const fillPerks = () => {
+    const box = pauseCard.querySelector('.perk-list') as HTMLElement;
+    const list = game?.perkSummary() ?? [];
+    box.style.setProperty('--el', '#' + INFO[(me.el as El)].color.toString(16).padStart(6, '0'));
+    box.innerHTML = list.length ? '<h3>Your perks</h3>' + list.map((p) => `<div class="perk-row"><div class="perk perk-${p.id} ${p.kind}">${p.glyph}${p.stacks > 1 ? `<i class="n">${p.stacks}</i>` : ''}</div><div><b>${esc(p.name)}${p.stacks > 1 ? ` x${p.stacks}` : ''}</b> <span>${esc(p.desc)}</span></div></div>`).join('') : '';
+  };
+  const openPause = () => { fillPerks(); (pause.querySelector('.pause-note') as HTMLElement).textContent = net.peers.size ? 'Friends are playing, so the game keeps running.' : 'The game is paused.'; ui.append(pause); };
   const resume = button('Resume', () => { pause.remove(); lock(); });
   const openSet = button('Settings', () => { pauseCard.replaceWith(settingsPanel(() => { pause.querySelector('.settings')!.replaceWith(pauseCard); })); });
   openSet.className = 'ghost';
@@ -207,7 +216,7 @@ async function main(): Promise<void> {
   pause.append(pauseCard);
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) pause.remove();
-    else if (game && !start.isConnected && !testMode) { (pause.querySelector('.pause-note') as HTMLElement).textContent = net.peers.size ? 'Friends are playing, so the game keeps running.' : 'The game is paused.'; ui.append(pause); }
+    else if (game && !start.isConnected && !testMode) openPause();
   });
   addEventListener('keydown', (e) => { if (e.code === 'KeyR' && game?.run.phase === 'victory') game.restart(); });
 
@@ -269,7 +278,7 @@ async function main(): Promise<void> {
     if (warmFrames.length && --warmFrames[0] <= 0) { warmFrames.shift(); prewarmRender(); } else pipeline.render();
   });
 
-  (window as unknown as Record<string, unknown>).dbg = { renderer, scene, camera, net, perf, game: () => game };
+  (window as unknown as Record<string, unknown>).dbg = { renderer, scene, camera, net, perf, game: () => game, pause: openPause };
 }
 
 async function gpuName(): Promise<string> {

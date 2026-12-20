@@ -64,6 +64,10 @@ export interface Input { fire: boolean; fireDown: boolean; fireUp: boolean; tech
 
 export type Target = ReturnType<EnemyView['targets']>[number];
 
+/** Momentum: no bonus at a plain run, full bonus at slide / dash / surf speed (m/s). */
+export const MOMENTUM_MIN = 9.5;
+export const MOMENTUM_FULL = 17;
+
 export class Combat {
   stats = baseStats();
   ult = 0;
@@ -79,6 +83,15 @@ export class Combat {
   private shots = 0;
   private leechAcc = 0;
   private leechT = 0;
+  /** Bumps every time Vigor's life steal heals you (the HUD lights its icon). */
+  leechPulses = 0;
+  /** Bonus stacks from Ember drops (each +3% damage, already folded into stats.dmg). */
+  embers = 0;
+  /** 0..1: how much of Momentum's bonus applies at your current speed. */
+  momentumFrac(): number {
+    const b = this.body, hs = Math.hypot(b.vel.x, b.vel.z);
+    return Math.min(1, Math.max(0, hs - MOMENTUM_MIN) / (MOMENTUM_FULL - MOMENTUM_MIN));
+  }
   /** Movement charges including upgrades. */
   get maxCharges(): number { return this.info.move.charges + this.stats.extraCharges; }
   /** Is there water (pool or puddle) under this spot? */
@@ -102,7 +115,7 @@ export class Combat {
     this.techCd = Math.max(0, this.techCd - dt);
     const m = this.info.move;
     this.leechT -= dt;
-    if (this.leechAcc >= 1 && this.leechT <= 0) { this.leechT = 0.4; this.io.heal(this.body.pos.x, this.body.pos.z, 0.6, Math.round(this.leechAcc)); this.leechAcc = 0; }
+    if (this.leechAcc >= 1 && this.leechT <= 0) { this.leechT = 0.4; this.io.heal(this.body.pos.x, this.body.pos.z, 0.6, Math.round(this.leechAcc)); this.leechAcc = 0; this.leechPulses++; }
     const regen = (dt * this.stats.speed) / m.cd * (this.kit.regenMul?.() ?? 1);
     if (!this.kit.meterBusy?.()) this.charges = Math.min(this.maxCharges, this.charges + regen);
     const inp: Input = {
@@ -164,8 +177,7 @@ export class Combat {
 
   /** Report damage on one enemy (host applies it, plus my element's status). `up` launches it. */
   dealt(id: number, dmg: number, knock: number, sx: number, sz: number, x: number, y: number, z: number, up = 0): void {
-    const b = this.body, hs = Math.hypot(b.vel.x, b.vel.z);
-    const d = Math.round(dmg * this.stats.dmg * (1 + this.stats.momentum * Math.min(1, Math.max(0, hs - 6) / 10)));
+    const d = Math.round(dmg * this.stats.dmg * (1 + this.stats.momentum * this.momentumFrac()));
     if (this.stats.leech > 0) this.leechAcc += d * this.stats.leech;
     this.io.hit({ id, el: this.el, dmg: d, knock, sx, sz, up });
     this.vfx.number(x, y, z, String(d), '#' + INFO[this.el].color.toString(16).padStart(6, '0'));

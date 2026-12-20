@@ -10,8 +10,10 @@ import { El, INFO, REACTION_COLOR, REACTION_NAME, Rx } from './elements';
 import { EnemySim, type ReactionEvent, type TargetPlayer } from './enemies';
 import { EnemyView } from './enemyView';
 import { Hud } from './hud';
-import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, groundAt, inPool, islandAt, spawnPoint } from './level';
-import { offers } from './upgrades';
+import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, groundAt, inPool, islandAt, partyScale, spawnPoint } from './level';
+import { offers, type Upgrade } from './upgrades';
+import { Drop, DROP_CSS, DROP_NAME, Drops, rollDrops } from './drops';
+import { perkList, type PerkView } from './perks';
 import { Vfx } from './vfx';
 import { ViewModel } from './viewmodel';
 import { Zones, type ZoneMsg } from './zones';
@@ -45,7 +47,16 @@ export class Game {
   player: LocalPlayer;
   vm: ViewModel;
   zones: Zones;
+  drops: Drops;
   private zoneAcc = 0;
+  /** Echo drops waiting to show their extra upgrade pick. */
+  private echoes = 0;
+  private pickStack = 0;
+  private perks: PerkView[] = [];
+  private seenLeech = 0;
+  private leechGlow = 0;
+  /** Host: the wave being fought had this many foes (for reinforcements). */
+  private waveSize = 0;
   run: RunState = { id: 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: 0 };
   private wasHost = false;
   private myId = '';
@@ -81,6 +92,7 @@ export class Game {
     heal: (d: number[]) => void;
     revive: (to: string) => void;
     zone: (d: ZoneMsg) => void;
+    drop: (d: number[]) => void;
   };
 
   constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private canvas: HTMLCanvasElement, private net: Net, private world: World, ui: HTMLElement, el: El) {
@@ -89,6 +101,9 @@ export class Game {
     this.view = new EnemyView(scene);
     const open = (gate: number) => this.run.checkpoint >= gate;
     this.zones = new Zones(scene);
+    this.drops = new Drops(scene);
+    this.drops.ground = (x, z) => groundAt(x, z, open) ?? -100;
+    this.drops.onPick = (t, x, y, z) => this.pickDrop(t, x, y, z);
     this.player = new LocalPlayer(makeAvatar(el), camera, canvas, (x, z, y) => groundAt(x, z, open, y));
     scene.add(this.player.avatar);
     this.player.onFall = () => { this.hurtMe(15, this.player.pos.x, this.player.pos.z, 0); this.hud.flash('FELL!', '#ffd27a'); };
@@ -122,6 +137,7 @@ export class Game {
     this.hud.setElement(el);
 
     this.view.onDeath = (f) => {
+      if (this.net.isHost() && this.run.phase === 'fight') this.hostDrops(f.type, f.x, f.y, f.z);
       // the crystal creature shatters into shards instead of a glowing ball
       const boss = f.type === Foe.Boss;
       this.vfx.sparksAt(f.x, f.y + 1, f.z, El.Lightning, boss ? 60 : 12, boss ? 12 : 6, 0.1);
@@ -152,6 +168,7 @@ export class Game {
     const heal = r.makeAction<number[]>('heal');
     const revive = r.makeAction<number>('revive');
     const zone = r.makeAction<ZoneMsg>('zone');
+    const drop = r.makeAction<number[]>('drop');
     this.send = {
       snap: (d) => { if (net.peers.size) void snap.send(d); },
       run: (d) => { if (net.peers.size) void run.send(d); },
@@ -163,7 +180,9 @@ export class Game {
       heal: (d) => { if (net.peers.size) void heal.send(d); },
       revive: (to) => void revive.send(1, { target: to }),
       zone: (d) => { if (net.peers.size) void zone.send(d); },
+      drop: (d) => { if (net.peers.size) void drop.send(d); },
     };
+    drop.onMessage((d) => { if (!net.isHost()) for (let i = 0; i + 3 < d.length; i += 4) this.drops.spawn(d[i] as Drop, d[i + 1], d[i + 2], d[i + 3]); });
     zone.onMessage((d) => this.zones.add(d));
     snap.onMessage((d) => {
       if (net.isHost()) return;
@@ -232,15 +251,68 @@ export class Game {
     }
   }
 
+  /** Players in the game right now (me + connected peers). Read at every spawn, so joiners raise new waves. */
+  private party(): number { return this.net.peers.size + 1; }
+
   private startWave(): void {
     const list = ENCOUNTERS[this.run.active][this.run.wave];
-    const n = this.net.peers.size + 1;
-    const scale = 1 + 0.3 * (n - 1);
-    const extra = Math.round(list.filter((f) => f !== Foe.Boss).length * 0.5 * (n - 1));
+    const ps = partyScale(this.party());
+    const foes = list.filter((f) => f !== Foe.Boss);
+    // more players: more foes (count x ps.count, rounded) and tougher ones (hp x ps.hp)
+    const extra = Math.round(foes.length * ps.count) - foes.length;
     const all = [...list];
-    for (let i = 0; i < extra; i++) all.push(list[i % list.length] === Foe.Boss ? Foe.Grunt : list[i % list.length]);
-    for (const f of all) this.sim.spawn(f, this.run.active, f === Foe.Boss ? 1 + 0.6 * (n - 1) : scale);
+    for (let i = 0; i < extra; i++) all.push(foes[i % foes.length]);
+    for (const f of all) {
+      const e = this.sim.spawn(f, this.run.active, f === Foe.Boss ? ps.boss : ps.hp);
+      // attack sooner after spawning (they used to idle 1-2 s)
+      e.cd = 0.4 + Math.random() * 0.6;
+    }
+    this.waveSize = all.length;
   }
+
+  /** Host: roll what a defeated foe drops and give every player their own copy. */
+  private hostDrops(type: Foe, x: number, y: number, z: number): void {
+    const list = rollDrops(type);
+    if (!list.length) return;
+    const flat: number[] = [];
+    for (const d of list) { this.drops.spawn(d, x, y, z); flat.push(d, Math.round(x * 100) / 100, Math.round(y * 100) / 100, Math.round(z * 100) / 100); }
+    this.send.drop(flat);
+  }
+
+  /** I collected a drop: apply it to me only. */
+  private pickDrop(t: Drop, x: number, y: number, z: number): void {
+    const st = this.combat.stats;
+    if (t === Drop.Health) this.player.hp = Math.min(st.maxHp, this.player.hp + 25);
+    else if (t === Drop.Ult) this.combat.ult = Math.min(1, this.combat.ult + 0.15);
+    else if (t === Drop.Ember) { this.combat.embers++; st.dmg *= 1.03; this.refreshPerks(); }
+    else if (t === Drop.Echo) { this.echoes++; this.refreshPerks(); if (this.run.phase === 'fight') this.hud.flash('ECHO', DROP_CSS[t], 'Extra power when this fight is over'); }
+    const css = DROP_CSS[t];
+    const rgb: [number, number, number] = t === Drop.Health ? [0.6, 3, 0.9] : t === Drop.Ult ? [0.7, 2, 3.5] : t === Drop.Ember ? [3.5, 1.5, 0.3] : [2.5, 1, 3.6];
+    this.vfx.burst(this.player.pos.x, this.player.pos.y + 0.9, this.player.pos.z, t === Drop.Echo ? 2.2 : 1.1, rgb.map((v) => v * 0.45) as [number, number, number], 0.3, true);
+    this.vfx.number(x, y + 0.6 + (this.pickStack++ % 3) * 0.45, z, DROP_NAME[t], css, true);
+  }
+
+  /** Show an upgrade pick (island reward or Echo), never two at once. */
+  private showPick(title?: string, after?: (u: Upgrade) => void): void {
+    this.hud.showPicks(offers(this.combat.el, this.combat.stats, this.taken), (u) => {
+      this.taken.push(u.id);
+      u.apply(this.combat.stats);
+      this.player.speedMul = this.combat.stats.speed;
+      if (u.id === 'vigor') this.player.hp = this.combat.stats.maxHp;
+      this.hud.flash(u.name.toUpperCase(), '#ffd27a', u.desc);
+      this.refreshPerks();
+      after?.(u);
+    }, title);
+  }
+
+  private refreshPerks(): void {
+    const s = this.combat.stats;
+    this.perks = perkList(this.combat.el, this.taken, [s.evo1, s.evo2, s.evo3], this.combat.embers, this.echoes);
+    this.hud.setPerks(this.perks);
+  }
+
+  /** For the pause menu: everything you have this run. */
+  perkSummary(): PerkView[] { return this.perks; }
 
   private hostUpdate(dt: number): void {
     if (!this.wasHost) {
@@ -249,7 +321,10 @@ export class Game {
       this.sim.clear();
       this.spawnDummies();
       if (this.run.phase === 'fight' || this.run.phase === 'wipe') { this.run.phase = 'explore'; this.run.active = -1; }
-      this.sim.onSummon = (island, count) => { for (let i = 0; i < count + this.net.peers.size * 2; i++) this.sim.spawn(Foe.Grunt, island, 1); };
+      this.sim.onSummon = (island, count) => {
+        const ps = partyScale(this.party());
+        for (let i = 0; i < Math.round(count * ps.count); i++) this.sim.spawn(Foe.Grunt, island, ps.hp).cd = 0.5 + Math.random() * 0.5;
+      };
       this.broadcastRun();
     }
     const players = this.targets();
@@ -269,9 +344,14 @@ export class Game {
       if (players.every((p) => p.down)) {
         rs.phase = 'wipe'; this.waveDelay = 4;
         this.broadcastRun();
+      } else if (rs.wave + 1 < rs.waves && rs.active !== LAST && foes() > 0 && foes() <= Math.max(1, Math.floor(this.waveSize * 0.25))) {
+        // Reinforcements: the next wave pours in while the last few of this one are still standing,
+        // so the fight never stalls on cleanup.
+        this.waveDelay -= dt;
+        if (this.waveDelay <= -2) { this.waveDelay = 0; rs.wave++; this.startWave(); this.broadcastRun(); }
       } else if (foes() === 0) {
         this.waveDelay -= dt;
-        if (this.waveDelay <= -1.2) {
+        if (this.waveDelay <= -0.8) {
           this.waveDelay = 0;
           if (rs.wave + 1 < rs.waves) { rs.wave++; this.startWave(); }
           else {
@@ -342,6 +422,7 @@ export class Game {
     this.run = { id: this.run.id + 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: this.run.respawn + 1 };
     this.stats.clear(); this.startTime = performance.now();
     this.sim.clear(); this.spawnDummies();
+    this.drops.clear();
     this.broadcastRun();
   }
 
@@ -356,8 +437,9 @@ export class Game {
     if (rs.id !== this.seenRunId) {
       // level restarted: fresh hero
       this.seenRunId = rs.id; this.picksGiven = 0; this.taken = [];
-      this.combat.stats = baseStats();
+      this.combat.stats = baseStats(); this.combat.embers = 0; this.echoes = 0;
       this.combat.ult = 0; this.player.speedMul = 1;
+      this.drops.clear(); this.refreshPerks();
       this.startTime = performance.now();
     }
     if (rs.respawn !== this.seenRespawn) {
@@ -376,15 +458,9 @@ export class Game {
     }
     // Upgrade picks for every island won (the boss gives no pick: the level is over).
     const earned = Math.min(rs.checkpoint, LAST - 1);
-    if (earned > this.picksGiven && !document.querySelector('.picks')) {
+    if (earned > this.picksGiven && !this.hud.picking) {
       this.picksGiven++;
-      this.hud.showPicks(offers(this.combat.el, this.combat.stats, this.taken), (u) => {
-        this.taken.push(u.id);
-        u.apply(this.combat.stats);
-        this.player.speedMul = this.combat.stats.speed;
-        if (u.id === 'vigor') this.player.hp = this.combat.stats.maxHp;
-        this.hud.flash(u.name.toUpperCase(), '#ffd27a', u.desc);
-      });
+      this.showPick();
     }
     if (prev.phase !== rs.phase || prev.wave !== rs.wave || prev.active !== rs.active) this.onPhase(prev, rs);
   }
@@ -626,6 +702,9 @@ export class Game {
 
     this.vfx.update(dt);
     this.view.update(dt);
+    this.drops.update(dt, p.x, p.y, p.z, !this.player.down);
+    // Echo picks wait until the fight is over (the pick screen never covers a fight)
+    if (this.echoes > 0 && !this.hud.picking && this.run.phase === 'explore') { this.echoes--; this.refreshPerks(); this.showPick('Echo! Choose an extra power'); }
 
     // HUD
     const st = this.combat.stats;
@@ -633,6 +712,13 @@ export class Game {
     this.hud.setTech(this.combat.techCd, this.combat.techCooldown());
     this.hud.setUlt(this.combat.ult);
     this.hud.setMove(this.combat.charges, this.combat.maxCharges);
+    // conditional perks light up while they apply
+    if (st.momentum > 0) { const f = this.combat.momentumFrac(); this.hud.perkState('momentum', f > 0.05, f); }
+    if (st.leech > 0) {
+      if (this.combat.leechPulses !== this.seenLeech) { this.seenLeech = this.combat.leechPulses; this.leechGlow = 0.8; }
+      this.leechGlow -= dt;
+      this.hud.perkState('vigor', this.leechGlow > 0);
+    }
     const boss = this.view.bossFoe();
     this.hud.setBoss(boss && this.run.active === LAST ? boss.hp : null);
     this.hud.setObjective(this.objective());

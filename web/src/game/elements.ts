@@ -38,10 +38,10 @@ export const INFO: Record<El, ElementInfo> = {
   [El.Earth]: {
     name: 'Earth', color: 0xc99a5b, glow: [2.4, 1.6, 0.8],
     blurb: 'Break the ground and kick it at them. Staggers.',
-    basic: { name: 'Fissure', rate: 1.35, dmg: 24, speed: 32, radius: 0.42, splash: 2.2, pierce: false, hitscan: false },
-    tech: { name: 'Uproot & Kick', cd: 6, dmg: 60, radius: 3.2, desc: 'Raise a boulder, then kick it (RMB or LMB) through enemies.' },
+    basic: { name: 'Fissure', rate: 1.6, dmg: 24, speed: 32, radius: 0.42, splash: 2.2, pierce: false, hitscan: false },
+    tech: { name: 'Uproot & Kick', cd: 5, dmg: 60, radius: 3.2, desc: 'Stomp a boulder out of the ground and kick it at the crosshair. Hold RMB to keep it up (teammates can prime it), click to kick early.' },
     ult: { name: 'Cataclysm', dmg: 160, radius: 12 },
-    move: { name: 'Stone Step', charges: 2, cd: 6, desc: 'A pillar vaults you forward (or up if you look up) and stays as cover' },
+    move: { name: 'Pillar Launch', charges: 2, cd: 4.5, desc: 'A stone pillar punches up under you and throws you high. Stand still to land on top (a perch); it stays as cover and throws nearby enemies up' },
   },
   [El.Lightning]: {
     name: 'Lightning', color: 0xb89bff, glow: [2.6, 2.2, 5.0],
@@ -53,9 +53,9 @@ export const INFO: Record<El, ElementInfo> = {
   },
   [El.Air]: {
     name: 'Air', color: 0x9ff0d8, glow: [1.6, 3.6, 3.0],
-    blurb: 'Piercing wind blades. Spreads other elements.',
+    blurb: 'Piercing wind blades. Blow foes into walls and each other. Spreads other elements.',
     basic: { name: 'Cutter', rate: 5, dmg: 12, speed: 44, radius: 0.3, splash: 0, pierce: true, hitscan: false },
-    tech: { name: 'Cyclone', cd: 9, dmg: 8, radius: 2.2, desc: 'A tornado that drags enemies in and lifts them.' },
+    tech: { name: 'Cyclone', cd: 7.5, dmg: 8, radius: 2.2, desc: 'A tornado that drags enemies in and lifts them.' },
     ult: { name: 'Eye of the Storm', dmg: 120, radius: 13 },
     move: { name: 'Gust Leap', charges: 3, cd: 3, desc: 'A spiral updraft lifts you, then you ride a wind stream where you look (hold Shift to ride longer). Hold Space in the air to hover' },
   },

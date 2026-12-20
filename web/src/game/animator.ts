@@ -75,7 +75,9 @@ const STOMP: CastAnim = { clip: 'Jump_Land', t0: 0, t1: 0, rate: 1, stomp: true 
 const CASTS: Record<El, Record<CastKind, CastAnim | null>> = {
   [El.Fire]: { basic: PUNCH, tech: SHOOT_R, move: null, ult: { clip: 'Punch_Cross', t0: 0.05, t1: 0.8, rate: 1.1, full: true } },
   [El.Water]: { basic: SHOOT, tech: SHOOT_R, move: null, ult: SHOOT_R },
-  [El.Earth]: { basic: { clip: 'Punch_Cross', t0: 0.08, t1: 0.75, rate: 1.4 }, tech: STOMP, move: { clip: 'Roll', t0: 0.03, t1: 0.72, rate: 1.5, full: true }, ult: STOMP },
+  // Earth: tech = stomp (and a second tech cast while its rock hangs = the kick, see cast()); move = the pillar
+  // rise (procedural: arms heave the ground up, see doRise)
+  [El.Earth]: { basic: { clip: 'Punch_Cross', t0: 0.08, t1: 0.75, rate: 1.4 }, tech: STOMP, move: null, ult: STOMP },
   [El.Lightning]: { basic: { ...SHOOT, rate: 2.6, hold: 0.1 }, tech: { clip: 'Punch_Cross', t0: 0.1, t1: 0.75, rate: 1.4 }, move: null, ult: SHOOT_R },
   [El.Air]: { basic: { clip: 'Sword_Attack', alt: 'Sword_Attack~', t0: 0.12, t1: 0.62, rate: 2.0, noAim: true }, tech: SHOOT_R, move: null, ult: SHOOT_R },
 };
@@ -163,6 +165,11 @@ export class HeroAnimator {
   private aimHand = [0, 0];
   private stance = 0;
   private stomp = { t: 9, power: 1 };
+  /** Earth: time since the last RMB stomp (a second tech cast soon after it is the kick), the kick, the pillar rise. */
+  private techT = 9;
+  private kickUsed = true;
+  private kickT = 9;
+  private riseT = 9;
   private dip = 0;
   private dipV = 0;
   private aimYaw = 0; private aimPitch = 0;
@@ -216,6 +223,11 @@ export class HeroAnimator {
   cast(kind: CastKind, charged = false): void {
     let a = CASTS[this.el][kind];
     if (this.el === El.Earth && kind === 'basic' && charged) a = STOMP;
+    if (this.el === El.Earth && kind === 'tech') {
+      if (this.techT < 2.4 && !this.kickUsed) { this.doKick(); return; }
+      this.techT = 0; this.kickUsed = false;
+    }
+    if (this.el === El.Earth && kind === 'move') { this.doRise(); return; }
     if (!a) return;
     if (kind !== 'move') this.combatT = Math.max(this.combatT, 1.1);
     if (a.stomp) { this.doStomp(kind === 'ult' ? 1.3 : 1); return; }
@@ -243,6 +255,27 @@ export class HeroAnimator {
       map: (u) => { const s = u * T; return s < 0.06 ? 0.1 + s * 3.5 : s < 0.3 ? 0.31 : 0.31 + (s - 0.3) * 0.8; } });
   }
 
+  /**
+   * Earth's kick: the right leg chambers back, snaps forward and up through the rock, holds, and settles. Procedural
+   * (the clip library has no kick); the stomp crouch fades out under it so the kicking leg is free.
+   */
+  doKick(): void {
+    this.kickUsed = true;
+    this.kickT = 0;
+    this.combatT = Math.max(this.combatT, 1.0);
+    for (const sh of this.shots) {
+      if (sh.kind !== 'full') continue;
+      const len = (sh.t1 - sh.t0) / sh.rate + (sh.hold ?? 0);
+      if (sh.t >= 0) sh.t = Math.max(sh.t, len - sh.fout);
+    }
+  }
+
+  /** Earth's Pillar Launch: a deep dip, then both arms heave upward as the column lifts you. */
+  doRise(): void {
+    this.riseT = 0;
+    this.dipV -= 1.2;
+  }
+
   /** Took damage. */
   hit(): void { this.play(Math.random() < 0.5 ? 'Hit_Chest' : 'Hit_Chest', { t0: 0, t1: 0.33, rate: 0.8, w: 1, fin: 0.03, fout: 0.2, kind: 'hit' }); }
 
@@ -268,6 +301,7 @@ export class HeroAnimator {
     this.aimYaw = d.aimYaw; this.aimPitch = d.aimPitch;
     if (d.holding) this.combatT = Math.max(this.combatT, 0.5);
     this.combatT -= dt;
+    this.techT += dt; this.kickT += dt; this.riseT += dt;
     const aiming = this.combatT > 0 && !d.down;
 
     // ---- events: takeoff / landing
@@ -433,15 +467,47 @@ export class HeroAnimator {
     // into a wide crouch (the crouch itself is Jump_Land, see doStomp); the hips drop on impact.
     this.stomp.t += dt;
     const st = this.stomp.t, P = this.stomp.power;
+    // Earth kick: chamber (0..0.09), snap (0.09..0.15), hold (..0.26), settle (..0.5)
+    const kt = this.kickT;
+    const kickW = kt < 0.5 ? (kt < 0.05 ? smooth(kt / 0.05) : kt > 0.3 ? 1 - smooth((kt - 0.3) / 0.2) : 1) : 0;
     if (st < 0.7 && alive) {
-      const lift = st < 0.1 ? 1 - (1 - st / 0.1) ** 2 : st < 0.14 ? 1 : st < 0.19 ? 1 - smooth((st - 0.14) / 0.05) : 0;
-      const slam = st < 0.14 ? 0 : st < 0.19 ? smooth((st - 0.14) / 0.05) : 1 - smooth((st - 0.4) / 0.3);
+      const kf = 1 - kickW;
+      const lift = (st < 0.1 ? 1 - (1 - st / 0.1) ** 2 : st < 0.14 ? 1 : st < 0.19 ? 1 - smooth((st - 0.14) / 0.05) : 0) * kf;
+      const slam = (st < 0.14 ? 0 : st < 0.19 ? smooth((st - 0.14) / 0.05) : 1 - smooth((st - 0.4) / 0.3)) * kf;
       const legs = clamp(1 - this.speed / 5, 0, 1);
       if (B['DEF-thighR']) rotW(B['DEF-thighR'], right, 2.0 * lift * legs * Math.min(1.15, P));
       if (B['DEF-shinR']) rotW(B['DEF-shinR'], right, -2.1 * lift * legs);
       if (B['DEF-spine001']) rotW(B['DEF-spine001'], right, 0.22 * lift - 0.3 * slam);
       for (const sd of ['DEF-upper_armR', 'DEF-upper_armL']) if (B[sd]) rotW(B[sd], right, 1.7 * lift - 0.5 * slam);
       if (st >= 0.14 && st - dt < 0.14) this.dipV -= 1.6 * P;
+    }
+
+    if (kickW > 0.001 && alive) {
+      const snap = kt < 0.09 ? 0 : kt < 0.15 ? smooth((kt - 0.09) / 0.06) : 1;
+      const chamber = kt < 0.09 ? smooth(kt / 0.09) : 1 - snap;
+      // thigh: back and up into the chamber, then swung far forward; shin: folded, then whipped straight
+      const thigh = (0.55 * chamber + 1.75 * snap) * kickW;
+      const shin = (-1.9 * chamber - 0.12 * snap) * kickW;
+      if (B['DEF-thighR']) rotW(B['DEF-thighR'], right, thigh);
+      if (B['DEF-shinR']) rotW(B['DEF-shinR'], right, shin);
+      // the standing leg bends a little, the body leans back against the kick, arms swing out for balance
+      if (B['DEF-thighL']) rotW(B['DEF-thighL'], right, 0.25 * kickW);
+      if (B['DEF-shinL']) rotW(B['DEF-shinL'], right, -0.35 * kickW);
+      if (B['DEF-spine001']) rotW(B['DEF-spine001'], right, (0.1 * chamber + 0.38 * snap) * kickW);
+      if (B['DEF-hips']) rotW(B['DEF-hips'], UP, -0.35 * snap * kickW);
+      if (B['DEF-upper_armR']) { rotW(B['DEF-upper_armR'], fwd, 0.9 * kickW); rotW(B['DEF-upper_armR'], right, -0.6 * snap * kickW); }
+      if (B['DEF-upper_armL']) { rotW(B['DEF-upper_armL'], fwd, -0.7 * kickW); rotW(B['DEF-upper_armL'], right, 0.7 * snap * kickW); }
+      if (kt >= 0.09 && kt - dt < 0.09) this.dipV -= 0.6;
+    }
+    // Earth pillar rise: both arms heave up from low to overhead as the column lifts you, knees tucked
+    const rt = this.riseT;
+    if (rt < 0.65 && alive) {
+      const heave = rt < 0.06 ? 0 : rt < 0.2 ? smooth((rt - 0.06) / 0.14) : 1;
+      const w = rt < 0.04 ? smooth(rt / 0.04) : rt > 0.4 ? 1 - smooth((rt - 0.4) / 0.25) : 1;
+      for (const sd of ['DEF-upper_armR', 'DEF-upper_armL']) if (B[sd]) rotW(B[sd], right, (-0.5 + 2.9 * heave) * w);
+      for (const sd of ['DEF-thighR', 'DEF-thighL']) if (B[sd]) rotW(B[sd], right, 0.6 * (1 - heave * 0.5) * w);
+      for (const sd of ['DEF-shinR', 'DEF-shinL']) if (B[sd]) rotW(B[sd], right, -0.9 * (1 - heave * 0.5) * w);
+      if (B['DEF-spine001']) rotW(B['DEF-spine001'], right, (-0.3 + 0.45 * heave) * w);
     }
 
     // spine twist back toward the aim (legs may face the movement), and pitch toward the aim when fighting

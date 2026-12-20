@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
-import type { Aim, Combat, Input } from '../combat';
+import type { Aim, Combat, Input, Target } from '../combat';
 import { El, INFO } from '../elements';
 import { AirFx, Swarm, type Center, type Cone, type Storm } from './air-fx';
+import { pushTracker } from './air-push';
 import type { Kit } from './kit';
 
 /**
@@ -24,7 +25,7 @@ const HOVER_MAX = 2.5;
 const CUT_RANGE = 26;
 const CUT_SPEED = 44;
 /** Gust Leap: updraft time, wind-stream speed, and how long you ride it (tap / holding Shift). */
-const LIFT_T = 0.24, RIDE_SPEED = 16, RIDE_MIN = 0.7, RIDE_MAX = 1.6;
+const LIFT_T = 0.18, RIDE_SPEED = 16, RIDE_MIN = 0.7, RIDE_MAX = 1.6;
 
 const AIR_GLOW = INFO[El.Air].glow;
 // streak tints: wind, fire, water, shock
@@ -85,6 +86,13 @@ export function airKit(c: Combat, remote: boolean): Kit {
   const hit = (id: number, dmg: number, knock: number, sx: number, sz: number, x: number, y: number, z: number, up = 0) => {
     c.dealt(id, dmg, knock, sx, sz, x, y, z, up);
     if (c.stats.evo3) recent.set(id, clock);
+  };
+  /** Pushes with poise (foes brace after a couple of hits) and impact damage when they slam into something. */
+  const pusher = pushTracker(c, { streak, sand });
+  const push = (o: Target, dmg: number, knock: number, dx: number, dz: number, y: number) => {
+    const e = pusher.push(o, dmg, knock, dx, dz, y);
+    if (c.stats.evo3) recent.set(o.id, clock);
+    return e;
   };
   /** Pull an enemy toward (cx, cz): knock is applied away from sx/sz, so put that point on the enemy's far side. */
   const pullHit = (o: { id: number; x: number; y: number; z: number; h: number }, cx: number, cz: number, dmg: number, knock: number, up = 0) => {
@@ -149,7 +157,8 @@ export function airKit(c: Combat, remote: boolean): Kit {
           const t = Math.max(0, Math.min(1, ((o.x - px) * sx + (o.z - pz) * sz) / l2));
           if (Math.hypot(o.x - (px + sx * t), o.z - (pz + sz * t)) > half + o.r) continue;
           cu.hit.add(o.id);
-          hit(o.id, c.info.basic.dmg * (cu.back ? 0.8 : 1), 3.5, o.x - cu.dx, o.z - cu.dz, o.x, o.y + o.h * 0.7, o.z);
+          const hl = Math.hypot(cu.dx, cu.dz) || 1;
+          push(o, c.info.basic.dmg * (cu.back ? 0.8 : 1), 5, cu.dx / hl, cu.dz / hl, o.y + o.h * 0.7);
           c.vfx.impact(El.Air, o.x, cu.y, o.z, 0.5, 0.4);
           for (let i = 0; i < 4; i++) c.vfx.dust.add(o.x + (rnd() - 0.5), o.y + 0.2, o.z + (rnd() - 0.5), cu.dx * 2, 0.6, cu.dz * 2, 0.5, 0.3 + rnd() * 0.2, -0.3, 2.5, 1.6);
           ringBurst(o.x, cu.y, o.z, cu.dx, cu.dy, cu.dz, 6, 6, 0.7);
@@ -418,6 +427,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
 
   const tickAll = (dt: number, aim: Aim | null) => {
     clock += dt;
+    if (!remote) pusher.tick(dt, null);
     tickCutters(dt);
     tickCycs(dt, aim);
     tickStorms(dt);
@@ -471,7 +481,8 @@ export function airKit(c: Combat, remote: boolean): Kit {
         const px = rx - dx * t, py = ry - dy * t, pz = rz - dz * t;
         if (Math.hypot(px, py, pz) > 0.9 + t * 0.42 + o.r) continue;
         // stronger up close; knock is away from a point behind the enemy along the stream
-        hit(o.id, 3, 4.5 * (1.2 - t / (reach * 1.6)), o.x - dx * 2, o.z - dz * 2, o.x, o.y + o.h, o.z);
+        const hl = Math.hypot(dx, dz) || 1;
+        push(o, 3, 5 * (1.2 - t / (reach * 1.6)), dx / hl, dz / hl, o.y + o.h);
       }
     }
     if ((galeSend -= dt) <= 0) { galeSend = 0.08; c.send('gale', [nid, aim.hx, aim.hy, aim.hz, dx, dy, dz]); }
@@ -645,6 +656,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
     },
 
     remote(t, d) {
+      if (pusher.remote(t, d)) return;
       if (t === 'cut') spawnCutter(false, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] > 0, d[8] || 1);
       else if (t === 'gale') { const p = peer(d[0]); p.gSeen = 0; p.hx = d[1]; p.hy = d[2]; p.hz = d[3]; p.dx = d[4]; p.dy = d[5]; p.dz = d[6]; }
       else if (t === 'hov') { const p = peer(d[0]); p.seen = 0; p.ctr.x = d[1]; p.ctr.y = d[2]; p.ctr.z = d[3]; }
