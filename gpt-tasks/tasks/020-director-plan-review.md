@@ -1,4 +1,4 @@
-Status: IN PROGRESS (codex)
+Status: DONE (PR #105)
 
 # 020 · Second opinion on the director plan (decisions, no game code)
 
