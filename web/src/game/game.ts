@@ -204,7 +204,8 @@ export class Game {
     this.player.onSlam = (x, y, z, fall) => { this.combat.slamming(); this.vm.gesture('slam'); heroOf(this.player.avatar)?.anim.slam(fall); this.combat.slam(x, y, z, fall); };
     // V switches third / first person
     addEventListener('keydown', (e) => { if (matches('view', e.code) && !e.repeat && !(e.target instanceof HTMLInputElement)) { settings.view = settings.view === 'first' ? 'third' : 'first'; changed(); } });
-    this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [1.1, 1.1, 1.2], 0.7); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
+    this.vfx.zoneSource = () => this.zones.list;
+    this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [1.1, 1.1, 1.2], 0.35); this.vfx.steamBurst(x, y, z, r); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
     this.zones.onCharge = (x, y, z, r) => { this.vfx.burst(x, y + 0.2, z, r * 1.2, [2.5, 2, 5], 0.5, true); this.vfx.number(x, y + 1.2, z, 'CHARGED', '#c9b6ff', true); };
     scene.add(camera);
     this.vm = new ViewModel(camera, el);

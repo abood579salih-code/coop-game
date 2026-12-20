@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { abs, clamp, color, dot, float, mix, mx_fractal_noise_float, mx_noise_float, normalView, normalWorld, positionLocal, positionView, positionWorld, pow, smoothstep, time, uniform, uv, vec3, vec2, bool, interleavedGradientNoise, screenCoordinate, screenUV } from 'three/tsl';
+import { attribute, texture, vec4, abs, clamp, color, dot, float, mix, mx_fractal_noise_float, mx_noise_float, normalView, normalWorld, positionLocal, positionView, positionWorld, pow, smoothstep, time, uniform, uv, vec3, vec2, bool, interleavedGradientNoise, screenCoordinate, screenUV } from 'three/tsl';
 
 /**
  * Shared stylized materials (hand-painted hero-shooter look): clean saturated colours,
@@ -118,5 +118,43 @@ export function windMaterial(): THREE.Material {
   m.colorNode = mix(vec3(1.2, 1.35, 1.3), vec3(0.55, 1.2, 1.0), fres);
   const n = mx_noise_float(vec3(positionWorld.x.mul(1.5).add(time.mul(4)), positionWorld.y.mul(1.5), positionWorld.z.mul(1.5))).mul(0.5).add(0.5);
   m.opacityNode = smoothstep(0.25, 0.6, n).mul(0.55).mul(nearFade);
+  return m;
+}
+
+/**
+ * Puff shapes: four hand-drawn smoke masks packed in the R, G, B, A channels of one small texture
+ * (from Kenney's Particle Pack, CC0, see CREDITS.md). Loaded once, shared by every puff.
+ */
+let puffTex: THREE.Texture | null = null;
+function puffAtlas(): THREE.Texture {
+  if (!puffTex) {
+    puffTex = new THREE.TextureLoader().load('./fx/puffs.png');
+    puffTex.colorSpace = THREE.NoColorSpace;
+    puffTex.generateMipmaps = true;
+  }
+  return puffTex;
+}
+
+/**
+ * Stylized smoke / dust / steam puff on a camera-facing quad (vfx.ts Particles 'sprite' mode).
+ * Per instance `iData` = (age 0..1, seed). The seed picks one of four shapes. Toon-lit from above
+ * (light top, shaded underside), and with age the thin parts are eaten away first, so a puff breaks up
+ * into clumps and vanishes with crisp edges instead of turning into a see-through ball.
+ */
+export function puffSpriteMaterial(light: number, shade: number, opacity = 0.7): THREE.Material {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  const d = attribute('iData', 'vec2');
+  const age = d.x, seed = d.y;
+  const t = texture(puffAtlas(), uv());
+  const ch = seed.mul(4).floor();
+  const w = vec4(float(1).sub(clamp(abs(ch), 0, 1)), float(1).sub(clamp(abs(ch.sub(1)), 0, 1)), float(1).sub(clamp(abs(ch.sub(2)), 0, 1)), float(1).sub(clamp(abs(ch.sub(3)), 0, 1)));
+  const mask = dot(t, w);
+  // erode: the cut-off rises with age, edges stay fairly sharp (painted look)
+  const cut = age.mul(age).mul(0.62).add(0.05);
+  const a = smoothstep(cut, cut.add(0.22), mask);
+  // light from above in screen space plus denser middles brighter: reads as a lit volume
+  const lit = clamp(uv().y.mul(0.85).add(mask.mul(0.55)).sub(0.25), 0, 1);
+  m.colorNode = mix(color(shade), color(light), smoothstep(0.25, 0.75, lit));
+  m.opacityNode = a.mul(opacity).mul(nearFade);
   return m;
 }
