@@ -21,7 +21,20 @@ export interface Enemy {
   hp: number; max: number;
   status: number; burnT: number; soakT: number; staggerT: number; shockT: number;
   cd: number; state: number; stateT: number; spawnT: number; phase: number; summoned: number; second: boolean; dummy: boolean; lift: number; vy: number; slowT?: number;
+  /** Knockback taken recently (poise damage), and when it was last updated (sim clock). */
+  poise?: number; poiseT?: number;
 }
+
+/**
+ * Knockback resistance (poise). Every push adds its strength to the enemy's poise damage, which bleeds off
+ * over ~2 s. The more poise damage, the less the next push moves it: one strong push or two normal ones land
+ * fully, then the enemy plants its feet (at least 15% of a push still gets through). Bosses ignore knockback.
+ */
+export const POISE = { per: 4.5, floor: 0.15, decay: 0.9 };
+/** How much of a push lands with this much poise damage already taken. */
+export function poiseScale(acc: number): number { return Math.max(POISE.floor, Math.pow(0.5, acc / POISE.per)); }
+/** Poise damage left after `dt` seconds. */
+export function poiseDecay(acc: number, dt: number): number { return acc * Math.exp(-dt / POISE.decay); }
 
 export interface Orb { id: number; x: number; y: number; z: number; vx: number; vz: number; life: number; dmg: number; big: number }
 
@@ -44,6 +57,7 @@ export class EnemySim {
   orbs: Orb[] = [];
   private nextId = 1;
   private nextOrb = 1;
+  private clock = 0;
   reactions: ReactionEvent[] = [];
   hurts: HurtEvent[] = [];
   shockwaves: { x: number; y: number; z: number; r: number; speed: number; maxR: number; dmg: number; hit: Set<string> }[] = [];
@@ -139,7 +153,13 @@ export class EnemySim {
 
   private knock(e: Enemy, sx: number, sz: number, k: number): void {
     const dx = e.x - sx, dz = e.z - sz, d = Math.hypot(dx, dz) || 1;
-    e.vx += (dx / d) * k; e.vz += (dz / d) * k;
+    // poise: repeated pushes within a couple of seconds land weaker and weaker (no pushing anyone forever)
+    const acc = k > 0 ? poiseDecay(e.poise ?? 0, this.clock - (e.poiseT ?? this.clock)) : 0;
+    const s = k > 0 ? poiseScale(acc) : 1;
+    if (k > 0) { e.poise = acc + k; e.poiseT = this.clock; }
+    // braced: leaning into the push slows it down instead (pinned by a gale, a stream, a wave)
+    if (s < 0.3) e.slowT = Math.max(e.slowT ?? 0, 0.25);
+    e.vx += (dx / d) * k * s; e.vz += (dz / d) * k * s;
   }
 
   private near(x: number, z: number, r: number): Enemy[] {
@@ -203,6 +223,7 @@ export class EnemySim {
 
   update(dt: number, players: TargetPlayer[], difficulty: number): void {
     this.lastPlayers = players;
+    this.clock += dt;
     const alive = players.filter((p) => !p.down);
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;

@@ -5,7 +5,7 @@ import type { Stats } from './combat';
 export interface Upgrade { id: string; name: string; desc: string; kind: 'boost' | 'evolution'; apply: (s: Stats) => void }
 
 // Each boost does two things, so it stands up next to an evolution: no pick is the obvious one.
-const BOOSTS: Upgrade[] = [
+export const BOOSTS: Upgrade[] = [
   { id: 'power', name: 'Power', desc: '+30% damage', kind: 'boost', apply: (s) => { s.dmg *= 1.3; } },
   { id: 'tempo', name: 'Tempo', desc: '+30% attack speed and +10% move speed', kind: 'boost', apply: (s) => { s.rate *= 1.3; s.speed *= 1.1; } },
   { id: 'focus', name: 'Focus', desc: 'Technique recharges 35% faster, ultimate 10% faster', kind: 'boost', apply: (s) => { s.cd *= 0.65; s.ultGain *= 1.1; } },

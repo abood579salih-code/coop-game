@@ -96,3 +96,28 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; col
 .keys kbd { font: 600 12px ui-monospace, monospace; background: #22252e; border: 1px solid #3a3f4c; border-bottom-width: 2px; border-radius: 5px; padding: 2px 7px; color: #ffdf9e; white-space: nowrap; justify-self: start; }
 .set-foot { display: flex; justify-content: space-between; margin-top: 18px; }
 .start .settings, .settings h2, .settings h3, .keys span { text-align: left; }
+
+/* ---- active perk icons (above the health bar) ---- */
+.perks { display: flex; flex-wrap: wrap-reverse; gap: 5px; margin-bottom: 7px; min-height: 0; }
+.perk { position: relative; width: 26px; height: 26px; border-radius: 7px; background: rgba(10,12,18,.7); border: 1.5px solid color-mix(in srgb, var(--pc) 70%, transparent); color: var(--pc); display: grid; place-items: center; overflow: hidden; --pc: var(--el); box-shadow: 0 0 6px color-mix(in srgb, var(--pc) 35%, transparent); }
+.perk svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; position: relative; z-index: 1; }
+.perk svg text { fill: currentColor; stroke: none; font: 800 8px system-ui, sans-serif; }
+.perk.evolution { border-radius: 50%; --pc: #ffdf9e; }
+.perk.evolution svg path { fill: color-mix(in srgb, var(--el) 35%, transparent); stroke: var(--el); }
+.perk.drop { --pc: #ffb347; }
+.perk .n { position: absolute; right: 1px; bottom: -1px; z-index: 2; font: 800 9px/1 system-ui, sans-serif; font-style: normal; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+.perk .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: color-mix(in srgb, var(--pc) 38%, transparent); transition: height .12s; }
+.perk.cond { opacity: .38; filter: saturate(.25); box-shadow: none; border-color: rgba(255,255,255,.18); }
+.perk.cond.on { opacity: 1; filter: none; border-color: var(--pc); box-shadow: 0 0 10px var(--pc), inset 0 0 8px color-mix(in srgb, var(--pc) 45%, transparent); animation: perk-on .35s ease-out; }
+.perk.new { animation: perk-new .6s ease-out; }
+@keyframes perk-on { from { transform: scale(1.35); box-shadow: 0 0 22px var(--pc); } to { transform: scale(1); } }
+@keyframes perk-new { 0% { transform: scale(0.2); } 60% { transform: scale(1.35); box-shadow: 0 0 20px var(--pc); } 100% { transform: scale(1); } }
+
+/* ---- pause menu: your perks ---- */
+.perk-list { margin: 10px auto 0; width: min(420px, 86vw); text-align: left; display: flex; flex-direction: column; gap: 6px; max-height: 34vh; overflow: auto; }
+.perk-list:empty { display: none; }
+.perk-list h3 { margin: 4px 0 2px; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: #ffcf7a; }
+.perk-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.perk-row .perk { flex: none; opacity: 1; filter: none; }
+.perk-row b { color: #fff; } .perk-row span { color: #aaa; }
+.perk.perk-echo { --pc: #e7a6ff; }

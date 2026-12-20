@@ -29,6 +29,19 @@ export function makeAvatar(el: El): THREE.Group {
 /** The animated hero inside an avatar group (null until loaded). */
 export const heroOf = (g: THREE.Object3D): Hero | null => (g.userData.hero as Hero | undefined) ?? null;
 
+/**
+ * Movement tuning. The game is fast and skill-based: a snappy base run, a faster stride if you keep running,
+ * and slides, bounces and powers that carry more speed than that.
+ */
+const RUN = 9.2;          // m/s base run (was 7.5)
+const STRIDE_BONUS = 1.4; // extra m/s after STRIDE_TIME of running forward
+const STRIDE_TIME = 0.7;
+const ACCEL = 18;         // ground acceleration rate (was 14)
+const AIR_CONTROL = 4.2;  // air steering rate (was 3)
+const SLIDE = 15;         // slide burst speed (was 12.5)
+const JUMP = 9;           // jump velocity (was 8.5)
+const GRAVITY = 26;       // (was 24) a touch heavier so the faster run doesn't feel floaty
+
 const keys = new Set<string>();
 addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -83,6 +96,8 @@ export class LocalPlayer {
   onSlam: (x: number, y: number, z: number, fall: number) => void = () => {};
   speedMul = 1;
   shake = 0;
+  /** 0..1: how far into the long-run stride you are (builds while running forward on the ground). */
+  stride = 0;
 
   constructor(public avatar: THREE.Group, private camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, private ground: (x: number, z: number, y: number) => number | null) {
     let lockedAt = 0;
@@ -146,7 +161,10 @@ export class LocalPlayer {
     const can = !this.down && locked;
     const fwd = can ? (isDown('KeyW') ? 1 : 0) - (isDown('KeyS') ? 1 : 0) : 0;
     const side = can ? (isDown('KeyD') ? 1 : 0) - (isDown('KeyA') ? 1 : 0) : 0;
-    const run = 7.5 * this.speedMul;
+    // Stride: keep running forward on the ground and you build up to a faster stride (lost when you stop).
+    if (this.grounded && fwd > 0 && this.sliding <= 0) this.stride = Math.min(1, this.stride + dt / STRIDE_TIME);
+    else if (this.grounded && fwd <= 0) this.stride = Math.max(0, this.stride - dt * 3);
+    const run = (RUN + STRIDE_BONUS * this.stride) * this.speedMul;
     const want = this.tmp.set(side, 0, -fwd);
     if (want.lengthSq() > 0) want.normalize().applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.camYaw).multiplyScalar(run);
     const hs = Math.hypot(this.vel.x, this.vel.z);
@@ -156,9 +174,9 @@ export class LocalPlayer {
     this.slideCd -= dt;
     if (c && !this.cHeld) {
       if (this.grounded && hs > 4 && this.slideCd <= 0) {
-        const boost = Math.max(hs, 12.5 * this.speedMul) / (hs || 1);
+        const boost = Math.max(hs + 1.5, SLIDE * this.speedMul) / (hs || 1);
         this.vel.x *= boost; this.vel.z *= boost;
-        this.sliding = 0.85; this.slideCd = 0.9;
+        this.sliding = 0.8; this.slideCd = 0.75;
       } else if (!this.grounded && !this.slamming) {
         this.slamming = true; this.vel.y = -34; this.vel.x *= 0.35; this.vel.z *= 0.35; this.dashT = 0;
       }
@@ -171,16 +189,16 @@ export class LocalPlayer {
       this.vel.y = Math.max(this.vel.y, this.dashDir.y * this.dashSpeed, 0);
     } else if (this.sliding > 0) {
       this.sliding -= dt;
-      const f = Math.exp(-1.2 * dt);
+      const f = Math.exp(-1.0 * dt);
       this.vel.x *= f; this.vel.z *= f;
       if (!this.grounded) this.sliding = 0;
     } else if (this.grounded) {
       // run speed with snappy accel; extra speed above it bleeds off (land and jump again quickly to keep it)
-      if (hs > run + 0.5 && this.bounceT <= 0) { const f = Math.exp(-5 * dt); this.vel.x = want.x + (this.vel.x - want.x) * f; this.vel.z = want.z + (this.vel.z - want.z) * f; }
-      else { const k = Math.min(1, dt * 14); this.vel.x += (want.x - this.vel.x) * k; this.vel.z += (want.z - this.vel.z) * k; }
+      if (hs > run + 0.5 && this.bounceT <= 0) { const f = Math.exp(-4 * dt); this.vel.x = want.x + (this.vel.x - want.x) * f; this.vel.z = want.z + (this.vel.z - want.z) * f; }
+      else { const k = Math.min(1, dt * ACCEL); this.vel.x += (want.x - this.vel.x) * k; this.vel.z += (want.z - this.vel.z) * k; }
     } else if (!this.flying && want.lengthSq() > 0) {
       // air strafe: steer freely, but never gain or lose speed above running pace
-      const k = Math.min(1, dt * (this.gliding ? 4 : 3));
+      const k = Math.min(1, dt * (this.gliding ? 5.5 : AIR_CONTROL));
       const nx = this.vel.x + (want.x - this.vel.x) * k, nz = this.vel.z + (want.z - this.vel.z) * k;
       const nl = Math.hypot(nx, nz), keep = Math.max(hs, run);
       const sc = nl > keep ? keep / nl : 1;
@@ -200,8 +218,8 @@ export class LocalPlayer {
         const hs0 = Math.hypot(this.vel.x, this.vel.z);
         if (hs0 > 1) this.surfDir.set(this.vel.x / hs0, 0, this.vel.z / hs0);
         else { this.look(this.surfDir); this.surfDir.y = 0; this.surfDir.normalize(); }
-        this.surfSpd = Math.max(hs0, 12 * this.speedMul);
-        if (now < 1.6 && !this.grounded) { this.chain++; this.surfSpd = Math.min(24, this.surfSpd + 2.2); } else this.chain = 0;
+        this.surfSpd = Math.max(hs0, 13.5 * this.speedMul);
+        if (now < 1.6 && !this.grounded) { this.chain++; this.surfSpd = Math.min(26, this.surfSpd + 2.2); } else this.chain = 0;
         const below = this.ground(this.pos.x, this.pos.z, this.pos.y) ?? this.pos.y - 1;
         this.rideH = Math.min(4, Math.max(1.1, this.pos.y - below));
       }
@@ -223,9 +241,9 @@ export class LocalPlayer {
       const gAhead = this.ground(ax, az, gNow + 2) ?? gNow;
       this.surfSpd -= ((gAhead - gNow) / 1.5) * 16 * dt;
       // settle toward cruising speed; the ultimate's wave pushes much faster
-      const cruise = (this.surfBoost > 0 ? 21 : 12.5) * this.speedMul;
+      const cruise = (this.surfBoost > 0 ? 23 : 14) * this.speedMul;
       this.surfSpd += (cruise - this.surfSpd) * (this.surfSpd < cruise ? 1.6 : 0.3) * dt;
-      this.surfSpd = Math.max(8, Math.min(25, this.surfSpd));
+      this.surfSpd = Math.max(9, Math.min(27, this.surfSpd));
       this.vel.x = this.surfDir.x * this.surfSpd; this.vel.z = this.surfDir.z * this.surfSpd;
       const hTarget = this.surfBoost > 0 ? 2.8 : 1.25;
       this.rideH += (hTarget - this.rideH) * Math.min(1, dt * 2.5);
@@ -254,18 +272,18 @@ export class LocalPlayer {
         if (!canGround && !(jump && !this.jumpHeld)) { /* buffered: wait for the ground */ } else if (canGround) {
           this.jumpBuf = 0; this.sinceGround = 9;
           const bounce = this.bounceT > 0;
-          this.vel.y = bounce ? 13.5 : 8.5; this.grounded = false; this.sliding = 0;
+          this.vel.y = bounce ? 14.5 : JUMP; this.grounded = false; this.sliding = 0;
           if (bounce) this.bounceT = 0;
-        } else if (this.airJumps > 0) { this.jumpBuf = 0; this.vel.y = Math.max(this.vel.y, 7.5); this.airJumps--; }
+        } else if (this.airJumps > 0) { this.jumpBuf = 0; this.vel.y = Math.max(this.vel.y, 8.2); this.airJumps--; }
       }
       this.jumpHeld = jump;
       this.gliding = this.canGlide && !this.grounded && jump && this.vel.y < 0 && !this.slamming;
-      this.vel.y -= (this.slamming ? 40 : 24) * dt;
+      this.vel.y -= (this.slamming ? 42 : GRAVITY) * dt;
       if (this.gliding) this.vel.y = Math.max(this.vel.y, -2.6);
     }
     this.bounceT -= dt;
 
-    const hcap = 26, h2 = Math.hypot(this.vel.x, this.vel.z);
+    const hcap = 30, h2 = Math.hypot(this.vel.x, this.vel.z);
     if (h2 > hcap) { this.vel.x *= hcap / h2; this.vel.z *= hcap / h2; }
     // canyon walls: you can't leave the walkable ground; slide along the edge instead
     const ox = this.pos.x, oz = this.pos.z;
@@ -316,7 +334,7 @@ export class LocalPlayer {
       this.avatar.visible = false;
       this.camera.position.set(this.pos.x, this.camY + this.eye - dipY, this.pos.z);
     }
-    const fov = settings.fov + (settings.speedFov ? 1 : 0) * Math.min(14, Math.max(0, Math.hypot(this.vel.x, this.vel.z, Math.min(0, this.vel.y) * 0.5) - 8) * 0.9);
+    const fov = settings.fov + (settings.speedFov ? 1 : 0) * Math.min(14, Math.max(0, Math.hypot(this.vel.x, this.vel.z, Math.min(0, this.vel.y) * 0.5) - 10.5) * 0.9);
     if (Math.abs(this.camera.fov - fov) > 0.1) { this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 6); this.camera.updateProjectionMatrix(); }
     if (this.shake > 0 && settings.shake > 0) this.camera.position.add(this.tmp.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake).multiplyScalar(0.4 * settings.shake));
   }

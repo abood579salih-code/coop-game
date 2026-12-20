@@ -1,5 +1,6 @@
 import { INFO, type El } from './elements';
 import type { Upgrade } from './upgrades';
+import type { PerkView } from './perks';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
@@ -20,6 +21,9 @@ export class Hud {
   private hurt: HTMLDivElement;
   private center: HTMLDivElement;
   private picks: HTMLDivElement | null = null;
+  private perks: HTMLDivElement;
+  private perkKey = '';
+  private perkEls = new Map<string, { el: HTMLDivElement; fill: HTMLElement | null; on: boolean; fillV: number }>();
   private last: Record<string, string | number> = {};
   private bannerT = 0;
   onPickKey: ((i: number) => void) | null = null;
@@ -34,7 +38,7 @@ export class Hud {
       <div class="banner"></div>
       <div class="center-msg"></div>
       <div class="bottom">
-        <div class="hp"><div class="bar"><div class="fill"></div></div><div class="hp-text"></div></div>
+        <div class="hp"><div class="perks"></div><div class="bar"><div class="fill"></div></div><div class="hp-text"></div></div>
         <div class="slots">
           <div class="slot tech"><div class="slot-fill"></div><b>RMB</b><span></span></div>
           <div class="slot ult"><div class="slot-fill"></div><b>Q</b><span>ULT</span></div>
@@ -48,6 +52,7 @@ export class Hud {
     this.ult = q('.ult'); this.ultFill = q('.ult .slot-fill');
     this.dash = q('.dash');
     this.objective = q('.objective');
+    this.perks = q('.perks');
     this.boss = q('.boss'); this.bossFill = q('.boss .fill');
     this.banner = q('.banner'); this.hurt = q('.hurt'); this.center = q('.center-msg');
     addEventListener('keydown', (e) => {
@@ -67,6 +72,8 @@ export class Hud {
     (this.ult.querySelector('span') as HTMLElement).textContent = i.ult.name;
     (this.dash.querySelector('span') as HTMLElement).textContent = i.move.name;
   }
+
+  get picking(): boolean { return this.picks !== null; }
 
   setVisible(v: boolean): void { this.root.style.display = v ? 'block' : 'none'; }
 
@@ -118,11 +125,11 @@ export class Hud {
 
   setCenter(html: string): void { this.set('center', html, () => { this.center.innerHTML = html; this.center.style.display = html ? 'block' : 'none'; }); }
 
-  showPicks(list: Upgrade[], onPick: (u: Upgrade) => void): void {
+  showPicks(list: Upgrade[], onPick: (u: Upgrade) => void, title = 'Island won! Choose a power'): void {
     this.picks?.remove();
     const el = document.createElement('div');
     el.className = 'picks';
-    el.innerHTML = `<h2>Island won! Choose a power</h2><div class="cards"></div><p class="muted">Press 1, 2 or 3</p>`;
+    el.innerHTML = `<h2>${title}</h2><div class="cards"></div><p class="muted">Press 1, 2 or 3</p>`;
     const cards = el.querySelector('.cards')!;
     list.forEach((u, i) => {
       const c = document.createElement('button');
@@ -139,6 +146,37 @@ export class Hud {
     this.onPickKey = choose;
     this.root.append(el);
     this.picks = el;
+  }
+
+  /** Rebuild the perk icon row (only when the list actually changed). */
+  setPerks(list: PerkView[]): void {
+    const key = list.map((p) => `${p.id}:${p.stacks}`).join(',');
+    if (key === this.perkKey) return;
+    const prev = this.perkEls;
+    this.perkKey = key;
+    this.perkEls = new Map();
+    this.perks.textContent = '';
+    for (const p of list) {
+      const d = document.createElement('div');
+      const had = prev.get(p.id);
+      d.className = `perk perk-${p.id} ${p.kind}${p.cond ? ' cond' : ''}${had?.on ? ' on' : ''}`;
+      d.innerHTML = `${p.glyph}${p.stacks > 1 ? `<i class="n">${p.stacks}</i>` : ''}${p.id === 'momentum' ? '<i class="fill"></i>' : ''}`;
+      // a newly gained perk pops in once
+      if (!had) { d.classList.add('new'); d.addEventListener('animationend', () => d.classList.remove('new'), { once: true }); }
+      this.perks.append(d);
+      this.perkEls.set(p.id, { el: d, fill: d.querySelector('.fill'), on: had?.on ?? false, fillV: -1 });
+    }
+  }
+
+  /** Light a conditional perk on or off; `fill` (0..1) shows how much of its bonus applies. Touches the DOM only on change. */
+  perkState(id: string, on: boolean, fill = -1): void {
+    const p = this.perkEls.get(id);
+    if (!p) return;
+    if (p.on !== on) { p.on = on; p.el.classList.toggle('on', on); }
+    if (p.fill && fill >= 0) {
+      const v = Math.round(fill * 10) / 10;
+      if (v !== p.fillV) { p.fillV = v; p.fill.style.height = `${v * 100}%`; }
+    }
   }
 
   update(dt: number): void {
