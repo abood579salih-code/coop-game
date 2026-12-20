@@ -65,7 +65,7 @@ export function buildSky(scene: THREE.Scene): { mesh: THREE.Mesh } {
 }
 
 /** Warm key sun with a camera-following tight shadow frustum, sky/bounce fill, and a cool rim. */
-export function buildLights(scene: THREE.Scene): { update: (focus: THREE.Vector3) => void } {
+export function buildLights(scene: THREE.Scene): { update: (focus: THREE.Vector3) => void; setShadowSize: (n: number) => void } {
   const hemi = new THREE.HemisphereLight(0xb4cdff, 0xa88a62, 1.9);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffe2b6, 3.1);
@@ -84,7 +84,7 @@ export function buildLights(scene: THREE.Scene): { update: (focus: THREE.Vector3
   scene.add(rim);
 
   // Shadow camera follows the focus, snapped to whole shadow texels so edges don't crawl.
-  const texel = (2 * R) / 2048;
+  let texel = (2 * R) / 2048;
   const lz = SUN_DIR.clone(), lx = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), lz).normalize(), ly = new THREE.Vector3().crossVectors(lz, lx);
   const c = new THREE.Vector3();
   return {
@@ -94,6 +94,12 @@ export function buildLights(scene: THREE.Scene): { update: (focus: THREE.Vector3
       c.copy(focus).addScaledVector(lx, du).addScaledVector(ly, dv);
       sun.target.position.copy(c);
       sun.position.copy(c).addScaledVector(lz, 120);
+    },
+    /** Shadow map resolution (the Detail setting). Three resizes the map on the next frame. */
+    setShadowSize(n) {
+      if (sun.shadow.mapSize.x === n) return;
+      sun.shadow.mapSize.set(n, n);
+      texel = (2 * R) / n;
     },
   };
 }

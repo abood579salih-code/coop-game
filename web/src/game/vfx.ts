@@ -22,14 +22,17 @@ export interface Proj {
 
 interface Burst { mesh: THREE.Mesh; op: ReturnType<typeof uniform>; t: number; dur: number; r0: number; r1: number; ring: boolean }
 interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; c: THREE.Color; s: number }
+const sparkFree: Spark[] = [];
 interface Bolt { mesh: THREE.Mesh; t: number }
 
 
 interface Part { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; s: number; grav: number; drag: number; grow: number; rx: number; ry: number }
 
-/** One pooled instanced particle type (drops, rock chunks, smoke...). */
+/** One pooled instanced particle type (drops, rock chunks, smoke...). Particle records are recycled: no garbage per frame. */
 class Particles {
   list: Part[] = [];
+  private free: Part[] = [];
+  private evict = 0;
   mesh: THREE.InstancedMesh;
   constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, private max: number, private mode: 'stretch' | 'spin' | 'none' = 'none', shadow = false) {
     this.mesh = new THREE.InstancedMesh(geo, mat, max);
@@ -37,12 +40,17 @@ class Particles {
     scene.add(this.mesh);
   }
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s: number, grav: number, drag = 0, grow = 0): void {
-    if (this.list.length >= this.max) this.list.shift();
-    this.list.push({ x, y, z, vx, vy, vz, life, max: life, s, grav, drag, grow, rx: Math.random() * 6, ry: Math.random() * 6 });
+    let p: Part;
+    if (this.list.length >= this.max) { p = this.list[this.evict]; this.evict = (this.evict + 1) % this.max; } // full: reuse one in turn
+    else { p = this.free.pop() ?? ({} as Part); this.list.push(p); }
+    p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.life = life; p.max = life; p.s = s; p.grav = grav; p.drag = drag; p.grow = grow;
+    p.rx = Math.random() * 6; p.ry = Math.random() * 6;
   }
   update(dt: number, ground: (x: number, z: number) => number): void {
-    let n = 0;
-    for (const p of this.list) {
+    let n = 0, w = 0;
+    const list = this.list;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
       p.life -= dt;
       p.vy -= p.grav * dt;
       if (p.drag) { const f = Math.exp(-p.drag * dt); p.vx *= f; p.vy *= f; p.vz *= f; }
@@ -60,11 +68,20 @@ class Particles {
         _m.compose(_a.set(p.x, p.y, p.z), _q, _b.setScalar(size));
       }
       this.mesh.setMatrixAt(n++, _m);
+      if (p.life > 0) list[w++] = p; else this.free.push(p);
     }
-    this.list = this.list.filter((p) => p.life > 0);
+    list.length = w;
+    if (this.evict >= w) this.evict = 0;
     this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    uploadUsed(this.mesh.instanceMatrix, n);
   }
+}
+/** Upload only the first n instances (nothing when none are drawn). */
+function uploadUsed(attr: THREE.BufferAttribute, n: number): void {
+  if (n <= 0) return;
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0, n * attr.itemSize);
+  attr.needsUpdate = true;
 }
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _e = new THREE.Euler();
 
@@ -76,6 +93,9 @@ export class Vfx {
   projs: Proj[] = [];
   private projMesh: Record<El, THREE.InstancedMesh>;
   private sparks: Spark[] = [];
+  private sparkEvict = 0;
+  private counts = [0, 0, 0, 0, 0];
+  private systems!: Particles[];
   private sparkMesh: THREE.InstancedMesh;
   private bursts: Burst[] = [];
   private bolts: Bolt[] = [];
@@ -181,11 +201,14 @@ export class Vfx {
   sparksAt(x: number, y: number, z: number, el: El, n: number, speed = 6, size = 0.08): void {
     const g = INFO[el].glow;
     for (let i = 0; i < n; i++) {
-      if (this.sparks.length >= SPARK_MAX) this.sparks.shift();
+      let sk: Spark;
+      if (this.sparks.length >= SPARK_MAX) { sk = this.sparks[this.sparkEvict]; this.sparkEvict = (this.sparkEvict + 1) % SPARK_MAX; }
+      else { sk = sparkFree.pop() ?? { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 0, c: new THREE.Color(), s: 0 }; this.sparks.push(sk); }
       const a = Math.random() * Math.PI * 2, u = Math.random() * 2 - 1, sp = speed * (0.4 + Math.random() * 0.8);
       const k = Math.sqrt(1 - u * u);
       const life = 0.35 + Math.random() * 0.45;
-      this.sparks.push({ x, y, z, vx: Math.cos(a) * k * sp, vy: Math.abs(u) * sp + 2, vz: Math.sin(a) * k * sp, life, max: life, c: new THREE.Color(g[0] * 0.55, g[1] * 0.55, g[2] * 0.55), s: Math.min(0.12, size) * (0.6 + Math.random()) });
+      sk.x = x; sk.y = y; sk.z = z; sk.vx = Math.cos(a) * k * sp; sk.vy = Math.abs(u) * sp + 2; sk.vz = Math.sin(a) * k * sp;
+      sk.life = life; sk.max = life; sk.c.setRGB(g[0] * 0.55, g[1] * 0.55, g[2] * 0.55); sk.s = Math.min(0.12, size) * (0.6 + Math.random());
     }
   }
 
@@ -255,6 +278,10 @@ export class Vfx {
     this.smoke = new Particles(scene, new THREE.IcosahedronGeometry(1, 2), puffMaterial(0x4d4643, 0.5), 260);
     this.flames = new Particles(scene, flameGeo, flameMaterial(), 360);
     this.gusts = new Particles(scene, new THREE.TorusGeometry(1, 0.12, 4, 20, Math.PI * 1.3), windMaterial(), 160, 'spin');
+    // waves and surf columns are made on first use: a hidden stand-in with their material gets it built at warm-up
+    const colWarm = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6, 1, true), this.colMat);
+    colWarm.visible = false;
+    scene.add(colWarm);
     const ringGeo = new THREE.TorusGeometry(1, 0.22, 8, 48); ringGeo.rotateX(Math.PI / 2);
     for (let i = 0; i < 16; i++) {
       const mesh = new THREE.Mesh(ringGeo, this.waterMat);
@@ -361,7 +388,8 @@ export class Vfx {
   }
 
   private updateElemental(dt: number): void {
-    for (const ps of [this.drops, this.foam, this.rocks, this.dust, this.smoke, this.flames, this.gusts]) ps.update(dt, this.ground);
+    this.systems ??= [this.drops, this.foam, this.rocks, this.dust, this.smoke, this.flames, this.gusts];
+    for (let i = 0; i < this.systems.length; i++) this.systems[i].update(dt, this.ground);
     for (const w of this.waterRings) {
       if (w.t >= w.dur) continue;
       w.t += dt;
@@ -394,15 +422,19 @@ export class Vfx {
       if (Math.random() < 0.5) this.foam.add(px + (Math.random() - 0.5) * w.w * -w.dz, g + 0.2, pz + (Math.random() - 0.5) * w.w * w.dx, 0, 0.3, 0, 0.8, 0.5, 0, 1, 1.4);
       if (k >= 1) { this.scene.remove(w.mesh); w.mesh.geometry.dispose(); }
     }
-    this.waves = this.waves.filter((w) => w.d < w.len);
+    if (this.waves.length) this.waves = this.waves.filter((w) => w.d < w.len);
     for (const c of this.columns.values()) { c.seen += dt; if (c.seen > 0.15) c.mesh.visible = c.foam.visible = false; }
   }
 
   update(dt: number): void {
     this.updateElemental(dt);
     // projectiles (movement and drawing; hits are checked by combat for my own)
-    const counts: Record<number, number> = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0 };
-    for (const p of this.projs) {
+    const counts = this.counts;
+    counts.fill(0);
+    const projs = this.projs;
+    let pw = 0;
+    for (let pi = 0; pi < projs.length; pi++) {
+      const p = projs[pi];
       p.vy -= p.grav * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.life -= dt;
       const im = this.projMesh[p.el];
@@ -414,16 +446,19 @@ export class Vfx {
       if (p.el === El.Fire) { if (Math.random() < 0.6) this.flames.add(p.x, p.y, p.z, p.vx * 0.05, 1, p.vz * 0.05, 0.3, p.r * p.scale * 0.8, -3); if (Math.random() < 0.2) this.smoke.add(p.x, p.y, p.z, 0, 1, 0, 0.8, p.r * p.scale * 0.6, -0.5, 1, 2); }
       if (p.el === El.Water && Math.random() < 0.6) this.drops.add(p.x, p.y, p.z, (Math.random() - 0.5) * 2, 1, (Math.random() - 0.5) * 2, 0.5, 0.05 + Math.random() * 0.06, 14);
       if (p.el === El.Earth && Math.random() < 0.25) this.dust.add(p.x, p.y, p.z, 0, 0.2, 0, 0.6, p.r * p.scale * 0.6, 0, 2, 1.5);
+      if (p.life > 0) projs[pw++] = p;
     }
-    this.projs = this.projs.filter((p) => p.life > 0);
-    for (const el of [El.Fire, El.Water, El.Earth, El.Lightning, El.Air]) {
-      const im = this.projMesh[el];
-      im.count = counts[el]; im.instanceMatrix.needsUpdate = true;
+    projs.length = pw;
+    for (let el = 0; el < 5; el++) {
+      const im = this.projMesh[el as El];
+      im.count = counts[el]; uploadUsed(im.instanceMatrix, counts[el]);
     }
 
     // sparks
-    let n = 0;
-    for (const s of this.sparks) {
+    let n = 0, w = 0;
+    const sparks = this.sparks;
+    for (let i = 0; i < sparks.length; i++) {
+      const s = sparks[i];
       s.life -= dt; s.vy -= 9 * dt;
       s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
       const k = Math.max(0, s.life / s.max);
@@ -433,11 +468,13 @@ export class Vfx {
       this.sparkMesh.setMatrixAt(n, this.m);
       this.sparkMesh.setColorAt(n, s.c);
       n++;
+      if (s.life > 0) sparks[w++] = s; else sparkFree.push(s);
     }
-    this.sparks = this.sparks.filter((s) => s.life > 0);
+    sparks.length = w;
+    if (this.sparkEvict >= w) this.sparkEvict = 0;
     this.sparkMesh.count = n;
-    this.sparkMesh.instanceMatrix.needsUpdate = true;
-    if (this.sparkMesh.instanceColor) this.sparkMesh.instanceColor.needsUpdate = true;
+    uploadUsed(this.sparkMesh.instanceMatrix, n);
+    if (this.sparkMesh.instanceColor) uploadUsed(this.sparkMesh.instanceColor, n);
 
     for (const b of this.bursts) {
       if (b.t >= b.dur) continue;
@@ -472,7 +509,7 @@ export class Vfx {
       d.el.style.transform = `translate(${(this.tmp.x * 0.5 + 0.5) * innerWidth}px, ${(-this.tmp.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -50%) scale(${1 + (1 - k) * 0.3})`;
       d.el.style.opacity = String(Math.min(1, (1 - k) * 2.5));
     }
-    this.numberState = this.numberState.filter((d) => d.t < d.dur);
+    if (this.numberState.length) this.numberState = this.numberState.filter((d) => d.t < d.dur);
     this.shake = Math.max(0, this.shake - dt * 2.5);
   }
 }

@@ -20,6 +20,8 @@ export interface World {
   update: (dt: number, focus: THREE.Vector3) => void;
   setGate: (gate: number, open: boolean) => void;
   setBarrier: (island: number, on: boolean) => void;
+  /** Graphics detail: grass density 0..1 and shadow map size. */
+  setDetail: (grass: number, shadowSize: number) => void;
 }
 
 export function buildWorld(scene: THREE.Scene): World {
@@ -37,7 +39,7 @@ export function buildWorld(scene: THREE.Scene): World {
 
   const rocks = buildRocks(scene, rnd);
   const tree = buildTrees(scene, rnd);
-  buildGrass(scene, rnd);
+  const grass = buildGrass(scene, rnd);
   buildRuins(scene, rnd);
   const marks = buildLandmarks(scene, rnd, tree);
 
@@ -95,5 +97,6 @@ export function buildWorld(scene: THREE.Scene): World {
       for (const g of gates) if (g.gate === gate && g.open !== open) { g.open = open; g.t = open ? 0 : 1; if (!open) { g.group.visible = true; g.group.position.y = g.group.userData.y as number; } }
     },
     setBarrier(island, on) { barriers[island].visible = on; },
+    setDetail(g, shadowSize) { grass.setDensity(g); lights.setShadowSize(shadowSize); },
   };
 }

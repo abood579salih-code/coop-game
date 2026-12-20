@@ -41,11 +41,14 @@ export class TitleScreen {
   private labels: HTMLDivElement[] = [];
   private partyBox: HTMLDivElement;
   private nameInput: HTMLInputElement;
+  /** Resolves once every element's hero is built and queued for its first draw. */
+  readonly ready: Promise<void>;
   onPlay: (() => void) | null = null;
   onSettings: (() => void) | null = null;
 
   constructor(private ui: HTMLElement, private net: Net, private me: Me, scene: THREE.Scene, camera: THREE.PerspectiveCamera, build: string) {
     this.showcase = new Showcase(scene, camera);
+    this.ready = this.showcase.prepare();
     const r = this.root;
     r.className = 'title-screen';
     r.innerHTML = `

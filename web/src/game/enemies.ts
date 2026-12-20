@@ -9,10 +9,11 @@ import type { Zone } from './zones';
 
 export interface FoeDef { hp: number; speed: number; r: number; dmg: number; range: number; cd: number; height: number }
 export const FOES: Record<Foe, FoeDef> = {
-  [Foe.Grunt]: { hp: 55, speed: 4.6, r: 0.6, dmg: 9, range: 1.9, cd: 1.1, height: 1.4 },
-  [Foe.Spitter]: { hp: 42, speed: 3.4, r: 0.55, dmg: 11, range: 15, cd: 2.4, height: 1.8 },
-  [Foe.Brute]: { hp: 300, speed: 2.4, r: 1.3, dmg: 24, range: 4.2, cd: 3.2, height: 2.8 },
-  [Foe.Boss]: { hp: 2600, speed: 1.6, r: 3.2, dmg: 22, range: 9, cd: 2.6, height: 7 },
+  // damage raised ~25% (was 9 / 11 / 24 / 22) so fights threaten even with good play
+  [Foe.Grunt]: { hp: 55, speed: 4.6, r: 0.6, dmg: 11, range: 1.9, cd: 1.1, height: 1.4 },
+  [Foe.Spitter]: { hp: 42, speed: 3.4, r: 0.55, dmg: 14, range: 15, cd: 2.4, height: 1.8 },
+  [Foe.Brute]: { hp: 300, speed: 2.4, r: 1.3, dmg: 30, range: 4.2, cd: 3.2, height: 2.8 },
+  [Foe.Boss]: { hp: 2600, speed: 1.6, r: 3.2, dmg: 28, range: 9, cd: 2.6, height: 7 },
 };
 
 export interface Enemy {

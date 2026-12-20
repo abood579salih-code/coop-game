@@ -3,6 +3,8 @@
  * Opened from the start screen (gear) or the pause menu (Esc in game).
  */
 export type Quality = 'auto' | 'high' | 'low';
+/** Scene detail: grass density, shadow resolution and glow. Separate from Quality (render resolution). */
+export type Detail = 'high' | 'medium' | 'low';
 export type View = 'third' | 'first';
 
 export interface Settings {
@@ -12,6 +14,7 @@ export interface Settings {
   speedFov: boolean; // widen view when moving fast
   shake: number; // camera shake 0..1
   quality: Quality;
+  detail: Detail;
   bloom: boolean;
   shadows: boolean;
   numbers: boolean; // floating damage numbers
@@ -19,7 +22,7 @@ export interface Settings {
   camDist: number; // third-person camera distance (m)
 }
 
-const DEFAULTS: Settings = { sens: 1, invertY: false, fov: 76, speedFov: true, shake: 1, quality: 'auto', bloom: true, shadows: true, numbers: true, view: 'third', camDist: 3.6 };
+const DEFAULTS: Settings = { sens: 1, invertY: false, fov: 76, speedFov: true, shake: 1, quality: 'auto', detail: 'high', bloom: true, shadows: true, numbers: true, view: 'third', camDist: 3.6 };
 
 export const settings: Settings = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem('settings') ?? '{}') as Partial<Settings>) };
 
@@ -86,6 +89,16 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
     return sel;
   };
 
+  const detailChoice = (): HTMLElement => {
+    const sel = document.createElement('select');
+    for (const [v, t] of [['high', 'High'], ['medium', 'Medium'], ['low', 'Low (fastest)']]) {
+      const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o);
+    }
+    sel.value = settings.detail;
+    sel.addEventListener('change', () => { settings.detail = sel.value as Detail; changed(); });
+    return sel;
+  };
+
   const viewChoice = (): HTMLElement => {
     const sel = document.createElement('select');
     for (const [v, t] of [['third', 'Third person'], ['first', 'First person']]) {
@@ -107,6 +120,7 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
   row('Screen shake', slider('shake', 0, 1, 0.05, (v) => Math.round(v * 100) + '%'));
   head('Graphics');
   row('Quality', choice(), 'Resolution');
+  row('Detail', detailChoice(), 'Grass, shadows, glow');
   row('Glow (bloom)', toggle('bloom'));
   row('Shadows', toggle('shadows'));
   row('Damage numbers', toggle('numbers'));

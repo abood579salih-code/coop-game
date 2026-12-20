@@ -407,6 +407,8 @@ export class LocalPlayer {
 
   /** Set by the game each frame: a held ability is active (for animation). */
   holding = false;
+  /** Power effects hanging on me (kits/powers.ts AURA bits), sent to teammates in the state. */
+  aura = 0;
   /** Casts so far and the last one (sent so friends see the animation). */
   castSeq = 0;
   castKind = 0;
@@ -414,7 +416,7 @@ export class LocalPlayer {
 
   state(): AvatarState {
     const r = (v: number) => Math.round(v * 100) / 100;
-    const m = (this.sliding > 0 ? 1 : 0) | (this.gliding ? 2 : 0) | (this.slamming ? 4 : 0) | (this.holding ? 8 : 0);
+    const m = (this.sliding > 0 ? 1 : 0) | (this.gliding ? 2 : 0) | (this.slamming ? 4 : 0) | (this.holding ? 8 : 0) | (this.aura << 4);
     return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], yaw: r(this.camYaw), pi: r(this.camPitch), anim: this.down ? 2 : this.riding ? 3 : this.grounded ? 0 : 1, t: performance.now(), hp: Math.round(this.hp), m, c: [this.castSeq, this.castKind, this.castCharged] };
   }
 }

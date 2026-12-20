@@ -23,7 +23,7 @@ const LOOK: Record<El, Look> = {
 const loader = new GLTFLoader();
 let gltfP: Promise<GLTF> | null = null;
 function loadHero(): Promise<GLTF> { return (gltfP ??= loader.loadAsync('./models/hero.glb')); }
-export function preloadHeroes(): void { void loadHero(); }
+export function preloadHeroes(): Promise<unknown> { return loadHero().catch(() => null); }
 
 const fresnel = (p: number) => pow(float(1).sub(abs(dot(normalView, positionView.normalize().negate()))), p);
 

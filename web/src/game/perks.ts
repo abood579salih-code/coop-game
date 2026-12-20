@@ -2,6 +2,7 @@ import { El } from './elements';
 import { BOOSTS, EVOLUTIONS, KEYSTONES } from './upgrades';
 import { TRANSFORMERS } from './kits/mods';
 import { KS } from './flow';
+import { powerDef } from './kits/powerdefs';
 
 /**
  * The perks you have this run, as the HUD shows them: one small icon each, near the health bar.
@@ -16,7 +17,7 @@ export interface PerkView {
   stacks: number;
   /** Lit only while a condition holds. */
   cond: boolean;
-  kind: 'boost' | 'evolution' | 'drop' | 'transformer' | 'keystone';
+  kind: 'boost' | 'evolution' | 'drop' | 'transformer' | 'keystone' | 'power';
   glyph: string;
 }
 
@@ -31,7 +32,7 @@ const G: Record<string, string> = {
   momentum: '<path d="M2 8h6M1 12h8M2 16h6"/><path d="M11 6l8 6-8 6z"/>',
   battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10v4M11 8.5L8.5 12.5h4L10 15.5"/>',
   ember: '<path d="M12 2l5 7-5 13-5-13z"/><path d="M7 9h10M12 2v20"/>',
-  echo: '<path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
+  shard: '<path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
   evo: '<path d="M12 2l9 10-9 10-9-10z"/>',
   transformer: '<path d="M12 2l8.5 5v10L12 22l-8.5-5V7z"/><path d="M7.5 10h8l-2.2-2.2M16.5 14h-8l2.2 2.2"/>',
   keystone: '<path d="M6.5 21L8.5 3h7l2 18z"/><path d="M10 8.5h4M9.5 13.5h5"/>',
@@ -55,8 +56,11 @@ function glyphFor(id: string, evoIndex = -1): string {
 }
 
 /** Build the list from what you've taken (boost ids, repeats = stacks), your evolutions and drop stacks. */
-export function perkList(el: El, taken: string[], evo: [boolean, boolean, boolean], embers: number, echoes = 0, mods: ReadonlySet<string> = new Set()): PerkView[] {
+export function perkList(el: El, taken: string[], evo: [boolean, boolean, boolean], embers: number, shards = 0, mods: ReadonlySet<string> = new Set(), power = ''): PerkView[] {
   const out: PerkView[] = [];
+  const pw = power ? powerDef(power) : null;
+  // the new power first, with its own icon (the glyph is a whole <svg>)
+  if (pw) out.push({ id: pw.id, name: `${pw.name} (F)`, desc: pw.desc, stacks: 1, cond: false, kind: 'power', glyph: pw.glyph });
   const evos = EVOLUTIONS[el];
   for (const k of KEYSTONES) if (mods.has(k.id)) out.push({ id: k.id, name: k.name, desc: `${k.desc}. Cost: ${k.cost}${COND_NOTE[k.id] ?? ''}`, stacks: 1, cond: CONDITIONAL.has(k.id), kind: 'keystone', glyph: glyphFor('keystone') });
   evo.forEach((has, i) => { if (has) out.push({ id: `evo${i + 1}`, name: evos[i].name, desc: evos[i].desc, stacks: 1, cond: false, kind: 'evolution', glyph: glyphFor('', i) }); });
@@ -66,6 +70,6 @@ export function perkList(el: El, taken: string[], evo: [boolean, boolean, boolea
     if (n) out.push({ id: b.id, name: b.name, desc: b.desc + (COND_NOTE[b.id] ?? ''), stacks: n, cond: CONDITIONAL.has(b.id), kind: 'boost', glyph: glyphFor(b.id) });
   }
   if (embers > 0) out.push({ id: 'ember', name: 'Ember Shards', desc: `+${embers * 3}% damage for the rest of the run (+3% each)`, stacks: embers, cond: false, kind: 'drop', glyph: glyphFor('ember') });
-  if (echoes > 0) out.push({ id: 'echo', name: 'Echo', desc: 'An extra power pick, offered as soon as the fight is over', stacks: echoes, cond: false, kind: 'drop', glyph: glyphFor('echo') });
+  if (shards > 0) out.push({ id: 'shard', name: 'Shardstone', desc: 'A new ability to choose (a transformer or a new power), offered as soon as the fight is over', stacks: shards, cond: false, kind: 'drop', glyph: glyphFor('shard') });
   return out;
 }

@@ -65,23 +65,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; col
 .tip b { color: #ffdf9e; }
 .picks { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: rgba(5,6,10,.35); pointer-events: auto; }
 .picks h2 { margin: 0 0 14px; font-size: 28px; color: #ffdf9e; text-shadow: 0 2px 8px #000; }
-.picks .cards { display: flex; gap: 16px; }
-.picks .card { width: 210px; min-height: 170px; display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 16px; border-radius: 14px; background: rgba(14,16,24,.92) !important; color: #eee !important; border: 2px solid rgba(255,255,255,.15) !important; font-weight: 400 !important; }
-.picks .card:hover { border-color: var(--el) !important; transform: translateY(-3px); }
-.picks .card strong { font-size: 20px; color: #fff; }
 .picks .key { font-size: 12px; color: #888; }
-/* rarity: boost common, evolution / transformer rare, keystone epic */
-.picks .card { --rc: #aeb8c6; position: relative; border-color: color-mix(in srgb, var(--rc) 45%, transparent) !important; }
-.picks .card.rare { --rc: #52b4ff; border-color: var(--rc) !important; box-shadow: 0 0 22px color-mix(in srgb, var(--rc) 40%, transparent), inset 0 0 30px color-mix(in srgb, var(--el) 14%, transparent); }
-.picks .card.epic { --rc: #c674ff; border-color: var(--rc) !important; background: linear-gradient(170deg, rgba(60,20,80,.95), rgba(14,16,24,.95) 55%) !important; box-shadow: 0 0 28px color-mix(in srgb, var(--rc) 55%, transparent); }
-.picks .card:hover { border-color: #fff !important; }
-.picks .card .tag { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #0d0f16; background: var(--rc); padding: 2px 8px; border-radius: 10px; }
-.picks .card .desc { color: #ddd; }
-.picks .card .cost { color: #ff7a7a; font-size: 13px; font-weight: 600; } .picks .card .cost::before { content: 'Cost: '; color: #c25a5a; font-weight: 400; }
-.picks .card .kind { margin-top: auto; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--rc); opacity: .85; }
-.picks .cards.deal .card { animation: deal .35s ease-out backwards; }
-.picks .cards.deal .card:nth-child(2) { animation-delay: .05s; } .picks .cards.deal .card:nth-child(3) { animation-delay: .1s; }
-@keyframes deal { from { transform: translateY(18px) rotateY(70deg); opacity: 0; } }
 .pick-foot .muted { color: #ddd; text-shadow: 0 1px 3px #000; }
 .pick-foot { display: flex; gap: 16px; align-items: center; justify-content: center; margin-top: 14px; }
 #ui .picks .reroll { padding: 6px 14px; font-size: 14px; background: rgba(14,16,24,.88); }

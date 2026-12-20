@@ -19,7 +19,10 @@ import { type Cloud, LightningFx, makeCloud, makeField, RodArt, type RodMesh } f
  * Rod Surge (blink onto your Rod, then LMB: the rod takes a bolt from the sky and lashes every foe around it),
  * Thunderfall (Blink in the air, then C: you come down inside a lightning strike).
  * Transformers (mods.ts): lightning.static_charge (rods charge up and release a nova every few seconds),
- * lightning.phase_step (Blink goes 40% further and leaves a live wire along its path).
+ * lightning.phase_step (Blink goes 40% further and leaves a live wire along its path),
+ * lightning.overclock (Arc chains to 4), lightning.capacitor (Skyfall bolts leave nodes that strike again when
+ * stepped near), lightning.thunderclap (Thunderdrop calls three bolts), lightning.magnet_rods (rods pull enemies in).
+ * More tags: cap / capx (capacitor node on / gone).
  */
 
 const ARC_RANGE = 14;
@@ -443,7 +446,8 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     if (t) {
       hit.add(t.id);
       c.dealt(t.id, dmg, 0.5, aim.px, aim.pz, ex, ey, ez);
-      chain(targets, t, 2, 7, dmg * 0.7);
+      if (c.hasMod('lightning.overclock')) chain(targets, t, 4, 9, dmg * 0.55);
+      else chain(targets, t, 2, 7, dmg * 0.7);
     } else if (l <= ARC_RANGE) {
       const gy = c.groundY(ex, ez);
       if (gy > -50 && ey - gy < 0.7 && nearWater(ex, ez)) c.zone('shock', ex, ez, 1.6, 1.2, gy);
@@ -589,6 +593,50 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     c.zone('shock', x, z, 2.2, 1.6, gy);
     strikeFx(x, gy, z, msg, 3);
     c.send('skyb', msg);
+    if (c.hasMod('lightning.capacitor')) { addNode(x, gy, z, true); c.send('cap', [x, gy, z]); }
+  };
+
+  // ------------------------------------------------------------ transformers
+  /** Capacitor: charged nodes left by Skyfall; an enemy stepping near one calls down another strike. */
+  const nodes = Array.from({ length: 10 }, () => ({ on: false, mine: false, x: 0, y: 0, z: 0, t: 0 }));
+  function addNode(x: number, y: number, z: number, mine: boolean): void {
+    const n = nodes.find((q) => !q.on) ?? nodes[0];
+    n.on = true; n.mine = mine; n.x = x; n.y = y; n.z = z; n.t = 6;
+  }
+  const tickNodes = (dt: number, targets: Target[] | null) => {
+    for (const n of nodes) {
+      if (!n.on) continue;
+      n.t -= dt;
+      if (n.t <= 0) { n.on = false; continue; }
+      if (Math.random() < dt * 9) spark(n.x, n.y + 0.25, n.z, 2, 3, 0.05);
+      if (Math.random() < dt * 3) fx.flash(n.x, n.y + 0.3, n.z, 0.5, 0.08, 0.5);
+      if (!n.mine || !targets) continue;
+      for (const o of targets) {
+        if ((o.x - n.x) ** 2 + (o.z - n.z) ** 2 > (2.4 + o.r) ** 2 || Math.abs(o.y - n.y) > 3) continue;
+        n.on = false;
+        c.strike(n.x, n.z, 3, 40);
+        c.send('capx', [n.x, n.z]);
+        break;
+      }
+    }
+  };
+  /** Magnet Rods: every second each of my rods pulls the enemies around it in with arcs. */
+  let magT = 0;
+  const tickMagnets = (dt: number, targets: Target[]) => {
+    if (!c.hasMod('lightning.magnet_rods') || (magT -= dt) > 0) return;
+    magT = 1;
+    hit.clear(); msg.length = 0;
+    for (const r of rods) {
+      if (!r.live || r.flying || r.owner !== me) continue;
+      const h = headOf(r);
+      for (const o of targets) {
+        const dx = o.x - r.x, dz = o.z - r.z, d = Math.hypot(dx, dz);
+        if (d > 7.5 || d < 1.4 || Math.abs(o.y - r.y) > 4) continue;
+        c.dealt(o.id, 6, 7, o.x + (dx / d) * 2, o.z + (dz / d) * 2, o.x, o.y + o.h * 0.6, o.z);
+        pushPair(r.x, h, r.z, o.x, o.y + o.h * 0.6, o.z);
+      }
+    }
+    if (msg.length) { arcFx(msg, 0, false); c.send('arc', msg); }
   };
 
   // ------------------------------------------------------------ combos
@@ -750,7 +798,9 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       tickWires(dt, targets);
       tickClouds(dt);
       tickWiresPS(dt, targets);
+      tickNodes(dt, targets);
       if (remote || !targets) { fx.update(dt); bolts.update(dt); return; }
+      tickMagnets(dt, targets);
       const aim = inp.aim;
       clock += dt;
 
@@ -829,6 +879,11 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       c.area(x, z, r, 24 + Math.min(40, fall * 0.9), 5, y, 2);
       dropFx(x, y, z, r);
       c.send('drop', [x, y, z, r]);
+      if (c.hasMod('lightning.thunderclap')) {
+        // Thunderclap: three bolts from the sky around the landing
+        const a0 = Math.random() * Math.PI * 2;
+        for (let k = 0; k < 3; k++) { const a = a0 + (k / 3) * Math.PI * 2; c.strike(x + Math.cos(a) * 3.6, z + Math.sin(a) * 3.6, 2.6, 26); }
+      }
     },
 
     remote(t, d) {
@@ -850,9 +905,12 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       else if (t === 'tfall') fallFx(d[0], d[1], d[2], d[3]);
       else if (t === 'nova') novaFx(d);
       else if (t === 'pw') startWire(d[0], d[1], d[2], d[3], d[4], d[5], false);
+      else if (t === 'cap') addNode(d[0], d[1], d[2], false);
+      else if (t === 'capx') { for (const n of nodes) if (n.on && !n.mine && (n.x - d[0]) ** 2 + (n.z - d[1]) ** 2 < 1) n.on = false; }
     },
 
     tickRemote(dt) {
+      tickNodes(dt, null);
       tickWiresPS(dt, null);
       tickRods(dt, null);
       tickWires(dt, null);

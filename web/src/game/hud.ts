@@ -3,18 +3,23 @@ import type { Upgrade, UpgradeClass } from './upgrades';
 import type { PerkView } from './perks';
 import { FLOW_TIERS, HUD_VERBS } from './flow';
 import { ABILITY, EMBLEM } from '../ui/icons';
+import { cardHtml, rarityOf } from '../ui/cards';
 
 /** Key labels for the Flow freshness chips (same order as HUD_VERBS). */
 const VERB_KEYS: Record<(typeof HUD_VERBS)[number], string> = { basic: 'LMB', tech: 'RMB', move: 'SHIFT', slide: 'C', jump: 'SPACE', slam: 'C\u2193', ult: 'Q' };
-const CARD_TAG: Record<UpgradeClass, string> = { boost: 'Stat boost', evolution: 'Changes ability', transformer: 'Changes ability', keystone: 'Keystone: tradeoff' };
-const CARD_SUB: Record<UpgradeClass, string> = { boost: 'Boost', evolution: 'Evolution', transformer: 'Transformer', keystone: 'Keystone' };
-const RARITY: Record<UpgradeClass, string> = { boost: 'common', evolution: 'rare', transformer: 'rare', keystone: 'epic' };
+const CARD_TAG: Record<UpgradeClass, string> = { boost: 'Stat boost', evolution: 'Changes ability', transformer: 'Changes ability', keystone: 'Keystone: tradeoff', power: 'New power: F key' };
+const CARD_SUB: Record<UpgradeClass, string> = { boost: 'Boost', evolution: 'Evolution', transformer: 'Transformer', keystone: 'Keystone', power: 'New power' };
+const RARITY: Record<UpgradeClass, string> = { boost: 'common', evolution: 'rare', transformer: 'rare', keystone: 'epic', power: 'epic' };
 
 export interface PickOpts {
   /** Which class each card is (for its colour and tag). */
   classOf: (u: Upgrade) => UpgradeClass;
   /** One free reroll per pick screen: returns a new hand. */
   reroll?: () => Upgrade[];
+  /** Icon for a card (new powers show theirs). */
+  icon?: (u: Upgrade) => string;
+  /** Extra line under a card (e.g. "Replaces Flare Ward"). */
+  note?: (u: Upgrade) => string;
 }
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -84,8 +89,9 @@ export class Hud {
             <div class="flow-chips">${HUD_VERBS.map((v) => `<i>${VERB_KEYS[v]}</i>`).join('')}</div>
           </div>
           <div class="slots">
-            <div class="slot tech"><div class="ab-ic"></div><div class="slot-fill"></div><b class="cd"></b><kbd>RMB</kbd></div>
+            <div class="slot tech"><div class="ab-ic"></div><div class="slot-fill"></div><b class="cd"></b><i class="pips"></i><kbd>RMB</kbd></div>
             <div class="slot dash"><div class="ab-ic"></div><div class="slot-fill"></div><b class="cd"></b><i class="pips"></i><kbd>SHIFT</kbd></div>
+            <div class="slot power" style="display:none"><div class="ab-ic"></div><div class="slot-fill"></div><b class="cd"></b><kbd>F</kbd></div>
           </div>
       </div>`;
     parent.append(this.root);
@@ -114,7 +120,10 @@ export class Hud {
     this.last[key] = v; fn();
   }
 
+  private elId: El = 0 as El;
+
   setElement(el: El): void {
+    this.elId = el;
     const i = INFO[el];
     this.root.style.setProperty('--el', hex(i.color));
     this.gem.innerHTML = EMBLEM[el];
@@ -144,6 +153,28 @@ export class Hud {
     this.set('tech', k, () => { this.techFill.style.height = `${k * 100}%`; this.tech.classList.toggle('ready', k <= 0); });
     const sec = left > 0 ? Math.ceil(left) : 0;
     this.set('techS', sec, () => { (this.tech.querySelector('.cd') as HTMLElement).textContent = sec ? String(sec) : ''; });
+  }
+
+  /** The new power on F: its icon, and the cooldown curtain. `glyph` '' hides the button. */
+  setPower(glyph: string, name: string, left: number, total: number): void {
+    const slot = this.root.querySelector('.slot.power') as HTMLElement;
+    this.set('powerIc', glyph, () => {
+      slot.style.display = glyph ? '' : 'none';
+      (slot.querySelector('.ab-ic') as HTMLElement).innerHTML = glyph;
+      slot.title = name;
+    });
+    if (!glyph) return;
+    const k = Math.round((left / Math.max(0.01, total)) * 40) / 40;
+    this.set('power', k, () => { (slot.querySelector('.slot-fill') as HTMLElement).style.height = `${k * 100}%`; slot.classList.toggle('ready', k <= 0); });
+    const sec = left > 0 ? Math.ceil(left) : 0;
+    this.set('powerS', sec, () => { (slot.querySelector('.cd') as HTMLElement).textContent = sec ? String(sec) : ''; });
+  }
+
+  /** Small pips over the technique button (Earth: rocks hovering beside you). `max` 0 hides them. */
+  setTechPips(n: number, max: number): void {
+    this.set('techPips', max > 0 ? n * 100 + max : -1, () => {
+      (this.tech.querySelector('.pips') as HTMLElement).innerHTML = max > 0 ? '<u class="on"></u>'.repeat(n) + '<u></u>'.repeat(Math.max(0, max - n)) : '';
+    });
   }
 
   /** Ultimate charge: a ring that fills, a percentage, and a pulse when ready. */
@@ -193,7 +224,7 @@ export class Hud {
     this.comboBox.classList.remove('show'); this.comboT = 0;
     const el = document.createElement('div');
     el.className = 'picks';
-    el.innerHTML = `<h2>${title}</h2><div class="cards"></div><div class="pick-foot"><span class="muted">Press 1, 2 or 3</span></div>`;
+    el.innerHTML = `<h2>${title}</h2><div class="cards deal"></div><div class="pick-foot"><span class="muted">Press 1, 2 or 3</span></div>`;
     const cards = el.querySelector('.cards')!;
     const cls = opts?.classOf ?? ((u: Upgrade) => (u.kind === 'keystone' ? 'keystone' : u.kind === 'evolution' ? 'evolution' : 'boost'));
     let hand = list;
@@ -202,10 +233,12 @@ export class Hud {
       hand.forEach((u, i) => {
         const k = cls(u);
         const c = document.createElement('button');
-        c.className = `card ${u.kind} ${k} ${RARITY[k]}`;
-        const tag = CARD_TAG[k] + (k !== 'boost' && k !== 'keystone' && u.slot ? `: ${u.slot}` : '');
-        c.innerHTML = `<span class="key">${i + 1}</span><span class="tag">${tag}</span><strong>${u.name}</strong><span class="desc">${u.desc}</span>`
-          + (u.cost ? `<span class="cost">${u.cost}</span>` : '') + `<span class="kind">${CARD_SUB[k]}</span>`;
+        const r = rarityOf(u, k);
+        c.className = `card ${u.kind} ${k} ${r}`;
+        // reveal order: commons first, the rarest card turns over last
+        c.style.setProperty('--d', `${i * 0.1 + (r === 'common' ? 0 : r === 'rare' ? 0.25 : 0.55)}s`);
+        const note = opts?.note?.(u) ?? '';
+        c.innerHTML = cardHtml(u, k, this.elId, i) + (note ? `<span class="cost" style="color:#ffcf7a">${note}</span>` : '');
         c.addEventListener('click', () => choose(i));
         cards.append(c);
       });

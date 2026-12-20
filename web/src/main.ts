@@ -5,14 +5,15 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { grade } from './env/grade';
 import { buildWorld } from './world';
 import { Game } from './game/game';
-import { preloadHeroes } from './game/heroes';
+import { createHero, preloadHeroes } from './game/heroes';
 import { El, ELEMENTS, INFO } from './game/elements';
 import { describeMismatch, Net, roomFromUrl } from './net';
-import { Perf, button, toast } from './perf';
+import { DynRes, Perf, button, toast } from './perf';
 import { BUILD, watchForUpdates } from './version';
 import { onSettings, settings, settingsPanel } from './settings';
 import { TitleScreen, copyInvite, drawPartyHud } from './ui/lobby';
 import { UI_ICON } from './ui/icons';
+import { loading } from './ui/loading';
 import './style.css';
 import '@fontsource/barlow-condensed/latin-600.css';
 import '@fontsource/barlow-condensed/latin-700-italic.css';
@@ -27,9 +28,16 @@ import { TRANSFORMERS } from './game/kits/mods';
 const ui = document.getElementById('ui')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 
+/** Startup phase marks (ms since navigation), shown in the perf report. */
+const startup: Record<string, number> = {};
+const mark = (name: string) => { startup[name] = Math.round(performance.now()); };
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
 async function main(): Promise<void> {
+  mark('script');
   const testMode = new URL(location.href).searchParams.has('test'); // automated screenshots: act as if the mouse is captured
   const forceWebGL = new URL(location.href).searchParams.has('webgl'); // escape hatch for odd drivers
+  await loading.step(0.3, 'Starting graphics');
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL });
   await renderer.init();
   renderer.shadowMap.enabled = true;
@@ -37,6 +45,24 @@ async function main(): Promise<void> {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2 (fallback)';
+  mark('renderer');
+  // Count GPU pipeline builds. "sync" ones are built inside a frame and stall it (on Windows a D3D12 compile can
+  // freeze the whole tab for 50-300 ms); "async" ones come from compileAsync and build in the background.
+  const pipes = { sync: 0, async: 0, recent: [] as string[] };
+  {
+    type RO = { object?: THREE.Object3D; material?: THREE.Material };
+    const be = renderer.backend as unknown as { createRenderPipeline: (ro: RO, p: unknown[] | null) => void };
+    const orig = be.createRenderPipeline.bind(be);
+    be.createRenderPipeline = (ro, p) => {
+      if (p) { pipes.async++; return orig(ro, p); }
+      pipes.sync++;
+      const t = performance.now();
+      orig(ro, p);
+      if (pipes.recent.length >= 200) pipes.recent.shift();
+      const o = ro.object as THREE.Mesh | undefined;
+      pipes.recent.push(`${Math.round(t)} +${Math.round(performance.now() - t)}ms ${o?.type ?? '?'}:${o?.name || '-'} ${o?.geometry?.type ?? ''} ${ro.material?.type ?? '?'}:${ro.material?.name || '-'}`);
+    };
+  }
 
   // Resolution scale adapts to keep frame rate above 100.
   const targetScale = () => settings.quality === 'low' ? 0.75 : Math.min(devicePixelRatio, 1.5);
@@ -53,8 +79,13 @@ async function main(): Promise<void> {
   resize();
   addEventListener('resize', resize);
 
+  await loading.step(0.4, 'Shaping the valley');
+  const heroesLoaded = preloadHeroes();
   const world = buildWorld(scene);
-  preloadHeroes();
+  mark('world');
+  await loading.step(0.6, 'Waking the heroes');
+  await heroesLoaded;
+  await loading.step(0.75, 'Preparing effects');
 
   // Post: bloom on HDR, a light painterly grade (saturation lift, warm highlights / cool shadows,
   // soft vignette), then tone mapping and FXAA on the final image.
@@ -67,9 +98,13 @@ async function main(): Promise<void> {
   const outBloom = finish(withBloom), outPlain = finish(sceneColor);
   let bloomOn: boolean | null = null;
   onSettings(() => {
-    if (bloomOn !== settings.bloom) { bloomOn = settings.bloom; pipeline.outputNode = bloomOn ? outBloom : outPlain; pipeline.needsUpdate = true; }
+    // Detail: Low drops the glow, thins grass to a third and halves shadow resolution; Medium sits between.
+    const wantBloom = settings.bloom && settings.detail !== 'low';
+    if (bloomOn !== wantBloom) { bloomOn = wantBloom; pipeline.outputNode = bloomOn ? outBloom : outPlain; pipeline.needsUpdate = true; }
+    world.setDetail(settings.detail === 'high' ? 1 : settings.detail === 'medium' ? 0.6 : 0.35, settings.detail === 'high' ? 2048 : settings.detail === 'medium' ? 1536 : 1024);
     scene.traverse((o) => { if ((o as THREE.DirectionalLight).isDirectionalLight && !o.userData.noShadow) o.castShadow = settings.shadows; });
     const t = targetScale(); if (settings.quality !== 'auto' && renderScale !== t) { renderScale = t; resize(); }
+    else if (settings.quality === 'auto' && renderScale > t) { renderScale = t; resize(); }
   });
 
   // Players
@@ -88,7 +123,11 @@ async function main(): Promise<void> {
   const partyHud = document.createElement('div');
   partyHud.className = 'party-hud';
   let title: TitleScreen | null = null;
-  net.onChange = () => { title?.refresh(); drawPartyHud(partyHud, net); };
+  net.onChange = () => {
+    title?.refresh(); drawPartyHud(partyHud, net);
+    // a friend joined mid-game with an element nobody had: build their effects in the background now
+    if (game && warmPeerKits()) void warm(() => queueWarm());
+  };
 
   // Version notices: a newer build published, or a friend on a different build.
   let banner: HTMLDivElement | null = null;
@@ -104,33 +143,143 @@ async function main(): Promise<void> {
   net.onVersionMismatch = (theirs, name) => showBanner(describeMismatch(theirs, name));
 
   // Title screen: hero select with the heroes on stage, party, Play.
+  await loading.step(0.85, 'Dressing the heroes');
   title = new TitleScreen(ui, net, me, scene, camera, BUILD);
+  await title.ready;
   /**
-   * Build every effect's GPU pipeline before the first fight. WebGPU builds a pipeline the first time an
-   * object is drawn, and on Windows (D3D12) each one can stall a frame for 50-300 ms: without this, the first
-   * Cutter, first hit, first dust puff... each froze the game. Pooled effects are hidden until used, so on the
-   * first game frame (and again a second later, for things created lazily) they are all shown, shrunk to nothing,
-   * and that frame renders through the real pipeline: same passes, shadow map and post, so it builds exactly the
-   * pipelines the game asks for later. (Not compileAsync: it keys pipelines to the canvas, not the scene pass.)
+   * Build every GPU pipeline before it is needed. WebGPU builds a pipeline the first time an object is drawn, and
+   * on Windows (D3D12) each one can stall the whole tab for 50-300 ms: the first Cutter, first hit, first dust
+   * puff... each froze the game, and the lobby froze while the valley's shaders were built. So:
+   *  1. compileScene(): compileAsync over everything, hidden pooled objects included, against the scene pass's
+   *     target: built in the background while the menu / entry veil stays responsive;
+   *  2. warm-up frames: every pooled object shown shrunk to nothing and drawn through the real pipeline (shadow
+   *     map and post too), a few shadow casters per frame: builds what compileAsync can't (shadow-map variants).
+   * Lobby: before the stage fades in. Game: behind the entry veil, again 2.5 s later for lazily made things, and
+   * when a friend joins with a new element.
    */
-  let warmFrames: number[] = [];
-  const prewarmRender = () => {
+  /** Warm-up frames to draw, each after `wait` frames; `casters` limits what draws into the shadow map. */
+  const warmFrames: { wait: number; casters: THREE.Object3D[] | null }[] = [];
+  const queueWarm = (wait = 1, casters: THREE.Object3D[] | null = null) => { warmFrames.push({ wait, casters }); };
+  const afterWarm: (() => void)[] = [];
+  const sun = scene.getObjectByName('sun') as THREE.DirectionalLight | undefined;
+  const STAGE_LAYER = 30;
+  /**
+   * Build pipelines in the background (compileAsync -> createRenderPipelineAsync on WebGPU, parallel shader compile
+   * on WebGL), so the browser keeps drawing and taking clicks while shaders compile. Hidden pooled objects are shown
+   * for the moment the render list is collected (synchronously, inside the compileAsync call) and hidden again
+   * before anything is drawn. Compiled against the scene pass's render target, so the pipelines match the real
+   * frame. Runs are chained: one at a time.
+   */
+  let warmChain: Promise<void> = Promise.resolve();
+  const compileScene = async (): Promise<void> => {
+    const shown: THREE.Object3D[] = [];
+    const culled: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (!o.visible) { shown.push(o); o.visible = true; }
+      if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
+    });
+    const rt = renderer.getRenderTarget(), mrt = renderer.getMRT(), tm = renderer.toneMapping, cs = renderer.outputColorSpace;
+    let job: Promise<void> = Promise.resolve();
+    try {
+      renderer.setRenderTarget((scenePass as unknown as { renderTarget: THREE.RenderTarget }).renderTarget);
+      renderer.setMRT(null);
+      renderer.toneMapping = THREE.NoToneMapping; // as RenderPipeline sets them while the scene pass draws
+      renderer.outputColorSpace = THREE.ColorManagement.workingColorSpace;
+      job = renderer.compileAsync(scene, camera); // collects the render list synchronously, then yields
+    } catch (e) { console.warn('warm', e); }
+    finally {
+      renderer.setRenderTarget(rt); renderer.setMRT(mrt); renderer.toneMapping = tm; renderer.outputColorSpace = cs;
+      for (const o of shown) o.visible = false;
+      for (const o of culled) o.frustumCulled = true;
+    }
+    pipes.recent.push(`${Math.round(performance.now())} warm start`);
+    try { await job; } catch (e) { console.warn('warm', e); }
+    pipes.recent.push(`${Math.round(performance.now())} warm end`);
+    renderer.setRenderTarget(rt); // compileAsync leaves the last item's target bound
+  };
+  const warm = (then?: () => void): Promise<void> => (warmChain = warmChain.then(compileScene).then(() => then?.()));
+  const prewarmRender = (casters: THREE.Object3D[] | null) => {
     const shown: { o: THREE.Object3D; s: THREE.Vector3 }[] = [];
     const culled: THREE.Object3D[] = [];
     scene.traverse((o) => {
       if (!o.visible) { shown.push({ o, s: o.scale.clone() }); o.visible = true; o.scale.multiplyScalar(1e-5); }
       if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; }
     });
+    // staged shadows: the shadow camera sees only a spare layer, enabled on this frame's few casters
+    const shadowMask = sun?.shadow.camera.layers.mask ?? 0;
+    if (casters && sun) { sun.shadow.camera.layers.set(STAGE_LAYER); for (const o of casters) o.layers.enable(STAGE_LAYER); }
     try { pipeline.render(); } catch (e) { console.warn('prewarm', e); }
+    if (casters && sun) { sun.shadow.camera.layers.mask = shadowMask; for (const o of casters) o.layers.disable(STAGE_LAYER); }
     for (const { o, s } of shown) { o.visible = false; o.scale.copy(s); }
     for (const o of culled) o.frustumCulled = true;
   };
+  /**
+   * Shadow-map pipelines can't be built in the background (three swaps the material per caster inside the shadow
+   * pass), so before the one full warm frame they are built a few per frame, one caster of each kind at a time.
+   */
+  const stagedKeys = new Set<string>();
+  const queueShadowStages = (perFrame = 3) => {
+    if (!sun) return;
+    const reps = new Map<string, THREE.Object3D>();
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.castShadow || !m.material || !m.geometry) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      const key = `${o.type}|${mats.map((x) => x.uuid).join(',')}|${Object.keys(m.geometry.attributes).join(',')}`;
+      if (!stagedKeys.has(key)) { stagedKeys.add(key); reps.set(key, o); }
+    });
+    const list = [...reps.values()];
+    for (let i = 0; i < list.length; i += perFrame) queueWarm(1, list.slice(i, i + perFrame));
+  };
+  /** Other players' kits draw their effects; make them (and their pipelines) before a friend's first cast. */
+  const warmedKits = new Set<number>();
+  const warmPeerKits = (): boolean => {
+    if (!game) return false;
+    let made = false;
+    for (const p of net.peers.values()) {
+      const el = p.hello?.el;
+      if (el == null || el === me.el || warmedKits.has(el)) continue;
+      warmedKits.add(el); made = true;
+      // an unknown tag draws nothing, but creates that element's remote kit (pools, meshes, materials)
+      try { game.combat.showRemote({ k: 'k', e: el, t: '', d: [] } as unknown as Parameters<Game['combat']['showRemote']>[0]); } catch (e) { console.warn(e); }
+    }
+    return made;
+  };
   const prewarm = () => {
-    warmFrames = [1, 60];
+    warmPeerKits();
     // ground zones get their mesh when first made (first fire trail, first pillar...): make one of each, far below
     // the world and short-lived, so they are part of the warm-up frame too
     (['fire', 'water', 'shock', 'charged', 'steam', 'wind', 'pillar', 'rubble', 'mud'] as const).forEach((k, i) => game?.zones.add({ k, x: 5000 + i * 40, y: -500, z: 5000, r: 1, life: 0.6 }));
     game?.drops.warm();
+    // Background compile of everything the game just created (behind the entry veil, the game waits for it,
+    // at most a few seconds), then one shrunk-render frame for the leftovers (shadow-map variants); again a
+    // little later, in the background, for things the kits create lazily.
+    const done = warm();
+    void Promise.race([done, new Promise((r) => setTimeout(r, 4000))]).then(() => {
+      queueShadowStages();
+      queueWarm();
+      entering = 'warmframe';
+      void loading.step(0.85, 'Almost there');
+    });
+    setTimeout(() => void warm(() => queueWarm()), 2500);
+  };
+  /** Play -> a short veil while the game is built and its shaders compile, so the first frames never hitch. */
+  let entering: 'build' | 'compiling' | 'warmframe' | null = null;
+  const enterGame = async () => {
+    entering = 'build';
+    await loading.show('Entering the valley');
+    await nextFrame(); await nextFrame(); // the loading screen is up before the (blocking) build
+    mark('playClicked');
+    game = new Game(scene, camera, canvas, net, world, ui, me.el as El);
+    mark('gameBuilt');
+    entering = 'compiling';
+    void loading.step(0.4, 'Warming up effects');
+    prewarm();
+  };
+  const enterDone = () => {
+    entering = null;
+    mark('gameVisible');
+    loading.done();
   };
   const play = () => {
     if (!title) return;
@@ -139,10 +288,44 @@ async function main(): Promise<void> {
     net.updateMe({ name: me.name, el: me.el, color: me.color });
     title.close(); title = null;
     ui.append(partyHud); drawPartyHud(partyHud, net);
-    if (!game) { game = new Game(scene, camera, canvas, net, world, ui, me.el as El); prewarm(); }
+    if (!game && !entering) void enterGame();
     lock();
+    // the game and its effects take a moment to build: cover it with the loading screen until warmed up
+    if (!game) void loading.show('Entering the valley').then(() => { game = new Game(scene, camera, canvas, net, world, ui, me.el as El); prewarm(); void loading.step(0.6, 'Warming up effects'); });
   };
   title.onPlay = play;
+  mark('lobby');
+
+  /**
+   * Lobby warm-up: the menu is up and clickable right away; the 3D stage fades in once its shaders are built in
+   * the background. All five heroes are built too (hidden), so picking one, or a friend joining with one, never
+   * compiles in the middle of a frame.
+   */
+  let stageReady = false;
+  let postWarm = true;
+  canvas.style.opacity = '0';
+  const warmLobby = async () => {
+    await nextFrame(); await nextFrame(); // let the menu paint first
+    const spare = new THREE.Group();
+    try {
+      const heroes = await Promise.all(ELEMENTS.map((el) => createHero(el)));
+      for (const h of heroes) if (h) spare.add(h.root);
+    } catch (e) { console.warn(e); }
+    spare.visible = false;
+    scene.add(spare);
+    mark('heroes');
+    await warm();
+    mark('stageCompiled');
+    // the spare heroes stay (hidden) through the warm-up frames for their shadow variants, then are dropped;
+    // pipelines stay cached (keyed by shader)
+    afterWarm.push(() => scene.remove(spare));
+    // frames with every pooled object shown: build what the background compile can't (shadow-map variants,
+    // whose material three swaps per caster inside the shadow pass, and the post passes)
+    queueShadowStages();
+    queueWarm();
+    stageReady = true;
+  };
+  void warmLobby();
   title.onSettings = () => {
     title?.setMenuVisible(false);
     const panel = settingsPanel(() => { panel.remove(); title?.setMenuVisible(true); });
@@ -207,29 +390,36 @@ async function main(): Promise<void> {
   addEventListener('keydown', (e) => { if (e.code === 'KeyR' && game?.run.phase === 'victory') game.restart(); });
 
   // Performance log
-  const perf = new Perf({
+  const perfCtx = {
     backend,
-    gpu: await gpuName(),
+    gpu: 'unknown',
     peers: () => net.peers.size,
     pingMs: () => net.avgPing(),
     drawCalls: () => renderer.info.render.drawCalls,
     triangles: () => renderer.info.render.triangles,
     renderScale: () => renderScale,
-  }, ui);
+    pipelines: () => ({ sync: pipes.sync, async: pipes.async }),
+    startup,
+  };
+  const perf = new Perf(perfCtx, ui);
+  void gpuName().then((g) => { perfCtx.gpu = g; });
   if (new URL(location.href).searchParams.has('perf')) perf.toggle(true);
 
   // Main loop
   const timer = new THREE.Timer();
   let sendAcc = 0;
-  let scaleCheck = 0;
+  const dynRes = new DynRes();
+  let revealed = false;
+  let skipStats = 0;
   const idle = new THREE.Vector3(0, 0, 0);
   let lastErr = -1e9;
   renderer.setAnimationLoop((now: number) => {
+    const t0 = performance.now();
     timer.update(now);
     const rawDt = timer.getDelta();
-    perf.frame(rawDt * 1000, now);
     const dt = Math.min(rawDt, 1 / 20);
 
+    if (entering === 'build' || entering === 'compiling') return; // behind the entry veil: wait for shaders
     if (game) {
       // A bug in one frame must never freeze the game for everyone: log it and keep running.
       // Playing alone, the menu really pauses the game; with friends it keeps running.
@@ -242,22 +432,52 @@ async function main(): Promise<void> {
       title?.update(dt);
       world.update(dt, idle);
     }
+    const t1 = performance.now();
 
-    // Every 3 s, nudge resolution to hold 100+ FPS (only when it clearly helps).
-    scaleCheck += rawDt;
-    if (scaleCheck > 3) {
-      scaleCheck = 0;
-      const target = targetScale();
-      if (settings.quality !== 'auto') { /* fixed quality */ }
-      else if (perf.fps < 100 && renderScale > 0.6) { renderScale = Math.max(0.6, renderScale - 0.1); resize(); }
-      else if (perf.fps > 135 && renderScale < target) { renderScale = Math.min(target, renderScale + 0.1); resize(); }
+    // Until the lobby stage is compiled nothing 3D is drawn (the menu is already up): these frames also tell
+    // us the display's refresh rate.
+    if (!stageReady && !game) {
+      if (postWarm) {
+        // one frame of post-processing over an empty view (the camera sees only a spare layer): builds the
+        // bloom / grade / FXAA passes while the scene compiles in the background
+        postWarm = false;
+        const mask = camera.layers.mask;
+        camera.layers.set(STAGE_LAYER);
+        try { pipeline.render(); } catch (e) { console.warn('post warm', e); }
+        camera.layers.mask = mask;
+      } else dynRes.idleFrame(rawDt * 1000);
+      return;
     }
-
-    if (warmFrames.length && --warmFrames[0] <= 0) { warmFrames.shift(); prewarmRender(); } else pipeline.render();
+    if (renderer.getRenderTarget() !== null) renderer.setRenderTarget(null); // a background compile may leave one bound
+    const warmFrame = warmFrames.length > 0 && --warmFrames[0].wait <= 0;
+    if (warmFrame) {
+      prewarmRender(warmFrames.shift()!.casters);
+      if (!warmFrames.length) for (const fn of afterWarm.splice(0)) fn();
+      if (entering === 'warmframe' && !warmFrames.length) enterDone();
+    } else pipeline.render();
+    const t2 = performance.now();
+    if (!revealed && !warmFrame && !warmFrames.length) {
+      revealed = true;
+      canvas.style.transition = 'opacity 0.5s ease-out';
+      requestAnimationFrame(() => { canvas.style.opacity = ''; });
+      mark('stageVisible');
+      if (!game) loading.done();
+    }
+    // a warm-up frame is slow on purpose: keep it (and the interval it causes) out of the stats
+    if (warmFrame) skipStats = 2;
+    if (skipStats > 0) { skipStats--; return; }
+    perf.frame(rawDt * 1000, now);
+    perf.cpu(t1 - t0, t2 - t1);
+    // Resolution follows the frame rate in Auto quality (see DynRes).
+    if (settings.quality === 'auto') {
+      const max = targetScale(), min = Math.min(max, 0.6);
+      const next = dynRes.frame(rawDt * 1000, t2 - t0, rawDt, renderScale, min, max);
+      if (next !== null && Math.abs(next - renderScale) > 0.001) { renderScale = next; resize(); }
+    }
   });
 
   // registries are exposed so automated tests can add sample combos / transformers at runtime
-  (window as unknown as Record<string, unknown>).dbg = { renderer, scene, camera, net, perf, game: () => game, pause: openPause, combos: COMBOS, transformers: TRANSFORMERS };
+  (window as unknown as Record<string, unknown>).dbg = { renderer, scene, camera, net, perf, pipes, startup, game: () => game, pause: openPause, combos: COMBOS, transformers: TRANSFORMERS };
 }
 
 async function gpuName(): Promise<string> {
@@ -274,6 +494,7 @@ function esc(s: string): string {
 }
 
 main().catch((err) => {
+  loading.fail();
   console.error(err);
   ui.innerHTML = `<div class="start"><div class="card panel"><h1>Could not start</h1><p>${esc(String(err?.message ?? err))}</p><p class="muted">Use a recent Chrome or Edge. Build ${BUILD}</p></div></div>`;
 });
