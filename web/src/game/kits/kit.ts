@@ -31,6 +31,29 @@ export interface Kit {
   meterBusy?(): boolean;
   /** One of my projectiles stopped (hit something or the ground). */
   projectileLanded?(p: Proj, ground: boolean): void;
+  /** The hero's own resource for the HUD and the hands (Fire heat, Water tide, Lightning static, Air lift). */
+  resource?(): KitRes | null;
 }
+
+/** A kit's signature resource. One object per kit, rewritten in place (no allocation per frame). */
+export interface KitRes {
+  /** 0..1 fill. */
+  v: number;
+  /** Short name shown on the HUD (HEAT, TIDE, STATIC, LIFT). */
+  label: string;
+  /** 0 normal, 1 hot / supercharged (bonus active), 2 locked out (overheated, too dry). */
+  state: number;
+  /** 0..1 how hard the hands glow (white-hot for Fire). */
+  hand: number;
+}
+
+/**
+ * Slam strength from the drop. The player passes `fall` = the speed a free fall from the height you dropped
+ * would reach (sqrt(2 g h)), so it reads as height: 0 at the 2.5 m minimum, 1 from about 13 m (a pillar
+ * launch or a real ledge). Kits scale slam damage with `slamDmg(fall)` and size with `slamSize(fall)`.
+ */
+export const slamK = (fall: number): number => Math.min(1, Math.max(0, (fall - 11.4) / 14.6));
+export const slamDmg = (fall: number): number => 0.3 + 0.7 * slamK(fall);
+export const slamSize = (fall: number): number => 0.75 + 0.35 * slamK(fall);
 
 export type KitFactory = (c: Combat, remote: boolean) => Kit;

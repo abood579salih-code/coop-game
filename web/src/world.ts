@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { abs, dot, float, fract, mix, normalView, positionLocal, positionView, positionWorld, pow, sin, smoothstep, time, vec3 } from 'three/tsl';
-import { ISLANDS, POOLS } from './game/level';
+import { ISLANDS, LEVEL, POOLS } from './game/level';
+import { loadLevel } from './levels';
+import { buildFrost } from './env2/frost';
+import { buildCover, type CoverView } from './env/cover';
 import { mulberry32 } from './util';
 import { buildSky, buildLights } from './env/sky';
 import { buildTerrain } from './env/terrain';
@@ -18,13 +21,53 @@ import { poolWater, seaWater } from './env/water';
  */
 export interface World {
   update: (dt: number, focus: THREE.Vector3) => void;
+  /** Switch to level `i` (0 = Sunreach Valley, 1 = Rimefall Pass): loads its data and rebuilds the visuals. */
+  setLevel: (i: number) => void;
   setGate: (gate: number, open: boolean) => void;
   setBarrier: (island: number, on: boolean) => void;
   /** Graphics detail: grass density 0..1 and shadow map size. */
   setDetail: (grass: number, shadowSize: number) => void;
 }
 
+/** One level's visuals. */
+export type LevelWorld = Omit<World, 'setLevel'>;
+
+/**
+ * The world: builds the current level's visuals and swaps them when the run moves on to the next level.
+ * Everything a level adds to the scene is tracked so it can be taken out again.
+ */
 export function buildWorld(scene: THREE.Scene): World {
+  let cur: LevelWorld;
+  let cover: CoverView;
+  let owned: THREE.Object3D[] = [];
+  let detail: [number, number] | null = null;
+  const build = (i: number) => {
+    const before = new Set(scene.children);
+    cur = i === 1 ? buildFrost(scene) : buildValley(scene);
+    cover = buildCover(scene);
+    if (detail) cur.setDetail(detail[0], detail[1]);
+    owned = scene.children.filter((o) => !before.has(o));
+  };
+  build(LEVEL.index);
+  return {
+    update: (dt, focus) => { cur.update(dt, focus); cover.update(dt); },
+    setGate: (g, open) => cur.setGate(g, open),
+    setBarrier: (i, on) => cur.setBarrier(i, on),
+    setDetail(g, shadowSize) { detail = [g, shadowSize]; cur.setDetail(g, shadowSize); },
+    setLevel(i) {
+      if (i === LEVEL.index) return;
+      loadLevel(i);
+      for (const o of owned) {
+        scene.remove(o);
+        o.traverse((c) => { (c as THREE.Mesh).geometry?.dispose(); });
+      }
+      build(LEVEL.index);
+    },
+  };
+}
+
+/** Level 1: Sunreach Valley. */
+function buildValley(scene: THREE.Scene): LevelWorld {
   const rnd = mulberry32(11);
 
   const sky = buildSky(scene);

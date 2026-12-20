@@ -92,6 +92,7 @@ export function buildRuins(scene: THREE.Scene, rnd: () => number): void {
     }
   };
   for (const p of PILLARS) {
+    if (p.hidden) continue;
     const isl = ISLANDS[p.island];
     column(p.x, p.z, isl.y, p.r * 0.62, p.h, rnd() < 0.35, rnd() * 6);
   }

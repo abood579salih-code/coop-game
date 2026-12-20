@@ -1,3 +1,4 @@
+import { held } from './input/bindings';
 import * as THREE from 'three/webgpu';
 import { settings } from './settings';
 import type { AvatarState } from './net';
@@ -41,6 +42,8 @@ const AIR_CONTROL = 4.2;  // air steering rate (was 3)
 const SLIDE = 15;         // slide burst speed (was 12.5)
 const JUMP = 9;           // jump velocity (was 8.5)
 const GRAVITY = 26;       // (was 24) a touch heavier so the faster run doesn't feel floaty
+/** Slam (C in the air): cooldown, and the least height above the ground it needs (lower = a normal landing). */
+export const SLAM_CD = 3.5, SLAM_MIN_H = 2.5;
 
 const keys = new Set<string>();
 addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); });
@@ -70,6 +73,13 @@ export class LocalPlayer {
   gliding = false;
   sliding = 0;
   slamming = false;
+  /** Seconds until the next slam (C in the air) is ready. */
+  slamCd = 0;
+  /** Set by a kit while one of its slam combos is ready (Thunderfall, Pressure Drop, Quake): C in the air then
+   *  goes off from 1 m up and ignores the slam cooldown (the combo has its own). */
+  slamCombo = false;
+  /** Highest point of this airtime (the slam hits harder the further you came down). */
+  private airTop = 0;
   riding = false;
   private rideOn = false;
   private rideH = 1;
@@ -163,8 +173,8 @@ export class LocalPlayer {
 
   update(dt: number, locked: boolean): void {
     const can = !this.down && locked;
-    const fwd = can ? (isDown('KeyW') ? 1 : 0) - (isDown('KeyS') ? 1 : 0) : 0;
-    const side = can ? (isDown('KeyD') ? 1 : 0) - (isDown('KeyA') ? 1 : 0) : 0;
+    const fwd = can ? (held('forward') ? 1 : 0) - (held('back') ? 1 : 0) : 0;
+    const side = can ? (held('right') ? 1 : 0) - (held('left') ? 1 : 0) : 0;
     // Stride: keep running forward on the ground and you build up to a faster stride (lost when you stop).
     if (this.grounded && fwd > 0 && this.sliding <= 0) this.stride = Math.min(1, this.stride + dt / STRIDE_TIME);
     else if (this.grounded && fwd <= 0) this.stride = Math.max(0, this.stride - dt * 3);
@@ -174,7 +184,7 @@ export class LocalPlayer {
     const hs = Math.hypot(this.vel.x, this.vel.z);
 
     // C: slide on the ground, slam in the air
-    const c = can && isDown('KeyC');
+    const c = can && held('slide');
     this.slideCd -= dt;
     if (c && !this.cHeld) {
       if (this.grounded && hs > 4 && this.slideCd <= 0) {
@@ -183,10 +193,17 @@ export class LocalPlayer {
         this.sliding = 0.8; this.slideCd = 0.75;
         this.onVerb('slide');
       } else if (!this.grounded && !this.slamming) {
-        this.slamming = true; this.vel.y = -34; this.vel.x *= 0.35; this.vel.z *= 0.35; this.dashT = 0;
+        // a slam needs height (a hop just lands normally) and has a cooldown; a ready slam combo skips both
+        const below = this.ground(this.pos.x, this.pos.z, this.pos.y);
+        const h = below === null ? 99 : this.pos.y - below;
+        if (this.slamCombo ? h >= 1 : this.slamCd <= 0 && h >= SLAM_MIN_H) {
+          this.slamming = true; this.vel.y = -34; this.vel.x *= 0.35; this.vel.z *= 0.35; this.dashT = 0;
+          if (!this.slamCombo) this.slamCd = SLAM_CD;
+        }
       }
     }
     this.cHeld = c;
+    this.slamCd = Math.max(0, this.slamCd - dt);
 
     if (this.dashT > 0) {
       this.dashT -= dt;
@@ -210,7 +227,7 @@ export class LocalPlayer {
       this.vel.x = nx * sc; this.vel.z = nz * sc;
     }
 
-    const jump = can && isDown('Space');
+    const jump = can && held('jump');
     this.hopped = false;
     this.hopT += dt;
     if (this.rideOn) {
@@ -309,9 +326,14 @@ export class LocalPlayer {
     pushOutOfPillars(this.pos, 0.4, this.pos.y);
     const fallSpeed = -this.vel.y;
     this.pos.y += this.vel.y * dt;
+    this.airTop = this.grounded ? this.pos.y : Math.max(this.airTop, this.pos.y);
     const g = this.ground(this.pos.x, this.pos.z, this.pos.y);
     if (g !== null && this.pos.y <= g && this.pos.y > g - 1.2 - Math.max(0, fallSpeed * dt)) {
-      if (this.slamming) { this.slamming = false; this.bounceT = 0.3; this.onSlam(this.pos.x, g, this.pos.z, fallSpeed); }
+      if (this.slamming) {
+        // strength from the height you came down, as the speed a free fall from there would reach
+        this.slamming = false; this.bounceT = 0.3;
+        this.onSlam(this.pos.x, g, this.pos.z, Math.sqrt(2 * GRAVITY * Math.max(0, this.airTop - g)));
+      }
       if (!this.grounded && fallSpeed > 14) this.shake = Math.max(this.shake, 0.15);
       if (!this.grounded && fallSpeed > 6) this.landDip = Math.min(0.22, fallSpeed * 0.009);
       this.pos.y = g; this.vel.y = 0; this.grounded = true; this.airJumps = 1;

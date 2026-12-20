@@ -22,15 +22,15 @@
     #loading h1 span { background: linear-gradient(180deg, #ffe7b0 10%, #f3a43b 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
     #loading .ld-gems { display: flex; justify-content: center; gap: 22px; margin: 34px 0 30px; }
     #loading .ld-gems i { width: 14px; height: 14px; transform: rotate(45deg); border-radius: 2px; background: var(--c); opacity: .25; box-shadow: 0 0 14px var(--c);
-      animation: ld-gem 1.6s ease-in-out infinite; }
+      animation: ld-gem 1.6s ease-in-out infinite; will-change: transform, opacity; }
     #loading .ld-gems i:nth-child(2) { animation-delay: .16s } #loading .ld-gems i:nth-child(3) { animation-delay: .32s }
     #loading .ld-gems i:nth-child(4) { animation-delay: .48s } #loading .ld-gems i:nth-child(5) { animation-delay: .64s }
     @keyframes ld-gem { 0%, 100% { opacity: .22; transform: rotate(45deg) scale(.8); } 35% { opacity: 1; transform: rotate(45deg) scale(1.15); } }
     #loading .ld-bar { position: relative; height: 8px; transform: skewX(-20deg); background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); border-radius: 2px; overflow: hidden; }
-    #loading .ld-fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p));
+    #loading .ld-fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p)); transition: transform .6s cubic-bezier(.25, .8, .3, 1); will-change: transform;
       background: linear-gradient(90deg, #ff6a2a, #3fb6ff 30%, #c99a5b 50%, #b89bff 70%, #9ff0d8); box-shadow: 0 0 16px rgba(255,210,140,.5); }
-    #loading .ld-fill::after { content: ''; position: absolute; top: 0; bottom: 0; width: 80px; left: -80px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent); animation: ld-sheen 1.4s linear infinite; }
-    @keyframes ld-sheen { to { left: 100%; } }
+    #loading .ld-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 42%, rgba(255,255,255,.6) 50%, transparent 58%); animation: ld-sheen 1.4s linear infinite; will-change: transform; }
+    @keyframes ld-sheen { from { transform: translateX(-60%); } to { transform: translateX(60%); } }
     #loading .ld-row { display: flex; justify-content: space-between; margin-top: 12px; font-weight: 600; font-size: 15px; letter-spacing: .22em; text-transform: uppercase; color: #9ea2ad; }
     #loading .ld-pct { color: #fff; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
   </style>

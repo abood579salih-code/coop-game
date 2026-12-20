@@ -154,15 +154,20 @@ export async function createHero(el: El): Promise<Hero | null> {
   }
   // palm orbs: the element, held in each hand; brighter when casting or holding
   const glowU = uniform(0.35);
+  // resource glow (Fire heat): the palms grow and burn from orange to white-hot
+  const handU = uniform(0);
   const orbMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-  orbMat.colorNode = vec3(info.glow[0], info.glow[1], info.glow[2]).mul(glowU.mul(0.9).add(0.25));
+  orbMat.colorNode = mix(vec3(info.glow[0], info.glow[1], info.glow[2]), vec3(5, 4.2, 3.2), handU.mul(handU)).mul(glowU.mul(0.9).add(0.25).add(handU.mul(0.9)));
   orbMat.opacityNode = pow(abs(dot(normalView, positionView.normalize().negate())), 1.5).mul(glowU.mul(0.6).add(0.4));
+  const orbs: THREE.Mesh[] = [];
   for (const sd of [1, -1]) {
     const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 1), orbMat);
+    orbs.push(orb);
     orb.position.set(-sd * 0.8, 1.43, -0.04);
     model.add(orb); orb.updateMatrixWorld(true); bone(sd > 0 ? 'DEF-handR' : 'DEF-handL').attach(orb);
   }
 
+  const orbBase = orbs.map((o) => o.scale.clone());
   const anim = new HeroAnimator(model, gltf.animations, el);
   let glow = 0.35, flash = 0;
   return {
@@ -173,6 +178,10 @@ export async function createHero(el: El): Promise<Hero | null> {
       const target = Math.min(1, 0.3 + (d.holding ? 0.6 : 0) + flash);
       glow += (target - glow) * Math.min(1, dt * 12);
       glowU.value = glow;
+      const h = d.hand ?? 0;
+      handU.value += (h - handU.value) * Math.min(1, dt * 10);
+      const sc = 1 + handU.value * 1.3;
+      for (let i = 0; i < orbs.length; i++) orbs[i].scale.copy(orbBase[i]).multiplyScalar(sc);
     },
     cast(kind, charged) { anim.cast(kind, charged); flash = 0.8; },
   };

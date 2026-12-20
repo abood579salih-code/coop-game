@@ -1,0 +1,38 @@
+/**
+ * Tiny procedural kit sounds (no files): a steam hiss for Fire's vent, a crackle for Lightning's supercharge.
+ * One AudioContext and one noise buffer, made on first use (always after a click, so the browser allows it).
+ */
+let ctx: AudioContext | null = null;
+let noise: AudioBuffer | null = null;
+
+function audio(): AudioContext | null {
+  if (ctx) return ctx;
+  try {
+    ctx = new AudioContext();
+    const n = ctx.sampleRate;
+    noise = ctx.createBuffer(1, n, n);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  } catch { ctx = null; }
+  return ctx;
+}
+
+/** Filtered noise burst. `freq` band centre (Hz), `q` its sharpness, `dur` seconds, `vol` 0..1. */
+function burst(freq: number, q: number, dur: number, vol: number, sweep = 1): void {
+  const a = audio();
+  if (!a || !noise || a.state === 'closed') return;
+  if (a.state === 'suspended') void a.resume();
+  const t = a.currentTime;
+  const src = a.createBufferSource(); src.buffer = noise; src.loop = true;
+  const f = a.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(freq * sweep, t + dur);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(a.destination);
+  src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
+}
+
+/** Steam venting off hot hands. */
+export const hiss = (dur = 1.1, vol = 0.12): void => burst(5200, 0.9, dur, vol, 0.55);
+/** A sharp electric crackle. */
+export const crackle = (vol = 0.14): void => { burst(2600, 3, 0.18, vol, 1.8); burst(900, 1.5, 0.3, vol * 0.6, 0.6); };

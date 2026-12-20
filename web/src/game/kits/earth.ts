@@ -4,7 +4,8 @@ import type { Aim, Combat, Input, MoveBody } from '../combat';
 import { El } from '../elements';
 import { DYN_PILLARS } from '../level';
 import { nearAt, stoneMaterial } from '../materials';
-import type { Kit } from './kit';
+import { type Kit, type KitRes, slamDmg, slamK } from './kit';
+import { ComboCds } from './combos';
 
 /**
  * EARTH, "The Breaker": knockdown, cover, heavy hits. Break the ground and kick it at them.
@@ -402,8 +403,9 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     const sp = Math.hypot(b.vx, b.vz) || 1, dx = b.vx / sp, dz = b.vz / sp;
     shardFx(b.x, b.y, b.z, dx, dz, true);
     c.send('shr', [b.x, b.y, b.z, dx, dz]);
-    c.area(b.x, b.z, 4, 45, 8, b.y - b.r, 4);
+    c.area(b.x, b.z, 4, 40, 8, b.y - b.r, 4);
     shatter(b, true);
+    cds.start('earth.shrapnel');
     c.combo('earth.shrapnel');
   };
 
@@ -427,7 +429,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     for (const o of c.foes.targets()) {
       if (b.hit.has(o.id) || (o.x - b.x) ** 2 + (o.z - b.z) ** 2 > (o.r + b.r + 0.3) ** 2 || Math.abs(o.y - gy) > 2.5) continue;
       b.hit.add(o.id);
-      c.dealt(o.id, 52, 11, b.x - ux * 2, b.z - uz * 2, o.x, o.y + o.h, o.z, 6);
+      c.dealt(o.id, 48, 11, b.x - ux * 2, b.z - uz * 2, o.x, o.y + o.h, o.z, 6);
       c.vfx.burst(o.x, o.y + 0.6, o.z, 1.6, [2.4, 1.7, 0.9], 0.2, true);
       for (let i = 0; i < 6; i++) c.vfx.rocks.add(o.x, o.y + 0.6, o.z, (Math.random() - 0.5) * 6, 3 + Math.random() * 4, (Math.random() - 0.5) * 6, 1, 0.08 + Math.random() * 0.1, 22);
       b.vx *= 0.93; b.vz *= 0.93;
@@ -450,6 +452,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     launch(b, dx * ROLL_SPEED, 0, dz * ROLL_SPEED);
     c.send('kick', [b.id, b.x, b.y, b.z, b.vx, b.vy, b.vz, 0, 1]);
     c.vfx.shake = Math.max(c.vfx.shake, 0.25);
+    cds.start('earth.avalanche');
     c.combo('earth.avalanche');
   };
 
@@ -570,13 +573,14 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       if (Math.random() < 0.6) c.vfx.rocks.add(b.x, b.y, b.z, b.vx * 0.15 + (Math.random() - 0.5) * 3, 1 + Math.random() * 2, b.vz * 0.15 + (Math.random() - 0.5) * 3, 0.9, 0.05 + Math.random() * 0.08, 20);
       if (b.prime === 'magma' && Math.random() < 0.6) c.vfx.flames.add(b.x, b.y, b.z, 0, 2, 0, 0.4, 0.5, -3, 0, 1.5);
       const owner = b.own;
-      if (gy < -50 || b.y - b.r * 0.6 < gy || b.dist > ROCK_RANGE) { if (owner || !remote) shatter(b, owner); else removeBoulder(b); continue; }
+      const wall = c.coverAt(b.x, b.y, b.z); // cover stops a kicked rock; a stone wall breaks (game/cover.ts)
+      if (gy < -50 || b.y - b.r * 0.6 < gy || b.dist > ROCK_RANGE || wall) { if (wall && owner) rubble(b.x, b.z, 1.8, 5); if (owner || !remote) shatter(b, owner); else removeBoulder(b); continue; }
       if (owner) {
         // combo: a kicked rock that meets a stone pillar bursts into a fan of shrapnel
         if (b.dist > 3) {
           let hitP = false;
           for (const p of DYN_PILLARS) if ((b.x - p.x) ** 2 + (b.z - p.z) ** 2 < (p.r + b.r * 0.8) ** 2 && b.y < p.top + 0.4) { hitP = true; break; }
-          if (hitP) { shrapnel(b); continue; }
+          if (hitP) { if (cds.ok(c, 'earth.shrapnel')) shrapnel(b); else shatter(b, true); continue; }
         }
         if (b.prime === 'magma' && Math.random() < dt * 8 && b.y - gy < 2) c.zone('fire', b.x, b.z, 1.4, 4);
         for (const o of c.foes.targets()) {
@@ -662,13 +666,16 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     c.vfx.dust.add(x, y, z, 0, 0.6, 0, 0.6, 0.45, -0.2, 2.4, 1.4);
   };
   /** RMB: stomp a rock out of the ground in front of you; it floats up beside you. A fourth pushes out the oldest. */
-  const raise = (aim: Aim) => {
+  const raise = (aim: Aim, free = false) => {
     const max = maxRocks();
+    if (free && stock.length >= max) return;
     while (stock.length >= max) { const old = stock.shift()!; crumble(old, true); }
     const quarry = c.hasMod('earth.quarry');
-    c.techCd = ROCK_CD * c.stats.cd * (quarry ? 0.6 : 1);
-    c.io.cast('tech');
-    c.verb('tech');
+    if (!free) {
+      c.techCd = ROCK_CD * c.stats.cd * (quarry ? 0.6 : 1);
+      c.io.cast('tech');
+      c.verb('tech');
+    }
     const [dx, dz] = aimDir(aim);
     // in front and a little to the kicking (right) side, so a quick kick meets it
     const x = aim.px + dx * ROCK_AHEAD - dz * 0.25, z = aim.pz + dz * ROCK_AHEAD + dx * 0.25;
@@ -682,12 +689,22 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     for (; slot < max; slot++) { let used = false; for (const q of stock) if (q.slot === slot) { used = true; break; } if (!used) break; }
     b.slot = slot;
     stock.push(b);
-    c.area(x, z, 2.0, 8, 3, y, 4);
+    if (!free) c.area(x, z, 2.0, 8, 3, y, 4);
     c.vfx.shake = Math.max(c.vfx.shake, 0.15);
     c.send('up', [id, x, y, z, r, dx, dz]);
   };
+  const res: KitRes = { v: 0, label: 'STONES', state: 0, hand: 0 };
+  const stoneLabels = new Map<number, string>();
+  const stoneLabel = (n: number, max: number) => { const k = n * 16 + max; let l = stoneLabels.get(k); if (!l) { l = `STONES ${n}/${max}`; stoneLabels.set(k, l); } return l; };
+  const cds = new ComboCds();
 
   return {
+    resource() {
+      const max = maxRocks();
+      res.v = stock.length / max; res.label = stoneLabel(stock.length, max);
+      res.state = stock.length >= max ? 1 : 0;
+      return res;
+    },
     update(dt, inp: Input) {
       tickSlabs(dt);
       tickRunners(dt);
@@ -695,6 +712,8 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       tickQuakes(dt);
       if (remote) return;
       const aim = inp.aim, b = c.body;
+      cds.tick(dt);
+      (b as MoveBody & { slamCombo?: boolean }).slamCombo = stepAir && cds.ok(c, 'earth.quake');
       // Aftershock: the fissure's line erupts a second time
       for (let i = shocks.length - 1; i >= 0; i--) {
         const q = shocks[i];
@@ -766,7 +785,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
         holdT = 0; c.charge = 0;
       }
       // RMB: Raise Stone (one per 1.6 s; up to 3 hover beside you). While sliding: Avalanche Kick.
-      if (inp.techDown && c.techCd <= 0 && (pl.sliding ?? 0) > 0 && b.grounded) { c.techCd = ROCK_CD * c.stats.cd; c.io.cast('tech'); avalanche(aim); c.verb('tech'); }
+      if (inp.techDown && c.techCd <= 0 && (pl.sliding ?? 0) > 0 && b.grounded && cds.ok(c, 'earth.avalanche')) { c.techCd = ROCK_CD * c.stats.cd; c.io.cast('tech'); avalanche(aim); c.verb('tech'); }
       else if (inp.techDown && c.techCd <= 0) raise(aim);
 
       // Shift: Pillar Launch. The column rises under you (carrying you), then throws you up. Standing still you
@@ -788,6 +807,8 @@ export function earthKit(c: Combat, remote: boolean): Kit {
           stepFx(p.x, gy, p.z, life, true);
           c.send('step', [p.x, gy, p.z, life]);
           if (c.hasMod('earth.sentinel')) sentinels.push({ x: p.x, z: p.z, top: gy + PILLAR_H, t: life, fire: 0.9 });
+          // the column sheds a stone as it punches up: it joins your hovering rocks if there is room
+          raise(aim, true);
         } else {
           // in the air: a slab of rock bursts out under your feet and you spring off it
           b.impulse(ride.vx, ride.vy, ride.vz, true);
@@ -840,12 +861,13 @@ export function earthKit(c: Combat, remote: boolean): Kit {
 
     slam(x, y, z, fall) {
       // combo: Pillar Launch, then C in the air = Tectonic Quake (instead of a Faultline)
-      if (stepAir) {
+      if (stepAir && cds.ok(c, 'earth.quake')) {
         stepAir = false;
+        cds.start('earth.quake');
         const s = c.stats.size;
         startQuake(x, y, z, s);
         c.send('qk', [x, y, z, s]);
-        c.area(x, z, 8.2 * s, 60 + Math.min(30, fall * 0.6), 7, y, 11);
+        c.area(x, z, 8.2 * s, 55 + 15 * slamK(fall), 7, y, 11);
         for (let i = 0; i < 3; i++) { const a = Math.random() * Math.PI * 2, d = 2 + Math.random() * 5; rubble(x + Math.cos(a) * d, z + Math.sin(a) * d, 1.8, 7); }
         c.vfx.shake = Math.max(c.vfx.shake, 0.7);
         c.combo('earth.quake');
@@ -853,7 +875,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       }
       // Faultline: the ground ahead breaks into tilted slabs
       const look = c.body.look(v), l = Math.hypot(look.x, look.z) || 1, dx = look.x / l, dz = look.z / l;
-      const power = 1 + Math.min(1, fall / 30), size = c.stats.size;
+      const power = 0.8 + 0.6 * slamK(fall), size = c.stats.size;
       c.vfx.impact(El.Earth, x, y, z, 3 * power, 1.5);
       for (let i = 0; i < 18; i++) {
         const d = 1.5 + (i / 18) * 9 * size, a = (Math.random() - 0.5) * 0.9 * (d / 10 + 0.4);
@@ -864,7 +886,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       }
       for (const o of c.foes.targets()) {
         const rx = o.x - x, rz = o.z - z, along = rx * dx + rz * dz, side = Math.abs(rx * -dz + rz * dx);
-        if (Math.abs(o.y - y) < 4 && ((along > -1 && along < 11 * size && side < 1.5 + along * 0.45) || rx * rx + rz * rz < 9)) c.dealt(o.id, (26 + Math.min(40, fall)) * power, 6, x, z, o.x, o.y + o.h, o.z, 9);
+        if (Math.abs(o.y - y) < 4 && ((along > -1 && along < 11 * size && side < 1.5 + along * 0.45) || rx * rx + rz * rz < 9)) c.dealt(o.id, 75 * slamDmg(fall), 6, x, z, o.x, o.y + o.h, o.z, 9);
       }
       c.send('slam', [x, y, z, dx, dz]);
     },

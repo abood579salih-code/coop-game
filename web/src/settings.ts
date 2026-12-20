@@ -1,3 +1,5 @@
+import { wireControls } from './ui/controls';
+import type { El } from './game/elements';
 /**
  * Player settings: saved in this browser, applied live.
  * Opened from the start screen (gear) or the pause menu (Esc in game).
@@ -49,18 +51,25 @@ export const CONTROLS: [string, string][] = [
   ['F3', 'Performance overlay and report'],
 ];
 
-/** Builds the settings panel. Returns the element; the caller places it. */
+/** Builds the settings panel: a carved-stone tablet with tabs. Returns the element; the caller places it. */
+/** The element the player last chose (for the controls sheet's move names). */
+const myElement = (): El | undefined => { try { return (JSON.parse(localStorage.getItem('player') ?? 'null') as { el?: El } | null)?.el; } catch { return undefined; } };
+
 export function settingsPanel(onBack: () => void): HTMLDivElement {
   const box = document.createElement('div');
-  box.className = 'card panel settings';
-  box.innerHTML = '<h2>Settings</h2>';
+  box.className = 'settings stone';
+  box.innerHTML = `<header class="st-head"><h2>Settings</h2><i class="st-gems"><b></b><b></b><b></b><b></b><b></b></i></header>
+    <nav class="st-tabs"></nav><div class="st-body"></div>`;
+  const tabs = box.querySelector('.st-tabs') as HTMLElement;
+  const body = box.querySelector('.st-body') as HTMLElement;
+  let page: HTMLElement = body;
 
   const row = (label: string, input: HTMLElement, hint = ''): void => {
-    const r = document.createElement('label');
+    const r = document.createElement('div');
     r.className = 'set-row';
-    r.innerHTML = `<span>${label}${hint ? `<small>${hint}</small>` : ''}</span>`;
+    r.innerHTML = `<span class="st-lbl">${label}${hint ? `<small>${hint}</small>` : ''}</span>`;
     r.append(input);
-    box.append(r);
+    page.append(r);
   };
   const slider = (key: 'sens' | 'fov' | 'shake' | 'camDist', min: number, max: number, step: number, fmt: (v: number) => string): HTMLElement => {
     const wrap = document.createElement('div');
@@ -68,76 +77,82 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
     const s = document.createElement('input');
     s.type = 'range'; s.min = String(min); s.max = String(max); s.step = String(step); s.value = String(settings[key]);
     const out = document.createElement('output');
-    out.textContent = fmt(settings[key]);
-    s.addEventListener('input', () => { settings[key] = Number(s.value); out.textContent = fmt(settings[key]); changed(); });
+    const paint = () => { out.textContent = fmt(settings[key]); s.style.setProperty('--v', `${((settings[key] - min) / (max - min)) * 100}%`); };
+    paint();
+    s.addEventListener('input', () => { settings[key] = Number(s.value); paint(); changed(); });
     wrap.append(s, out);
     return wrap;
   };
+  /** On/off: a gem in a carved socket. */
   const toggle = (key: 'invertY' | 'speedFov' | 'bloom' | 'shadows' | 'numbers'): HTMLElement => {
     const c = document.createElement('input');
-    c.type = 'checkbox'; c.checked = settings[key];
+    c.type = 'checkbox'; c.className = 'gem-toggle'; c.checked = settings[key];
+    c.setAttribute('aria-label', key);
     c.addEventListener('change', () => { settings[key] = c.checked; changed(); });
     return c;
   };
-  const choice = (): HTMLElement => {
-    const sel = document.createElement('select');
-    for (const [v, t] of [['auto', 'Auto (holds 100+ FPS)'], ['high', 'High (sharpest)'], ['low', 'Low (fastest)']]) {
-      const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o);
+  /** A few named options side by side (clearer than a dropdown). */
+  const pick = <T extends string>(opts: [T, string][], get: () => T, set: (v: T) => void): HTMLElement => {
+    const g = document.createElement('div');
+    g.className = 'seg';
+    const draw = () => g.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === get()));
+    for (const [v, t] of opts) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.v = v; b.textContent = t;
+      b.addEventListener('click', (e) => { e.stopPropagation(); set(v); changed(); draw(); });
+      g.append(b);
     }
-    sel.value = settings.quality;
-    sel.addEventListener('change', () => { settings.quality = sel.value as Quality; changed(); });
-    return sel;
+    draw();
+    return g;
   };
 
-  const detailChoice = (): HTMLElement => {
-    const sel = document.createElement('select');
-    for (const [v, t] of [['high', 'High'], ['medium', 'Medium'], ['low', 'Low (fastest)']]) {
-      const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o);
-    }
-    sel.value = settings.detail;
-    sel.addEventListener('change', () => { settings.detail = sel.value as Detail; changed(); });
-    return sel;
+  const pages: { name: string; build: () => void }[] = [
+    { name: 'Camera', build: () => {
+      row('View', pick<View>([['third', 'Third person'], ['first', 'First person']], () => settings.view, (v) => { settings.view = v; }));
+      row('Camera distance', slider('camDist', 2.2, 6, 0.1, (v) => v.toFixed(1) + ' m'), 'Third person');
+      row('Mouse sensitivity', slider('sens', 0.05, 3, 0.05, (v) => v.toFixed(2) + 'x'));
+      row('Invert look up/down', toggle('invertY'));
+      row('Field of view', slider('fov', 60, 100, 1, (v) => v + '\u00B0'));
+      row('Wider view at speed', toggle('speedFov'));
+      row('Screen shake', slider('shake', 0, 1, 0.05, (v) => Math.round(v * 100) + '%'));
+    } },
+    { name: 'Graphics', build: () => {
+      row('Quality', pick<Quality>([['auto', 'Auto'], ['high', 'High'], ['low', 'Low']], () => settings.quality, (v) => { settings.quality = v; }), 'Auto keeps 100+ FPS');
+      row('Detail', pick<Detail>([['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], () => settings.detail, (v) => { settings.detail = v; }), 'Grass, shadows, glow');
+      row('Glow (bloom)', toggle('bloom'));
+      row('Shadows', toggle('shadows'));
+      row('Damage numbers', toggle('numbers'));
+    } },
+    { name: 'Controls', build: () => {
+      const sheet = document.createElement('div');
+      sheet.className = 'ctl-edit';
+      page.append(sheet);
+      wireControls(sheet, myElement());
+    } },
+  ];
+  let current = 0;
+  const show = (i: number) => {
+    current = i;
+    body.textContent = '';
+    page = body;
+    pages[i].build();
+    tabs.querySelectorAll('button').forEach((b, n) => b.classList.toggle('on', n === i));
   };
-
-  const viewChoice = (): HTMLElement => {
-    const sel = document.createElement('select');
-    for (const [v, t] of [['third', 'Third person'], ['first', 'First person']]) {
-      const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o);
-    }
-    sel.value = settings.view;
-    sel.addEventListener('change', () => { settings.view = sel.value as View; changed(); });
-    return sel;
-  };
-
-  const head = (t: string) => { const h = document.createElement('h3'); h.textContent = t; box.append(h); };
-  head('Mouse and camera');
-  row('View', viewChoice(), 'Over the shoulder or through your eyes');
-  row('Camera distance', slider('camDist', 2.2, 6, 0.1, (v) => v.toFixed(1) + ' m'), 'Third person');
-  row('Mouse sensitivity', slider('sens', 0.05, 3, 0.05, (v) => v.toFixed(2) + 'x'));
-  row('Invert look up/down', toggle('invertY'));
-  row('Field of view', slider('fov', 60, 100, 1, (v) => v + '°'));
-  row('Wider view at speed', toggle('speedFov'));
-  row('Screen shake', slider('shake', 0, 1, 0.05, (v) => Math.round(v * 100) + '%'));
-  head('Graphics');
-  row('Quality', choice(), 'Resolution');
-  row('Detail', detailChoice(), 'Grass, shadows, glow');
-  row('Glow (bloom)', toggle('bloom'));
-  row('Shadows', toggle('shadows'));
-  row('Damage numbers', toggle('numbers'));
-
-  head('Controls');
-  const keys = document.createElement('div');
-  keys.className = 'keys';
-  keys.innerHTML = CONTROLS.map(([k, d]) => `<kbd>${k}</kbd><span>${d}</span>`).join('');
-  box.append(keys);
+  pages.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = p.name;
+    b.addEventListener('click', (e) => { e.stopPropagation(); show(i); });
+    tabs.append(b);
+  });
+  show(0);
 
   const foot = document.createElement('div');
   foot.className = 'set-foot';
   const reset = document.createElement('button');
   reset.className = 'ghost'; reset.textContent = 'Reset to defaults';
-  reset.addEventListener('click', () => { Object.assign(settings, DEFAULTS); changed(); const fresh = settingsPanel(onBack); box.replaceWith(fresh); });
+  reset.addEventListener('click', () => { Object.assign(settings, DEFAULTS); changed(); show(current); });
   const back = document.createElement('button');
-  back.textContent = 'Back';
+  back.className = 'st-back'; back.textContent = 'Back';
   back.addEventListener('click', onBack);
   foot.append(reset, back);
   box.append(foot);
