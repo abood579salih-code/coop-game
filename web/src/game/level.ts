@@ -493,5 +493,5 @@ export const ENCOUNTERS: Record<number, Foe[][]> = {
  */
 export function partyScale(players: number): { count: number; hp: number; boss: number } {
   const k = Math.max(0, Math.min(3, players - 1));
-  return { count: 1 + 0.5 * k, hp: 1 + 0.35 * k, boss: 1 + 0.6 * k };
+  return { count: 1 + 0.5 * k, hp: 1 + 0.35 * k, boss: 1 + 0.85 * k };
 }

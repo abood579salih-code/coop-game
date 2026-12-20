@@ -1,19 +1,20 @@
 /**
  * Tiny procedural kit sounds (no files): a steam hiss for Fire's vent, a crackle for Lightning's supercharge.
- * One AudioContext and one noise buffer, made on first use (always after a click, so the browser allows it).
+ * They share the game's audio context and play on its effects bus, so the volume sliders apply (src/audio).
  */
-let ctx: AudioContext | null = null;
+import { engine } from '../../audio/engine';
+
 let noise: AudioBuffer | null = null;
 
 function audio(): AudioContext | null {
-  if (ctx) return ctx;
-  try {
-    ctx = new AudioContext();
+  engine.unlock();
+  const ctx = engine.ctx;
+  if (ctx && !noise) {
     const n = ctx.sampleRate;
     noise = ctx.createBuffer(1, n, n);
     const d = noise.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-  } catch { ctx = null; }
+  }
   return ctx;
 }
 
@@ -28,7 +29,7 @@ function burst(freq: number, q: number, dur: number, vol: number, sweep = 1): vo
   f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(freq * sweep, t + dur);
   const g = a.createGain();
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(f).connect(g).connect(a.destination);
+  src.connect(f).connect(g).connect(engine.sfx);
   src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.05);
 }
 
@@ -48,7 +49,7 @@ export function cue(pitch = 880, vol = 0.09): void {
     o.frequency.setValueAtTime(pitch * mul, t + delay);
     const g = a.createGain();
     g.gain.setValueAtTime(0.0001, t + delay); g.gain.exponentialRampToValueAtTime(vol, t + delay + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.22);
-    o.connect(g).connect(a.destination);
+    o.connect(g).connect(engine.sfx);
     o.start(t + delay); o.stop(t + delay + 0.25);
   }
 }

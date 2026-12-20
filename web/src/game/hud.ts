@@ -1,4 +1,5 @@
 import { INFO, type El } from './elements';
+import { audio } from '../audio';
 import type { Upgrade, UpgradeClass } from './upgrades';
 import type { PerkView } from './perks';
 import { FLOW_TIERS, TIER_DMG } from './flow';
@@ -302,6 +303,7 @@ export class Hud {
       });
     };
     draw();
+    audio.cards(cards);
     const choose = (i: number) => {
       if (!hand[i]) return;
       el.remove(); this.picks = null; this.onPickKey = null; this.onReroll = null;
@@ -315,7 +317,7 @@ export class Hud {
       btn.innerHTML = `&#x21bb; Reroll <kbd>R</kbd> <small>${left} free</small>`;
       const use = () => {
         if (btn.disabled) return;
-        hand = reroll(); draw();
+        hand = reroll(); draw(); audio.cards(cards);
         if (--left > 0) btn.innerHTML = `&#x21bb; Reroll <kbd>R</kbd> <small>${left} free</small>`;
         else { btn.disabled = true; btn.innerHTML = '&#x21bb; Rerolled'; this.onReroll = null; }
         restart(cards as HTMLElement, 'deal');

@@ -51,6 +51,7 @@ export function buildSky(scene: THREE.Scene): { mesh: THREE.Mesh } {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(950, 48, 24), mat);
   mesh.renderOrder = -1;
   mesh.frustumCulled = false;
+  mesh.userData.sky = true; // baked into a texture on lower graphics presets (src/render/skybake.ts)
   scene.add(mesh);
 
   // Aerial perspective: distance and height haze, tinted warm toward the sun.
