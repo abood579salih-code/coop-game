@@ -16,8 +16,18 @@
 export interface Island { name: string; x: number; z: number; r: number; y: number; theme: number }
 /** A walkable path (ramp) between areas. `gate` = area whose fight opens it (-1 = always open). */
 export interface Bridge { ax: number; az: number; bx: number; bz: number; w: number; ay: number; by: number; gate: number }
-export interface Pool { x: number; z: number; r: number; island: number }
-export interface Pillar { x: number; z: number; r: number; h: number; island: number }
+/** A pool of water. `frozen` pools (level 2) are ice until fire melts them; `melt` = seconds until they freeze again. */
+export interface Pool { x: number; z: number; r: number; island: number; frozen?: boolean; melt?: number }
+/** A column you can't walk through. `hidden` = collider only (it stands inside a landmark that is drawn elsewhere). */
+export interface Pillar { x: number; z: number; r: number; h: number; island: number; hidden?: boolean }
+/**
+ * Cover: a straight wall piece from (ax, az) to (bx, bz), `t` thick and `h` tall, standing on area `island`.
+ * The material decides how elements change it (game/cover.ts): wood burns away, stone breaks under Earth,
+ * metal carries lightning to foes around it, ice melts under fire and water freezes it back.
+ * `down` > 0 means it is gone (seconds until it returns; Infinity = for good). `burn` / `charge` are timers.
+ */
+export type WallMat = 'wood' | 'stone' | 'metal' | 'ice';
+export interface Wall { ax: number; az: number; bx: number; bz: number; t: number; h: number; mat: WallMat; island: number; down?: number; burn?: number; charge?: number }
 
 export const ISLANDS: Island[] = [
   { name: 'Landing', x: 0, z: 0, r: 14, y: 0, theme: 0 },
@@ -99,7 +109,76 @@ export const PILLARS: Pillar[] = [
   { x: 10, z: -152, r: 1.8, h: 6, island: 3 },
   { x: -10, z: -200, r: 2, h: 7, island: 4 },
   { x: 11, z: -212, r: 2, h: 7, island: 4 },
+  // the Stormheart spire behind the boss (big crystal and its ring of shards)
+  { x: 0, z: -224, r: 5.2, h: 40, island: 4, hidden: true },
 ];
+
+/** Cover pieces (see Wall). Short broken runs, never across a path, so every area stays one open fight. */
+export const WALLS: Wall[] = [
+  // Landing: one of each you can try before the first fight
+  { ax: -11, az: 1, bx: -8, bz: -3, t: 0.7, h: 2.4, mat: 'wood', island: 0 },
+  { ax: 9, az: 3, bx: 11, bz: -1, t: 1, h: 2.6, mat: 'stone', island: 0 },
+  // Tide Pools: driftwood barricades, a broken sea wall, an iron mooring rail by the water
+  { ax: -13, az: -47, bx: -9, bz: -52, t: 0.7, h: 2.3, mat: 'wood', island: 1 },
+  { ax: 10, az: -37, bx: 13, bz: -41, t: 0.7, h: 2.3, mat: 'wood', island: 1 },
+  { ax: -5, az: -50, bx: -1, bz: -52, t: 1.1, h: 2.6, mat: 'stone', island: 1 },
+  { ax: 11, az: -48, bx: 13, bz: -52, t: 0.5, h: 2.5, mat: 'metal', island: 1 },
+  // Pillar Court: roofless ruins, a burnable shed wall and an old bronze screen
+  { ax: 35, az: -83, bx: 41, bz: -86, t: 1.1, h: 3, mat: 'stone', island: 2 },
+  { ax: 41, az: -86, bx: 43, bz: -91, t: 1.1, h: 3, mat: 'stone', island: 2 },
+  { ax: 25, az: -96, bx: 29, bz: -100, t: 1.1, h: 2.8, mat: 'stone', island: 2 },
+  { ax: 15, az: -93, bx: 17, bz: -88, t: 0.7, h: 2.4, mat: 'wood', island: 2 },
+  { ax: 29, az: -91, bx: 33, bz: -92, t: 0.5, h: 2.6, mat: 'metal', island: 2 },
+  // The Rise: a wooden palisade and a cliff-edge wall
+  { ax: -12, az: -146, bx: -9, bz: -151, t: 0.7, h: 2.5, mat: 'wood', island: 3 },
+  { ax: 3, az: -141, bx: 8, bz: -139, t: 0.7, h: 2.5, mat: 'wood', island: 3 },
+  { ax: 13, az: -146, bx: 15, bz: -141, t: 1.1, h: 2.8, mat: 'stone', island: 3 },
+  // Stormheart: iron lightning rods around the arena (charge one and it shocks the boss's minions)
+  { ax: -16, az: -208, bx: -15, bz: -205, t: 0.6, h: 3.2, mat: 'metal', island: 4 },
+  { ax: 15, az: -200, bx: 16, bz: -203, t: 0.6, h: 3.2, mat: 'metal', island: 4 },
+  { ax: -9, az: -214, bx: -7, bz: -217, t: 0.6, h: 3.2, mat: 'metal', island: 4 },
+  { ax: 6, az: -195, bx: 9, bz: -195, t: 0.6, h: 3.2, mat: 'metal', island: 4 },
+];
+
+/** Is this wall standing (blocks walking and shots)? */
+export function wallUp(w: Wall): boolean { return !(w.down! > 0); }
+
+/** Closest point on a wall's centre line to (x, z): returns the offset from it and its distance. */
+export function wallGap(w: Wall, x: number, z: number): { dx: number; dz: number; d: number } {
+  const t = segT(x, z, w.ax, w.az, w.bx, w.bz);
+  const dx = x - (w.ax + (w.bx - w.ax) * t), dz = z - (w.az + (w.bz - w.az) * t);
+  return { dx, dz, d: Math.hypot(dx, dz) };
+}
+
+/** The standing wall at (x, y, z), if any (y = height; above a wall's top passes). */
+export function wallAt(x: number, y: number, z: number, pad = 0): Wall | null {
+  for (const w of WALLS) {
+    if (!wallUp(w)) continue;
+    const base = ISLANDS[w.island].y;
+    if (y > base + w.h + pad || y < base - 1) continue;
+    if (wallGap(w, x, z).d < w.t / 2 + pad) return w;
+  }
+  return null;
+}
+
+/** Does the straight line from a to b (ground level) pass within `pad` of a standing wall? Returns the first one. */
+export function wallBetween(ax: number, az: number, bx: number, bz: number, pad = 0): Wall | null {
+  const pd = (px: number, pz: number, x0: number, z0: number, x1: number, z1: number) => {
+    const t = segT(px, pz, x0, z0, x1, z1);
+    return Math.hypot(px - (x0 + (x1 - x0) * t), pz - (z0 + (z1 - z0) * t));
+  };
+  for (const w of WALLS) {
+    if (!wallUp(w)) continue;
+    const d1 = (w.bx - w.ax) * (az - w.az) - (w.bz - w.az) * (ax - w.ax);
+    const d2 = (w.bx - w.ax) * (bz - w.az) - (w.bz - w.az) * (bx - w.ax);
+    const d3 = (bx - ax) * (w.az - az) - (bz - az) * (w.ax - ax);
+    const d4 = (bx - ax) * (w.bz - az) - (bz - az) * (w.bx - ax);
+    if (d1 * d2 < 0 && d3 * d4 < 0) return w;
+    const r = w.t / 2 + pad;
+    if (Math.min(pd(ax, az, w.ax, w.az, w.bx, w.bz), pd(bx, bz, w.ax, w.az, w.bx, w.bz), pd(w.ax, w.az, ax, az, bx, bz), pd(w.bx, w.bz, ax, az, bx, bz)) < r) return w;
+  }
+  return null;
+}
 
 /** Practice crystals on the landing island (they don't fight back and regrow). */
 export const DUMMIES = [{ x: 5, z: -3 }, { x: -5, z: -4 }, { x: 0, z: -7 }];
@@ -147,12 +226,40 @@ export function pushOutOfPillars(p: { x: number; z: number }, r: number, y = -1e
   };
   for (const c of PILLARS) push(c);
   for (const c of DYN_PILLARS) if (y < c.top - 0.3) push(c);
+  for (const w of WALLS) {
+    if (!wallUp(w) || y > ISLANDS[w.island].y + w.h - 0.25) continue;
+    const g = wallGap(w, p.x, p.z), min = w.t / 2 + r;
+    if (g.d < min) {
+      if (g.d > 1e-4) { p.x += (g.dx / g.d) * (min - g.d); p.z += (g.dz / g.d) * (min - g.d); }
+      else { const l = Math.hypot(w.bx - w.ax, w.bz - w.az) || 1; p.x += (-(w.bz - w.az) / l) * min; p.z += ((w.bx - w.ax) / l) * min; }
+    }
+  }
   return p;
 }
 
 export function inPool(x: number, z: number): boolean {
-  for (const p of POOLS) if ((x - p.x) ** 2 + (z - p.z) ** 2 < p.r * p.r) return true;
+  for (const p of POOLS) if ((!p.frozen || (p.melt ?? 0) > 0) && (x - p.x) ** 2 + (z - p.z) ** 2 < p.r * p.r) return true;
   return false;
+}
+
+/** How long a melted ice pool stays water. */
+export const MELT_TIME = 16;
+/**
+ * Fire melts frozen pools: every player runs this with the same synced fire zones, so all agree.
+ * Returns the pools that just melted (for effects).
+ */
+export function tickPools(dt: number, fires: { x: number; z: number; r: number; k: string }[]): Pool[] {
+  const melted: Pool[] = [];
+  for (const p of POOLS) {
+    if (!p.frozen) continue;
+    const was = p.melt ?? 0;
+    p.melt = Math.max(0, was - dt);
+    for (const f of fires) {
+      if ((f.k === 'fire' || f.k === 'steam') && (f.x - p.x) ** 2 + (f.z - p.z) ** 2 < (p.r + f.r) ** 2) { p.melt = MELT_TIME; break; }
+    }
+    if (was <= 0 && p.melt > 0) melted.push(p);
+  }
+  return melted;
 }
 
 export function segT(x: number, z: number, ax: number, az: number, bx: number, bz: number): number {
@@ -163,7 +270,33 @@ export function segT(x: number, z: number, ax: number, az: number, bx: number, b
 
 // ---- Encounters ------------------------------------------------------------
 
-export enum Foe { Grunt = 0, Spitter = 1, Brute = 2, Boss = 3 }
+export enum Foe { Grunt = 0, Spitter = 1, Brute = 2, Boss = 3, Bulwark = 4, Shellback = 5, Skywing = 6, Prism = 7, Pylon = 8 }
+
+/**
+ * Rules of the level being played. Set by loadLevel(); the enemy sim reads it.
+ * hp / dmg multiply every enemy (on top of the party scaling); attunes is the pool of elements
+ * that enemies here may carry, and attuneChance how many of them do.
+ */
+export const LEVEL = { index: 0, name: 'Sunreach Valley', boss: 'Stormheart', bossAttune: 3, hp: 1, dmg: 1, attunes: [0, 1, 2, 3, 4] as number[], attuneChance: 0, specials: [Foe.Bulwark, Foe.Shellback, Foe.Skywing, Foe.Prism] as Foe[] };
+
+/**
+ * Difficulty chosen by the host before a run. Harder tiers are not just bigger numbers: enemies get smarter
+ * (lead their shots, adapt faster, regrow shields sooner, dive together, roll twice) and specials replace grunts.
+ * `unlock` = tier that must be cleared first. `reward` multiplies the talent currency earned.
+ */
+export interface Difficulty {
+  id: 'normal' | 'hard' | 'nightmare'; name: string; blurb: string; unlock: number;
+  hp: number; dmg: number; cd: number; attune: number; swap: number; reward: number;
+  lead: number; smart: boolean;
+}
+export const DIFFICULTIES: Difficulty[] = [
+  { id: 'normal', name: 'Normal', blurb: 'The way the game is meant to be learned.', unlock: -1, hp: 1, dmg: 1, cd: 1, attune: 0, swap: 0, reward: 1, lead: 0, smart: false },
+  { id: 'hard', name: 'Hard', blurb: 'Tougher foes that attack more often, aim ahead of you and bring more specialists.', unlock: 0, hp: 1.3, dmg: 1.3, cd: 0.82, attune: 0.2, swap: 0.2, reward: 1.5, lead: 0.5, smart: false },
+  { id: 'nightmare', name: 'Nightmare', blurb: 'Foes adapt fast, regrow shields, dive in pairs and roll twice. No mercy.', unlock: 1, hp: 1.65, dmg: 1.6, cd: 0.68, attune: 0.35, swap: 0.35, reward: 2.2, lead: 1, smart: true },
+];
+/** The difficulty in play. Set with setDifficulty() on every player when the run starts (host's choice). */
+export let DIFF: Difficulty = DIFFICULTIES[0];
+export function setDifficulty(i: number): void { DIFF = DIFFICULTIES[Math.max(0, Math.min(DIFFICULTIES.length - 1, i))]; }
 
 /**
  * Waves per island, for 1 player. More players add foes and health (partyScale). Later waves lean harder:
@@ -172,17 +305,20 @@ export enum Foe { Grunt = 0, Spitter = 1, Brute = 2, Boss = 3 }
 export const ENCOUNTERS: Record<number, Foe[][]> = {
   1: [
     [Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
-    [Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Spitter],
+    // fliers arrive over the pools: soak their wings (or hit them hard) to bring them down
+    [Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Skywing, Foe.Skywing, Foe.Spitter],
   ],
   2: [
     [Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
-    [Foe.Spitter, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
-    [Foe.Brute, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Spitter, Foe.Spitter],
+    // a shield bearer: the pillars let a teammate get behind it, or a heavy hit shatters the shield
+    [Foe.Bulwark, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Brute, Foe.Prism, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Spitter, Foe.Spitter],
   ],
   3: [
-    [Foe.Brute, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
-    [Foe.Spitter, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
-    [Foe.Brute, Foe.Brute, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    // armoured rollers: launch them to flip them over
+    [Foe.Shellback, Foe.Shellback, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Prism, Foe.Skywing, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Brute, Foe.Bulwark, Foe.Shellback, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
   ],
   4: [[Foe.Boss]],
 };

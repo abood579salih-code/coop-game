@@ -77,15 +77,15 @@ export const EVOLUTIONS: Record<El, Upgrade[]> = {
 export const KEYSTONES: Upgrade[] = [
   { id: KS.glass, name: 'Glass Core', desc: 'Your first hit on every enemy lands for triple damage: open each fight with your heaviest move', cost: '-40% max health', kind: 'keystone',
     apply: (s) => { s.maxHp = Math.round(s.maxHp * 0.6); s.mods.add(KS.glass); } },
-  { id: KS.overflow, name: 'Overflow', desc: 'Flow never drops below Surge', cost: 'Ultimate charges 30% slower', kind: 'keystone',
+  { id: KS.overflow, name: 'Overflow', desc: 'Your skill meter never drops below Surge', cost: 'Ultimate charges 30% slower', kind: 'keystone',
     apply: (s) => { s.ultGain *= 0.7; s.mods.add(KS.overflow); } },
-  { id: KS.restless, name: 'Restless', desc: 'Every Flow tier bonus is doubled', cost: 'Standing still drains Flow fast', kind: 'keystone',
+  { id: KS.restless, name: 'Restless', desc: 'Every skill tier bonus is doubled', cost: 'Standing still drains your skill meter fast', kind: 'keystone',
     apply: (s) => { s.mods.add(KS.restless); } },
   { id: KS.trigger, name: 'Hair Trigger', desc: 'Every time you use your movement power (Shift), your technique cooldown drops by 2 s: weave them together', cost: '-15% move speed', kind: 'keystone',
     apply: (s) => { s.speed *= 0.85; s.mods.add(KS.trigger); } },
-  { id: KS.daredevil, name: 'Daredevil', desc: '+50% damage while at Torrent or higher', cost: 'Getting hit costs much more Flow', kind: 'keystone',
+  { id: KS.daredevil, name: 'Daredevil', desc: '+50% damage while at Torrent or higher', cost: 'Getting hit costs twice as much skill', kind: 'keystone',
     apply: (s) => { s.mods.add(KS.daredevil); } },
-  { id: KS.purist, name: 'Purist', desc: 'Combos give double Flow and ultimate charge', cost: 'Repeated moves go stale faster', kind: 'keystone',
+  { id: KS.purist, name: 'Purist', desc: 'Combos give double skill and ultimate charge', cost: 'Combo cooldowns are 50% longer', kind: 'keystone',
     apply: (s) => { s.mods.add(KS.purist); } },
 ];
 
@@ -108,16 +108,16 @@ const shuffle = <T>(a: T[]): T[] => { for (let i = a.length - 1; i > 0; i--) { c
  *  - `avoid`: ids on the screen being rerolled, kept out when there is anything else to offer
  *  - `shard`: a Shardstone pick: only ability changers and new powers
  */
-export function offers(el: El, s: Stats, taken: string[], pickNo = 0, avoid: string[] = [], shard = false): Upgrade[] {
+export function offers(el: El, s: Stats, taken: string[], pickNo = 0, avoid: string[] = [], shard = false, allow: (id: string) => boolean = () => true): Upgrade[] {
   const out: Upgrade[] = [];
   const prefer = (list: Upgrade[]) => { const f = list.filter((u) => !avoid.includes(u.id)); return f.length ? f : list; };
 
   const evo = !s.evo1 ? EVOLUTIONS[el][0] : !s.evo2 ? EVOLUTIONS[el][1] : !s.evo3 ? EVOLUTIONS[el][2] : null;
-  const transformers = TRANSFORMERS[el].filter((t) => !s.mods.has(t.id) && !taken.includes(t.id));
+  const transformers = TRANSFORMERS[el].filter((t) => !s.mods.has(t.id) && !taken.includes(t.id) && allow(t.id));
   const changers = shuffle(prefer([...(evo ? [evo] : []), ...transformers]));
   const powers = shuffle(prefer(POWER_CARDS[el].filter((p) => p.id !== s.power)));
   const hasCombos = COMBOS[el].length > 0;
-  const keystones = shuffle(prefer(KEYSTONES.filter((k) => !s.mods.has(k.id) && (k.id !== KS.purist || hasCombos))));
+  const keystones = shuffle(prefer(KEYSTONES.filter((k) => !s.mods.has(k.id) && allow(k.id) && (k.id !== KS.purist || hasCombos))));
   const boosts = shuffle(prefer(BOOSTS.filter((b) => taken.filter((t) => t === b.id).length < 2)));
 
   if (!shard && pickNo % 3 === 2 && keystones.length) out.push(keystones[0]);
@@ -131,4 +131,17 @@ export function offers(el: El, s: Stats, taken: string[], pickNo = 0, avoid: str
   while (out.length < 3 && boosts.length) out.push(boosts.pop()!);
   // the special cards land in random slots, never always first
   return shuffle(out);
+}
+
+/** Start-of-run pick (Prepared talent): three transformers you could take. */
+export function transformerOffers(el: El, s: Stats, taken: string[], avoid: string[] = [], allow: (id: string) => boolean = () => true): Upgrade[] {
+  const all = TRANSFORMERS[el].filter((t) => !s.mods.has(t.id) && !taken.includes(t.id) && allow(t.id));
+  // fresh cards first (a reroll shows new ones while there are any), then the rest
+  return [...shuffle(all.filter((u) => !avoid.includes(u.id))), ...shuffle(all.filter((u) => avoid.includes(u.id)))].slice(0, 3);
+}
+
+/** Any upgrade of this element by id (to replay a saved run's picks). */
+export function upgradeById(el: El, id: string): Upgrade | null {
+  return BOOSTS.find((u) => u.id === id) ?? EVOLUTIONS[el].find((u) => u.id === id) ?? TRANSFORMERS[el].find((u) => u.id === id)
+    ?? KEYSTONES.find((u) => u.id === id) ?? POWER_CARDS[el].find((u) => u.id === id) ?? null;
 }

@@ -21,15 +21,15 @@ export interface ElementInfo {
 export const INFO: Record<El, ElementInfo> = {
   [El.Fire]: {
     name: 'Fire', color: 0xff6a2a, glow: [4.0, 1.3, 0.35],
-    blurb: 'Fast fireballs. Burns.',
+    blurb: 'Build heat, burn hotter, dump it before you overheat. Burns.',
     basic: { name: 'Ember Lash', rate: 2.6, dmg: 22, speed: 48, radius: 0.26, splash: 0, pierce: false, hitscan: false },
-    tech: { name: 'Firebreak', cd: 8, dmg: 40, radius: 8, desc: 'Blast a cone of flame ahead of you.' },
+    tech: { name: 'Firebreak', cd: 8, dmg: 40, radius: 8, desc: 'Hold and sweep to draw a line of fire on the ground. Stored heat makes it burn hotter and longer.' },
     ult: { name: 'Wildfire', dmg: 200, radius: 9 },
-    move: { name: 'Flame Jet', charges: 2, cd: 3, desc: 'Hold to fly low on flame jets: steer with your aim, look up to climb. 2 s of fuel; leaves a burning trail' },
+    move: { name: 'Flame Jet', charges: 2, cd: 3, desc: 'Hold to fly low on flame jets: steer with your aim, look up to climb. 2 s of fuel; leaves a burning trail. Takeoff dumps your heat into a blast' },
   },
   [El.Water]: {
     name: 'Water', color: 0x3fb6ff, glow: [0.5, 2.0, 4.0],
-    blurb: 'Surf, whip and steer water. Keep moving to stay fast. Soaks.',
+    blurb: 'Fight near water: pools and puddles refill your tide. Soaks.',
     basic: { name: 'Water Whip', rate: 3.4, dmg: 15, speed: 36, radius: 0.28, splash: 0, pierce: true, hitscan: false },
     tech: { name: 'Current', cd: 5, dmg: 34, radius: 3, desc: 'Hold to steer a stream of water with your aim; let go to crash it down.' },
     ult: { name: 'Riptide', dmg: 140, radius: 11 },
@@ -37,7 +37,7 @@ export const INFO: Record<El, ElementInfo> = {
   },
   [El.Earth]: {
     name: 'Earth', color: 0xc99a5b, glow: [2.4, 1.6, 0.8],
-    blurb: 'Break the ground and kick it at them. Staggers.',
+    blurb: 'Stockpile stones, then kick them: slow, heavy, rooted. Staggers.',
     basic: { name: 'Fissure', rate: 1.6, dmg: 24, speed: 32, radius: 0.42, splash: 2.2, pierce: false, hitscan: false },
     tech: { name: 'Raise Stone', cd: 1.6, dmg: 40, radius: 3.2, desc: 'Stomp a rock out of the ground; it hovers beside you (up to 3). LMB kicks the oldest at the crosshair; RMB then LMB raises and kicks at once.' },
     ult: { name: 'Cataclysm', dmg: 160, radius: 12 },
@@ -45,7 +45,7 @@ export const INFO: Record<El, ElementInfo> = {
   },
   [El.Lightning]: {
     name: 'Lightning', color: 0xb89bff, glow: [2.6, 2.2, 5.0],
-    blurb: 'Instant bolts that jump. Shocks.',
+    blurb: 'Every hit charges static; full static turns your blink into a storm. Shocks.',
     basic: { name: 'Arc', rate: 5, dmg: 11, speed: 0, radius: 0, splash: 0, pierce: false, hitscan: true },
     tech: { name: 'Rod', cd: 8, dmg: 35, radius: 2.6, desc: 'Plant a rod: arcs re-fire from it, two rods make a tripwire.' },
     ult: { name: 'Skyfall', dmg: 70, radius: 10 },
@@ -53,7 +53,7 @@ export const INFO: Record<El, ElementInfo> = {
   },
   [El.Air]: {
     name: 'Air', color: 0x9ff0d8, glow: [1.6, 3.6, 3.0],
-    blurb: 'Piercing wind blades. Blow foes into walls and each other. Spreads other elements.',
+    blurb: 'Never touch the ground: the longer you fly, the harder you hit. Spreads other elements.',
     basic: { name: 'Cutter', rate: 5, dmg: 12, speed: 44, radius: 0.3, splash: 0, pierce: true, hitscan: false },
     tech: { name: 'Cyclone', cd: 7.5, dmg: 8, radius: 2.2, desc: 'A tornado that drags enemies in and lifts them.' },
     ult: { name: 'Eye of the Storm', dmg: 120, radius: 13 },
@@ -82,3 +82,28 @@ export function reactionFor(el: El, status: number): Rx {
   if (el === El.Air && status & (St.Burn | St.Soak | St.Shock)) return Rx.Swirl;
   return Rx.None;
 }
+
+// ---- Attunement (elemental enemies) -----------------------------------------
+
+/**
+ * The element that beats each element. One circle players can learn:
+ * Water beats Fire, Fire beats Air, Air beats Earth, Earth beats Lightning, Lightning beats Water.
+ */
+export const BEATEN_BY: Record<El, El> = {
+  [El.Fire]: El.Water, [El.Air]: El.Fire, [El.Earth]: El.Air, [El.Lightning]: El.Earth, [El.Water]: El.Lightning,
+};
+/** Damage taken by an attuned enemy from its own element, and from the element that beats it. */
+export const AFFINITY = { resist: 0.6, weak: 1.5 };
+
+/** How an attack of element `el` fares against an enemy attuned to `attune` (-1 = not attuned). */
+export function affinity(attune: number, el: El): { mul: number; weak: boolean; resist: boolean } {
+  if (attune < 0) return { mul: 1, weak: false, resist: false };
+  if (el === attune) return { mul: AFFINITY.resist, weak: false, resist: true };
+  if (BEATEN_BY[attune as El] === el) return { mul: AFFINITY.weak, weak: true, resist: false };
+  return { mul: 1, weak: false, resist: false };
+}
+
+/** What kind of move a hit came from. Mirror enemies punish spamming one; bosses resist slam spam. */
+export enum Src { Basic = 0, Tech = 1, Move = 2, Ult = 3, Slam = 4, Combo = 5 }
+/** A heavy hit breaks shields and knocks fliers down. A launch of at least `up` flips armoured foes. */
+export const HEAVY = { dmg: 40, knock: 8, up: 3 };

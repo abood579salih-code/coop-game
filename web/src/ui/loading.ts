@@ -9,11 +9,12 @@ let target = 0, shown = 0, raf = 0, hideT = 0;
 function tick(): void {
   const root = el();
   if (!root) return;
-  shown += (target - shown) * 0.12;
-  if (target - shown < 0.002) shown = target;
+  // the bar glides on the compositor (CSS transition on transform), so it keeps moving smoothly even while
+  // the page is busy compiling shaders; JS only sets where it should end up
+  shown = target;
   root.style.setProperty('--p', shown.toFixed(4));
   (root.querySelector('.ld-pct') as HTMLElement).textContent = `${Math.round(shown * 100)}%`;
-  raf = shown < target ? requestAnimationFrame(tick) : 0;
+  raf = 0;
 }
 
 /** Waits until the browser has painted (so a label change is visible before a long blocking step). */
@@ -46,6 +47,7 @@ export const loading = {
     if (!root) return Promise.resolve();
     clearTimeout(hideT);
     target = 0; shown = 0;
+    root.style.setProperty('--p', '0');
     root.classList.remove('out', 'gone');
     root.classList.add('quick');
     // never leave the player stuck behind it if a step stalls

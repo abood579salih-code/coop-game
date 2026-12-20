@@ -1,8 +1,10 @@
 import type * as THREE from 'three/webgpu';
 import { El, ELEMENTS, INFO } from '../game/elements';
+import { DIFFICULTIES, type Difficulty } from '../game/level';
 import type { Net } from '../net';
 import { toast } from '../perf';
-import { CONTROLS } from '../settings';
+import { wireControls } from './controls';
+import { label, onBindings } from '../input/bindings';
 import { ABILITY, EMBLEM, UI_ICON } from './icons';
 import { Showcase } from './showcase';
 
@@ -17,8 +19,9 @@ export interface Me { name: string; el: number; color: number }
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const MAX = 4;
+const LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
-const KEY: Record<'basic' | 'tech' | 'move' | 'ult', string> = { basic: 'LMB', tech: 'RMB', move: 'SHIFT', ult: 'Q' };
+const KEY = (slot: 'basic' | 'tech' | 'move' | 'ult') => label(slot).toUpperCase();
 
 function kit(el: El) {
   const i = INFO[el];
@@ -46,7 +49,7 @@ export class TitleScreen {
   onPlay: (() => void) | null = null;
   onSettings: (() => void) | null = null;
 
-  constructor(private ui: HTMLElement, private net: Net, private me: Me, scene: THREE.Scene, camera: THREE.PerspectiveCamera, build: string) {
+  constructor(private ui: HTMLElement, private net: Net, private me: Me, scene: THREE.Scene, camera: THREE.PerspectiveCamera, _build?: string) {
     this.showcase = new Showcase(scene, camera);
     this.ready = this.showcase.prepare();
     const r = this.root;
@@ -63,9 +66,10 @@ export class TitleScreen {
       <aside class="ts-party"></aside>
       <div class="ts-actions">
         <div class="ts-icons"></div>
+        <div class="ts-diff"></div>
         <button class="ts-play"><span>Play</span><kbd>Enter</kbd></button>
       </div>
-      <footer class="ts-foot">Made by H1Bomba &middot; animations by Quaternius (CC0) &middot; ${esc(build)}</footer>
+      <footer class="ts-foot">Made by H1Bomba</footer>
       <div class="ts-labels"></div>`;
     const q = <T extends HTMLElement>(s: string) => r.querySelector(s) as T;
     this.partyBox = q('.ts-party');
@@ -100,12 +104,13 @@ export class TitleScreen {
     });
     addEventListener('keydown', this.onKey);
     this.drawHero();
+    onBindings(() => { if (this.root.isConnected) this.drawHero(); });
     this.drawParty();
     ui.append(r);
   }
 
   private onKey = (e: KeyboardEvent): void => {
-    if (!this.root.isConnected || this.root.querySelector('.ts-modal') || document.activeElement === this.nameInput) return;
+    if (!this.root.isConnected || this.root.querySelector('.ts-modal') || document.activeElement?.tagName === 'INPUT') return;
     const n = Number(e.key);
     if (n >= 1 && n <= ELEMENTS.length) this.pick(ELEMENTS[n - 1]);
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -133,13 +138,41 @@ export class TitleScreen {
     name.classList.remove('in'); void name.offsetWidth; name.classList.add('in');
     (this.root.querySelector('.ts-blurb') as HTMLElement).textContent = i.blurb.split('. ')[0].replace(/\.$/, '') + '.';
     const kitBox = this.root.querySelector('.ts-kit') as HTMLElement;
-    kitBox.innerHTML = kit(el).map((a) => `<div class="kit-ab ${a.slot}" tabindex="0"><div class="kit-ic">${ABILITY[el][a.slot]}</div><kbd>${KEY[a.slot]}</kbd>
+    kitBox.innerHTML = kit(el).map((a) => `<div class="kit-ab ${a.slot}" tabindex="0"><div class="kit-ic">${ABILITY[el][a.slot]}</div><kbd>${KEY(a.slot)}</kbd>
       <div class="kit-tip"><b>${esc(a.name)}</b><span>${esc(a.desc)}</span></div></div>`).join('');
     this.root.querySelectorAll<HTMLElement>('.pick-el').forEach((b, n) => b.classList.toggle('on', ELEMENTS[n] === el));
   }
 
+  /**
+   * Difficulty: three carved tiles above Play. Only the host's choice counts, so friends see it but can't
+   * change it. A tier opens once the one before it is cleared (saved as 'diff-cleared', the highest cleared).
+   */
+  private drawDiff(): void {
+    const box = this.root.querySelector('.ts-diff') as HTMLElement;
+    const host = this.net.isHost();
+    const cleared = Number(localStorage.getItem('diff-cleared') ?? -1);
+    const open = (d: Difficulty) => d.unlock < 0 || cleared >= d.unlock;
+    let cur = Math.min(DIFFICULTIES.length - 1, Math.max(0, Number(localStorage.getItem('difficulty') ?? 0) || 0));
+    if (!open(DIFFICULTIES[cur])) { cur = 0; localStorage.setItem('difficulty', '0'); }
+    const key = `${host}|${cleared}|${cur}`;
+    if (box.dataset.k === key) return;
+    box.dataset.k = key;
+    box.classList.toggle('guest', !host);
+    box.innerHTML = DIFFICULTIES.map((d, i) => {
+      const ok = open(d);
+      const tip = ok ? `${esc(d.blurb)}${d.reward !== 1 ? `<em>Shards x${d.reward}</em>` : ''}` : `<em>Clear ${esc(DIFFICULTIES[d.unlock].name)} to unlock</em>`;
+      return `<button type="button" class="df${i === cur ? ' on' : ''}${ok ? '' : ' locked'}" data-i="${i}" ${ok && host ? '' : 'disabled'}>
+        <span class="df-pips">${'<i></i>'.repeat(i + 1)}</span><b>${esc(d.name)}</b>${ok ? '' : `<i class="df-lock">${LOCK}</i>`}<span class="df-tip"><b>${esc(d.name)}</b>${tip}</span></button>`;
+    }).join('') + (host ? '' : '<small class="df-note">Host picks</small>');
+    box.querySelectorAll<HTMLButtonElement>('.df').forEach((b) => b.addEventListener('click', () => {
+      localStorage.setItem('difficulty', b.dataset.i!);
+      this.drawDiff();
+    }));
+  }
+
   /** Party cards (top right) and the heroes standing on stage. */
   drawParty(): void {
+    this.drawDiff();
     const net = this.net;
     const peers = [...net.peers.values()].slice(0, MAX - 1);
     const els: (El | null)[] = [this.me.el as El, ...peers.map((p) => (p.hello?.el ?? null) as El | null)];
@@ -150,7 +183,18 @@ export class TitleScreen {
     rows.push(card(this.me.el, `<div class="pc-body"><div class="pc-name"></div><small>${net.isHost() ? 'Host' : 'You'}</small></div>`, 'me'));
     for (const p of peers) rows.push(card(p.hello?.el ?? null, `<div class="pc-body"><b>${esc(p.hello?.name || 'Joining...')}</b><small>${p.pingMs == null ? 'Connecting' : Math.round(p.pingMs) + ' ms'}</small></div>`));
     for (let k = peers.length + 1; k < MAX; k++) rows.push(card(null, '<div class="pc-body"><b>Invite a friend</b></div>', 'empty'));
-    this.partyBox.innerHTML = `<h3>Party <span>${peers.length + 1}/${MAX}</span><em>Room ${esc(net.code)}</em></h3>${rows.join('')}`;
+    this.partyBox.innerHTML = `<h3>Party <span>${peers.length + 1}/${MAX}</span><em>Room <b>${esc(net.code.toUpperCase())}</b></em></h3>${rows.join('')}
+      <form class="join"><input maxlength="16" placeholder="Friend's room code" spellcheck="false" autocomplete="off" /><button type="submit">Join</button></form>`;
+    const form = this.partyBox.querySelector('.join') as HTMLFormElement;
+    const code = form.querySelector('input') as HTMLInputElement;
+    code.addEventListener('keydown', (e) => e.stopPropagation());
+    form.addEventListener('submit', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const c = code.value.trim().toLowerCase();
+      if (!/^[a-z0-9]{4,16}$/.test(c)) { toast('Room codes are 4 to 16 letters or numbers'); code.focus(); return; }
+      if (c === net.code) { toast('You are already in that room'); return; }
+      const url = new URL(location.href); url.searchParams.set('room', c); location.href = url.toString();
+    });
     (this.partyBox.querySelector('.pc-name') as HTMLElement).append(this.nameInput);
     this.partyBox.querySelectorAll<HTMLElement>('.pc.empty').forEach((e) => e.addEventListener('click', (ev) => { ev.stopPropagation(); void copyInvite(); }));
     this.drawLabels();
@@ -169,12 +213,13 @@ export class TitleScreen {
   private showControls(): void {
     const m = document.createElement('div');
     m.className = 'ts-modal';
-    m.innerHTML = `<div class="glass controls"><h2>Controls</h2><div class="keys">${CONTROLS.map(([k, d]) => `<kbd>${k}</kbd><span>${d}</span>`).join('')}</div><button class="ghost">Close</button></div>`;
+    m.innerHTML = `<div class="stone controls"><header class="st-head"><h2>Controls</h2><i class="st-gems"><b></b><b></b><b></b><b></b><b></b></i></header><div class="ctl-edit"></div><div class="set-foot"><span></span><button class="st-back">Close</button></div></div>`;
     const close = () => { m.remove(); removeEventListener('keydown', esc2, true); };
-    const esc2 = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter') { e.stopPropagation(); close(); } };
-    m.addEventListener('click', (e) => { if (e.target === m || (e.target as HTMLElement).tagName === 'BUTTON') close(); });
+    const esc2 = (e: KeyboardEvent) => { if (m.querySelector('.bind.listen')) return; if (e.key === 'Escape' || e.key === 'Enter') { e.stopPropagation(); close(); } };
+    m.addEventListener('click', (e) => { if (e.target === m || (e.target as HTMLElement).closest('.st-back')) close(); });
     addEventListener('keydown', esc2, true);
     this.root.append(m);
+    wireControls(m.querySelector('.ctl-edit') as HTMLElement, this.me.el as El);
   }
 
   /** Hide the menu (settings open over the stage) or show it again. */

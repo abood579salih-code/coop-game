@@ -1,17 +1,23 @@
 import * as THREE from 'three/webgpu';
 import type { Net, RemotePeer } from '../net';
-import { LocalPlayer, heroOf, isDown, makeAvatar, smoothRemote } from '../player';
+import { LocalPlayer, SLAM_CD, heroOf, makeAvatar, smoothRemote } from '../player';
+import { held, matches } from '../input/bindings';
 import { changed, settings } from '../settings';
 import type { CastKind, Drive } from './animator';
 import { nearScale, occluder } from './materials';
 import type { World } from '../world';
 import { Combat, baseStats, type Fx } from './combat';
 import { El, INFO, REACTION_COLOR, REACTION_NAME, Rx } from './elements';
-import { EnemySim, type ReactionEvent, type TargetPlayer } from './enemies';
+import { EnemySim, HZ, type ReactionEvent, type TargetPlayer } from './enemies';
 import { EnemyView } from './enemyView';
 import { Hud } from './hud';
-import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, groundAt, inPool, islandAt, partyScale, spawnPoint } from './level';
-import { classOf, offers, type Upgrade } from './upgrades';
+import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, groundAt, inPool, islandAt, partyScale, setDifficulty, spawnPoint, tickPools, wallAt, wallGap, WALLS as WALLS_REF } from './level';
+import { resetWallState, tickWalls, type CoverEvent } from './cover';
+import { LEVELS } from '../levels';
+import type { FoeEvent, SeenFoe } from './enemyView';
+import { classOf, offers, transformerOffers, upgradeById, POWER_CARDS, type Upgrade } from './upgrades';
+import { profile, type SavedRun } from './profile';
+import { T, elId, talents } from './talents';
 import { KS } from './flow';
 import { anyCombo, comboName, learn } from './movebook';
 import { Drop, DROP_CSS, DROP_NAME, Drops, rollDrops } from './drops';
@@ -36,13 +42,21 @@ export interface RunState {
   respawn: number;     // bumps when everyone should return to the checkpoint
   stats?: { name: string; el: number; dmg: number; rx: number; downs: number }[];
   time?: number;
+  /** Level of the run (0 = Sunreach Valley, 1 = Rimefall Pass) and difficulty tier (index in DIFFICULTIES). */
+  level?: number; diff?: number;
 }
+
+/** Difficulty the host picked in the lobby (index in DIFFICULTIES). */
+const chosenDiff = (): number => Number(localStorage.getItem('difficulty') ?? 0) || 0;
 
 const LAST = ISLANDS.length - 1;
 /** Healing (tuned so a good player still loses health in fights): share of max health back after an island,
  *  health on revive, and what a health crystal gives. */
 const ISLAND_HEAL = 0.3, REVIVE_HP = 0.35, HEALTH_DROP = 18;
 const SELF = 'self';
+/** Shards (talent currency): per island won, for the Stormheart, for the win, and 1 per KILL_SHARDS kills. Each player
+ *  earns their own; in co-op kills count / partyScale().count, since more players face more enemies. */
+const ISLAND_SHARDS = 5, BOSS_SHARDS = 20, WIN_SHARDS = 10, KILL_SHARDS = 10;
 
 export class Game {
   hud: Hud;
@@ -66,7 +80,7 @@ export class Game {
   private leechGlow = 0;
   /** Host: the wave being fought had this many foes (for reinforcements). */
   private waveSize = 0;
-  run: RunState = { id: 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: 0 };
+  run: RunState = { id: 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: 0, level: 0, diff: chosenDiff() };
   private wasHost = false;
   private myId = '';
   private remotes = new Map<string, { obj: THREE.Group; label: HTMLDivElement; el: number; last: THREE.Vector3; vel: THREE.Vector3; cast: number; hp: number; air: boolean; slam: boolean; combo: string; comboT: number; html: string }>();
@@ -74,7 +88,7 @@ export class Game {
   private holdL = 0;
   private holdR = 0;
   private lastCharge = 0;
-  private drive: Drive = { vx: 0, vy: 0, vz: 0, grounded: true, down: false, riding: false, carve: 0, sliding: false, gliding: false, aimYaw: 0, aimPitch: 0, holding: false };
+  private drive: Drive = { vx: 0, vy: 0, vz: 0, grounded: true, down: false, riding: false, carve: 0, sliding: false, gliding: false, aimYaw: 0, aimPitch: 0, holding: false, hand: 0 };
   private pendingHits: number[] = [];
   private snapAcc = 0;
   private runAcc = 0;
@@ -82,7 +96,34 @@ export class Game {
   private picksGiven = 0;
   /** Pick screens shown this run (every third one offers a keystone). */
   private pickNo = 0;
-  private freshness = (tag: string) => this.combat.flow.freshness(tag);
+  // ---- meta progress (profile.ts / talents.ts): Shards, talents, the saved solo run
+  /** Shards earned this run (already banked in the profile as they are earned). */
+  private runShards = 0;
+  /** Kills this run not yet turned into Shards (1 Shard per 10; co-op kills are divided by the party's enemy-count scale). */
+  private killAcc = 0;
+  /** Second Chance talent used this run. */
+  private secondUsed = false;
+  /** Island picks actually chosen (a save made while one is open re-offers it on resume). */
+  private islandPicks = 0;
+  /** The pick screen that is open: a Shardstone one is given back on resume. */
+  private openPick: 'island' | 'stone' | 'start' | null = null;
+  /** Talents bought, read at run start (unlocks for the pick pool). */
+  private allow: (id: string) => boolean = () => true;
+  private rerolls = 1;
+  /** Shards breakdown for the run-end screen. */
+  private shardNote = '';
+  /** This run wrote (or resumed) the saved solo run: clear it when the run ends. */
+  private ownsSave = false;
+  /** Host: seconds after a restart before an island fight may start. */
+  private restartGrace = 0;
+  /** Seconds until the "RUN CONTINUED" banner (0 = none). */
+  private resumeFlash = 0;
+  /** The level state the last phase event saw. */
+  private seenPhase: Pick<RunState, 'phase' | 'wave' | 'active' | 'checkpoint'> = { phase: 'explore', wave: 0, active: -1, checkpoint: 0 };
+  /** Start-of-run talent picks still to show. */
+  private pendingStart = false;
+  /** Talent flags read at run start. */
+  private tal = { scavenger: false, prospector: false, second: false };
   private taken: string[] = [];
   private seenRespawn = 0;
   private seenRunId = 1;
@@ -93,6 +134,8 @@ export class Game {
   private aimRay = new THREE.Raycaster();
   private v = new THREE.Vector3();
   private mouse = { left: false, right: false };
+  /** basic/tech follow whatever keys or buttons the player bound them to */
+  private syncMouse(): void { this.mouse.left = held('basic'); this.mouse.right = held('tech'); }
   private send: {
     snap: (d: ArrayBuffer) => void;
     run: (d: RunState) => void;
@@ -105,6 +148,7 @@ export class Game {
     revive: (to: string) => void;
     zone: (d: ZoneMsg) => void;
     drop: (d: number[]) => void;
+    hz: (d: number[]) => void;
   };
 
   constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private canvas: HTMLCanvasElement, private net: Net, private world: World, ui: HTMLElement, el: El) {
@@ -124,9 +168,9 @@ export class Game {
 
     this.combat = new Combat(el, this.vfx, this.view, {
       hit: (h) => {
-        if (this.net.isHost()) this.hostHit(h.id, h.el, h.dmg, SELF, h.sx, h.sz, h.knock);
+        if (this.net.isHost()) this.hostHit(h.id, h.el, h.dmg, SELF, h.sx, h.sz, h.knock, h.src ?? 0);
         if (this.net.isHost()) { if (h.up) this.sim.launch(h.id, h.up); }
-        else this.pendingHits.push(h.id, h.el, h.dmg, h.knock, Math.round(h.sx * 10) / 10, Math.round(h.sz * 10) / 10, h.up);
+        else this.pendingHits.push(h.id, h.el, h.dmg, h.knock, Math.round(h.sx * 10) / 10, Math.round(h.sz * 10) / 10, h.up, h.src ?? 0);
       },
       fx: (f) => this.send.fx(f),
       heal: (x, z, r, a) => { this.healAt(x, z, r, a); this.send.heal([x, z, r, a]); },
@@ -135,17 +179,20 @@ export class Game {
       zone: (z) => { this.zones.add(z); this.send.zone(z); },
       body: this.player,
     }, scene);
-    this.player.onVerb = (tag) => this.combat.flow.verb(tag);
     this.combat.powers.allies = () => this.allyView;
     this.combat.onCombo = (id) => this.onCombo(id);
-    this.player.onSlam = (x, y, z, fall) => { this.combat.flow.verb('slam'); this.vm.gesture('slam'); heroOf(this.player.avatar)?.anim.slam(fall); this.combat.slam(x, y, z, fall); };
+    this.combat.comboUnlocked = (id) => profile.comboUnlocked(el, id);
+    this.combat.flow.onGain = (n, why) => this.hud.flowGain(n, why);
+    this.combat.flow.onLoss = (n) => this.hud.flowLoss(n);
+    this.player.onSlam = (x, y, z, fall) => { this.combat.slamming(); this.vm.gesture('slam'); heroOf(this.player.avatar)?.anim.slam(fall); this.combat.slam(x, y, z, fall); };
     // V switches third / first person
-    addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !(e.target instanceof HTMLInputElement)) { settings.view = settings.view === 'first' ? 'third' : 'first'; changed(); } });
+    addEventListener('keydown', (e) => { if (matches('view', e.code) && !e.repeat && !(e.target instanceof HTMLInputElement)) { settings.view = settings.view === 'first' ? 'third' : 'first'; changed(); } });
     this.zones.onSteam = (x, y, z, r) => { this.vfx.burst(x, y + 0.6, z, r * 1.2, [1.1, 1.1, 1.2], 0.7); this.vfx.number(x, y + 1.5, z, 'STEAM', '#e8f4ff', true); };
     this.zones.onCharge = (x, y, z, r) => { this.vfx.burst(x, y + 0.2, z, r * 1.2, [2.5, 2, 5], 0.5, true); this.vfx.number(x, y + 1.2, z, 'CHARGED', '#c9b6ff', true); };
     scene.add(camera);
     this.vm = new ViewModel(camera, el);
     this.combat.groundY = (x, z) => groundAt(x, z, open) ?? -100;
+    this.combat.coverAt = (x, y, z) => wallAt(x, y, z) !== null;
     this.vfx.ground = (x, z) => groundAt(x, z, open) ?? -100;
     this.combat.zoneAt = (x, z, kinds) => this.zones.at(x, z, kinds);
     this.combat.wet = (x, z) => inPool(x, z) || this.zones.list.some((q) => q.k === 'water' && (q.x - x) ** 2 + (q.z - z) ** 2 < q.r * q.r);
@@ -153,11 +200,24 @@ export class Game {
 
     this.view.onDeath = (f) => {
       if (this.net.isHost() && this.run.phase === 'fight') this.hostDrops(f.type, f.x, f.y, f.z);
+      if (this.run.phase === 'fight') this.onKill(f.id, f.type, f.x, f.y, f.z);
       // the crystal creature shatters into shards instead of a glowing ball
       const boss = f.type === Foe.Boss;
       this.vfx.sparksAt(f.x, f.y + 1, f.z, El.Lightning, boss ? 60 : 12, boss ? 12 : 6, 0.1);
       for (let i = 0; i < (boss ? 40 : 10); i++) this.vfx.rocks.add(f.x, f.y + 1, f.z, (Math.random() - 0.5) * 8, 2 + Math.random() * 5, (Math.random() - 0.5) * 8, 1.1, 0.07 + Math.random() * 0.09, 18);
       this.vfx.burst(f.x, f.y + 0.1, f.z, boss ? 8 : 1.6, [1.6, 0.25, 1.1], 0.35, true);
+    };
+    this.view.onEvent = (k, f) => this.foeEvent(k, f);
+    this.view.onHazard = (k, x, y, z, x2, z2) => {
+      const frost = LEVEL.index === 1;
+      const near = Math.hypot(this.player.pos.x - x, this.player.pos.z - z) < 16;
+      if (k === HZ.Strike) {
+        if (frost) for (let i = 0; i < 8; i++) this.vfx.rocks.add(x + (Math.random() - 0.5), y + 6 + Math.random() * 3, z + (Math.random() - 0.5), (Math.random() - 0.5) * 2, -14, (Math.random() - 0.5) * 2, 0.8, 0.08 + Math.random() * 0.1, 20);
+        else this.vfx.bolt(x, y + 16, z, x, y, z, 0.14);
+        this.vfx.burst(x, y + 0.2, z, 2.6, frost ? [1.2, 2.4, 3.4] : [2.6, 1.6, 4.2], 0.35, true);
+      } else if (k === HZ.Arc) this.vfx.bolt(x, y + 4, z, x2, y + 0.6, z2, 0.1);
+      else this.vfx.sparksAt((x + x2) / 2, y + 0.5, (z + z2) / 2, frost ? El.Water : El.Earth, 10, 6, 0.12);
+      if (near) this.vfx.shake = Math.max(this.vfx.shake, k === HZ.Line ? 0.25 : 0.18);
     };
     this.view.onSlam = (f) => {
       if (f.type === Foe.Brute) {
@@ -167,8 +227,6 @@ export class Game {
       }
     };
 
-    canvas.addEventListener('mousedown', (e) => { if (e.button === 0) this.mouse.left = true; if (e.button === 2) this.mouse.right = true; });
-    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouse.left = false; if (e.button === 2) this.mouse.right = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     // ---- networking ----
@@ -184,6 +242,7 @@ export class Game {
     const revive = r.makeAction<number>('revive');
     const zone = r.makeAction<ZoneMsg>('zone');
     const drop = r.makeAction<number[]>('drop');
+    const hz = r.makeAction<number[]>('hz');
     this.send = {
       snap: (d) => { if (net.peers.size) void snap.send(d); },
       run: (d) => { if (net.peers.size) void run.send(d); },
@@ -196,9 +255,11 @@ export class Game {
       revive: (to) => void revive.send(1, { target: to }),
       zone: (d) => { if (net.peers.size) void zone.send(d); },
       drop: (d) => { if (net.peers.size) void drop.send(d); },
+      hz: (d) => { if (net.peers.size) void hz.send(d); },
     };
     drop.onMessage((d) => { if (!net.isHost()) for (let i = 0; i + 3 < d.length; i += 4) this.drops.spawn(d[i] as Drop, d[i + 1], d[i + 2], d[i + 3]); });
     zone.onMessage((d) => this.zones.add(d));
+    hz.onMessage((d) => { if (!net.isHost()) this.view.addHazards(d); });
     snap.onMessage((d) => {
       if (net.isHost()) return;
       // Trystero may hand back a byte view rather than the raw buffer: copy the bytes before reading floats.
@@ -210,7 +271,8 @@ export class Game {
     run.onMessage((d) => { if (!net.isHost()) this.applyRun(d); });
     hits.onMessage((d, { peerId }) => {
       if (!net.isHost()) return;
-      for (let i = 0; i + 6 < d.length; i += 7) { this.hostHit(d[i], d[i + 1] as El, d[i + 2], peerId, d[i + 4], d[i + 5], d[i + 3]); if (d[i + 6]) this.sim.launch(d[i], d[i + 6]); }
+      // 8 numbers per hit: id, el, dmg, knock, sx, sz, up, src (HitRow.src: 0 basic .. 5 combo)
+      for (let i = 0; i + 7 < d.length; i += 8) { this.hostHit(d[i], d[i + 1] as El, d[i + 2], peerId, d[i + 4], d[i + 5], d[i + 3], d[i + 7]); if (d[i + 6]) this.sim.launch(d[i], d[i + 6]); }
     });
     rx.onMessage((d) => { if (!net.isHost()) d.forEach((e) => { try { this.showReaction(e); } catch (err) { console.error(err); } }); });
     waves.onMessage((d) => { for (let i = 0; i + 4 < d.length; i += 5) this.view.addWave(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4]); });
@@ -222,6 +284,113 @@ export class Game {
     heal.onMessage((d) => this.healAt(d[0], d[1], d[2], d[3]));
     revive.onMessage(() => this.reviveMe());
     void r.getSelf().then((s) => { this.myId = s.peerId; });
+    this.freshRun();
+  }
+
+  // ---------------------------------------------------------------- meta progress (talents, Shards, saved run)
+
+  /** Talent effects on a fresh base: stats, pick pool, skill meter, combo cooldowns. */
+  private applyTalents(): void {
+    const el = this.combat.el, st = this.combat.stats, has = (id: string) => profile.has(id);
+    if (has(T.vital2)) st.maxHp = Math.round(st.maxHp * 1.1);
+    else if (has(T.vital1)) st.maxHp = Math.round(st.maxHp * 1.05);
+    if (has(elId(el, 'attune'))) st.dmg *= 1.05;
+    this.combat.baseHurtLoss = has(T.steady) ? 10 : 15;
+    this.combat.comboCdMul = has(T.comboCd) ? 0.85 : 1;
+    this.rerolls = has(T.reroll) ? 2 : 1;
+    const locked = new Set(talents.lockedCards(el));
+    for (const n of talents.list()) if (n.cards && has(n.id)) for (const c of n.cards) locked.delete(c);
+    this.allow = (id) => !locked.has(id);
+    this.tal.scavenger = has(T.scavenger); this.tal.prospector = has(T.prospector); this.tal.second = has(T.second);
+  }
+
+  /** A new run (game start or restart): talents applied, counters reset, start picks queued. */
+  private freshRun(): void {
+    this.applyTalents();
+    this.combat.resetCombos();
+    this.runShards = 0; this.killAcc = 0; this.secondUsed = false; this.islandPicks = 0; this.openPick = null; this.shardNote = '';
+    this.player.hp = this.combat.stats.maxHp;
+    this.combat.ult = profile.has(T.headstart) ? 0.3 : 0;
+    this.pendingStart = profile.has(elId(this.combat.el, 'power')) || profile.has(T.prepared);
+    this.refreshPerks();
+  }
+
+  /** Chosen Power (pick your F power), then Prepared (pick a transformer). */
+  private startPicks(): void {
+    const el = this.combat.el;
+    const tf = () => { if (profile.has(T.prepared)) this.showPick('Prepared: choose a transformer', undefined, 'start-tf'); };
+    if (profile.has(elId(el, 'power')) && !this.combat.stats.power) this.showPick('Chosen Power: pick your F power', tf, 'start-power');
+    else tf();
+  }
+
+  /** An enemy died during a fight (seen by every player). */
+  private onKill(id: number, type: Foe, x: number, y: number, z: number): void {
+    this.killAcc += 1 / partyScale(this.party()).count;
+    if (!this.combat.foeDied(id) || type === Foe.Boss) return;
+    // my kill: talent drops, for me only
+    if (this.tal.scavenger && Math.random() < 0.06) this.drops.spawn(Math.random() < 0.55 ? Drop.Ult : Drop.Ember, x, y, z);
+    if (this.tal.prospector && type === Foe.Brute && Math.random() < 0.08) this.drops.spawn(Drop.Shard, x, y, z);
+  }
+
+  private killShards(): number {
+    const n = Math.floor(this.killAcc / KILL_SHARDS);
+    this.killAcc -= n * KILL_SHARDS;
+    return n;
+  }
+
+  /** Shards are banked in the profile as soon as they are earned (quitting never loses them). */
+  private earn(n: number): void {
+    if (n <= 0) return;
+    this.runShards += n;
+    profile.addShards(n);
+    this.vfx.number(this.player.pos.x, this.player.pos.y + 2.4, this.player.pos.z, `+${n} SHARDS`, '#e7a6ff', true);
+  }
+
+  /** Solo only: save the run at an island checkpoint (and after each pick), so it can be continued later. */
+  private saveRun(): void {
+    if (this.net.peers.size || !this.net.isHost()) return; // co-op runs aren't resumable
+    const rs = this.run;
+    if (rs.checkpoint < 1 || rs.checkpoint >= LAST || rs.phase !== 'explore') return;
+    const st = this.combat.stats;
+    profile.saveRun({
+      el: this.combat.el, checkpoint: rs.checkpoint, picksGiven: this.islandPicks, pickNo: this.pickNo - (this.openPick === 'island' ? 1 : 0),
+      hp: Math.max(1, this.player.down ? st.maxHp * REVIVE_HP : this.player.hp), ult: this.combat.ult, taken: [...this.taken],
+      embers: this.combat.embers, stones: this.shards + (this.openPick === 'stone' ? 1 : 0), runShards: this.runShards, killAcc: this.killAcc,
+      time: Math.round((performance.now() - this.startTime) / 1000), second: this.secondUsed,
+    });
+    this.ownsSave = true;
+  }
+
+  /** Continue a saved solo run: replay its picks on a fresh hero and put the level at its checkpoint. */
+  resume(r: SavedRun): boolean {
+    const el = this.combat.el;
+    if (r.el !== el || r.checkpoint < 1 || r.checkpoint >= LAST) return false;
+    const st = this.combat.stats = baseStats();
+    this.applyTalents();
+    this.taken = [];
+    for (const id of r.taken) { const u = upgradeById(el, id); if (u) { u.apply(st); this.taken.push(id); } }
+    for (let i = 0; i < r.embers; i++) st.dmg *= 1.03;
+    this.combat.embers = r.embers;
+    this.shards = r.stones;
+    this.player.speedMul = st.speed;
+    this.player.hp = Math.min(st.maxHp, r.hp);
+    this.combat.ult = r.ult;
+    this.picksGiven = this.islandPicks = r.picksGiven; this.pickNo = r.pickNo;
+    this.runShards = r.runShards; this.killAcc = r.killAcc; this.secondUsed = r.second;
+    this.startTime = performance.now() - r.time * 1000;
+    this.pendingStart = false;
+    this.run = { ...this.run, checkpoint: r.checkpoint, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore' };
+    const sp = spawnPoint(r.checkpoint);
+    this.player.teleport(sp.x, sp.y, sp.z);
+    this.ownsSave = true;
+    this.refreshPerks();
+    this.resumeFlash = 2.5; // shown once the loading veil is gone
+    return true;
+  }
+
+  /** Debug / tests: the meta state of this run. */
+  meta() {
+    return { runShards: this.runShards, killAcc: this.killAcc, secondUsed: this.secondUsed, islandPicks: this.islandPicks, pickNo: this.pickNo, taken: this.taken, ownsSave: this.ownsSave, rerolls: this.rerolls, profile: profile.dump() };
   }
 
   /** A kit used an ability: hands in first person, the body in third person, and friends see it too. */
@@ -242,8 +411,8 @@ export class Game {
 
   // ---------------------------------------------------------------- host side
 
-  private hostHit(id: number, el: El, dmg: number, by: string, sx: number, sz: number, knock: number): void {
-    const dealt = this.sim.hit(id, el, dmg, by, sx, sz, knock);
+  private hostHit(id: number, el: El, dmg: number, by: string, sx: number, sz: number, knock: number, src = -1): void {
+    const dealt = this.sim.hit(id, el, dmg, by, sx, sz, knock, src);
     const s = this.statFor(by);
     s.dmg += dealt;
   }
@@ -308,11 +477,18 @@ export class Game {
     this.vfx.number(x, y + 0.6 + (this.pickStack++ % 3) * 0.45, z, DROP_NAME[t], css, true);
   }
 
-  /** Show an upgrade pick (island reward or Shardstone), never two at once. */
-  private showPick(title?: string, after?: (u: Upgrade) => void, shard = false): void {
-    const el = this.combat.el, no = shard ? this.pickNo : this.pickNo++;
-    let hand = offers(el, this.combat.stats, this.taken, no, [], shard);
+  /** Show an upgrade pick (island reward, Shardstone, or a start-of-run talent pick), never two at once. */
+  private showPick(title?: string, after?: (u: Upgrade) => void, kind: 'island' | 'stone' | 'start-tf' | 'start-power' = 'island'): void {
+    const el = this.combat.el, shard = kind === 'stone', no = kind === 'island' ? this.pickNo++ : this.pickNo;
+    const deal = (avoid: string[]): Upgrade[] => kind === 'start-tf' ? transformerOffers(el, this.combat.stats, this.taken, avoid, this.allow)
+      : kind === 'start-power' ? POWER_CARDS[el].slice()
+        : offers(el, this.combat.stats, this.taken, no, avoid, shard, this.allow);
+    let hand = deal([]);
+    if (!hand.length) { after?.(null as unknown as Upgrade); return; }
+    this.openPick = kind === 'island' ? 'island' : kind === 'stone' ? 'stone' : 'start';
     this.hud.showPicks(hand, (u) => {
+      this.openPick = null;
+      if (kind === 'island') this.islandPicks++;
       const st = this.combat.stats;
       this.taken.push(u.id);
       const hadPower = st.power;
@@ -324,10 +500,12 @@ export class Game {
       const k = classOf(u, el);
       this.hud.flash(u.name.toUpperCase(), k === 'keystone' ? '#ff7ab0' : k === 'boost' ? '#ffd27a' : '#' + INFO[el].color.toString(16).padStart(6, '0'), u.cost ? `${u.desc} / ${u.cost}` : u.desc);
       this.refreshPerks();
+      if (kind === 'island' || kind === 'stone') this.saveRun();
       after?.(u);
     }, title, {
       classOf: (u) => classOf(u, el),
-      reroll: () => (hand = offers(el, this.combat.stats, this.taken, no, hand.map((u) => u.id), shard)),
+      reroll: kind === 'start-power' ? undefined : () => (hand = deal(hand.map((u) => u.id))),
+      rerolls: this.rerolls,
       icon: (u) => (u.kind === 'power' ? powerDef(u.id)?.glyph ?? '' : ''),
       note: (u) => { const cur = this.combat.stats.power; return u.kind === 'power' && cur && cur !== u.id ? `Replaces ${powerDef(cur)?.name ?? 'your power'}` : ''; },
     });
@@ -376,7 +554,8 @@ export class Game {
     const rs = this.run;
     const foes = () => this.sim.enemies.filter((e) => !e.dummy).length;
 
-    if (rs.phase === 'explore' && rs.checkpoint < LAST) {
+    if (this.restartGrace > 0) this.restartGrace -= dt;
+    else if (rs.phase === 'explore' && rs.checkpoint < LAST) {
       const next = rs.checkpoint + 1;
       const isl = ISLANDS[next];
       const inside = players.some((p) => !p.down && (p.x - isl.x) ** 2 + (p.z - isl.z) ** 2 < (isl.r - 3.5) ** 2 && Math.abs(p.y - isl.y) < 2);
@@ -402,6 +581,8 @@ export class Game {
           else {
             rs.checkpoint = rs.active; rs.active = -1;
             rs.phase = rs.checkpoint >= LAST ? 'victory' : 'explore';
+            // a level's boss is down and another level follows: on to it (same run, upgrades kept)
+            if (rs.phase === 'victory' && (rs.level ?? 0) + 1 < LEVELS.length) { rs.level = (rs.level ?? 0) + 1; rs.checkpoint = 0; rs.phase = 'explore'; rs.respawn++; this.sim.clear(); this.zones.clear(); }
             if (rs.phase === 'victory') { rs.stats = this.endStats(); rs.time = Math.round((performance.now() - this.startTime) / 1000); }
           }
           this.broadcastRun();
@@ -437,6 +618,12 @@ export class Game {
       this.send.waves(flat);
       this.sim.waveEvents = [];
     }
+    if (this.sim.hazardEvents.length) {
+      const flat: number[] = [];
+      for (const h of this.sim.hazardEvents) flat.push(h.k, h.x, h.y, h.z, h.dx, h.dz, h.len, h.w, h.t);
+      this.view.addHazards(flat); this.send.hz(flat);
+      this.sim.hazardEvents = [];
+    }
     const { foes: fs, orbs } = this.sim.snapshot();
     this.view.apply(fs, orbs);
     this.snapAcc += dt;
@@ -464,8 +651,12 @@ export class Game {
   /** Host: start the whole level again (after victory, or from the pause menu). */
   restart(): void {
     if (!this.net.isHost()) return;
-    this.run = { id: this.run.id + 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: this.run.respawn + 1 };
+    this.run = { id: this.run.id + 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: this.run.respawn + 1, level: 0, diff: chosenDiff() };
     this.stats.clear(); this.startTime = performance.now();
+    // everyone is still standing where they were for a moment (remote positions lag): don't start a fight
+    // on the island they are teleported away from
+    this.restartGrace = 1.5;
+    if (this.ownsSave) { profile.clearRun(); this.ownsSave = false; }
     this.sim.clear(); this.spawnDummies();
     this.drops.clear();
     this.broadcastRun();
@@ -473,9 +664,67 @@ export class Game {
 
   // ---------------------------------------------------------------- everyone
 
+  /** Everyone: the run moved to another level. Swap the world, clear what belonged to the old one. */
+  private enterLevel(i: number): void {
+    this.world.setLevel(i);
+    this.zones.clear(); this.drops.clear();
+    if (this.net.isHost()) { this.sim.clear(); this.spawnDummies(); }
+    if (i > 0) this.hud.flash(LEVEL.name.toUpperCase(), '#bfe8ff', 'A new level');
+    const bn = document.querySelector('.boss-name'); if (bn) bn.textContent = LEVEL.boss.toUpperCase();
+  }
+
+  /** Effects when cover changes: wood catches fire or burns out, stone breaks, metal charges, ice melts or refreezes. */
+  private coverEvent(ev: CoverEvent): void {
+    const w = ev.w, y = ISLANDS[w.island].y, x = (w.ax + w.bx) / 2, z = (w.az + w.bz) / 2, len = Math.hypot(w.bx - w.ax, w.bz - w.az);
+    const along = (f: (px: number, pz: number) => void, n: number) => { for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; f(w.ax + (w.bx - w.ax) * t, w.az + (w.bz - w.az) * t); } };
+    switch (ev.k) {
+      case 'ignite': along((px, pz) => this.vfx.burst(px, y + 1, pz, 1.2, [3, 1.2, 0.3], 0.5), Math.ceil(len / 1.5)); this.vfx.number(x, y + w.h + 0.8, z, 'BURNING', '#ffb060', true); break;
+      case 'burnout': along((px, pz) => { this.vfx.burst(px, y + 0.8, pz, 1.5, [2.4, 0.9, 0.2], 0.6); this.vfx.burst(px, y + 1.6, pz, 1.2, [0.35, 0.3, 0.28], 1.2); }, Math.ceil(len / 1.2)); break;
+      case 'out': along((px, pz) => this.vfx.burst(px, y + 1.4, pz, 1.2, [0.45, 0.47, 0.5], 0.9), Math.ceil(len / 1.5)); this.vfx.number(x, y + w.h + 0.8, z, 'PUT OUT', '#cfe6ff', true); break;
+      case 'break':
+        along((px, pz) => { for (let i = 0; i < 5; i++) this.vfx.rocks.add(px, y + 1 + Math.random() * w.h, pz, (Math.random() - 0.5) * 8, 2 + Math.random() * 5, (Math.random() - 0.5) * 8, 1, 0.1 + Math.random() * 0.14, 18); }, Math.ceil(len / 1));
+        this.vfx.burst(x, y + 1, z, len * 0.7, [0.9, 0.8, 0.65], 0.6); this.vfx.number(x, y + w.h + 0.8, z, 'SMASHED', '#e8d2a8', true); break;
+      case 'charge': this.vfx.bolt(x, y + w.h + 6, z, x, y + w.h + 1.2, z, 0.18); this.vfx.number(x, y + w.h + 1.6, z, 'CHARGED', '#bfe0ff', true); break;
+      case 'melt': along((px, pz) => this.vfx.burst(px, y + 1, pz, 1.2, [0.45, 0.55, 0.65], 0.9), Math.ceil(len / 1.2)); this.vfx.number(x, y + w.h + 0.8, z, 'MELTED', '#bfe8ff', true); break;
+      case 'freeze': along((px, pz) => this.vfx.burst(px, y + 1, pz, 1.4, [0.6, 1.0, 1.4], 0.4, true), Math.ceil(len / 1.2)); this.vfx.number(x, y + w.h + 0.8, z, 'FROZEN', '#bfe8ff', true); break;
+    }
+  }
+
+  private coverAcc = 0;
+  /** Ongoing cover effects, drawn by everyone: arcs from charged metal to the foes it is shocking. */
+  private coverFx(dt: number): void {
+    this.coverAcc += dt;
+    if (this.coverAcc < 0.18) return;
+    this.coverAcc = 0;
+    for (const w of WALLS_REF) {
+      if (w.mat !== 'metal' || !w.charge) continue;
+      const y = ISLANDS[w.island].y;
+      let n = 0;
+      for (const f of this.view.targets()) {
+        if (n >= 3 || Math.abs(f.y - y) > 4 || wallGap(w, f.x, f.z).d > 7 + f.r) continue;
+        const t = Math.random(), sx = w.ax + (w.bx - w.ax) * t, sz = w.az + (w.bz - w.az) * t;
+        this.vfx.bolt(sx, y + w.h + 1.4, sz, f.x, f.y + f.h * 0.6, f.z, 0.1); n++;
+      }
+    }
+  }
+
+  /** Effects and labels when a special foe changes: shield shattered, shell flipped, flier downed, mirror up. */
+  private foeEvent(k: FoeEvent, f: SeenFoe): void {
+    const y = f.y + 1.2;
+    if (k === 'shatter') {
+      this.vfx.burst(f.x, y, f.z, 2.2, [2.2, 1.4, 3.2], 0.35, true);
+      for (let i = 0; i < 14; i++) this.vfx.rocks.add(f.x + Math.sin(f.yaw) * 1.1, y, f.z + Math.cos(f.yaw) * 1.1, (Math.random() - 0.5) * 7, 2 + Math.random() * 4, (Math.random() - 0.5) * 7, 1, 0.06 + Math.random() * 0.08, 18);
+      this.vfx.number(f.x, y + 1.6, f.z, 'SHATTERED', '#ffd86a', true);
+    } else if (k === 'flip') this.vfx.number(f.x, y + 0.8, f.z, 'FLIPPED', '#ffd86a', true);
+    else if (k === 'downed') { this.vfx.burst(f.x, f.y + 0.2, f.z, 1.8, [2.2, 2.0, 1.2], 0.35, true); this.vfx.number(f.x, y + 0.8, f.z, 'DOWNED', '#ffd86a', true); }
+    else if (k === 'mirror') this.vfx.number(f.x, y + 2.4, f.z, 'MIRROR', '#cfe6ff', true);
+    else if (k === 'shieldBack') this.vfx.burst(f.x, y, f.z, 1.4, [1.4, 1.0, 2.2], 0.3, true);
+  }
+
   private applyRun(rs: RunState): void {
-    const prev = this.run;
     this.run = rs;
+    setDifficulty(rs.diff ?? 0);
+    if ((rs.level ?? 0) !== LEVEL.index) this.enterLevel(rs.level ?? 0);
     for (const b of BRIDGES) if (b.gate >= 0) this.world.setGate(b.gate, rs.checkpoint >= b.gate);
     ISLANDS.forEach((_, i) => this.world.setBarrier(i, rs.phase === 'fight' && rs.active === i));
 
@@ -484,7 +733,9 @@ export class Game {
       this.seenRunId = rs.id; this.picksGiven = 0; this.pickNo = 0; this.taken = []; this.combat.flow.reset();
       this.combat.stats = baseStats(); this.combat.embers = 0; this.shards = 0; this.combat.powers.reset();
       this.combat.ult = 0; this.player.speedMul = 1;
-      this.drops.clear(); this.refreshPerks();
+      if (this.ownsSave) { profile.clearRun(); this.ownsSave = false; }
+      this.freshRun();
+      this.drops.clear(); this.refreshPerks(); resetWallState();
       this.startTime = performance.now();
     }
     if (rs.respawn !== this.seenRespawn) {
@@ -502,21 +753,44 @@ export class Game {
       this.player.teleport(isl.x + Math.sin(a) * (isl.r - 3), isl.y + 0.2, isl.z + Math.cos(a) * (isl.r - 3));
     }
     // Upgrade picks for every island won (the boss gives no pick: the level is over).
-    const earned = Math.min(rs.checkpoint, LAST - 1);
+    const earned = (rs.level ?? 0) * LAST + Math.min(rs.checkpoint, LAST - 1); // a level's boss counts as a win too
     if (earned > this.picksGiven && !this.hud.picking) {
       this.picksGiven++;
       this.showPick();
     }
-    if (prev.phase !== rs.phase || prev.wave !== rs.wave || prev.active !== rs.active) this.onPhase(prev, rs);
+    // Compared with the last state SEEN, not `prev`: the host mutates this.run in place, so prev === rs there
+    // (before this fix the host, i.e. every solo player, never got phase events: no AREA CLEARED, no island heal).
+    const seen = this.seenPhase;
+    if (seen.phase !== rs.phase || seen.wave !== rs.wave || seen.active !== rs.active) {
+      const was = { ...seen };
+      seen.phase = rs.phase; seen.wave = rs.wave; seen.active = rs.active; seen.checkpoint = rs.checkpoint;
+      this.onPhase(was, rs);
+    }
   }
 
-  private onPhase(prev: RunState, rs: RunState): void {
+  private onPhase(prev: Pick<RunState, 'phase' | 'wave' | 'active' | 'checkpoint'>, rs: RunState): void {
+    const el = this.combat.el;
+    if (rs.phase === 'fight' && prev.phase !== 'fight' && rs.active === 1 && rs.checkpoint === 0) profile.runStarted(el);
+    if (rs.phase === 'explore' && prev.phase === 'fight' && rs.checkpoint > prev.checkpoint) {
+      // island won: +5 Shards and the kill Shards so far, banked now; then the checkpoint save (solo)
+      this.earn(ISLAND_SHARDS + this.killShards());
+      profile.reachedIsland(el, rs.checkpoint);
+      this.saveRun();
+    } else if (rs.phase === 'victory' && prev.phase !== 'victory') {
+      const kills = this.killShards();
+      this.earn(BOSS_SHARDS + WIN_SHARDS + kills);
+      this.shardNote = `Stormheart +${BOSS_SHARDS} &middot; victory +${WIN_SHARDS}${kills ? ` &middot; kills +${kills}` : ''}`;
+      profile.reachedIsland(el, LAST);
+      profile.won(el, rs.time ?? Math.round((performance.now() - this.startTime) / 1000));
+      if (this.ownsSave) { profile.clearRun(); this.ownsSave = false; }
+    }
     if (rs.phase === 'fight' && prev.phase !== 'fight') {
-      this.hud.flash(ISLANDS[rs.active].name.toUpperCase(), '#ffffff', rs.active === LAST ? 'The Stormheart awakens' : 'Defeat every enemy');
-      if (rs.active === 1) this.tip('pools', 'Enemies in water get <b>Soaked</b>. Hit them with <b>Lightning</b> or <b>Fire</b> for a combo!');
-      if (rs.active === 2) this.tip('cover', 'Spitters shoot from range. Use the columns for cover and your Shift move to close the gap.');
-      if (rs.active === 3) this.tip('brute', 'Brutes slam the ground: get out of the red ring! <b>Earth</b> staggers them.');
-      if (rs.active === LAST) this.tip('boss', 'Jump or dash over the shockwaves. Combos hit its crystal heart for double damage.');
+      this.hud.flash(ISLANDS[rs.active].name.toUpperCase(), '#ffffff', rs.active === LAST ? `The ${LEVEL.boss} awakens` : 'Defeat every enemy');
+      if (LEVEL.index === 0 && rs.active === 1) this.tip('pools', 'Enemies in water get <b>Soaked</b>. Hit them with <b>Lightning</b> or <b>Fire</b> for a combo!');
+      if (LEVEL.index === 0 && rs.active === 2) this.tip('cover', 'Spitters shoot from range. Use the columns for cover and your Shift move to close the gap.');
+      if (LEVEL.index === 0 && rs.active === 3) this.tip('brute', 'Brutes slam the ground: get out of the red ring! <b>Earth</b> staggers them.');
+      if (LEVEL.index === 1 && rs.active === 1) this.tip('ice', 'The pools are frozen. <b>Fire</b> melts them into water that soaks enemies. Soaked fliers fall out of the sky!');
+      if (LEVEL.index === 0 && rs.active === LAST) this.tip('boss', 'Jump or dash over the shockwaves. Combos hit its crystal heart for double damage.');
     } else if (rs.phase === 'fight' && rs.wave > prev.wave) this.hud.flash(`WAVE ${rs.wave + 1}`, '#ffd27a');
     else if (rs.phase === 'explore' && prev.phase === 'fight') {
       this.hud.flash('AREA CLEARED', '#9dff6a', `Next: ${ISLANDS[rs.checkpoint + 1]?.name ?? ''}`);
@@ -524,7 +798,12 @@ export class Game {
       this.player.hp = Math.min(this.combat.stats.maxHp, this.player.hp + this.combat.stats.maxHp * ISLAND_HEAL);
       if (this.player.down) this.reviveMe();
     } else if (rs.phase === 'wipe') this.hud.flash('EVERYONE IS DOWN', '#ff6a6a', 'Back to the last checkpoint...');
-    else if (rs.phase === 'victory') this.hud.flash('STORMHEART SHATTERED', '#ffdf9e', 'Level complete!');
+    else if (rs.phase === 'victory') {
+      this.hud.flash(`${LEVEL.boss.toUpperCase()} SHATTERED`, '#ffdf9e', 'Run complete!');
+      // unlock the next difficulty: highest tier cleared (the lobby reads it)
+      const cleared = Number(localStorage.getItem('diff-cleared') ?? -1);
+      if ((rs.diff ?? 0) > cleared) localStorage.setItem('diff-cleared', String(rs.diff ?? 0));
+    }
   }
 
   private tip(id: string, html: string): void {
@@ -581,6 +860,14 @@ export class Game {
     if (knock) {
       const dx = this.player.pos.x - x, dz = this.player.pos.z - z, d = Math.hypot(dx, dz) || 1;
       this.player.vel.x += (dx / d) * knock; this.player.vel.z += (dz / d) * knock; this.player.vel.y = Math.max(this.player.vel.y, knock * 0.35);
+    }
+    if (this.player.hp <= 0 && this.tal.second && !this.secondUsed && !this.net.peers.size) {
+      // Second Chance (talent, solo): back up once per run
+      this.secondUsed = true;
+      this.player.hp = Math.round(this.combat.stats.maxHp * 0.35);
+      this.vfx.burst(this.player.pos.x, this.player.pos.y + 1, this.player.pos.z, 3.5, [3, 2.4, 1], 0.6, true);
+      this.hud.flash('SECOND CHANCE', '#ffd27a', 'Once per run');
+      return;
     }
     if (this.player.hp <= 0) {
       this.player.hp = 0; this.player.down = true;
@@ -671,7 +958,8 @@ export class Game {
     const aim = { hx: m.x, hy: m.y, hz: m.z, ax: o.x + d.x * t, ay: o.y + d.y * t, az: o.z + d.z * t, px: p.x, py: p.y, pz: p.z };
     const canAct = locked && !this.player.down && this.run.phase !== 'victory';
     this.combat.powers.firstPerson = !third;
-    this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), canAct && (isDown('ShiftLeft') || isDown('ShiftRight')), canAct && isDown('Space'), aim, canAct && isDown('KeyF'));
+    this.syncMouse();
+    this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && held('ult'), canAct && held('move'), canAct && held('jump'), aim, canAct && held('power'));
     this.player.aura = this.combat.powers.auraBits();
     this.combat.powers.beginAuras();
     this.lastCharge = this.combat.charge;
@@ -691,7 +979,7 @@ export class Game {
     if (hero && third) {
       const pl = this.player, dv = this.drive;
       dv.vx = pl.vel.x; dv.vy = pl.vel.y; dv.vz = pl.vel.z; dv.grounded = pl.grounded; dv.down = pl.down; dv.riding = pl.riding; dv.carve = pl.carve;
-      dv.sliding = pl.sliding > 0; dv.gliding = pl.gliding; dv.aimYaw = pl.camYaw; dv.aimPitch = pl.camPitch; dv.holding = holding;
+      dv.sliding = pl.sliding > 0; dv.gliding = pl.gliding; dv.aimYaw = pl.camYaw; dv.aimPitch = pl.camPitch; dv.holding = holding; dv.hand = this.combat.kit.resource?.()?.hand ?? 0;
       hero.update(dt, dv);
     }
 
@@ -758,16 +1046,26 @@ export class Game {
     // the list of teammates the powers see (same objects every frame; only the length changes)
     this.allyView.length = 0;
     for (let i = 0; i < nAlly; i++) this.allyView.push(this.allyPos[i]);
-    if (reviving && isDown('KeyE')) {
+    if (reviving && held('revive')) {
       this.reviveT += dt;
       if (this.reviveT >= 2) { this.reviveT = 0; this.send.revive(reviving); }
     } else this.reviveT = 0;
 
     this.vfx.update(dt);
     this.view.update(dt);
+    for (const ev of tickWalls(dt, this.zones.list)) this.coverEvent(ev);
+    this.coverFx(dt);
+    for (const p of tickPools(dt, this.zones.list)) { // fire melted an ice pool
+      const y = ISLANDS[p.island].y;
+      this.vfx.burst(p.x, y + 0.4, p.z, p.r * 1.3, [1.2, 1.25, 1.35], 0.8);
+      this.vfx.number(p.x, y + 1.4, p.z, 'MELTED', '#bfe8ff', true);
+    }
     this.drops.update(dt, p.x, p.y, p.z, !this.player.down);
     // Shardstone picks wait until the fight is over (the pick screen never covers a fight)
-    if (this.shards > 0 && !this.hud.picking && this.run.phase === 'explore') { this.shards--; this.refreshPerks(); this.showPick('Shardstone: change how you fight', undefined, true); }
+    if (this.shards > 0 && !this.hud.picking && this.run.phase === 'explore') { this.shards--; this.refreshPerks(); this.showPick('Shardstone: change how you fight', undefined, 'stone'); }
+    if (this.resumeFlash > 0 && (this.resumeFlash -= dt) <= 0) this.hud.flash('RUN CONTINUED', '#9dff6a', `${ISLANDS[this.run.checkpoint]?.name ?? ''} checkpoint`);
+    // talent picks at the start of a run (Chosen Power, Prepared), once the game is on screen
+    if (this.pendingStart && locked && !this.hud.picking && this.run.phase === 'explore') { this.pendingStart = false; this.startPicks(); }
 
     // HUD
     const st = this.combat.stats;
@@ -778,8 +1076,12 @@ export class Game {
     this.hud.setPower(pw?.glyph ?? '', pw?.name ?? '', this.combat.powers.cd, this.combat.powers.total);
     this.hud.setUlt(this.combat.ult);
     this.hud.setMove(this.combat.charges, this.combat.maxCharges);
+    // the hero's own resource (kits/kit.ts KitRes) and the slam cooldown
+    const res = this.combat.kit.resource?.() ?? null;
+    this.hud.setResource(res ? res.v : -1, res?.label ?? '', res?.state ?? 0);
+    this.hud.setSlam(this.player.slamCd, SLAM_CD);
     const flow = this.combat.flow;
-    this.hud.setFlow(flow.v, flow.tier, this.freshness);
+    this.hud.setFlow(flow.v, flow.tier);
     this.player.flowSpeed = flow.speedMul() * this.combat.powers.speedMul();
     if (st.mods.has(KS.restless)) this.hud.perkState(KS.restless, flow.tier >= 1 && !this.combat.restlessDrain);
     if (st.mods.has(KS.daredevil)) this.hud.perkState(KS.daredevil, flow.tier >= 2);
@@ -802,12 +1104,12 @@ export class Game {
     if (rs.phase === 'victory') return 'Level complete!';
     if (rs.phase === 'wipe') return 'Everyone is down...';
     if (rs.phase === 'fight') {
-      if (rs.active === LAST) return 'Defeat the <b>Stormheart</b>';
+      if (rs.active === LAST) return `Defeat the <b>${LEVEL.boss}</b>`;
       return `<b>${ISLANDS[rs.active].name}</b> &middot; Wave ${rs.wave + 1}/${rs.waves} &middot; ${rs.left} left`;
     }
-    if (rs.checkpoint === 0) return 'Practice on the crystals, then follow the path to <b>Tide Pools</b>';
+    if (rs.checkpoint === 0) return LEVEL.index === 0 ? `Practice on the crystals, then follow the path to <b>${ISLANDS[1].name}</b>` : `Follow the path to <b>${ISLANDS[1].name}</b>`;
     const next = ISLANDS[rs.checkpoint + 1];
-    if (rs.checkpoint === 2) return `Step on the glowing pad to reach <b>${next.name}</b>`;
+    if (rs.checkpoint === 2 && LEVEL.index === 0) return `Step on the glowing pad to reach <b>${next.name}</b>`;
     return `Follow the path to <b>${next.name}</b>`;
   }
 
@@ -815,7 +1117,7 @@ export class Game {
     if (this.run.phase === 'victory') {
       const rows = (this.run.stats ?? []).map((s) => `<tr><td style="color:#${INFO[s.el as El].color.toString(16).padStart(6, '0')}">${escapeHtml(s.name)}</td><td>${s.dmg}</td><td>${s.rx}</td><td>${s.downs}</td></tr>`).join('');
       const t = this.run.time ?? 0;
-      return `<h2>STORMHEART SHATTERED</h2><p>Cleared in ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</p><table><tr><th></th><th>Damage</th><th>Combos</th><th>Downs</th></tr>${rows}</table><p class="muted">${this.net.isHost() ? 'Press R to play again' : 'Waiting for the host to restart'}</p>`;
+      return `<h2>${LEVEL.boss.toUpperCase()} SHATTERED</h2><p>Cleared in ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</p><table><tr><th></th><th>Damage</th><th>Combos</th><th>Downs</th></tr>${rows}</table><p class="run-shards"><b>+${this.runShards} Shards</b> this run <span class="muted">(${profile.shards} to spend in Talents)</span><br><small class="muted">${this.shardNote}</small></p><p class="muted">${this.net.isHost() ? 'Press R to play again' : 'Waiting for the host to restart'}</p>`;
     }
     if (this.player.down) return this.net.peers.size ? '<h2>YOU\'RE DOWN</h2><p>A friend can revive you: they hold E next to you.</p>' : '<h2>YOU\'RE DOWN</h2>';
     if (reviving) return `<p>Hold <b>E</b> to revive &middot; ${Math.round((this.reviveT / 2) * 100)}%</p>`;

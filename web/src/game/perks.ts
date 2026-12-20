@@ -45,7 +45,7 @@ export const CONDITIONAL = new Set<string>(['momentum', 'vigor', KS.restless, KS
 const COND_NOTE: Record<string, string> = {
   momentum: ' (lights up when you are fast enough)',
   vigor: ' (lights up when it heals you)',
-  [KS.restless]: ' (lights up while your Flow bonus is doubled; dims while you stand still)',
+  [KS.restless]: ' (lights up while your skill bonus is doubled; dims while you stand still)',
   [KS.daredevil]: ' (lights up at Torrent or higher)',
 };
 

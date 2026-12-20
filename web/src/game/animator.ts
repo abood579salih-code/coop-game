@@ -29,6 +29,8 @@ export interface Drive {
   aimYaw: number; aimPitch: number;
   /** A held ability (stream, tether, current, gale, charge). */
   holding: boolean;
+  /** 0..1 extra glow in the palms from the hero's resource (Fire: heat, white-hot at 1). Optional. */
+  hand?: number;
 }
 
 const LOWER = /^(root|DEF-hips|DEF-thigh|DEF-shin|DEF-foot|DEF-toe)/;

@@ -22,10 +22,15 @@ import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-600.css';
 import './ui/ui.css';
 import { moveBookHtml } from './game/movebook';
+import { HeroInfo } from './ui/heroinfo';
 import { COMBOS } from './game/kits/combos';
 import { TRANSFORMERS } from './game/kits/mods';
+import { profile, type SavedRun } from './game/profile';
+import { ISLANDS } from './game/level';
+import { talents, type TalentNode } from './game/talents';
 
 const ui = document.getElementById('ui')!;
+
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 
 /** Startup phase marks (ms since navigation), shown in the perf report. */
@@ -125,6 +130,7 @@ async function main(): Promise<void> {
   let title: TitleScreen | null = null;
   net.onChange = () => {
     title?.refresh(); drawPartyHud(partyHud, net);
+    if (metaButtons.isConnected) drawMetaButtons(); // Continue is solo only
     // a friend joined mid-game with an element nobody had: build their effects in the background now
     if (game && warmPeerKits()) void warm(() => queueWarm());
   };
@@ -271,6 +277,7 @@ async function main(): Promise<void> {
     await nextFrame(); await nextFrame(); // the loading screen is up before the (blocking) build
     mark('playClicked');
     game = new Game(scene, camera, canvas, net, world, ui, me.el as El);
+    if (resumeWith) { if (!game.resume(resumeWith)) toast('Could not continue the saved run'); resumeWith = null; }
     mark('gameBuilt');
     entering = 'compiling';
     void loading.step(0.4, 'Warming up effects');
@@ -288,12 +295,88 @@ async function main(): Promise<void> {
     net.updateMe({ name: me.name, el: me.el, color: me.color });
     title.close(); title = null;
     ui.append(partyHud); drawPartyHud(partyHud, net);
+    metaButtons.remove();
+    // the game and its effects take a moment to build: enterGame covers it with the loading screen until warmed up
     if (!game && !entering) void enterGame();
     lock();
-    // the game and its effects take a moment to build: cover it with the loading screen until warmed up
-    if (!game) void loading.show('Entering the valley').then(() => { game = new Game(scene, camera, canvas, net, world, ui, me.el as El); prewarm(); void loading.step(0.6, 'Warming up effects'); });
   };
-  title.onPlay = play;
+  title.onPlay = () => { resumeWith = null; play(); };
+
+  // ---- Saved progress: continue a solo run, talents (fallback screens; the UI thread replaces them) ----
+  let resumeWith: SavedRun | null = null;
+  /** Title screen: continue the saved solo run (only when nobody else is in the room: co-op runs aren't resumable). */
+  const continueRun = (): boolean => {
+    const r = profile.savedRun();
+    if (!r || !title || game || entering) return false;
+    if (net.peers.size) { toast('Saved runs are solo only: continue it when you are alone in the room'); return false; }
+    me.el = r.el; me.color = INFO[r.el].color;
+    resumeWith = r;
+    play();
+    return true;
+  };
+  const metaButtons = document.createElement('div');
+  metaButtons.className = 'meta-fallback';
+  metaButtons.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+  const drawMetaButtons = () => {
+    const r = profile.savedRun();
+    metaButtons.replaceChildren();
+    if (r && !net.peers.size) {
+      const b = button(`Continue run: ${INFO[r.el].name}, ${ISLANDS[r.checkpoint]?.name ?? 'island ' + r.checkpoint}`, () => continueRun());
+      b.className = 'ghost meta-continue';
+      metaButtons.append(b);
+    }
+    const t = button(`Talents (${profile.shards} Shards)`, () => openTalents());
+    t.className = 'ghost meta-talents';
+    metaButtons.append(t);
+  };
+  const placeMetaButtons = () => {
+    const host = document.querySelector('.ts-actions');
+    if (host && title) { drawMetaButtons(); host.prepend(metaButtons); }
+  };
+  placeMetaButtons();
+  profile.onChange(() => { if (metaButtons.isConnected) drawMetaButtons(); });
+
+  /** Minimal talent tree: a plain list with Buy buttons (Core + one element; the UI thread builds the real screen). */
+  let talentTab: El | 'core' = me.el as El;
+  const talentPanel = document.createElement('div');
+  talentPanel.className = 'talent-fallback glass';
+  talentPanel.style.cssText = 'position:fixed;inset:6vh 50% auto auto;transform:translateX(50%);width:min(760px,94vw);max-height:88vh;overflow:auto;z-index:60;padding:18px 20px;border-radius:12px;background:rgba(12,14,22,.94);color:#e8ecf4;font:14px/1.35 Barlow,system-ui,sans-serif';
+  const statusText: Record<ReturnType<typeof profile.canBuy>, string> = { ok: 'Buy', owned: 'Owned', locked: 'Locked', poor: 'Need more', unknown: '?' };
+  const drawTalents = () => {
+    const tabs = (['core', ...ELEMENTS] as (El | 'core')[]).map((t) => `<button class="ghost tl-tab" data-t="${t}" style="${t === talentTab ? 'outline:2px solid #e7a6ff' : ''}">${t === 'core' ? 'Core' : INFO[t].name}</button>`).join(' ');
+    const list = talents.list(talentTab);
+    const rows = list.map((n: TalentNode) => {
+      const st = profile.canBuy(n.id);
+      const req = n.requires.map((r) => talents.get(r)?.name ?? r).join(', ');
+      return `<div class="tl-row" style="display:flex;gap:12px;align-items:center;padding:7px 0;border-top:1px solid #ffffff1a;opacity:${st === 'locked' ? 0.55 : 1}">
+        <div style="flex:1"><b>${esc(n.name)}</b> <small class="muted">${n.kind}${req ? ` &middot; needs ${esc(req)}` : ''}</small><br><span class="muted">${esc(n.desc)}</span></div>
+        <button class="${st === 'ok' ? 'primary' : 'ghost'} tl-buy" data-id="${esc(n.id)}" ${st === 'ok' ? '' : 'disabled'} style="min-width:110px">${statusText[st]}${st === 'owned' ? '' : ` &middot; ${n.cost}`}</button></div>`;
+    }).join('');
+    const starter = talentTab === 'core' ? '' : `<p class="muted">Starts with the ${esc(COMBOS[talentTab].find((c) => c.id === talents.starterCombo(talentTab as El))?.name ?? '')} combo unlocked.</p>`;
+    talentPanel.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Talents</h2><b style="color:#e7a6ff">${profile.shards} Shards</b></div>
+      <p class="muted" style="margin:4px 0 10px">Permanent unlocks, bought with Shards earned by playing. New picks apply from your next run.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${tabs}</div>${starter}${rows}
+      <div style="text-align:right;margin-top:12px"><button class="ghost tl-close">Close</button></div>`;
+  };
+  talentPanel.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    e.stopPropagation();
+    if (b.classList.contains('tl-close')) closeTalents();
+    else if (b.classList.contains('tl-tab')) { const t = b.dataset.t!; talentTab = t === 'core' ? 'core' : Number(t) as El; drawTalents(); }
+    else if (b.classList.contains('tl-buy') && b.dataset.id) { if (profile.buy(b.dataset.id)) toast(`Unlocked ${talents.get(b.dataset.id)?.name ?? ''}`); }
+  });
+  talentPanel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeTalents(); } });
+  let afterTalents: (() => void) | null = null;
+  const openTalents = (then?: () => void) => {
+    talentTab = me.el as El;
+    afterTalents = then ?? null;
+    drawTalents(); ui.append(talentPanel);
+  };
+  const closeTalents = () => { talentPanel.remove(); const f = afterTalents; afterTalents = null; f?.(); };
+  profile.onChange(() => { if (talentPanel.isConnected) drawTalents(); });
+  /** For the UI thread and tests: the title screen's Continue button calls continueRun(). */
+  (window as unknown as Record<string, unknown>).shardborn = { profile, talents, continueRun, savedRun: () => profile.savedRun(), openTalents: () => openTalents() };
   mark('lobby');
 
   /**
@@ -343,6 +426,8 @@ async function main(): Promise<void> {
   canvas.addEventListener('click', () => { if (!title && !pause.isConnected) lock(); });
 
   // Pause menu: Esc releases the mouse and opens this; Resume captures it again.
+  // Hold F1 (rebindable): hero info slides up from the bottom while you keep playing.
+  new HeroInfo(ui, () => (game && !title && !pause.isConnected ? { el: game.combat.el, perks: game.perkSummary() } : null));
   const pause = document.createElement('div');
   pause.className = 'pause-screen';
   const pauseCard = document.createElement('div');
@@ -375,13 +460,14 @@ async function main(): Promise<void> {
     panel.classList.add('glass');
     pauseCard.replaceWith(panel); pauseSide.style.display = 'none';
   });
+  const openTal = item('Talents', () => { pauseCard.style.display = 'none'; pauseSide.style.display = 'none'; openTalents(() => { pauseCard.style.display = ''; pauseSide.style.display = ''; fillPerks(); }); });
   const invite = item('Invite friends', () => void copyInvite());
   invite.innerHTML = `${UI_ICON.link}<span>Invite friends</span>`;
   // Back to lobby: reload into the start screen in the same room, so you can pick another hero.
   const toLobby = item('Change hero', () => location.reload());
   // Restart: the host sends everyone back to the start of the level with fresh heroes.
   const restart = item('Restart level', () => { if (game?.isHost()) { game.restart(); pause.remove(); lock(); toast('Level restarted'); } else toast('Only the host can restart the level'); });
-  (pauseCard.querySelector('.pm-items') as HTMLElement).append(resume, openSet, toLobby, restart, invite);
+  (pauseCard.querySelector('.pm-items') as HTMLElement).append(resume, openSet, openTal, toLobby, restart, invite);
   pause.append(pauseCard, pauseSide);
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) pause.remove();

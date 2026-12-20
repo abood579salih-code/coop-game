@@ -1,6 +1,7 @@
 import type { Aim, Combat, Input, MoveBody } from '../combat';
-import { El } from '../elements';
-import type { Kit } from './kit';
+import { El, St } from '../elements';
+import { type Kit, type KitRes, slamDmg, slamSize } from './kit';
+import { ComboCds } from './combos';
 import { WaterFx } from './water-fx';
 import * as THREE from 'three/webgpu';
 
@@ -13,6 +14,9 @@ import * as THREE from 'three/webgpu';
  *            puddles add. Space hops off the crest (higher when faster); keep Shift held and the wave catches
  *            you again on the way down, a bit faster each time (surf chain). Surfing into enemies at speed hits them.
  *  C         Breaker: land as a wave; puddle and knockback.
+ *  TIDE      The water you carry (0-100). Whips and the Current spend it; it refills fast standing in pools and
+ *            puddles, slowly while surfing or on dry ground, and splashes back a little when whips hit (more if soaked).
+ *            High tide (80+) whips hit 15% harder; dry whips (no tide) are thin and weak (60%).
  *  Q         Riptide: ride a huge fast wave for a few seconds, ploughing enemies ahead of you, then crash.
  * Evolutions: evo1 stream crash throws 3 bolts; evo2 surf leaves puddles; evo3 hopping off splashes a burst.
  *
@@ -31,10 +35,16 @@ import * as THREE from 'three/webgpu';
 const TAU = Math.PI * 2;
 /** Combo windows (s): after a hop, after the wide whip. Whirlpool length. Tidal Surge speed and reach. */
 const CRASH_WINDOW = 1.2, SURGE_WINDOW = 0.8, WHIRL_T = 1.4, SURGE_SPEED = 17, SURGE_LEN = 18;
-interface Surge { on: boolean; id: number; x: number; y: number; z: number; dx: number; dz: number; d: number; len: number; hit: Set<number>; sendT: number }
+/** Tide: cost per whip, Current start / drain per second, refill per second in water / surfing / dry, refund per soaked hit. */
+const TIDE_WHIP = 0.07, TIDE_CUR_MIN = 0.12, TIDE_CUR = 0.2, TIDE_WET = 0.45, TIDE_SURF = 0.12, TIDE_DRY = 0.05, TIDE_HIT = 0.012, TIDE_HIT_MAX = 0.03;
+interface Surge { on: boolean; dmg: number; id: number; x: number; y: number; z: number; dx: number; dz: number; d: number; len: number; hit: Set<number>; sendT: number }
 interface Spring { on: boolean; x: number; y: number; z: number; t: number; tick: number; mine: boolean }
 export function waterKit(c: Combat, remote: boolean): Kit {
   let combo = 0, lastWhip = -9, clock = 0;
+  // ---- TIDE
+  let tide = 1, drawT = 0, inWater = false;
+  const res: KitRes = { v: 1, label: 'TIDE', state: 0, hand: 0 };
+  const cds = new ComboCds();
   let stream: { id: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; hitT: Map<number, number>; sendT: number } | null = null;
   let ultT = 0, ultTick = 0;
   const rideHit = new Map<number, number>();
@@ -141,7 +151,10 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     combo = gap < 1.0 ? combo + 1 : 1;
     const wide = combo % 3 === 0;
     if (wide) wideAt = clock;
-    const dmg = c.info.basic.dmg * (flow ? 1.4 : 1);
+    // tide: a full whip spends some; with none left the lash is a thin, weak trickle
+    const dry = tide < TIDE_WHIP;
+    if (!dry) tide -= TIDE_WHIP;
+    const dmg = c.info.basic.dmg * (flow && !dry ? 1.4 : 1) * (dry ? 0.6 : tide >= 0.8 ? 1.15 : 1);
     whipSide = -whipSide;
     fx.whip(aim.hx, aim.hy, aim.hz, aim.ax, aim.ay, aim.az, whipSide, wide);
     c.send('wh', [aim.hx, aim.hy, aim.hz, aim.ax, aim.ay, aim.az, whipSide, wide ? 1 : 0]);
@@ -159,7 +172,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     } else if (wide) {
       for (const sp of [-0.22, 0, 0.22]) c.shoot(aim, { spread: sp, scale: 1.7, speed: c.info.basic.speed * 0.85, dmg: dmg * 1.2, up: 8, knock: 5 });
       c.vfx.shake = Math.max(c.vfx.shake, 0.1);
-    } else c.shoot(aim, { scale: flow ? 1.35 : 1, dmg, knock: 3 });
+    } else c.shoot(aim, { scale: dry ? 0.7 : flow ? 1.35 : 1, dmg, knock: dry ? 1 : 3 });
     if (flow) for (let i = 0; i < 6; i++) fx.drops.add(aim.hx, aim.hy, aim.hz, (Math.random() - 0.5) * 3, 1 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.4, 0.03 + Math.random() * 0.03, 12);
   };
 
@@ -189,7 +202,9 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     c.charge = Math.min(1, s.t / 1.5);
     s.sendT -= dt;
     if (s.sendT <= 0) { s.sendT = 0.066; c.send('cur', [s.id, aim.hx, aim.hy, aim.hz, s.x, s.y, s.z, r]); }
-    if (!held || s.t > 3.5) crash();
+    // the stream runs on your tide: when it runs dry it crashes
+    tide = Math.max(0, tide - dt * TIDE_CUR);
+    if (!held || s.t > 3.5 || tide <= 0) crash();
   };
 
   // water pouring from your palms down into the wave while you surf
@@ -227,6 +242,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
   const startCrash = () => {
     const b = c.body;
     crashing = true; crashT = 0; crashSend = 0;
+    cds.start('water.crashing_wave');
     b.impulse(b.vel.x * 0.5, -26, b.vel.z * 0.5, true);
     c.io.cast('ult');
   };
@@ -244,19 +260,19 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     splash(b.pos.x, y + 0.2, b.pos.z, r * 0.5, true);
     // the wave you came down on rolls on ahead of you
     const look = b.look(v3), hl = Math.hypot(look.x, look.z) || 1;
-    startSurge(b.pos.x + (look.x / hl) * 1.5, y, b.pos.z + (look.z / hl) * 1.5, look.x / hl, look.z / hl, 10);
-    c.area(b.pos.x, b.pos.z, r, 65, 12, y, 7);
+    startSurge(b.pos.x + (look.x / hl) * 1.5, y, b.pos.z + (look.z / hl) * 1.5, look.x / hl, look.z / hl, 10, 28);
+    c.area(b.pos.x, b.pos.z, r, 45, 12, y, 7);
     c.zone('water', b.pos.x, b.pos.z, r * 0.65, 5, y);
     c.vfx.shake = Math.max(c.vfx.shake, 0.45);
     c.combo('water.crashing_wave');
   };
 
   /** Tidal Surge: a wave with nobody on it rolls out along the ground and ploughs what it meets. */
-  const surges: Surge[] = [0, 1].map(() => ({ on: false, id: 0, x: 0, y: 0, z: 0, dx: 0, dz: 1, d: 0, len: 0, hit: new Set<number>(), sendT: 0 }));
+  const surges: Surge[] = [0, 1].map(() => ({ on: false, dmg: 44, id: 0, x: 0, y: 0, z: 0, dx: 0, dz: 1, d: 0, len: 0, hit: new Set<number>(), sendT: 0 }));
   const v3 = new THREE.Vector3();
-  function startSurge(x: number, y: number, z: number, dx: number, dz: number, len: number): void {
+  function startSurge(x: number, y: number, z: number, dx: number, dz: number, len: number, dmg = 44): void {
     const w = surges.find((q) => !q.on) ?? surges[0];
-    w.on = true; w.id = 1000 + ((Math.random() * 8000) | 0); w.x = x; w.y = y; w.z = z; w.dx = dx; w.dz = dz; w.d = 0; w.len = len; w.hit.clear(); w.sendT = 0;
+    w.on = true; w.dmg = dmg; w.id = 1000 + ((Math.random() * 8000) | 0); w.x = x; w.y = y; w.z = z; w.dx = dx; w.dz = dz; w.d = 0; w.len = len; w.hit.clear(); w.sendT = 0;
   }
   const tickSurges = (dt: number) => {
     for (const w of surges) {
@@ -279,7 +295,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
       for (const o of c.inLine(w.x + w.dx * Math.max(0, prev - 1), w.z + w.dz * Math.max(0, prev - 1), px + w.dx, pz + w.dz, 5 * c.stats.size)) {
         if (w.hit.has(o.id) || Math.abs(o.y - w.y) > 3) continue;
         w.hit.add(o.id);
-        c.dealt(o.id, 48, 14, o.x - w.dx * 3, o.z - w.dz * 3, o.x, o.y + o.h, o.z, 5);
+        c.dealt(o.id, w.dmg, 14, o.x - w.dx * 3, o.z - w.dz * 3, o.x, o.y + o.h, o.z, 5);
         fx.hit(o.x, o.y + o.h * 0.6, o.z, w.dx, w.dz, 1.4);
       }
     }
@@ -301,6 +317,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     splash(b.pos.x + (dx / l) * 1.5, (g > -50 ? g : b.pos.y) + 0.2, b.pos.z + (dz / l) * 1.5, 2.2, true);
     c.io.cast('ult');
     c.vfx.shake = Math.max(c.vfx.shake, 0.2);
+    cds.start('water.tidal_surge');
     c.combo('water.tidal_surge');
   };
 
@@ -310,6 +327,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     const b = c.body;
     whirlA = stream ? Math.atan2(stream.z - b.pos.z, stream.x - b.pos.x) : 0;
     c.io.cast('ult');
+    cds.start('water.whirlpool');
     c.combo('water.whirlpool');
   };
   function tickWhirl(dt: number, s: NonNullable<typeof stream>, aim: Aim): void {
@@ -334,7 +352,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
         const dx = o.x - px, dz = o.z - pz, d = Math.hypot(dx, dz) || 1;
         if (d > 6 * c.stats.size || Math.abs(o.y - gy) > 3) continue;
         // pull: knock away from a point on the far side of the foe
-        c.dealt(o.id, 10, d > 2.5 ? 5 : 0, o.x + (dx / d) * 2, o.z + (dz / d) * 2, o.x, o.y + o.h, o.z);
+        c.dealt(o.id, 6, d > 2.5 ? 5 : 0, o.x + (dx / d) * 2, o.z + (dz / d) * 2, o.x, o.y + o.h, o.z);
         n++;
       }
       if (n) c.io.heal(px, pz, 1.5, 1.5 * n);
@@ -347,7 +365,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     fx.streamEnd(s.id, 1.2);
     c.send('cux', [s.id, s.x, s.y, s.z, 1.2]);
     splash(px, gy + 0.2, pz, 4.5 * c.stats.size, true);
-    c.area(px, pz, 5 * c.stats.size, 45, 12, gy, 6);
+    c.area(px, pz, 5 * c.stats.size, 35, 12, gy, 6);
     c.zone('water', px, pz, 3, 4, gy);
     c.vfx.shake = Math.max(c.vfx.shake, 0.3);
   }
@@ -391,23 +409,50 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     }
   };
 
+  /** Standing in water with room for more: it climbs your legs and gathers in your palms. */
+  const drawUp = (dt: number, aim: Aim) => {
+    if ((drawT -= dt) > 0) return;
+    drawT = 0.05;
+    const b = c.body;
+    handPoints(aim, hands);
+    for (const h of hands) {
+      const a = rnd() * TAU, d = 0.5 + rnd() * 0.4, sx = b.pos.x + Math.cos(a) * d, sz = b.pos.z + Math.sin(a) * d;
+      const k = 1 / 0.45; // reach the palm in ~0.45 s (gravity 6 below keeps it arcing)
+      fx.drops.add(sx, b.pos.y + 0.05, sz, (h[0] - sx) * k, (h[1] - b.pos.y) * k + 1.35, (h[2] - sz) * k, 0.45, 0.06 + rnd() * 0.05, 6);
+    }
+    if (rnd() < 0.3) fx.decals.add(b.pos.x, b.pos.y, b.pos.z, 1.1, 0.6, 1);
+  };
+
   return {
+    resource() {
+      res.v = tide; res.label = inWater && tide < 1 ? 'TIDE +' : 'TIDE';
+      res.state = tide < TIDE_WHIP ? 2 : tide >= 0.8 ? 1 : 0;
+      res.hand = 0;
+      return res;
+    },
     regenMul: () => (c.wet(c.body.pos.x, c.body.pos.z) ? 2 : 1),
     meterBusy: () => c.body.riding,
 
     update(dt, inp: Input) {
       if (remote) return;
       clock += dt;
+      cds.tick(dt);
       const aim = inp.aim, b = c.body;
+      // tide refills: fast standing in water (pools, puddles), slower surfing, slowest on dry ground
+      const gNow = c.groundY(b.pos.x, b.pos.z);
+      inWater = (b.pos.y - gNow < 1.6 || b.riding) && (c.wet(b.pos.x, b.pos.z) || c.zoneAt(b.pos.x, b.pos.z, ['water']) !== null);
+      tide = Math.min(1, tide + dt * (inWater ? TIDE_WET : b.riding ? TIDE_SURF : TIDE_DRY));
+      if (inWater && tide < 1) drawUp(dt, aim);
       // combo: hop off the surf, then LMB in the air = Crashing Wave
-      if (inp.fireDown && !crashing && !b.grounded && !b.riding && clock - hopAt < CRASH_WINDOW) { startCrash(); c.verb('basic'); }
+      if (inp.fireDown && !crashing && !b.grounded && !b.riding && clock - hopAt < CRASH_WINDOW && cds.ok(c, 'water.crashing_wave')) { startCrash(); c.verb('basic'); }
       // LMB: Water Whip
       else if (inp.fireDown && !crashing && c.useFire(1.6)) { whip(aim, false); c.verb('basic'); }
       else if (inp.fire && !inp.fireDown && !crashing && c.useFire()) whip(aim, true);
       tickCrash(dt);
       // combo: the wide third whip, then RMB = Tidal Surge (instead of the Current)
-      if (inp.techDown && !stream && c.techCd <= 0 && clock - wideAt < SURGE_WINDOW && c.useTech()) { tidalSurge(aim); c.verb('tech'); }
-      // RMB: Current (hold to steer)
+      if (inp.techDown && !stream && c.techCd <= 0 && clock - wideAt < SURGE_WINDOW && cds.ok(c, 'water.tidal_surge') && c.useTech()) { tidalSurge(aim); c.verb('tech'); }
+      // RMB: Current (hold to steer); it needs some tide to start
+      else if (inp.techDown && !stream && c.techCd <= 0 && tide < TIDE_CUR_MIN) { splash(aim.hx, aim.hy - 0.2, aim.hz, 0.5); }
       else if (inp.techDown && !stream && c.techCd <= 0) {
         c.verb('tech');
         stream = { id: 1 + ((Math.random() * 9998) | 0), x: aim.hx, y: aim.hy, z: aim.hz, vx: 0, vy: 0, vz: 0, t: 0, hitT: new Map(), sendT: 0 };
@@ -416,7 +461,7 @@ export function waterKit(c: Combat, remote: boolean): Kit {
         c.io.cast('tech');
       }
       // combo: hold the Current, then Shift = Whirlpool
-      if (inp.moveDown && stream && whirlT <= 0) { startWhirl(); c.verb('move'); }
+      if (inp.moveDown && stream && whirlT <= 0 && cds.ok(c, 'water.whirlpool')) { startWhirl(); c.verb('move'); }
       tickStream(dt, aim, inp.tech);
       if (!stream) c.charge = 0;
       tickSurges(dt);
@@ -487,6 +532,12 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     },
 
     projectileLanded(p, ground) {
+      // whips splash back: every enemy hit returns a little tide, twice as much if it was already soaked
+      if (p.mine && p.hit.size) {
+        let back = 0;
+        for (const id of p.hit) { const f = c.foes.foes.get(id); back += f && f.status & St.Soak ? TIDE_HIT * 2 : TIDE_HIT; }
+        tide = Math.min(1, tide + Math.min(TIDE_HIT_MAX, back));
+      }
       const l = Math.hypot(p.vx, p.vz) || 1;
       const y = ground ? Math.max(p.y, c.groundY(p.x, p.z)) : p.y;
       fx.hit(p.x, y, p.z, p.vx / l, p.vz / l, p.scale > 1.2 ? 1.4 : 1);
@@ -509,10 +560,10 @@ export function waterKit(c: Combat, remote: boolean): Kit {
     tickRemote(dt) { tickSprings(dt); tickMaels(dt); fx.update(dt); },
 
     slam(x, y, z, fall) {
-      const r = (4 + Math.min(2.5, fall / 18)) * c.stats.size;
+      const r = 5.5 * slamSize(fall) * c.stats.size;
       splash(x, y + 0.2, z, r, true);
       c.zone('water', x, z, r * 0.6, 4, y);
-      c.area(x, z, r, 22 + Math.min(40, fall * 0.9), 10, y, 6);
+      c.area(x, z, r, 62 * slamDmg(fall), 10, y, 6);
     },
   };
 }

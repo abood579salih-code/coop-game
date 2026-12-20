@@ -5,7 +5,8 @@ import type { Vfx } from './vfx';
 import type { ZoneMsg } from './zones';
 import type { Kit } from './kits/kit';
 import { makeKit } from './kits';
-import { Flow, KS } from './flow';
+import { Flow, HURT_LOSS, KS } from './flow';
+import { COMBOS } from './kits/combos';
 import { Powers } from './kits/powers';
 
 /**
@@ -44,7 +45,17 @@ export type Fx =
   /** A learned combo landed (teammates show its name over my head). */
   | { k: 'c'; id: string };
 
-export interface HitRow { id: number; el: El; dmg: number; knock: number; sx: number; sz: number; up: number }
+/** `src`: what kind of move dealt it: 0 basic, 1 tech, 2 move, 3 ult, 4 slam, 5 combo (the enemies read `row.src ?? 0`). */
+export interface HitRow { id: number; el: El; dmg: number; knock: number; sx: number; sz: number; up: number; src?: number }
+
+/** HitRow.src values. */
+export const SRC = { basic: 0, tech: 1, move: 2, ult: 3, slam: 4, combo: 5 } as const;
+/** Hits within this long after a combo() count as combo hits. */
+const COMBO_SRC_WINDOW = 0.5;
+/** Default per-combo cooldown (s); a ComboDef can set its own `cd`. */
+export const COMBO_CD = 6;
+/** What EnemyView.advantage() returns (added by the enemies thread; feature-detected here). */
+type Advantage = { weak: boolean; resist: boolean; exposed: boolean };
 
 export interface MoveBody {
   pos: THREE.Vector3; vel: THREE.Vector3; grounded: boolean; canGlide: boolean; riding: boolean;
@@ -104,10 +115,32 @@ export class Combat {
   private leechT = 0;
   /** Bumps every time Vigor's life steal heals you (the HUD lights its icon). */
   leechPulses = 0;
-  /** Style meter: rotating your moves fills it, spamming one doesn't (see flow.ts). */
+  /** Skill meter: combos, weak spots, element advantage, kills and multi-hits fill it; getting hit drains it (see flow.ts). */
   readonly flow = new Flow();
-  /** Verbs the kit reports itself; for the rest, Flow listens to the cast events instead. */
-  private kitVerbs = new Set<string>();
+  /** Skill lost per hit before keystones (a talent lowers it). */
+  baseHurtLoss = HURT_LOSS;
+  /** Is this combo unlocked for me (talents)? Set by the game from the profile. */
+  comboUnlocked: (id: string) => boolean = () => true;
+  /** Combo cooldown multiplier (talents). */
+  comboCdMul = 1;
+  private clock = 0;
+  /** HitRow.src of the last thing I cast. */
+  private src: number = SRC.basic;
+  private castSeq = 0;
+  private comboAt = -99;
+  private comboFrame = false;
+  /** id -> time the combo may fire again. */
+  private comboReady = new Map<string, number>();
+  /** Hits are queued and sent at the end of the frame, so hits dealt just before the kit calls combo() still count as combo hits. Pooled rows. */
+  private queue: HitRow[] = [];
+  private queueN = 0;
+  /** Multi-hit: distinct enemies hit by one cast within a short window. */
+  private grpSeq = -1;
+  private grpT = 0;
+  private grpN = 0;
+  private grpIds = new Int32Array(3);
+  /** Enemy id -> when I last hit it (kill credit). */
+  private lastHitAt = new Map<number, number>();
   /** A learned combo landed (game shows its name and tells the other players). */
   onCombo: (id: string) => void = () => {};
   /** Bonus stacks from Ember drops (each +3% damage, already folded into stats.dmg). */
@@ -124,6 +157,8 @@ export class Combat {
   /** Is there a zone of one of these kinds here? (set by game; reads the shared zone list) */
   zoneAt: (x: number, z: number, kinds: ZoneMsg['k'][]) => ZoneMsg | null = () => null;
   groundY: (x: number, z: number) => number = () => 0;
+  /** Is there standing cover (a wall) at this point? Shots stop there. Set by the game (game/level.ts wallAt). */
+  coverAt: (x: number, y: number, z: number) => boolean = () => false;
 
   constructor(public el: El, readonly vfx: Vfx, readonly foes: EnemyView, readonly io: CombatIO, readonly scene: THREE.Scene) {
     this.charges = INFO[el].move.charges;
@@ -132,7 +167,7 @@ export class Combat {
     const cast = io.cast;
     io.cast = (k, alt) => {
       cast(k, alt);
-      if (!this.kitVerbs.has(k)) this.flow.verb(k);
+      this.src = SRC[k]; this.castSeq++;
       // Hair Trigger: every use of your movement power takes 2 s off the technique cooldown
       if (k === 'move' && this.hasMod(KS.trigger)) this.techCd = Math.max(0, this.techCd - 2);
     };
@@ -143,13 +178,36 @@ export class Combat {
   // ---- Phase 2 contract (kits call these; the core owner fills in Flow, HUD and rewards) ----
   /** A transformer upgrade is active. */
   hasMod(id: string): boolean { return this.stats.mods.has(id); }
-  /** Report a distinct action for the Flow meter: 'basic' | 'tech' | 'move' | 'ult' | 'slide' | 'jump' | 'slam' or a kit-specific verb. */
-  verb(tag: string): void { this.kitVerbs.add(tag); this.flow.verb(tag); }
-  /** A learned combo landed (id from kits/combos.ts). Shows its name, feeds Flow and ultimate. */
+  /** Report a distinct action. The skill meter doesn't use verbs any more; kept so kits need no change. */
+  verb(tag: string): void { this.flow.verb(tag); }
+  /** A combo landed (id from kits/combos.ts). Starts its cooldown, shows its name, feeds the skill meter and
+   *  ultimate. Ignored while the combo is locked or cooling down (a kit that forgot comboOk gets no reward). */
   combo(id: string): void {
+    if (!this.comboOk(id)) return;
+    const cd = (COMBOS[this.el].find((c) => c.id === id)?.cd ?? COMBO_CD) * this.comboCdMul * (this.hasMod(KS.purist) ? 1.5 : 1);
+    this.comboReady.set(id, this.clock + cd);
+    this.comboAt = this.clock; this.comboFrame = true;
     this.flow.combo();
     this.gain(this.hasMod(KS.purist) ? 0.12 : 0.06);
     this.onCombo(id);
+  }
+  /** May this combo fire now? False if it isn't unlocked (talent tree) or is on its own cooldown. Kits MUST
+   *  check it before triggering a combo, and call combo(id) when it lands (that starts its cooldown). */
+  comboOk(id: string): boolean { return this.comboUnlocked(id) && this.clock >= (this.comboReady.get(id) ?? -1); }
+  /** Seconds until a combo is ready again (0 = ready). */
+  comboCooldown(id: string): number { return Math.max(0, (this.comboReady.get(id) ?? 0) - this.clock); }
+  /** Forget combo cooldowns (new run). */
+  resetCombos(): void { this.comboReady.clear(); this.comboAt = -99; }
+  /** The next hits come from a slam (C in the air); the game calls this before slam(). */
+  slamming(): void { this.src = SRC.slam; this.castSeq++; }
+  /** An enemy died. Returns true if I hit it in the last 2 s (my kill: feeds the skill meter). */
+  foeDied(id: number): boolean {
+    const t = this.lastHitAt.get(id);
+    if (t === undefined) return false;
+    this.lastHitAt.delete(id);
+    if (this.clock - t > 2) return false;
+    this.flow.gain('kill');
+    return true;
   }
   /** Damage multiplier from Flow (1 = none). Applied inside dealt(). */
   flowMul(): number {
@@ -164,9 +222,8 @@ export class Combat {
     f.bonusScale = restless ? 2 : 1;
     const b = this.body;
     f.extraDrain = restless && b.grounded && Math.hypot(b.vel.x, b.vel.z) < 2 ? 30 : 0;
-    const purist = s.has(KS.purist);
-    f.staleMul = purist ? 1.6 : 1; f.comboMul = purist ? 2 : 1;
-    f.hurtLoss = s.has(KS.daredevil) ? 30 : 12;
+    f.comboMul = s.has(KS.purist) ? 2 : 1;
+    f.hurtLoss = s.has(KS.daredevil) ? 30 : this.baseHurtLoss;
   }
   /** Standing still under Restless (the HUD shows its icon as draining). */
   get restlessDrain(): boolean { return this.flow.extraDrain > 0; }
@@ -176,6 +233,8 @@ export class Combat {
   techCooldown(): number { return this.info.tech.cd * this.stats.cd; }
 
   update(dt: number, fire: boolean, tech: boolean, ult: boolean, move: boolean, jump: boolean, aim: Aim, power = false): void {
+    this.flush();
+    this.clock += dt;
     this.fireCd -= dt;
     this.keystones();
     this.flow.update(dt);
@@ -198,11 +257,45 @@ export class Combat {
     if (ult && this.ult >= 1) { this.ult = 0; this.io.cast('ult'); this.vfx.shake = Math.max(this.vfx.shake, 0.5); this.kit.ultimate(inp.aim); }
     this.collide();
     for (const k of remoteKits.values()) k.tickRemote?.(dt);
+    this.flush();
   }
 
-  /** C in the air: slam into the ground with your element. Faster falls hit harder. */
+  /** Send this frame's hits (src resolved now: a combo() called this frame tags them all as combo hits). */
+  private flush(): void {
+    const combo = this.comboFrame || this.clock - this.comboAt < COMBO_SRC_WINDOW;
+    this.comboFrame = false;
+    for (let i = 0; i < this.queueN; i++) {
+      const r = this.queue[i];
+      if (combo) r.src = SRC.combo;
+      this.io.hit(r);
+    }
+    this.queueN = 0;
+  }
+
+  /** Skill meter rewards for one of my hits landing on enemy `id`. */
+  private skillHit(id: number): void {
+    const f = this.flow;
+    f.hit();
+    if (this.lastHitAt.size > 300) for (const [k, t] of this.lastHitAt) if (this.clock - t > 3) this.lastHitAt.delete(k);
+    this.lastHitAt.set(id, this.clock);
+    const adv = (this.foes as unknown as { advantage?: (id: number, el: El) => Advantage | null }).advantage?.(id, this.el);
+    if (adv) {
+      if (adv.exposed) f.gain('weakspot');
+      if (adv.weak) f.gain('advantage');
+    }
+    // multi-hit: one cast catching 3 different enemies within 0.4 s
+    if (this.grpSeq !== this.castSeq || this.clock - this.grpT > 0.4) { this.grpSeq = this.castSeq; this.grpT = this.clock; this.grpN = 0; }
+    if (this.grpN < 3) {
+      for (let i = 0; i < this.grpN; i++) if (this.grpIds[i] === id) return;
+      this.grpIds[this.grpN++] = id;
+      if (this.grpN === 3) f.gain('multi');
+    }
+  }
+
+  /** C in the air: slam into the ground with your element. `fall` reads as the height you came down
+   *  (see slamK in kits/kit.ts): a short drop hits softly, a pillar launch or a ledge hits hard. */
   slam(x: number, y: number, z: number, fall: number): void {
-    this.vfx.shake = Math.max(this.vfx.shake, 0.35);
+    this.vfx.shake = Math.max(this.vfx.shake, 0.18 + 0.3 * Math.min(1, Math.max(0, (fall - 11.4) / 14.6))); // slamK, kits/kit.ts
     this.kit.slam(x, y, z, fall);
   }
 
@@ -257,9 +350,11 @@ export class Combat {
       this.vfx.sparksAt(x, y, z, this.el, 10, 7);
     }
     const d = Math.round(dmg * glass * this.stats.dmg * (1 + this.stats.momentum * this.momentumFrac()) * this.flowMul());
-    this.flow.hit();
+    this.skillHit(id);
     if (this.stats.leech > 0) this.leechAcc += d * this.stats.leech;
-    this.io.hit({ id, el: this.el, dmg: d, knock, sx, sz, up });
+    const row = this.queue[this.queueN] ?? (this.queue[this.queueN] = { id: 0, el: this.el, dmg: 0, knock: 0, sx: 0, sz: 0, up: 0, src: 0 });
+    this.queueN++;
+    row.id = id; row.el = this.el; row.dmg = d; row.knock = knock; row.sx = sx; row.sz = sz; row.up = up; row.src = this.src;
     this.vfx.number(x, y, z, String(d), '#' + INFO[this.el].color.toString(16).padStart(6, '0'));
     this.gain(d * 0.0008);
   }
@@ -363,7 +458,7 @@ export class Combat {
           if (!p.pierce) { hitSomething = true; break; }
         }
       }
-      const hitGround = p.y < gy && gy > -50;
+      const hitGround = (p.y < gy && gy > -50) || this.coverAt(p.x, p.y, p.z);
       const hitWall = gy < -50;
       if (hitSomething || hitGround || hitWall) {
         if (p.splash > 0) {

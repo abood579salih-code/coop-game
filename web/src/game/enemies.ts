@@ -1,5 +1,6 @@
-import { BURN_DPS, El, Rx, St, STATUS_OF, STATUS_TIME, reactionFor } from './elements';
-import { Foe, ISLANDS, inPool, pushOutOfPillars } from './level';
+import { BURN_DPS, El, HEAVY, Rx, Src, St, STATUS_OF, STATUS_TIME, affinity, reactionFor } from './elements';
+import { DIFF, Foe, ISLANDS, LEVEL, WALLS, inPool, pushOutOfPillars, wallAt, wallBetween, wallGap, wallUp } from './level';
+import { BURN_REACH, SHOCK_REACH } from './cover';
 import type { Zone } from './zones';
 
 /**
@@ -13,8 +14,42 @@ export const FOES: Record<Foe, FoeDef> = {
   [Foe.Grunt]: { hp: 55, speed: 4.6, r: 0.6, dmg: 11, range: 1.9, cd: 1.1, height: 1.4 },
   [Foe.Spitter]: { hp: 42, speed: 3.4, r: 0.55, dmg: 14, range: 15, cd: 2.4, height: 1.8 },
   [Foe.Brute]: { hp: 300, speed: 2.4, r: 1.3, dmg: 30, range: 4.2, cd: 3.2, height: 2.8 },
-  [Foe.Boss]: { hp: 2600, speed: 1.6, r: 3.2, dmg: 28, range: 9, cd: 2.6, height: 7 },
+  [Foe.Boss]: { hp: 2300, speed: 1.6, r: 3.2, dmg: 28, range: 9, cd: 2.6, height: 7 },
+  // Shield bearer: blocks from the front until a heavy hit shatters the shield (or someone hits it from behind).
+  [Foe.Bulwark]: { hp: 170, speed: 2.9, r: 0.95, dmg: 20, range: 2.8, cd: 1.9, height: 2.2 },
+  // Armoured roller: shrugs off hits until it is launched and lands on its back.
+  [Foe.Shellback]: { hp: 150, speed: 3.2, r: 1.0, dmg: 22, range: 12, cd: 3.4, height: 1.2 },
+  // Flier: circles above ground attacks and dives; a heavy hit or wet wings bring it down.
+  [Foe.Skywing]: { hp: 70, speed: 7.5, r: 0.75, dmg: 16, range: 12, cd: 3.2, height: 1.0 },
+  // Mirror caster: raises a mirror against a move you keep spamming and throws it back.
+  // Boss pylon: a crystal conductor the boss plants in phase 2; while any stands, the boss is shielded.
+  [Foe.Pylon]: { hp: 150, speed: 0, r: 0.9, dmg: 14, range: 30, cd: 3.2, height: 4.2 },
+  [Foe.Prism]: { hp: 95, speed: 2.8, r: 0.65, dmg: 12, range: 17, cd: 2.8, height: 2.4 },
 };
+
+/** How long a broken shield, a flipped shell and a downed flier stay open, and what they take while open. */
+export const EXPOSE = {
+  shieldDown: 6.5, shieldMul: 1.25,
+  flipT: 3.5, flipMul: 2, armour: 0.3,
+  downT: 4.5, downMul: 1.5, flyAlt: 5.5,
+  mirrorHeat: 4, mirrorArm: 0.5, mirrorT: 4, mirrorRest: 2.5, mirrorOther: 1.3,
+};
+/** Flag bits in the snapshot (row field 10). Bits 5-7 hold the move a mirror is turned against. */
+export const FL = { Shield: 1, Exposed: 2, Flying: 4, MirrorArm: 8, Mirror: 16 };
+/** Boss-only flag bits: plates left on the heart in bits 8-10, then these. */
+export const BFL = { Plates: 8, Charged: 1 << 11, Enraged: 1 << 12, Stunned: 1 << 13, Roar: 1 << 14 };
+/** Boss tuning: plates on the heart, how long it stays open, damage taken in each state. */
+export const BOSS = { plates: 4, plateCd: 0.35, openT: 7, platedMul: 0.55, openMul: 1.5, chargedMul: 0.3, stunT: 5.5, stunMul: 1.6, pylons: 3, ringMin: 0.62, ringTime: 22 };
+
+/**
+ * A boss hazard: something that erupts where it was telegraphed after `t` seconds.
+ *  line   = a strip from (x, z) along (dx, dz) for `len` m, `w` wide (ground spikes, pylon arcs)
+ *  strike = a circle of radius `w` at (x, z) (lightning / icicles from the sky)
+ * Sent to every player as 9 floats: kind, x, y, z, dx, dz, len, w, t.
+ */
+export interface Hazard { k: number; x: number; y: number; z: number; dx: number; dz: number; len: number; w: number; t: number; dmg: number }
+export const HZ = { Line: 1, Strike: 2, Arc: 3 };
+export const HZ_ROW = 9;
 
 export interface Enemy {
   id: number; type: Foe; island: number;
@@ -24,6 +59,22 @@ export interface Enemy {
   cd: number; state: number; stateT: number; spawnT: number; phase: number; summoned: number; second: boolean; dummy: boolean; lift: number; vy: number; slowT?: number;
   /** Knockback taken recently (poise damage), and when it was last updated (sim clock). */
   poise?: number; poiseT?: number;
+  /** Element this foe carries (-1 none): resists it, weak to the one that beats it. */
+  attune: number;
+  /** Bulwark: seconds until the shield grows back (0 = shield up). Shellback: seconds left on its back. */
+  guard: number; flipT: number;
+  /** Skywing: height above the ground, and seconds left knocked down. */
+  alt: number; downT: number;
+  /** Prism: heat per move kind, the move it is mirroring (-1 none), and the mirror's timer. */
+  heat: number[]; mirror: number; mirrorT: number;
+  /** Charge / dive direction and who it already hit. */
+  dx: number; dz: number; struck: Set<string>;
+  /** Boss: recent slams taken (decays), so slam spam loses its punch. */
+  slamHeat: number;
+  /** Boss: phase (0 opening, 1 pylons, 2 enraged), plates on the heart, timers, closing ring radius, last attacks. */
+  bp?: number; plates?: number; plateCd?: number; openT?: number; stunT?: number; ring?: number; ringT?: number; atk?: string[]; strikesLeft?: number; strikeT?: number;
+  /** Pylon: id of its boss. */
+  owner?: number;
 }
 
 /**
@@ -47,11 +98,11 @@ export interface ReactionEvent { rx: Rx; x: number; y: number; z: number; by: st
 export interface HurtEvent { to: string; dmg: number; x: number; z: number; knock: number }
 
 /** Snapshot row layout (floats). */
-export const ROW = 9; // id, type, x, z, y, hpFrac, status, state|phase<<4, yaw
+export const ROW = 12; // id, type, x, z, y, hpFrac, status, state|phase<<4, yaw, attune+1, flags (FL | mirror<<5 | boss bits), aux (boss: closing ring radius)
 export const ORB_ROW = 5; // x, y, z, big, id
 
-const STATE_MOVE = 0, STATE_WINDUP = 1, STATE_SLAM = 2, STATE_VOLLEY = 3;
-export const BOSS_STATES = { MOVE: STATE_MOVE, WINDUP: STATE_WINDUP, SLAM: STATE_SLAM, VOLLEY: STATE_VOLLEY };
+const STATE_MOVE = 0, STATE_WINDUP = 1, STATE_SLAM = 2, STATE_VOLLEY = 3, STATE_LINES = 4, STATE_STRIKES = 5, STATE_ROAR = 6, STATE_STUN = 7;
+export const BOSS_STATES = { MOVE: STATE_MOVE, WINDUP: STATE_WINDUP, SLAM: STATE_SLAM, VOLLEY: STATE_VOLLEY, LINES: STATE_LINES, STRIKES: STATE_STRIKES, ROAR: STATE_ROAR, STUN: STATE_STUN };
 
 export class EnemySim {
   enemies: Enemy[] = [];
@@ -66,6 +117,8 @@ export class EnemySim {
 
   spawn(type: Foe, island: number, scale: number, x?: number, z?: number): Enemy {
     const isl = ISLANDS[island];
+    // harder tiers swap some grunts for this level's specialists
+    if (type === Foe.Grunt && LEVEL.specials.length && x === undefined && Math.random() < DIFF.swap) type = LEVEL.specials[Math.floor(Math.random() * LEVEL.specials.length)];
     const a = Math.random() * Math.PI * 2;
     const d = type === Foe.Boss ? 0 : isl.r * (0.45 + Math.random() * 0.4);
     const def = FOES[type];
@@ -77,23 +130,97 @@ export class EnemySim {
       y: isl.y, vx: 0, vz: 0, yaw: 0, hp: max, max,
       status: 0, burnT: 0, soakT: 0, staggerT: 0, shockT: 0,
       cd: 1 + Math.random(), state: 0, stateT: 0, spawnT: 0.9, phase: 0, summoned: 0, second: false, dummy: false, lift: 0, vy: 0,
+      attune: type !== Foe.Boss && LEVEL.attunes.length && Math.random() < LEVEL.attuneChance + DIFF.attune ? LEVEL.attunes[Math.floor(Math.random() * LEVEL.attunes.length)] : -1,
+      guard: 0, flipT: 0, alt: type === Foe.Skywing ? EXPOSE.flyAlt : 0, downT: 0,
+      heat: [0, 0, 0, 0, 0, 0], mirror: -1, mirrorT: 0, dx: 0, dz: 1, struck: new Set(), slamHeat: 0,
     };
+    e.hp = e.max = Math.round(def.hp * scale * LEVEL.hp * DIFF.hp);
+    if (type === Foe.Boss) { e.attune = LEVEL.bossAttune; e.bp = 0; e.plates = BOSS.plates; e.plateCd = 0; e.openT = 0; e.stunT = 0; e.ring = isl.r; e.ringT = 0; e.atk = []; e.strikesLeft = 0; e.strikeT = 0; }
     this.enemies.push(e);
     return e;
   }
 
-  clear(): void { this.enemies = []; this.orbs = []; this.shockwaves = []; }
+  clear(): void { this.enemies = []; this.orbs = []; this.shockwaves = []; this.hazards = []; }
 
-  /** Damage from a player. Returns the damage actually dealt (after shock bonus). */
-  hit(id: number, el: El, dmg: number, by: string, sx: number, sz: number, knock: number): number {
+  /**
+   * Damage from a player. Returns the damage actually dealt (after shock bonus).
+   * `src` is the kind of move (Src); without it, heavy hits count as techniques and the rest as basics.
+   */
+  hit(id: number, el: El, dmg: number, by: string, sx: number, sz: number, knock: number, src = -1): number {
     const e = this.enemies.find((q) => q.id === id);
     if (!e || e.hp <= 0) return 0;
-    const rx = reactionFor(el, e.status);
-    let dealt = this.damage(e, dmg);
-    if (knock > 0 && e.type !== Foe.Boss) this.knock(e, sx, sz, knock * (e.type === Foe.Brute ? 0.3 : 1));
+    const heavy = dmg >= HEAVY.dmg || knock >= HEAVY.knock;
+    if (src < 0) src = heavy ? Src.Tech : Src.Basic;
+    let mul = affinity(e.attune, el).mul;
+
+    switch (e.type) {
+      case Foe.Bulwark:
+        if (!e.guard) {
+          if (this.fromFront(e, by, sx, sz)) {
+            if (!heavy) return this.damage(e, dmg * 0.08); // glances off the shield
+            // shattered: staggered, open for a while
+            e.guard = EXPOSE.shieldDown; e.state = STATE_MOVE; e.stateT = 0;
+            e.status |= St.Stagger; e.staggerT = 1.6;
+          } else mul *= 1.15; // hit in the back
+        } else mul *= EXPOSE.shieldMul;
+        break;
+      case Foe.Shellback: mul *= e.flipT > 0 ? EXPOSE.flipMul : EXPOSE.armour; break;
+      case Foe.Skywing:
+        if (e.downT > 0) mul *= EXPOSE.downMul;
+        else if (heavy || el === El.Water) this.ground(e);
+        break;
+      case Foe.Prism:
+        if (e.mirrorT > 0 && e.mirrorT <= EXPOSE.mirrorT && src === e.mirror) { this.reflect(e, by, dmg); return 0; }
+        if (e.mirrorT > 0) mul *= EXPOSE.mirrorOther;
+        e.heat[src] += src === Src.Basic ? 0.5 : 1;
+        break;
+      case Foe.Boss: {
+        if (src === Src.Slam) { mul *= Math.pow(0.5, e.slamHeat); e.slamHeat += 1; }
+        if (e.state === STATE_ROAR) return 0;
+        if (this.pylonsOf(e) > 0) { mul *= BOSS.chargedMul; break; }
+        if (e.stunT! > 0) { mul *= BOSS.stunMul; break; }
+        if (e.plates! > 0) {
+          mul *= BOSS.platedMul;
+          // heavy hits crack a plate off the heart (one per hit, a short gap so one blast can't strip them all)
+          if (heavy && e.plateCd! <= 0) { e.plates!--; e.plateCd = BOSS.plateCd; if (!e.plates) e.openT = BOSS.openT; }
+        } else mul *= BOSS.openMul;
+        break;
+      }
+      case Foe.Pylon: if (heavy) mul *= 1.4; break;
+    }
+    if (e.attune === el) el = -1 as El; // no status from its own element
+    const rx = el < 0 ? Rx.None : reactionFor(el, e.status);
+    let dealt = this.damage(e, dmg * mul);
+    const armoured = e.type === Foe.Shellback && e.flipT <= 0;
+    if (knock > 0 && e.type !== Foe.Boss && e.type !== Foe.Pylon) this.knock(e, sx, sz, knock * (e.type === Foe.Brute || armoured ? 0.3 : e.type === Foe.Bulwark && !e.guard ? 0.15 : 1));
     if (rx !== Rx.None) dealt += this.react(e, rx, by);
-    if (rx !== Rx.Steam) this.apply(e, el);
+    if (rx !== Rx.Steam && el >= 0) this.apply(e, el);
     return dealt;
+  }
+
+  /** Is the attacker in front of a shield bearer? Uses the hit's source point, or the attacker if the source is on top of it. */
+  private fromFront(e: Enemy, by: string, sx: number, sz: number): boolean {
+    let ax = sx, az = sz;
+    if ((sx - e.x) ** 2 + (sz - e.z) ** 2 < 2.5) {
+      const p = this.lastPlayers.find((q) => q.id === by);
+      if (p) { ax = p.x; az = p.z; }
+    }
+    const dx = ax - e.x, dz = az - e.z, d = Math.hypot(dx, dz) || 1;
+    return (dx / d) * Math.sin(e.yaw) + (dz / d) * Math.cos(e.yaw) > 0.15;
+  }
+
+  /** Knock a flier out of the air. */
+  private ground(e: Enemy): void {
+    if (e.type !== Foe.Skywing || e.downT > 0) return;
+    e.downT = EXPOSE.downT; e.state = STATE_MOVE; e.cd = Math.max(e.cd, 1);
+    e.status |= St.Stagger; e.staggerT = 1.2;
+  }
+
+  /** The mirror throws the move back at whoever used it. */
+  private reflect(e: Enemy, by: string, dmg: number): void {
+    const p = this.lastPlayers.find((q) => q.id === by);
+    if (!p || this.orbs.length > 120) return;
+    this.shoot(e, p.x, p.z, 22, Math.min(18, 5 + dmg * 0.25) * LEVEL.dmg, 0, 0);
   }
 
   private damage(e: Enemy, dmg: number): number {
@@ -110,24 +237,44 @@ export class EnemySim {
     if (s === St.Soak) e.soakT = STATUS_TIME;
     if (s === St.Stagger) { e.staggerT = e.type === Foe.Boss ? 1 : 1.6; if (e.state === STATE_WINDUP && e.type !== Foe.Boss) e.state = STATE_MOVE; }
     if (s === St.Shock) e.shockT = STATUS_TIME;
+    if (s === St.Soak && e.type === Foe.Skywing) this.ground(e); // wet wings
   }
 
   /** Throw an enemy into the air (water whip finisher, tornadoes, geysers). Airborne foes can't act and take +25%. */
   launch(id: number, v: number): void {
     const e = this.enemies.find((q) => q.id === id);
-    if (!e || e.type === Foe.Boss || e.dummy) return;
-    e.vy = Math.max(e.vy, e.type === Foe.Brute ? v * 0.5 : v);
+    if (!e || e.type === Foe.Boss || e.type === Foe.Pylon || e.dummy) return;
+    if (e.type === Foe.Skywing) { if (v >= HEAVY.up) this.ground(e); return; }
+    if (e.type === Foe.Shellback && v >= HEAVY.up && e.flipT <= 0) { e.flipT = EXPOSE.flipT; e.state = STATE_MOVE; e.cd = Math.max(e.cd, 1.2); }
+    e.vy = Math.max(e.vy, e.type === Foe.Brute || e.type === Foe.Bulwark ? v * 0.5 : v);
     if (e.lift <= 0) e.lift = 0.01;
   }
 
   /** Ground effects, applied by the host a few times a second. */
+  /** Burning wood burns foes next to it; charged metal shocks every foe around it. Called with zoneTick. */
+  coverTick(dt: number): void {
+    for (const w of WALLS) {
+      const burning = w.mat === 'wood' && wallUp(w) && w.burn, charged = w.mat === 'metal' && w.charge;
+      if (!burning && !charged) continue;
+      const reach = burning ? BURN_REACH : SHOCK_REACH, y = ISLANDS[w.island].y;
+      for (const e of this.enemies) {
+        if (e.hp <= 0 || e.dummy || Math.abs(e.y - y) > 4) continue;
+        if (wallGap(w, e.x, e.z).d > reach + FOES[e.type].r) continue;
+        if (burning) { this.apply(e, El.Fire); this.damage(e, 12 * dt); }
+        else { this.apply(e, El.Lightning); this.damage(e, (e.status & St.Soak ? 30 : 18) * dt); }
+      }
+    }
+  }
+
   zoneTick(zones: Zone[], dt: number): void {
+    this.coverTick(dt);
     for (const z of zones) {
       if (z.k === 'pillar' || z.k === 'rubble') continue;
       for (const e of this.enemies) {
         if (e.hp <= 0 || e.dummy && z.k === 'wind') continue;
         const dx = z.x - e.x, dz = z.z - e.z, d2 = dx * dx + dz * dz, rr = z.r + FOES[e.type].r * 0.5;
         if (d2 > rr * rr || Math.abs(e.y - z.y) > 3 + (z.k === 'wind' ? 6 : 0)) continue;
+        if (z.k === 'wind' && e.type === Foe.Skywing) { this.ground(e); continue; } // a tornado slaps fliers down
         switch (z.k) {
           case 'fire': this.apply(e, El.Fire); this.damage(e, 10 * dt); break;
           case 'water': this.apply(e, El.Water); break;
@@ -224,6 +371,9 @@ export class EnemySim {
 
   update(dt: number, players: TargetPlayer[], difficulty: number): void {
     this.lastPlayers = players;
+    this.dtNow = dt;
+    this.trackPlayers(players, dt);
+    this.tickHazards(dt);
     this.clock += dt;
     const alive = players.filter((p) => !p.down);
     for (const e of this.enemies) {
@@ -235,7 +385,8 @@ export class EnemySim {
       if (e.soakT > 0) { e.soakT -= dt; if (e.soakT <= 0) e.status &= ~St.Soak; }
       if (e.staggerT > 0) { e.staggerT -= dt; if (e.staggerT <= 0) e.status &= ~St.Stagger; }
       if (e.shockT > 0) { e.shockT -= dt; if (e.shockT <= 0) e.status &= ~St.Shock; }
-      if (inPool(e.x, e.z)) { e.status |= St.Soak; e.soakT = STATUS_TIME; }
+      if (inPool(e.x, e.z) && e.alt < 1) { e.status |= St.Soak; e.soakT = STATUS_TIME; }
+      this.tickSpecial(e, dt);
       if (e.spawnT > 0) { e.spawnT -= dt; continue; }
       if (e.lift > 0) {
         e.vy -= 22 * dt; e.lift += e.vy * dt;
@@ -247,24 +398,47 @@ export class EnemySim {
       let tgt: TargetPlayer | null = null, best = 1e9;
       for (const p of alive) {
         const d = (p.x - e.x) ** 2 + (p.z - e.z) ** 2;
-        if (d < best && Math.abs(p.y - e.y) < 4) { best = d; tgt = p; }
+        if (d < best && Math.abs(p.y - isl.y) < 4 + (e.type === Foe.Skywing ? 6 : 0)) { best = d; tgt = p; }
       }
       const dist = Math.sqrt(best);
       const slow = (e.status & St.Stagger ? 0.35 : 1) * (e.status & St.Soak ? 0.8 : 1);
       let mx = 0, mz = 0;
       if (tgt) {
         const dx = tgt.x - e.x, dz = tgt.z - e.z, d = dist || 1;
-        e.yaw = Math.atan2(dx, dz);
-        if (e.type === Foe.Spitter) {
-          const want = dist > 13 ? 1 : dist < 8 ? -1 : 0.25; // keep their distance, strafe a little
-          mx = (dx / d) * want - (dz / d) * 0.5; mz = (dz / d) * want + (dx / d) * 0.5;
+        if (e.type === Foe.Bulwark) {
+          // turns slowly behind its shield, so a teammate can get around it
+          let dy = Math.atan2(dx, dz) - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          const turn = (e.guard ? 4 : 1.5) * dt;
+          e.yaw += Math.max(-turn, Math.min(turn, dy));
+          e.yaw = Math.atan2(Math.sin(e.yaw), Math.cos(e.yaw));
+          if (e.state === STATE_MOVE && dist > def.range * 0.8) { mx = Math.sin(e.yaw); mz = Math.cos(e.yaw); }
+        } else e.yaw = Math.atan2(dx, dz);
+        if (e.type === Foe.Bulwark) { /* moved above */ }
+        else if (e.type === Foe.Shellback) {
+          if (e.flipT > 0) { /* stuck on its back */ }
+          else if (e.state === STATE_SLAM) { mx = e.dx * 4.5; mz = e.dz * 4.5; e.yaw = Math.atan2(e.dx, e.dz); } // rolling
+          else if (e.state === STATE_MOVE && dist > 6) { mx = dx / d; mz = dz / d; }
+        } else if (e.type === Foe.Skywing) {
+          if (e.downT > 0) { /* on the ground */ }
+          else if (e.state === STATE_SLAM) { mx = e.dx * 2.6; mz = e.dz * 2.6; e.yaw = Math.atan2(e.dx, e.dz); } // diving
+          else if (e.state === STATE_MOVE) {
+            // circle the target out of reach
+            const want = dist > 10 ? 1 : dist < 7 ? -0.7 : 0, side = e.id % 2 ? 1 : -1;
+            mx = (dx / d) * want - (dz / d) * 0.8 * side; mz = (dz / d) * want + (dx / d) * 0.8 * side;
+          }
+        } else if (e.type === Foe.Spitter || e.type === Foe.Prism) {
+          const far = e.type === Foe.Prism ? 15 : 13, near = e.type === Foe.Prism ? 9 : 8;
+          const want = dist > far ? 1 : dist < near ? -1 : 0.25; // keep their distance, strafe a little
+          if (e.state !== STATE_WINDUP) { mx = (dx / d) * want - (dz / d) * 0.5; mz = (dz / d) * want + (dx / d) * 0.5; }
         } else if (e.state === STATE_MOVE && dist > def.range * 0.7) { mx = dx / d; mz = dz / d; }
       }
       e.cd -= dt;
-      if (e.lift > 0.4) { mx = 0; mz = 0; } else this.think(e, def, tgt, dist, dt, difficulty);
+      if (e.lift > 0.4 || e.flipT > 0 || (e.downT > 0 && e.type === Foe.Skywing)) { mx = 0; mz = 0; if (e.state === STATE_WINDUP) e.state = STATE_MOVE; }
+      else this.think(e, def, tgt, dist, dt, difficulty);
 
+      if (tgt && (mx || mz) && e.alt < 2.5) [mx, mz] = steerAround(e.x, e.z, tgt.x, tgt.z, mx, mz, def.r);
       if (e.slowT) e.slowT = Math.max(0, e.slowT - dt);
-      const sp = def.speed * slow * (e.slowT ? 0.35 : 1) * (e.type === Foe.Boss && e.phase ? 1.35 : 1);
+      const sp = def.speed * slow * (e.slowT ? 0.35 : 1) * (e.type === Foe.Boss && e.phase ? 1.35 : 1) * (e.type === Foe.Bulwark && e.guard ? 1.2 : 1);
       e.x += (mx * sp + e.vx) * dt;
       e.z += (mz * sp + e.vz) * dt;
       const damp = Math.exp(-6 * dt);
@@ -272,8 +446,10 @@ export class EnemySim {
       // stay on the island and out of pillars
       const ox = e.x - isl.x, oz = e.z - isl.z, od = Math.hypot(ox, oz), lim = isl.r - def.r - 0.3;
       if (od > lim) { e.x = isl.x + (ox / od) * lim; e.z = isl.z + (oz / od) * lim; }
-      pushOutOfPillars(e, def.r, isl.y);
-      e.y = isl.y + e.lift;
+      const px = e.x, pz = e.z;
+      if (e.alt < 2.5) pushOutOfPillars(e, def.r, isl.y);
+      if (e.state === STATE_SLAM && e.type === Foe.Shellback && (px !== e.x || pz !== e.z || od > lim)) { e.state = STATE_MOVE; e.stateT = 0; } // rolled into something
+      e.y = isl.y + e.lift + e.alt;
     }
     // separation so they don't stack
     const n = this.enemies.length;
@@ -281,11 +457,12 @@ export class EnemySim {
       const a = this.enemies[i];
       for (let j = i + 1; j < n; j++) {
         const b = this.enemies[j];
+        if (Math.abs(a.alt - b.alt) > 2) continue;
         const dx = b.x - a.x, dz = b.z - a.z, min = FOES[a.type].r + FOES[b.type].r;
         const d2 = dx * dx + dz * dz;
         if (d2 < min * min && d2 > 1e-6) {
           const d = Math.sqrt(d2), push = (min - d) * 0.5;
-          const wa = a.type === Foe.Boss ? 0 : 1, wb = b.type === Foe.Boss ? 0 : 1;
+          const wa = a.type === Foe.Boss || a.state === STATE_SLAM && a.type === Foe.Shellback ? 0 : 1, wb = b.type === Foe.Boss || b.state === STATE_SLAM && b.type === Foe.Shellback ? 0 : 1;
           a.x -= (dx / d) * push * wa; a.z -= (dz / d) * push * wa;
           b.x += (dx / d) * push * wb; b.z += (dz / d) * push * wb;
         }
@@ -296,6 +473,7 @@ export class EnemySim {
     // orbs
     for (const o of this.orbs) {
       o.life -= dt; o.x += o.vx * dt; o.z += o.vz * dt;
+      if (wallAt(o.x, o.y, o.z, 0.2)) { o.life = 0; continue; } // cover stops shots
       for (const p of alive) {
         const r = o.big ? 1.1 : 0.7;
         if ((p.x - o.x) ** 2 + (p.z - o.z) ** 2 < r * r && Math.abs(p.y + 1 - o.y) < 1.4) {
@@ -317,16 +495,35 @@ export class EnemySim {
     this.shockwaves = this.shockwaves.filter((w) => w.r < w.maxR);
   }
 
+  /** Where to aim at `p`: on harder tiers, ahead of where they are running. */
+  private aim(e: Enemy, p: TargetPlayer, speed: number): [number, number] {
+    const v = this.vel.get(p.id);
+    if (!v || !DIFF.lead) return [p.x, p.z];
+    const t = (Math.hypot(p.x - e.x, p.z - e.z) / speed) * DIFF.lead;
+    return [p.x + v[0] * t, p.z + v[1] * t];
+  }
+  /** Player velocities (host), for leading shots. */
+  private vel = new Map<string, [number, number, number, number]>();
+  private trackPlayers(players: TargetPlayer[], dt: number): void {
+    for (const p of players) {
+      const v = this.vel.get(p.id);
+      if (!v) { this.vel.set(p.id, [0, 0, p.x, p.z]); continue; }
+      const k = Math.min(1, dt * 6);
+      v[0] += ((p.x - v[2]) / Math.max(dt, 1e-3) - v[0]) * k; v[1] += ((p.z - v[3]) / Math.max(dt, 1e-3) - v[1]) * k;
+      v[2] = p.x; v[3] = p.z;
+    }
+  }
+
   private shoot(e: Enemy, tx: number, tz: number, speed: number, dmg: number, spread = 0, big = 0): void {
     const a = Math.atan2(tx - e.x, tz - e.z) + spread;
     this.orbs.push({ id: this.nextOrb++, x: e.x + Math.sin(a) * FOES[e.type].r, y: e.y + FOES[e.type].height * 0.7, z: e.z + Math.cos(a) * FOES[e.type].r, vx: Math.sin(a) * speed, vz: Math.cos(a) * speed, life: 4, dmg, big });
   }
 
   private think(e: Enemy, def: FoeDef, tgt: TargetPlayer | null, dist: number, dt: number, difficulty: number): void {
-    const dmg = def.dmg * difficulty;
+    const dmg = def.dmg * difficulty * LEVEL.dmg * DIFF.dmg;
     if (e.type === Foe.Grunt) {
       if (tgt && dist < def.range && e.cd <= 0 && !(e.status & St.Stagger)) {
-        e.cd = def.cd;
+        e.cd = def.cd * DIFF.cd;
         this.hurts.push({ to: tgt.id, dmg, x: e.x, z: e.z, knock: 5 });
         e.state = STATE_SLAM; e.stateT = 0.25;
       }
@@ -334,19 +531,111 @@ export class EnemySim {
     } else if (e.type === Foe.Spitter) {
       if (tgt && dist < def.range + 4 && e.cd <= 0 && !(e.status & St.Stagger)) {
         if (e.state !== STATE_WINDUP) { e.state = STATE_WINDUP; e.stateT = 0.5; }
-        else if ((e.stateT -= dt) <= 0) { this.shoot(e, tgt.x, tgt.z, 15, dmg); e.state = STATE_MOVE; e.cd = def.cd; }
+        else if ((e.stateT -= dt) <= 0) { const [ax, az] = this.aim(e, tgt, 15); this.shoot(e, ax, az, 15, dmg); e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd; }
       }
     } else if (e.type === Foe.Brute) {
       // telegraphed ground slam: a red ring grows during wind-up, then damages everyone inside
       if (e.state === STATE_MOVE && tgt && dist < def.range && e.cd <= 0) { e.state = STATE_WINDUP; e.stateT = 1.0; }
       else if (e.state === STATE_WINDUP && (e.stateT -= dt) <= 0) {
-        e.state = STATE_SLAM; e.stateT = 0.4; e.cd = def.cd;
+        e.state = STATE_SLAM; e.stateT = 0.4; e.cd = def.cd * DIFF.cd;
         this.slamAt(e.x, e.z, def.range, dmg, 9);
       } else if (e.state === STATE_SLAM && (e.stateT -= dt) <= 0) e.state = STATE_MOVE;
     } else if (e.type === Foe.Boss) {
-      this.bossThink(e, tgt, dmg);
       e.stateT -= dt;
+      this.bossThink(e, tgt, dmg);
+    } else if (e.type === Foe.Pylon) this.pylonThink(e, tgt, dist, dmg); else if (e.type === Foe.Bulwark) {
+      // shield bash: a short wind-up, then a shove that hurts whoever is in front
+      if (e.state === STATE_MOVE && tgt && dist < def.range && e.cd <= 0 && !(e.status & St.Stagger)) { e.state = STATE_WINDUP; e.stateT = 0.55; }
+      else if (e.state === STATE_WINDUP && (e.stateT -= dt) <= 0) {
+        e.state = STATE_SLAM; e.stateT = 0.3; e.cd = def.cd * DIFF.cd;
+        for (const p of this.lastPlayers) {
+          if (p.down) continue;
+          const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1;
+          if (d < def.range + 0.6 && (dx / d) * Math.sin(e.yaw) + (dz / d) * Math.cos(e.yaw) > 0.3) this.hurts.push({ to: p.id, dmg, x: e.x, z: e.z, knock: 11 });
+        }
+      } else if (e.state === STATE_SLAM && (e.stateT -= dt) <= 0) e.state = STATE_MOVE;
+    } else if (e.type === Foe.Shellback) {
+      // curls up and rolls at you in a straight line: sidestep it
+      if (e.state === STATE_MOVE && tgt && dist < def.range && e.cd <= 0) {
+        e.state = STATE_WINDUP; e.stateT = 0.85;
+        const d = dist || 1; e.dx = (tgt.x - e.x) / d; e.dz = (tgt.z - e.z) / d;
+      } else if (e.state === STATE_WINDUP && (e.stateT -= dt) <= 0) { e.state = STATE_SLAM; e.stateT = 1.15; e.struck.clear(); }
+      else if (e.state === STATE_SLAM) {
+        for (const p of this.lastPlayers) {
+          if (p.down || e.struck.has(p.id)) continue;
+          if ((p.x - e.x) ** 2 + (p.z - e.z) ** 2 < (def.r + 0.8) ** 2 && Math.abs(p.y - e.y) < 1.6) { e.struck.add(p.id); this.hurts.push({ to: p.id, dmg, x: e.x - e.dx, z: e.z - e.dz, knock: 12 }); }
+        }
+        if ((e.stateT -= dt) <= 0) {
+          // Nightmare: turns and rolls a second time at once
+          if (DIFF.smart && !e.second && tgt) { e.second = true; const d = dist || 1; e.dx = (tgt.x - e.x) / d; e.dz = (tgt.z - e.z) / d; e.state = STATE_WINDUP; e.stateT = 0.45; }
+          else { e.second = false; e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd; }
+        }
+      }
+    } else if (e.type === Foe.Skywing) {
+      // dive bomb: hovers and screeches, then swoops through where you stood
+      if (e.downT > 0) return;
+      if (e.state === STATE_MOVE && tgt && dist < def.range && e.cd <= 0) { e.state = STATE_WINDUP; e.stateT = 0.7; }
+      else if (e.state === STATE_WINDUP && (e.stateT -= dt) <= 0) {
+        if (!tgt) { e.state = STATE_MOVE; return; }
+        const d = dist || 1; e.dx = (tgt.x - e.x) / d; e.dz = (tgt.z - e.z) / d;
+        e.state = STATE_SLAM; e.stateT = Math.min(1.3, (dist + 4) / (def.speed * 2.6)); e.struck.clear();
+        // Nightmare: the nearest other flier dives right after it
+        if (DIFF.smart) for (const q of this.enemies) if (q !== e && q.type === Foe.Skywing && q.state === STATE_MOVE && q.downT <= 0 && q.cd > 0.3) { q.cd = 0.3; break; }
+      } else if (e.state === STATE_SLAM) {
+        for (const p of this.lastPlayers) {
+          if (p.down || e.struck.has(p.id)) continue;
+          if ((p.x - e.x) ** 2 + (p.z - e.z) ** 2 < 2.2 && p.y + 1 > e.y - 1.6) { e.struck.add(p.id); this.hurts.push({ to: p.id, dmg, x: e.x - e.dx, z: e.z - e.dz, knock: 7 }); }
+        }
+        if ((e.stateT -= dt) <= 0) { e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd * (0.8 + Math.random() * 0.4); }
+      }
+    } else if (e.type === Foe.Prism) {
+      // a fan of three slow shards; strafe between them
+      if (tgt && dist < def.range + 4 && e.cd <= 0 && !(e.status & St.Stagger) && e.mirror < 0) {
+        if (e.state !== STATE_WINDUP) { e.state = STATE_WINDUP; e.stateT = 0.6; }
+        else if ((e.stateT -= dt) <= 0) { const [ax, az] = this.aim(e, tgt, 13); for (let k = -1; k <= 1; k++) this.shoot(e, ax, az, 13, dmg, k * 0.16); e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd; }
+      }
     }
+  }
+
+  /** Timers of the special foes: shields regrow, shells right themselves, fliers take off, mirrors turn. */
+  private tickSpecial(e: Enemy, dt: number): void {
+    if (e.type === Foe.Bulwark && e.guard > 0) e.guard = Math.max(0, e.guard - dt * (DIFF.smart ? 1.5 : 1));
+    else if (e.type === Foe.Shellback && e.flipT > 0) e.flipT = Math.max(0, e.flipT - dt);
+    else if (e.type === Foe.Skywing) {
+      if (e.downT > 0) e.downT = Math.max(0, e.downT - dt);
+      const want = e.downT > 0 ? 0 : e.state === STATE_SLAM ? 0.9 : e.state === STATE_WINDUP ? EXPOSE.flyAlt + 1 : EXPOSE.flyAlt;
+      const rate = e.downT > 0 ? 14 : e.state === STATE_SLAM ? 12 : 4;
+      e.alt += Math.max(-rate * dt, Math.min(rate * dt * 0.6, want - e.alt));
+    } else if (e.type === Foe.Prism) {
+      const k = Math.exp(-dt / 2);
+      let hot = -1;
+      for (let i = 0; i < e.heat.length; i++) { e.heat[i] *= k; if (e.heat[i] >= EXPOSE.mirrorHeat * (DIFF.smart ? 0.7 : 1) && (hot < 0 || e.heat[i] > e.heat[hot])) hot = i; }
+      if (e.mirrorT > 0) {
+        e.mirrorT -= dt;
+        if (e.mirrorT <= 0) { e.mirror = -1; e.mirrorT = -EXPOSE.mirrorRest; e.heat.fill(0); }
+      } else if (e.mirrorT < 0) e.mirrorT = Math.min(0, e.mirrorT + dt);
+      else if (hot >= 0) { e.mirror = hot; e.mirrorT = EXPOSE.mirrorT + EXPOSE.mirrorArm; }
+    } else if (e.type === Foe.Boss && e.slamHeat > 0) e.slamHeat = Math.max(0, e.slamHeat - dt * 0.25);
+  }
+
+  /** Flags for the snapshot. */
+  private flags(e: Enemy): number {
+    let f = 0;
+    if (e.type === Foe.Bulwark && !e.guard) f |= FL.Shield;
+    if ((e.type === Foe.Bulwark && e.guard) || (e.type === Foe.Shellback && e.flipT > 0) || (e.type === Foe.Skywing && e.downT > 0) || (e.type === Foe.Prism && e.mirrorT > 0)) f |= FL.Exposed;
+    if (e.alt > 1.5) f |= FL.Flying;
+    if (e.type === Foe.Prism && e.mirrorT > EXPOSE.mirrorT) f |= FL.MirrorArm;
+    if (e.type === Foe.Prism && e.mirrorT > 0 && e.mirrorT <= EXPOSE.mirrorT) f |= FL.Mirror;
+    if (e.mirror >= 0) f |= e.mirror << 5;
+    if (e.type === Foe.Boss) {
+      f |= (e.plates ?? 0) << 8;
+      if (this.pylonsOf(e) > 0) f |= BFL.Charged;
+      if (e.bp === 2) f |= BFL.Enraged;
+      if (e.stunT! > 0) f |= BFL.Stunned;
+      if (e.state === STATE_ROAR) f |= BFL.Roar;
+      if ((e.stunT! > 0 || !e.plates) && !this.pylonsOf(e)) f |= FL.Exposed;
+    }
+    return f;
   }
 
   /** New shockwaves since the last snapshot, so every player can draw them. */
@@ -364,47 +653,159 @@ export class EnemySim {
     }
   }
 
+  private pylonsOf(e: Enemy): number {
+    let n = 0;
+    for (const q of this.enemies) if (q.type === Foe.Pylon && q.owner === e.id && q.hp > 0) n++;
+    return n;
+  }
+
+  /** New boss hazards since the last snapshot (every player draws them), and the live ones (host checks hits). */
+  hazardEvents: Hazard[] = [];
+  private hazards: Hazard[] = [];
+  private hazard(h: Hazard): void { this.hazards.push(h); this.hazardEvents.push(h); }
+
+  private tickHazards(dt: number): void {
+    for (const h of this.hazards) {
+      h.t -= dt;
+      if (h.t > 0) continue;
+      for (const p of this.lastPlayers) {
+        if (p.down || p.y - h.y > 1.3) continue;
+        let hit = false;
+        if (h.k === HZ.Strike) hit = (p.x - h.x) ** 2 + (p.z - h.z) ** 2 < h.w * h.w;
+        else {
+          const rx = p.x - h.x, rz = p.z - h.z, along = rx * h.dx + rz * h.dz, side = Math.abs(rx * h.dz - rz * h.dx);
+          hit = along > -0.5 && along < h.len && side < h.w;
+        }
+        if (hit) this.hurts.push({ to: p.id, dmg: h.dmg, x: h.x, z: h.z, knock: h.k === HZ.Strike ? 6 : 8 });
+      }
+    }
+    this.hazards = this.hazards.filter((h) => h.t > 0);
+  }
+
   /**
-   * Stormheart (boss). Three moves, readable and fair:
-   *  - Shockwave slam: jumps in place, rings roll outward (jump or dash through them).
-   *  - Shard volley: a fan of crystal shards (strafe or hide behind a pillar).
-   *  - Calls grunts at 66% and 33% health.
-   * Below 50% it gets faster and slams twice.
+   * Bosses. One shared pattern engine, a moveset per level. Every attack is telegraphed and has a clear answer:
+   *   ring    rolling shockwave rings   -> jump or dash through
+   *   volley  a fan of shards           -> strafe, or hide behind a pillar
+   *   lines   glowing lines on the ground erupt into spikes -> step off them
+   *   strikes circles chase each player, then lightning (or icicles) fall -> keep moving
+   * Its heart wears crystal plates: heavy hits crack them, then the heart is open for big damage.
+   * 66%: roars and plants pylons that shield it; break them all to stun it (a combo window).
+   * 33%: enraged; faster, double rings, chasing strikes, and the arena edge closes in.
+   * Repeating one move (slams above all) does less and less (see hit()).
    */
   private bossThink(e: Enemy, tgt: TargetPlayer | null, dmg: number): void {
-    if (e.hp < e.max * 0.5 && !e.phase) { e.phase = 1; e.cd = Math.min(e.cd, 0.5); }
-    const thresholds = [0.66, 0.33];
-    if (e.summoned < thresholds.length && e.hp < e.max * thresholds[e.summoned]) { e.summoned++; this.onSummon(e.island, 4); }
+    const dt = this.dtNow;
+    const isl = ISLANDS[e.island];
+    const frost = LEVEL.index === 1;
+    e.plateCd = Math.max(0, e.plateCd! - dt);
+    if (e.openT! > 0) { e.openT! -= dt; if (e.openT! <= 0) e.plates = BOSS.plates; } // plates grow back
+    if (e.stunT! > 0) { e.stunT! -= dt; if (e.stunT! <= 0) { e.state = STATE_MOVE; e.cd = 0.8; } return; }
+    // phase changes: a roar (no damage taken), then the new rules
+    if (e.bp === 0 && e.hp < e.max * 0.66) {
+      e.bp = 1; e.state = STATE_ROAR; e.stateT = 1.6;
+      for (let k = 0; k < BOSS.pylons; k++) {
+        const a = (k / BOSS.pylons) * Math.PI * 2 + 0.5;
+        const pz = this.spawn(Foe.Pylon, e.island, 1 + 0.4 * (this.lastPlayers.length - 1), isl.x + Math.cos(a) * isl.r * 0.6, isl.z + Math.sin(a) * isl.r * 0.6);
+        pz.owner = e.id; pz.attune = -1; pz.cd = 2 + k;
+      }
+      if (frost) for (let k = 0; k < 2; k++) this.spawn(Foe.Skywing, e.island, 1);
+      return;
+    }
+    if (e.bp === 1 && e.hp < e.max * 0.33) {
+      e.bp = 2; e.phase = 1; e.state = STATE_ROAR; e.stateT = 1.6; e.ringT = 0;
+      this.onSummon(e.island, 3);
+      return;
+    }
+    if (e.state === STATE_ROAR) { if (e.stateT <= 0) { e.state = STATE_MOVE; e.cd = 0.6; } return; }
+    // last pylon broken: stunned, heart wide open
+    if (e.bp! >= 1 && e.summoned === 0 && this.pylonsOf(e) === 0) { e.summoned = 1; e.stunT = BOSS.stunT; e.state = STATE_STUN; return; }
+    // enraged: the arena edge closes in, hurting anyone outside
+    if (e.bp === 2) {
+      e.ringT = Math.min(1, e.ringT! + dt / BOSS.ringTime);
+      e.ring = isl.r * (1 - (1 - BOSS.ringMin) * e.ringT!);
+      this.ringAcc += dt;
+      if (this.ringAcc > 0.5) {
+        this.ringAcc = 0;
+        for (const p of this.lastPlayers) if (!p.down && Math.hypot(p.x - isl.x, p.z - isl.z) > e.ring!) this.hurts.push({ to: p.id, dmg: 6 * LEVEL.dmg * DIFF.dmg, x: p.x + (p.x - isl.x), z: p.z + (p.z - isl.z), knock: -6 });
+      }
+    }
+    // chasing strikes: one circle under each player every 0.45 s
+    if (e.strikesLeft! > 0 && (e.strikeT! -= dt) <= 0) {
+      e.strikesLeft!--; e.strikeT = 0.45;
+      for (const p of this.lastPlayers) if (!p.down) this.hazard({ k: HZ.Strike, x: p.x, y: isl.y, z: p.z, dx: 0, dz: 1, len: 0, w: 2.4, t: 0.95, dmg: dmg * 0.8 });
+    }
+    const fast = e.bp === 2 ? 0.7 : 1;
     if (e.state === STATE_MOVE) {
       if (e.cd > 0 || !tgt) return;
-      e.state = Math.random() < 0.5 ? STATE_WINDUP : STATE_VOLLEY;
-      e.stateT = e.state === STATE_WINDUP ? 1.1 : 0.9;
-    } else if (e.state === STATE_WINDUP && e.stateT <= 0) {
-      e.state = STATE_SLAM; e.stateT = e.phase ? 1.4 : 0.6;
-      this.addWave(e.x, e.y, e.z, 13, dmg);
+      // pick an attack: never the same one three times running; strikes only from the pylon phase on
+      const pool = e.bp === 0 ? ['ring', 'volley', 'lines'] : ['ring', 'volley', 'lines', 'strikes'];
+      const last = e.atk!;
+      let pick = pool[Math.floor(Math.random() * pool.length)];
+      if (last.length >= 2 && last[last.length - 1] === pick && last[last.length - 2] === pick) pick = pool[(pool.indexOf(pick) + 1) % pool.length];
+      last.push(pick); if (last.length > 3) last.shift();
+      if (pick === 'ring') { e.state = STATE_WINDUP; e.stateT = 1.1 * fast; }
+      else if (pick === 'volley') { e.state = STATE_VOLLEY; e.stateT = 0.9 * fast; }
+      else if (pick === 'lines') {
+        // spokes from the boss: aimed at each player, plus fillers between them
+        e.state = STATE_LINES; e.stateT = 1.5;
+        const n = e.bp === 2 ? 9 : e.bp === 1 ? 7 : 5;
+        const base = Math.atan2(tgt.x - e.x, tgt.z - e.z);
+        for (let k = 0; k < n; k++) {
+          const a = base + (k / n) * Math.PI * 2;
+          this.hazard({ k: HZ.Line, x: e.x + Math.sin(a) * 3, y: isl.y, z: e.z + Math.cos(a) * 3, dx: Math.sin(a), dz: Math.cos(a), len: isl.r * 1.5, w: 1.1, t: 1.15 * fast, dmg: dmg * 1.1 });
+        }
+      } else { e.state = STATE_STRIKES; e.stateT = 1.2; e.strikesLeft = e.bp === 2 ? 5 : 3; e.strikeT = 0; }
+      return;
+    }
+    if (e.state === STATE_WINDUP && e.stateT <= 0) {
+      e.state = STATE_SLAM; e.stateT = e.bp === 2 ? 1.2 : 0.7;
+      this.addWave(e.x, e.y, e.z, frost ? 11 : 13, dmg);
       this.slamAt(e.x, e.z, 4.5, dmg * 1.5, 14);
     } else if (e.state === STATE_SLAM && e.stateT <= 0) {
-      if (e.phase && !e.second) { // phase 2: a second, faster ring
-        e.second = true;
-        this.addWave(e.x, e.y, e.z, 16, dmg);
-        e.stateT = 0.6; return;
-      }
-      e.second = false;
-      e.state = STATE_MOVE; e.cd = e.phase ? 1.6 : 2.6;
+      if (e.bp === 2 && !e.second) { e.second = true; this.addWave(e.x, e.y, e.z, frost ? 14 : 16, dmg); e.stateT = 0.6; return; }
+      e.second = false; e.state = STATE_MOVE; e.cd = (e.bp ? 1.7 : 2.5) * DIFF.cd;
     } else if (e.state === STATE_VOLLEY && e.stateT <= 0 && tgt) {
-      const n = e.phase ? 11 : 7;
-      for (let k = 0; k < n; k++) this.shoot(e, tgt.x, tgt.z, 17, dmg * 0.8, (k - (n - 1) / 2) * 0.13, 1);
-      e.state = STATE_MOVE; e.cd = e.phase ? 1.6 : 2.6;
-    }
+      const n = e.bp === 2 ? 11 : e.bp === 1 ? 9 : 7;
+      for (let k = 0; k < n; k++) this.shoot(e, tgt.x, tgt.z, frost ? 15 : 17, dmg * 0.8, (k - (n - 1) / 2) * 0.13, 1);
+      e.state = STATE_MOVE; e.cd = (e.bp ? 1.7 : 2.5) * DIFF.cd;
+    } else if ((e.state === STATE_LINES || e.state === STATE_STRIKES) && e.stateT <= 0) { e.state = STATE_MOVE; e.cd = (e.bp ? 1.4 : 2.2) * DIFF.cd; }
+  }
+  private ringAcc = 0;
+  private dtNow = 0;
+
+  /** Pylons: arc lightning at a player now and then (telegraphed line from the pylon). */
+  private pylonThink(e: Enemy, tgt: TargetPlayer | null, dist: number, dmg: number): void {
+    if (!tgt || e.cd > 0 || dist > 26) return;
+    e.cd = FOES[Foe.Pylon].cd * DIFF.cd;
+    const d = dist || 1;
+    this.hazard({ k: HZ.Arc, x: e.x, y: ISLANDS[e.island].y, z: e.z, dx: (tgt.x - e.x) / d, dz: (tgt.z - e.z) / d, len: dist + 2, w: 0.9, t: 0.85, dmg });
   }
 
   snapshot(): { foes: Float32Array; orbs: Float32Array } {
     const foes = new Float32Array(this.enemies.length * ROW);
     this.enemies.forEach((e, i) => {
-      foes.set([e.id, e.type, e.x, e.z, e.y, Math.max(0, e.hp / e.max), e.status, e.state | (e.phase << 4) | (e.spawnT > 0 ? 32 : 0), e.yaw], i * ROW);
+      foes.set([e.id, e.type, e.x, e.z, e.y, Math.max(0, e.hp / e.max), e.status, e.state | (e.phase << 4) | (e.spawnT > 0 ? 32 : 0), e.yaw, e.attune + 1, this.flags(e), e.type === Foe.Boss && e.bp === 2 ? e.ring! : 0], i * ROW);
     });
     const orbs = new Float32Array(this.orbs.length * ORB_ROW);
     this.orbs.forEach((o, i) => orbs.set([o.x, o.y, o.z, o.big, o.id], i * ORB_ROW));
     return { foes, orbs };
   }
+}
+
+/**
+ * Walk around cover: if a wall stands between a foe and its target and the foe is heading that way,
+ * head for the nearer end of the wall instead (a little past it), keeping the same speed.
+ */
+function steerAround(x: number, z: number, tx: number, tz: number, mx: number, mz: number, r: number): [number, number] {
+  const w = wallBetween(x, z, tx, tz, r + 0.2);
+  if (!w) return [mx, mz];
+  const sp = Math.hypot(mx, mz), tl = Math.hypot(tx - x, tz - z) || 1;
+  if ((mx * (tx - x) + mz * (tz - z)) / (sp * tl) < 0.2) return [mx, mz]; // not trying to get closer
+  const l = Math.hypot(w.bx - w.ax, w.bz - w.az) || 1, ux = (w.bx - w.ax) / l, uz = (w.bz - w.az) / l, pad = r + w.t / 2 + 1.2;
+  const ends = [[w.ax - ux * pad, w.az - uz * pad], [w.bx + ux * pad, w.bz + uz * pad]];
+  // pick the end that makes the shorter trip; stick to it while close to the wall's middle
+  const cost = (p: number[]) => Math.hypot(p[0] - x, p[1] - z) + Math.hypot(tx - p[0], tz - p[1]);
+  const end = cost(ends[0]) <= cost(ends[1]) ? ends[0] : ends[1];
+  const ex = end[0] - x, ez = end[1] - z, el = Math.hypot(ex, ez) || 1;
+  return [(ex / el) * sp, (ez / el) * sp];
 }
