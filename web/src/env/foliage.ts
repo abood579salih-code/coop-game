@@ -187,7 +187,8 @@ export function buildTrees(scene: THREE.Scene, rnd: () => number): { canopy: THR
 }
 
 /** Grass tufts merged into per-area chunks (frustum culled), plus flower heads. */
-export function buildGrass(scene: THREE.Scene, rnd: () => number): void {
+/** Grass and flowers; `setDensity(0..1)` thins them evenly (the Detail setting) without rebuilding anything. */
+export function buildGrass(scene: THREE.Scene, rnd: () => number): { setDensity: (f: number) => void } {
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.9, metalness: 0 });
   const t = attribute('bt', 'float');
   const wp = positionWorld;
@@ -256,8 +257,10 @@ export function buildGrass(scene: THREE.Scene, rnd: () => number): void {
     }
     placed++;
   }
+  const meshes: { g: THREE.BufferGeometry; verts: number }[] = [];
   for (const c of chunks.values()) {
     const g = new THREE.BufferGeometry();
+    meshes.push({ g, verts: c.pos.length / 3 });
     g.setAttribute('position', new THREE.Float32BufferAttribute(c.pos, 3));
     const nrm = new Float32Array(c.pos.length);
     for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
@@ -277,4 +280,13 @@ export function buildGrass(scene: THREE.Scene, rnd: () => number): void {
   flowers.forEach((m, i) => { fl.setMatrixAt(i, m); fl.setColorAt(i, fcol[i]); });
   fl.computeBoundingSphere();
   scene.add(fl);
+  // Tufts were placed in random order, so drawing only the first part of each chunk thins the meadow evenly.
+  const TUFT = 4 * 15; // vertices per tuft (4 blades x 5 triangles)
+  return {
+    setDensity(f) {
+      f = Math.max(0, Math.min(1, f));
+      for (const m of meshes) m.g.setDrawRange(0, f >= 1 ? Infinity : Math.floor((m.verts / TUFT) * f) * TUFT);
+      fl.count = Math.floor(flowers.length * f);
+    },
+  };
 }

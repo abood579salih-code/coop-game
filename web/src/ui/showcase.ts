@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { float, mix, sin, smoothstep, time, uniform, uv, vec3 } from 'three/tsl';
-import { El, INFO } from '../game/elements';
+import { El, ELEMENTS, INFO } from '../game/elements';
 import { createHero, type Hero } from '../game/heroes';
 import type { Drive } from '../game/animator';
 import { groundAt } from '../game/level';
@@ -41,6 +41,11 @@ export class Showcase {
   private s = new THREE.Vector3();
   private p = new THREE.Vector3();
   private tmp = new THREE.Vector3();
+  /** Built heroes not standing on stage, by element: switching reuses them instead of building new ones. */
+  private spare = new Map<El, Hero[]>();
+  /** Frames left of the warm-up where every element's hero (and every stand's circle) is drawn once. */
+  private warm = 0;
+  private warmList: Hero[] = [];
 
   constructor(private scene: THREE.Scene, private camera: THREE.PerspectiveCamera) {
     const x = 0, z = 1.5;
@@ -96,8 +101,7 @@ export class Showcase {
     st.glow.value.set(gl[0] * 0.55, gl[1] * 0.55, gl[2] * 0.55);
     st.g.visible = true;
     if (changed) st.burst = 1;
-    void createHero(el).then((h) => {
-      if (!h || ticket !== st.loading) return;
+    const place = (h: Hero) => {
       this.dropHero(st);
       st.hero = h;
       h.root.position.set(SPOTS[i][0], 0, SPOTS[i][1]);
@@ -107,13 +111,41 @@ export class Showcase {
       h.update(0.016, st.drive);
       // greet with a flourish when chosen
       if (changed || i === 0) h.cast('tech');
-    });
+    };
+    // a built hero of this element is waiting: swap in the same frame (no load, no shader build)
+    const ready = this.spare.get(el)?.pop();
+    if (ready) { place(ready); return; }
+    void createHero(el).then((h) => { if (h && ticket === st.loading) place(h); });
   }
 
-  private dropHero(st: Stand): void {
+  /**
+   * Build one hero per element up front (during the loading screen) and draw them all once, so the GPU
+   * compiles every element's look before the menu shows. Without this, the first switch to an element froze
+   * for a moment while its shaders were built.
+   */
+  async prepare(): Promise<void> {
+    const made = await Promise.all(ELEMENTS.map((el) => createHero(el)));
+    made.forEach((h, k) => {
+      if (!h) return;
+      const el = ELEMENTS[k];
+      (this.spare.get(el) ?? this.spare.set(el, []).get(el)!).push(h);
+      // stand it just behind the stage for the warm-up frames (hidden by the loading screen)
+      h.root.position.set(-4 + k * 2, 0, -6);
+      this.group.add(h.root);
+      this.warmList.push(h);
+    });
+    for (const st of this.stands) if (st.el === null) { st.g.visible = true; st.g.userData.warm = true; }
+    this.warm = 3;
+  }
+
+  private dropHero(st: Stand, dispose = false): void {
     if (!st.hero) return;
     this.group.remove(st.hero.root);
-    st.hero.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) m.geometry?.dispose(); });
+    if (dispose) {
+      st.hero.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) m.geometry?.dispose(); });
+    }
+    // keep it for the next switch back to this element
+    else { const el = st.hero.anim.el; (this.spare.get(el) ?? this.spare.set(el, []).get(el)!).push(st.hero); }
     st.hero = null;
   }
 
@@ -137,6 +169,12 @@ export class Showcase {
 
   update(dt: number): void {
     this.t += dt;
+    if (this.warm > 0 && --this.warm === 0) {
+      for (const h of this.warmList) if (!this.stands.some((st) => st.hero === h)) this.group.remove(h.root);
+      this.warmList = [];
+      for (const st of this.stands) if (st.g.userData.warm) { st.g.userData.warm = false; if (st.el === null) st.g.visible = false; }
+    }
+    for (const h of this.warmList) if (!this.stands.some((st) => st.hero === h)) h.update(dt, STILL);
     const t = this.t;
     for (let i = 0; i < this.stands.length; i++) {
       const st = this.stands[i];
@@ -166,7 +204,7 @@ export class Showcase {
   }
 
   dispose(): void {
-    for (const st of this.stands) this.dropHero(st);
+    for (const st of this.stands) this.dropHero(st, true);
     this.scene.remove(this.group);
   }
 }

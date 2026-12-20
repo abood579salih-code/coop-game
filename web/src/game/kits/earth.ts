@@ -10,11 +10,14 @@ import type { Kit } from './kit';
  * EARTH, "The Breaker": knockdown, cover, heavy hits. Break the ground and kick it at them.
  *  LMB tap   Fissure: a ground punch sends a 10 m line of rock teeth forward.
  *  LMB hold  Deep Fissure: charge up to 1 s for a longer, wider line; the last spike launches. Leaves rubble.
- *  RMB       Uproot and Kick: stomp; a boulder bursts out of the ground in front of you and hangs at waist height,
- *            then you kick it (a real kick) toward the crosshair: it flies heavy and tumbling and shatters on the first
- *            enemy or wall (big hit + stagger + splash). Tap = kick as soon as it is up (~0.4 s); hold RMB = keep it
- *            hanging (up to 1.8 s) and kick on release; RMB/LMB again kicks early. Teammates prime a hanging rock:
+ *  RMB       Raise Stone: stomp; a rock bursts out of the ground in front of you, then floats up to hover beside you
+ *            (shoulder height, left and right of your hero, never across the crosshair). Up to 3 hover at once (one per
+ *            1.6 s); a fourth crumbles the oldest. Rocks crumble on their own after 10 s.
+ *  LMB       with rocks up: Kick the oldest rock at the crosshair (a real kick: it flies heavy and tumbling and shatters
+ *            on the first enemy or wall). Hold LMB to kick them all in rhythm. RMB then LMB at once = raise and kick in
+ *            one motion (the rock is kicked the moment it is up). Teammates prime a hovering rock:
  *            fire = Magma (molten, explodes into lava), lightning = Lodestone (zaps nearby), wind = Shrapnel (fast, splits).
+ *  LMB       with no rocks up: Fissure (above).
  *  Shift     Pillar Launch: a stone column punches up under you, carries you 4 m up and throws you higher. Standing
  *            still you land back on top (a perch); running you arc forward off it. It stays as cover; enemies
  *            around its base are thrown up. In the air, a slab bursts under your feet and you spring off it.
@@ -25,7 +28,10 @@ import type { Kit } from './kit';
  * Tectonic Quake (Pillar Launch, then C in the air: three rings of rock heave up around your landing and launch everything),
  * Avalanche Kick (RMB while sliding: you rip a boulder up mid-slide and kick it rolling along the ground, bowling through).
  * Transformers (mods.ts): earth.aftershock (every fissure erupts a second time and launches),
- * earth.rampart (a fully charged fissure leaves a wall of stone pillars as cover).
+ * earth.rampart (a fully charged fissure leaves a wall of stone pillars as cover), earth.quarry (5 smaller rocks, raised
+ * faster), earth.grinder (rocks circle you at waist height and smash enemies who come close), earth.skystone (kicks lob
+ * the rock high; it crashes down on the crosshair in a ring of spikes), earth.sentinel (the launch pillar hurls stones).
+ * Network tags: up (rock rises), rk (hovering rock positions ~10 Hz), kick, shat, crm (crumbled), stn (sentinel throw).
  */
 
 const SLABS = 90;
@@ -40,12 +46,20 @@ interface Slab { mesh: THREE.Mesh; t: number; dur: number; h: number; rise: numb
 interface Runner { x: number; y: number; z: number; dx: number; dz: number; d: number; len: number; w: number; next: number; gap: number; h: number; hit: Set<number>; dmg: number; up: number; endUp: number; rubble: boolean; live: boolean; fork: boolean }
 type Prime = 'none' | 'magma' | 'lode' | 'shrap';
 /** x/y/z = the rock's centre; gy = the ground it came out of; kickAt = rock time the kick started (-1: not yet). */
-interface Boulder { roll: boolean; rolled: number; id: number; x: number; y: number; z: number; gy: number; r: number; t: number; erupted: boolean; kickAt: number; kicked: boolean; vx: number; vy: number; vz: number; dx: number; dz: number; dist: number; hit: Set<number>; prime: Prime; zapT: number; sx: number; sz: number; live: boolean; mesh: THREE.Group }
+interface Boulder { own: boolean; slot: number; kickCast: boolean; kickStart: number; tx: number; ty: number; tz: number; seen: number; grav: number; sky: boolean; dmgMul: number; grindT: number; roll: boolean; rolled: number; id: number; x: number; y: number; z: number; gy: number; r: number; t: number; erupted: boolean; kickAt: number; kicked: boolean; vx: number; vy: number; vz: number; dx: number; dz: number; dist: number; hit: Set<number>; prime: Prime; zapT: number; sx: number; sz: number; live: boolean; mesh: THREE.Group }
 
-// Uproot & Kick timing (s from the RMB press): the stomp's foot lands at ERUPT and the rock bursts out, it is up
-// at UP, a tap kicks it at AUTO_KICK (wind-up WINDUP before the foot connects), holding keeps it up to HANG_MAX.
-const ERUPT = 0.12, UP = 0.3, WINDUP = 0.09, AUTO_KICK = 0.4, HANG_MAX = 1.8, EARLY = 0.16;
-const KICK_SPEED = 34, ROCK_GRAV = 7, ROCK_RANGE = 42, ROCK_AHEAD = 2.0;
+// Raise Stone timing (s from the RMB press): the stomp's foot lands at ERUPT and the rock bursts out, it is up at
+// UP and floats to its place beside you. A kick winds up for WINDUP before the foot connects.
+const ERUPT = 0.12, UP = 0.3, WINDUP = 0.1;
+/** Rock stockpile: seconds per rock, how many hover at once, how long one lasts, its size, LMB volley rhythm. */
+const ROCK_CD = 1.6, ROCK_MAX = 3, ROCK_LIFE = 10, ROCK_R = 0.5, KICK_GAP = 0.26;
+/**
+ * Where hovering rocks sit, in [right, up, forward] metres from your feet (your look direction). The third-person
+ * crosshair runs 0.62 m right of you at 1.7 m up, so every slot keeps well clear of that line: two on your left
+ * (shoulder and above the head), one low on the right. Quarry adds two more.
+ */
+const SLOTS: [number, number, number][] = [[-1.4, 1.45, 0.35], [1.75, 0.95, 0.45], [-0.55, 2.55, 0.6], [-1.95, 0.85, 0.7], [1.6, 2.2, 0.3]];
+const KICK_SPEED = 34, ROCK_GRAV = 7, ROCK_RANGE = 42, ROCK_AHEAD = 2.0, SKY_GRAV = 24;
 /** Pillar Launch: column height (zones.ts pillars are 4.2 m) and how long it takes to rise (matches its grow-in). */
 const PILLAR_H = 4.2, RISE = 0.15;
 const _ax = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -214,7 +228,8 @@ export function earthKit(c: Combat, remote: boolean): Kit {
 
   // ---- the boulder: stomp, it jumps out of the ground and hangs in front of you, then you kick it
   const boulders: Boulder[] = [];
-  let mine: Boulder | null = null;
+  /** My rocks raised and not kicked yet, oldest first (the one LMB kicks next). */
+  const stock: Boulder[] = [];
   // pooled boulders (made once; hidden ones are compiled at spawn by the prewarm in main.ts), plus one hidden
   // mesh per primed material so priming a boulder never builds a pipeline mid-fight
   const boulderPool: THREE.Group[] = [];
@@ -226,17 +241,19 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     scene.add(g); boulderPool.push(g);
     return g;
   };
-  for (let i = 0; i < 3; i++) newBoulderMesh();
+  for (let i = 0; i < 8; i++) newBoulderMesh();
   for (const mat of [molten, lode, windRock]) { const m = new THREE.Mesh(boulderGeo, mat); m.visible = false; m.castShadow = true; m.receiveShadow = true; scene.add(m); }
   /** Where the rock sits while it hangs (rises from the ground at ERUPT, reaches it at UP). */
-  const hangY = (b: Boulder) => b.gy + 0.55 + b.r;
+  const hangY0 = (gy: number, r: number) => gy + 0.55 + r;
+  const hangY = (b: Boulder) => hangY0(b.gy, b.r);
   const makeBoulder = (id: number, x: number, y: number, z: number, r: number, dx: number, dz: number): Boulder => {
     const g = boulderPool.find((q) => !q.visible) ?? newBoulderMesh();
     (g.children[0] as THREE.Mesh).material = boulderRock;
     g.visible = true; g.rotation.set(Math.random() * 6, Math.random() * 6, 0);
     g.scale.setScalar(0.01);
     g.position.set(x, y - r, z);
-    const b: Boulder = { roll: false, rolled: 0, id, x, y: y - r, z, gy: y, r, t: 0, erupted: false, kickAt: -1, kicked: false, vx: 0, vy: 0, vz: 0, dx, dz, dist: 0, hit: new Set(), prime: 'none', zapT: 0, sx: 0, sz: 1, live: true, mesh: g };
+    const b: Boulder = { own: false, slot: 0, kickCast: false, kickStart: 0, tx: x, ty: hangY0(y, r), tz: z, seen: clock, grav: ROCK_GRAV, sky: false, dmgMul: 1, grindT: 0,
+      roll: false, rolled: 0, id, x, y: y - r, z, gy: y, r, t: 0, erupted: false, kickAt: -1, kicked: false, vx: 0, vy: 0, vz: 0, dx, dz, dist: 0, hit: new Set(), prime: 'none', zapT: 0, sx: 0, sz: 1, live: true, mesh: g };
     boulders.push(b);
     return b;
   };
@@ -252,7 +269,9 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       const a = Math.random() * Math.PI * 2;
       c.vfx.rocks.add(x + Math.cos(a) * 0.6, y + 0.3, z + Math.sin(a) * 0.6, Math.cos(a) * (2 + Math.random() * 3), 5 + Math.random() * 4, Math.sin(a) * (2 + Math.random() * 3), 1.1, 0.08 + Math.random() * 0.16, 22);
     }
-    for (let i = 0; i < 7; i++) { const a = Math.random() * Math.PI * 2; c.vfx.dust.add(x + Math.cos(a) * 0.9, y + 0.15, z + Math.sin(a) * 0.9, Math.cos(a) * 3, 0.6 + Math.random(), Math.sin(a) * 3, 0.7, 0.45 + Math.random() * 0.25, -0.2, 2.4, 1.6); }
+    // light dust right in front of you (you raise rocks often; it must never hide your hero)
+    const nd = fromEye(x, z) < 6 ? 2 : 7;
+    for (let i = 0; i < nd; i++) { const a = Math.random() * Math.PI * 2; c.vfx.dust.add(x + Math.cos(a) * 0.9, y + 0.15, z + Math.sin(a) * 0.9, Math.cos(a) * 3, 0.6 + Math.random(), Math.sin(a) * 3, 0.7, (0.45 + Math.random() * 0.25) * (nd < 7 ? 0.6 : 1), -0.2, 2.4, 1.6); }
   };
   const setPrime = (b: Boulder, p: Prime) => {
     if (b.prime === p) return;
@@ -272,14 +291,15 @@ export function earthKit(c: Combat, remote: boolean): Kit {
         Math.cos(a) * k + fx * 6, 3 + Math.random() * 6, Math.sin(a) * k + fz * 6, 1.6, 0.16 + Math.random() * 0.26, 22);
     }
     // dust cloud: lighter when it bursts close to you, so a point-blank kick never fogs your own hero
-    const near = Math.min(1, Math.max(0.35, (fromEye(b.x, b.z) - 4) / 14));
+    const dEye = fromEye(b.x, b.z), near = dEye < 7 ? 0.22 : Math.min(1, Math.max(0.35, (dEye - 4) / 14));
     for (let i = 0; i < Math.round(9 * near); i++) { const a = Math.random() * Math.PI * 2; c.vfx.dust.add(b.x + Math.cos(a) * 0.6, b.y - b.r * 0.4, b.z + Math.sin(a) * 0.6, Math.cos(a) * 3.5 + fx * 2, 0.5 + Math.random() * 1.2, Math.sin(a) * 3.5 + fz * 2, 0.8, (0.4 + Math.random() * 0.35) * (0.6 + near * 0.4), -0.3, 2.4, 1.6); }
     c.vfx.burst(b.x, (low ? gy : b.y) + 0.1, b.z, 3.2 * big, [2.4, 1.7, 0.9], 0.35, true);
     if (b.prime === 'magma') { c.vfx.impact(El.Fire, b.x, b.y, b.z, 4); }
     if (b.prime === 'lode') c.vfx.impact(El.Lightning, b.x, b.y, b.z, 3);
     if (low) for (let i = 0; i < 5; i++) { const a = Math.random() * Math.PI * 2; slab(b.x + Math.cos(a) * 1.1, gy, b.z + Math.sin(a) * 1.1, 0.6 + Math.random() * 0.4, 0.45, Math.cos(a), -Math.sin(a), 0.8); }
     if (live) {
-      c.area(b.x, b.z, 3.2 * big, 30 * big, 9, b.y - b.r, 4);
+      c.area(b.x, b.z, 3.2 * big, 20 * big * b.dmgMul, 9, b.y - b.r, 4);
+      if (b.sky && low) skyImpact(b.x, gy, b.z, true);
       if (b.prime === 'magma') { c.zone('fire', b.x, b.z, 3.5, 6); if (c.stats.duo) c.zone('fire', b.x, b.z, 5, 4); }
       if (b.prime === 'lode') for (const o of c.foes.targets()) if ((o.x - b.x) ** 2 + (o.z - b.z) ** 2 < 49) { c.vfx.bolt(b.x, b.y, b.z, o.x, o.y + o.h * 0.6, o.z, 0.08); c.dealt(o.id, 20, 0, b.x, b.z, o.x, o.y + o.h, o.z); }
       if (low) rubble(b.x, b.z, 2.5, 7);
@@ -293,6 +313,22 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     }
     c.vfx.shake = Math.max(c.vfx.shake, fromEye(b.x, b.z) < 12 ? 0.3 : 0.12);
     removeBoulder(b);
+  };
+  /** A rock that hovered too long (or was pushed out by a newer one) crumbles where it is: no damage. */
+  const crumbleFx = (x: number, y: number, z: number) => {
+    for (let i = 0; i < 12; i++) { const a = Math.random() * Math.PI * 2; c.vfx.rocks.add(x + Math.cos(a) * 0.3, y, z + Math.sin(a) * 0.3, Math.cos(a) * 2, Math.random() * 2, Math.sin(a) * 2, 1.2, 0.08 + Math.random() * 0.12, 22); }
+    for (let i = 0; i < 2; i++) c.vfx.dust.add(x, y, z, (Math.random() - 0.5) * 1.5, -0.4, (Math.random() - 0.5) * 1.5, 0.6, 0.2, 0.2, 2.2, 1.4);
+  };
+  function crumble(b: Boulder, live: boolean): void {
+    crumbleFx(b.x, b.y, b.z);
+    if (live) c.send('crm', [b.id, b.x, b.y, b.z]);
+    removeBoulder(b);
+  }
+  /** Skystone: the rock crashes down from high up and a ring of spikes bursts out around the crater. */
+  const skyImpact = (x: number, y: number, z: number, live: boolean) => {
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2 + Math.random() * 0.3, ca = Math.cos(a), sa = Math.sin(a); slab(x + ca * 2.6, y, z + sa * 2.6, 1.2 + Math.random() * 0.8, 0.6, sa * 0.6, -ca * 0.6, 1.3, false); }
+    c.vfx.burst(x, y + 0.1, z, 5, [2.4, 1.6, 0.8], 0.4, true);
+    if (live) { c.area(x, z, 4.5, 28, 6, y, 9); c.send('sky', [x, y, z]); }
   };
   /** The foot connects: the rock leaves along the aim with a crack of dust off its back. */
   const launch = (b: Boulder, vx: number, vy: number, vz: number) => {
@@ -332,9 +368,18 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     dx /= l; dy /= l; dz /= l;
     dy = Math.max(-0.4, Math.min(o ? 0.5 : 0.1, dy)) + 0.03; // a touch of loft against the drop (weight)
     const sp = b.prime === 'shrap' ? 46 : KICK_SPEED;
-    launch(b, dx * sp, dy * sp, dz * sp);
+    if (c.hasMod('earth.skystone')) {
+      // Skystone: lob it high; it comes down on the crosshair (or the enemy under it)
+      let tx = o ? o.x : aim.ax, tz = o ? o.z : aim.az;
+      const hd = Math.hypot(tx - b.x, tz - b.z);
+      if (hd > ROCK_RANGE) { tx = b.x + ((tx - b.x) / hd) * ROCK_RANGE; tz = b.z + ((tz - b.z) / hd) * ROCK_RANGE; }
+      let ty = c.groundY(tx, tz); if (ty < -50) ty = b.gy;
+      const T = Math.max(0.55, Math.min(1.3, Math.hypot(tx - b.x, tz - b.z) / 17));
+      b.grav = SKY_GRAV; b.sky = true;
+      launch(b, (tx - b.x) / T, (ty + 0.3 - b.y) / T + 0.5 * SKY_GRAV * T, (tz - b.z) / T);
+    } else launch(b, dx * sp, dy * sp, dz * sp);
     c.vfx.shake = Math.max(c.vfx.shake, 0.22);
-    c.send('kick', [b.id, b.x, b.y, b.z, b.vx, b.vy, b.vz, b.prime === 'magma' ? 1 : b.prime === 'lode' ? 2 : b.prime === 'shrap' ? 3 : 0]);
+    c.send('kick', [b.id, b.x, b.y, b.z, b.vx, b.vy, b.vz, b.prime === 'magma' ? 1 : b.prime === 'lode' ? 2 : b.prime === 'shrap' ? 3 : 0, 0, b.grav]);
   };
   // ---- Combos
   /** Shrapnel Burst: the rock explodes against the pillar into a fan of shards thrown on along its flight. */
@@ -367,7 +412,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     const nx = b.x + b.vx * dt, nz = b.z + b.vz * dt, gy = c.groundY(nx, nz);
     const step = Math.hypot(b.vx, b.vz) * dt;
     b.dist += step;
-    const owner = b === mine;
+    const owner = b.own;
     if (gy < -50 || gy - (b.y - b.r) > 1.1 || b.dist > ROLL_RANGE) { if (owner || !remote) shatter(b, owner); else removeBoulder(b); return; }
     b.x = nx; b.z = nz; b.y += (gy + b.r - b.y) * Math.min(1, dt * 20);
     b.mesh.position.set(b.x, b.y, b.z);
@@ -397,7 +442,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     if (y < -50 || Math.abs(y - aim.py) > 1.5) y = aim.py;
     const id = (Math.random() * 1e9) | 0, r = 1.0 * c.stats.size;
     const b = makeBoulder(id, x, y, z, r, dx, dz);
-    mine = b;
+    b.own = true;
     b.erupted = true; b.t = UP; b.roll = true; b.y = y + r;
     b.mesh.scale.setScalar(r); b.mesh.position.set(x, b.y, z);
     eruptFx(b);
@@ -451,20 +496,43 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       if (!b.live) continue;
       b.t += dt;
       if (!b.kicked) {
-        // buried until the foot lands, then it bursts out and hangs at waist height, turning slowly
+        // buried until the foot lands, then it bursts out of the ground in front of you
         if (b.t >= ERUPT && !b.erupted) { b.erupted = true; eruptFx(b); }
-        const k = b.t < ERUPT ? 0 : Math.min(1, (b.t - ERUPT) / (UP - ERUPT));
-        const e = k < 1 ? 1 - (1 - k) ** 3 : 1;
-        const bob = k >= 1 ? Math.sin((b.t - UP) * 7) * 0.05 : 0;
-        b.y = b.gy - b.r + (hangY(b) - b.gy + b.r) * e * (k < 1 ? 1 + 0.12 * Math.sin(k * Math.PI) : 1) + bob;
+        if (b.t < UP) {
+          const k = b.t < ERUPT ? 0 : Math.min(1, (b.t - ERUPT) / (UP - ERUPT));
+          const e = 1 - (1 - k) ** 3;
+          b.y = b.gy - b.r + (hangY(b) - b.gy + b.r) * e * (1 + 0.12 * Math.sin(k * Math.PI));
+          b.mesh.position.set(b.x, b.y, b.z);
+          b.mesh.scale.setScalar(b.r * (0.35 + e * 0.65));
+          b.mesh.rotation.y += dt * 7; b.mesh.rotation.x += dt * 3;
+          continue;
+        }
+        // up: it floats to its place beside you (or swoops in front of your foot for the kick) and hovers there,
+        // turning slowly and shedding grit
+        b.mesh.scale.setScalar(b.r);
+        let k = 1 - Math.exp(-dt * 9);
+        if (b.own) {
+          const body = c.body, look = body.look(v), hl = Math.hypot(look.x, look.z) || 1, fx = look.x / hl, fz = look.z / hl, rx = -fz, rz = fx;
+          if (b.kickCast) {
+            // the kick: pulled down in front of your kicking foot
+            b.tx = body.pos.x + fx * 1.4 + rx * 0.3; b.ty = body.pos.y + 0.95; b.tz = body.pos.z + fz * 1.4 + rz * 0.3;
+            k = 1 - Math.exp(-dt * 34);
+          } else if (c.hasMod('earth.grinder')) {
+            // Grinding Orbit: a ring of stone circling you at waist height
+            const n = Math.max(1, stock.length), a = clock * 2.4 + (stock.indexOf(b) / n) * Math.PI * 2;
+            b.tx = body.pos.x + Math.cos(a) * 2.3; b.ty = body.pos.y + 0.9 + Math.sin(clock * 3 + b.slot) * 0.1; b.tz = body.pos.z + Math.sin(a) * 2.3;
+            k = 1 - Math.exp(-dt * 14);
+          } else {
+            const sl = SLOTS[b.slot % SLOTS.length], bob = Math.sin(clock * 2.1 + b.slot * 1.7) * 0.12;
+            b.tx = body.pos.x + rx * sl[0] + fx * sl[2]; b.ty = body.pos.y + sl[1] + bob; b.tz = body.pos.z + rz * sl[0] + fz * sl[2];
+          }
+        }
+        b.x += (b.tx - b.x) * k; b.y += (b.ty - b.y) * k; b.z += (b.tz - b.z) * k;
         b.mesh.position.set(b.x, b.y, b.z);
-        b.mesh.scale.setScalar(b.r * Math.min(1, 0.35 + e * 0.65));
-        b.mesh.rotation.y += dt * (k < 1 ? 7 : 1.2);
-        b.mesh.rotation.x += dt * (k < 1 ? 3 : 0.4);
-        // grit raining off it while it hangs
-        if (k >= 1 && Math.random() < dt * 14) c.vfx.rocks.add(b.x + (Math.random() - 0.5) * b.r, b.y - b.r * 0.6, b.z + (Math.random() - 0.5) * b.r, 0, -0.5, 0, 0.8, 0.04 + Math.random() * 0.05, 18);
-        if (k >= 1 && Math.random() < dt * 5) c.vfx.dust.add(b.x, b.y - b.r * 0.8, b.z, (Math.random() - 0.5), -0.3, (Math.random() - 0.5), 0.6, 0.25, 0.3, 2, 1.2);
-        if (b === mine && !remote) {
+        b.mesh.rotation.y += dt * 1.2; b.mesh.rotation.x += dt * 0.4;
+        if (Math.random() < dt * 4) c.vfx.rocks.add(b.x + (Math.random() - 0.5) * b.r, b.y - b.r * 0.6, b.z + (Math.random() - 0.5) * b.r, 0, -0.5, 0, 0.8, 0.04 + Math.random() * 0.05, 18);
+        if (Math.random() < dt * 1.2) c.vfx.dust.add(b.x, b.y - b.r * 0.8, b.z, (Math.random() - 0.5), -0.3, (Math.random() - 0.5), 0.6, 0.22, 0.3, 2, 1.2);
+        if (b.own && !remote) {
           // teammates prime it by hitting it with their element
           const z = c.zoneAt(b.x, b.z, ['fire', 'shock', 'charged', 'wind']);
           if (z) setPrime(b, z.k === 'fire' ? 'magma' : z.k === 'wind' ? 'shrap' : 'lode');
@@ -472,12 +540,23 @@ export function earthKit(c: Combat, remote: boolean): Kit {
             b.zapT = 0.5;
             for (const o of c.foes.targets()) if ((o.x - b.x) ** 2 + (o.z - b.z) ** 2 < 36) { c.vfx.bolt(b.x, b.y, b.z, o.x, o.y + o.h * 0.6, o.z, 0.06); c.dealt(o.id, 10, 0, b.x, b.z, o.x, o.y + o.h, o.z); break; }
           }
-        } else if (b.t > HANG_MAX + 1.5) removeBoulder(b); // a remote rock whose kick never arrived
+          if (c.hasMod('earth.grinder') && !b.kickCast && (b.grindT -= dt) <= 0) {
+            for (const o of c.foes.targets()) {
+              if ((o.x - b.x) ** 2 + (o.z - b.z) ** 2 > (o.r + b.r + 0.25) ** 2 || b.y < o.y - 0.3 || b.y > o.y + o.h + 0.4) continue;
+              b.grindT = 0.7;
+              c.dealt(o.id, 18 * b.dmgMul, 7, c.body.pos.x, c.body.pos.z, o.x, o.y + o.h, o.z, 2);
+              c.vfx.burst(b.x, b.y, b.z, 1.2, [2.4, 1.7, 0.9], 0.2, true);
+              for (let i = 0; i < 5; i++) c.vfx.rocks.add(b.x, b.y, b.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6, 0.9, 0.06 + Math.random() * 0.08, 22);
+              break;
+            }
+          }
+          if (b.t > ROCK_LIFE && !b.kickCast) crumble(b, true);
+        } else if (!b.own && clock - b.seen > 2.5) removeBoulder(b); // a remote rock we stopped hearing about
         continue;
       }
       if (b.roll) { tickRoll(b, dt); continue; }
       // flying: heavy, a slight drop, tumbling end over end
-      b.vy -= ROCK_GRAV * dt;
+      b.vy -= b.grav * dt;
       const nx = b.x + b.vx * dt, ny = b.y + b.vy * dt, nz = b.z + b.vz * dt;
       const step = Math.hypot(b.vx, b.vy, b.vz) * dt;
       b.dist += step;
@@ -490,7 +569,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       if (Math.random() < (fromEye(b.x, b.z) < 7 ? 0.15 : 0.6)) c.vfx.dust.add(b.x - b.vx * 0.02, b.y, b.z - b.vz * 0.02, -b.vx * 0.04 + (Math.random() - 0.5), 0.3, -b.vz * 0.04 + (Math.random() - 0.5), 0.45, 0.2 + b.r * 0.15, 0, 2.6, 1.4);
       if (Math.random() < 0.6) c.vfx.rocks.add(b.x, b.y, b.z, b.vx * 0.15 + (Math.random() - 0.5) * 3, 1 + Math.random() * 2, b.vz * 0.15 + (Math.random() - 0.5) * 3, 0.9, 0.05 + Math.random() * 0.08, 20);
       if (b.prime === 'magma' && Math.random() < 0.6) c.vfx.flames.add(b.x, b.y, b.z, 0, 2, 0, 0.4, 0.5, -3, 0, 1.5);
-      const owner = b === mine;
+      const owner = b.own;
       if (gy < -50 || b.y - b.r * 0.6 < gy || b.dist > ROCK_RANGE) { if (owner || !remote) shatter(b, owner); else removeBoulder(b); continue; }
       if (owner) {
         // combo: a kicked rock that meets a stone pillar bursts into a fan of shrapnel
@@ -504,7 +583,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
           if (b.hit.has(o.id) || (o.x - b.x) ** 2 + (o.z - b.z) ** 2 > (o.r + b.r) ** 2 || b.y < o.y - b.r || b.y > o.y + o.h + b.r) continue;
           b.hit.add(o.id);
           // a heavy hit: big damage, staggers (Earth status), knocks back and up
-          c.dealt(o.id, b.prime === 'none' ? 60 : 75, 12, b.x - b.vx, b.z - b.vz, o.x, o.y + o.h, o.z, 5);
+          c.dealt(o.id, (b.prime === 'none' ? 40 : 55) * b.dmgMul, 12, b.x - b.vx, b.z - b.vz, o.x, o.y + o.h, o.z, 5);
           c.vfx.shake = Math.max(c.vfx.shake, 0.2);
           shatter(b, true);
           break;
@@ -512,7 +591,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       }
     }
     for (let i = boulders.length - 1; i >= 0; i--) if (!boulders[i].live) boulders.splice(i, 1);
-    if (mine && !mine.live) mine = null;
+    for (let i = stock.length - 1; i >= 0; i--) if (!stock[i].live || stock[i].kicked) stock.splice(i, 1);
   };
 
   // ---- the ground punch at the start of a fissure: a crack crown just ahead, chips arcing away from you
@@ -571,6 +650,42 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   const v = new THREE.Vector3();
   let quake: { t: number; step: number; x: number; y: number; z: number; dx: number; dz: number } | null = null;
   const pl = c.body as MoveBody & { sliding?: number };
+  /** LMB kick rhythm, and whether this LMB press is kicking rocks (then it never turns into a fissure). */
+  let kickCd = 0, volley = false, rkSendT = 0;
+  const rkMsg: number[] = [];
+  const maxRocks = () => (c.hasMod('earth.quarry') ? 5 : ROCK_MAX);
+  /** Sentinel Pillar: launch pillars that hurl stones at the nearest enemy while they stand. */
+  const sentinels: { x: number; z: number; top: number; t: number; fire: number }[] = [];
+  const sentAim = { hx: 0, hy: 0, hz: 0, ax: 0, ay: 0, az: 0, px: 0, py: 0, pz: 0 };
+  const sentFx = (x: number, y: number, z: number) => {
+    for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2; c.vfx.rocks.add(x, y, z, Math.cos(a) * 3, 2 + Math.random() * 3, Math.sin(a) * 3, 1, 0.07 + Math.random() * 0.1, 22); }
+    c.vfx.dust.add(x, y, z, 0, 0.6, 0, 0.6, 0.45, -0.2, 2.4, 1.4);
+  };
+  /** RMB: stomp a rock out of the ground in front of you; it floats up beside you. A fourth pushes out the oldest. */
+  const raise = (aim: Aim) => {
+    const max = maxRocks();
+    while (stock.length >= max) { const old = stock.shift()!; crumble(old, true); }
+    const quarry = c.hasMod('earth.quarry');
+    c.techCd = ROCK_CD * c.stats.cd * (quarry ? 0.6 : 1);
+    c.io.cast('tech');
+    c.verb('tech');
+    const [dx, dz] = aimDir(aim);
+    // in front and a little to the kicking (right) side, so a quick kick meets it
+    const x = aim.px + dx * ROCK_AHEAD - dz * 0.25, z = aim.pz + dz * ROCK_AHEAD + dx * 0.25;
+    let y = c.groundY(x, z);
+    if (y < -50 || Math.abs(y - aim.py) > 1.5) y = aim.py;
+    const id = (Math.random() * 1e9) | 0, r = ROCK_R * c.stats.size * (quarry ? 0.8 : 1);
+    const b = makeBoulder(id, x, y, z, r, dx, dz);
+    b.own = true; b.dmgMul = quarry ? 0.7 : 1;
+    // the first free place beside you
+    let slot = 0;
+    for (; slot < max; slot++) { let used = false; for (const q of stock) if (q.slot === slot) { used = true; break; } if (!used) break; }
+    b.slot = slot;
+    stock.push(b);
+    c.area(x, z, 2.0, 8, 3, y, 4);
+    c.vfx.shake = Math.max(c.vfx.shake, 0.15);
+    c.send('up', [id, x, y, z, r, dx, dz]);
+  };
 
   return {
     update(dt, inp: Input) {
@@ -588,8 +703,44 @@ export function earthKit(c: Combat, remote: boolean): Kit {
         startRunner(q.x, q.y, q.z, q.dx, q.dz, q.len, q.w * 1.15, q.dmg, 7, 10, false, true);
         c.vfx.shake = Math.max(c.vfx.shake, 0.12);
       }
-      // LMB: tap fissure / hold deep fissure. LMB while your rock hangs kicks it instead.
-      if (inp.fireDown && mine && !mine.kicked && mine.kickAt < 0 && mine.t > EARLY) { mine.kickAt = mine.t; c.io.cast('tech'); holdT = -1; }
+      // LMB with rocks up: kick the oldest at the crosshair (hold = kick them all in rhythm). Never a fissure then.
+      kickCd -= dt;
+      if (!inp.fire) volley = false;
+      if ((inp.fireDown || (inp.fire && volley)) && kickCd <= 0) {
+        let next: Boulder | null = null;
+        for (const q of stock) if (q.kickAt < 0) { next = q; break; }
+        if (next) { next.kickAt = next.t; kickCd = KICK_GAP / c.stats.rate; volley = true; holdT = -1; c.charge = 0; }
+      }
+      // the kick starts once the rock is up (RMB then LMB at once: it is kicked the moment it rises), and the foot
+      // connects a beat later
+      for (const q of stock) {
+        if (q.kickAt < 0 || q.kicked) continue;
+        if (!q.kickCast && q.t >= Math.max(q.kickAt, UP - WINDUP)) { q.kickCast = true; q.kickStart = q.t; c.io.cast('tech', true); }
+        if (q.kickCast && q.t >= q.kickStart + WINDUP && q.t >= UP) { kickNow(q, aim); c.verb('earth.kick'); }
+      }
+      c.pips = stock.length; c.pipsMax = maxRocks();
+      // teammates see my rocks where they hover
+      if (stock.length && (rkSendT -= dt) <= 0) {
+        rkSendT = 0.1; rkMsg.length = 0;
+        for (const q of stock) rkMsg.push(q.id, q.x, q.y, q.z);
+        c.send('rk', rkMsg);
+      }
+      // Sentinel Pillar
+      for (let i = sentinels.length - 1; i >= 0; i--) {
+        const s = sentinels[i];
+        if ((s.t -= dt) <= 0) { sentinels.splice(i, 1); continue; }
+        if ((s.fire -= dt) > 0) continue;
+        s.fire = 1.4;
+        let best: ReturnType<typeof c.rayHit> = null, bd = 16 * 16;
+        for (const o of c.foes.targets()) { const d2 = (o.x - s.x) ** 2 + (o.z - s.z) ** 2; if (d2 < bd) { bd = d2; best = o; } }
+        if (!best) continue;
+        const a = sentAim;
+        a.hx = s.x; a.hy = s.top + 0.4; a.hz = s.z; a.ax = best.x; a.ay = best.y + best.h * 0.5; a.az = best.z;
+        c.shoot(a, { el: El.Earth, speed: 26, grav: 10, dmg: 26, splash: 1.8, scale: 1.5, knock: 5, up: 2, radius: 0.4, pierce: false, life: 1.6 });
+        sentFx(s.x, s.top + 0.4, s.z);
+        c.send('stn', [s.x, s.top + 0.4, s.z]);
+      }
+      // LMB: tap fissure / hold deep fissure
       if (inp.fire && holdT >= 0 && c.fireCd <= 0) { holdT += dt; c.charge = Math.min(1, Math.max(0, holdT - TAP) / 0.8); }
       if (!inp.fire) {
         if (holdT > 0 && c.useFire()) {
@@ -614,27 +765,9 @@ export function earthKit(c: Combat, remote: boolean): Kit {
         }
         holdT = 0; c.charge = 0;
       }
-      // RMB: stomp, the rock jumps out in front of you, you kick it. Tap = kick as soon as it is up;
-      // hold = keep it hanging (teammates can prime it) and kick on release; click again to kick early.
-      if (inp.techDown && !mine && (pl.sliding ?? 0) > 0 && b.grounded && c.useTech()) { avalanche(aim); c.verb('tech'); }
-      else if (inp.techDown && !mine && c.useTech()) {
-        c.verb('tech');
-        const [dx, dz] = aimDir(aim);
-        // in front and a little to the kicking (right) side, so the foot meets it
-        const x = aim.px + dx * ROCK_AHEAD - dz * 0.25, z = aim.pz + dz * ROCK_AHEAD + dx * 0.25;
-        let y = c.groundY(x, z);
-        if (y < -50 || Math.abs(y - aim.py) > 1.5) y = aim.py;
-        const id = (Math.random() * 1e9) | 0, r = 0.82 * c.stats.size;
-        mine = makeBoulder(id, x, y, z, r, dx, dz);
-        c.area(x, z, 2.0, 15, 3, y, 4);
-        c.vfx.shake = Math.max(c.vfx.shake, 0.18);
-        c.send('up', [id, x, y, z, r, dx, dz]);
-      } else if (mine && !mine.kicked && mine.kickAt < 0) {
-        const m = mine;
-        if ((inp.techDown && m.t > EARLY) || (m.t >= AUTO_KICK - WINDUP && !inp.tech) || m.t >= HANG_MAX) { m.kickAt = m.t; c.io.cast('tech'); }
-      }
-      // the foot connects a beat after the kick starts (the wind-up)
-      if (mine && !mine.kicked && mine.kickAt >= 0 && mine.t >= mine.kickAt + WINDUP && mine.t >= UP) { kickNow(mine, aim); c.verb('earth.kick'); }
+      // RMB: Raise Stone (one per 1.6 s; up to 3 hover beside you). While sliding: Avalanche Kick.
+      if (inp.techDown && c.techCd <= 0 && (pl.sliding ?? 0) > 0 && b.grounded) { c.techCd = ROCK_CD * c.stats.cd; c.io.cast('tech'); avalanche(aim); c.verb('tech'); }
+      else if (inp.techDown && c.techCd <= 0) raise(aim);
 
       // Shift: Pillar Launch. The column rises under you (carrying you), then throws you up. Standing still you
       // come back down on top of it (a perch); running, you arc forward off it. Look up for extra height.
@@ -654,6 +787,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
           c.area(p.x, p.z, 3.2, 25, 7, gy, 11);
           stepFx(p.x, gy, p.z, life, true);
           c.send('step', [p.x, gy, p.z, life]);
+          if (c.hasMod('earth.sentinel')) sentinels.push({ x: p.x, z: p.z, top: gy + PILLAR_H, t: life, fire: 0.9 });
         } else {
           // in the air: a slab of rock bursts out under your feet and you spring off it
           b.impulse(ride.vx, ride.vy, ride.vz, true);
@@ -740,8 +874,12 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       else if (t === 'step') stepFx(d[0], d[1], d[2], d[3], false);
       else if (t === 'land') landFx(d[0], d[1], d[2]);
       else if (t === 'fis') startRunner(d[0], d[1], d[2], d[3], d[4], d[5], d[6], 0, 0, 0, false, false);
-      else if (t === 'up') makeBoulder(d[0], d[1], d[2], d[3], d[4], d[5] ?? 0, d[6] ?? 1);
-      else if (t === 'kick') { const b = boulders.find((q) => q.id === d[0]); if (b) { b.x = d[1]; b.y = d[2]; b.z = d[3]; if (!b.erupted) { b.erupted = true; eruptFx(b); } setPrime(b, (['none', 'magma', 'lode', 'shrap'] as Prime[])[d[7]] ?? 'none'); b.roll = d[8] === 1; if (b.roll) b.mesh.scale.setScalar(b.r); launch(b, d[4], d[5], d[6]); } }
+      else if (t === 'up') { const b = makeBoulder(d[0], d[1], d[2], d[3], d[4], d[5] ?? 0, d[6] ?? 1); b.tx = d[1]; b.ty = hangY(b); b.tz = d[3]; }
+      else if (t === 'kick') { const b = boulders.find((q) => q.id === d[0]); if (b) { b.x = d[1]; b.y = d[2]; b.z = d[3]; if (!b.erupted) { b.erupted = true; eruptFx(b); } setPrime(b, (['none', 'magma', 'lode', 'shrap'] as Prime[])[d[7]] ?? 'none'); b.roll = d[8] === 1; b.grav = d[9] || ROCK_GRAV; b.mesh.scale.setScalar(b.r); launch(b, d[4], d[5], d[6]); } }
+      else if (t === 'rk') { for (let i = 0; i + 3 < d.length; i += 4) for (const b of boulders) if (b.id === d[i] && !b.kicked) { b.tx = d[i + 1]; b.ty = d[i + 2]; b.tz = d[i + 3]; b.seen = clock; break; } }
+      else if (t === 'crm') { const b = boulders.find((q) => q.id === d[0]); if (b) crumble(b, false); else crumbleFx(d[1], d[2], d[3]); }
+      else if (t === 'sky') skyImpact(d[0], d[1], d[2], false);
+      else if (t === 'stn') sentFx(d[0], d[1], d[2]);
       else if (t === 'shr') shardFx(d[0], d[1], d[2], d[3], d[4], false);
       else if (t === 'qk') startQuake(d[0], d[1], d[2], d[3]);
       else if (t === 'shat') { const b = boulders.find((q) => q.id === d[0]); if (b) { b.x = d[1]; b.y = d[2]; b.z = d[3]; shatter(b, false); } }

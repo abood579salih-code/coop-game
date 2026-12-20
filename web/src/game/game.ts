@@ -16,6 +16,7 @@ import { KS } from './flow';
 import { anyCombo, comboName, learn } from './movebook';
 import { Drop, DROP_CSS, DROP_NAME, Drops, rollDrops } from './drops';
 import { perkList, type PerkView } from './perks';
+import { powerDef } from './kits/powerdefs';
 import { Vfx } from './vfx';
 import { ViewModel } from './viewmodel';
 import { Zones, type ZoneMsg } from './zones';
@@ -38,6 +39,9 @@ export interface RunState {
 }
 
 const LAST = ISLANDS.length - 1;
+/** Healing (tuned so a good player still loses health in fights): share of max health back after an island,
+ *  health on revive, and what a health crystal gives. */
+const ISLAND_HEAL = 0.3, REVIVE_HP = 0.35, HEALTH_DROP = 18;
 const SELF = 'self';
 
 export class Game {
@@ -51,8 +55,11 @@ export class Game {
   zones: Zones;
   drops: Drops;
   private zoneAcc = 0;
-  /** Echo drops waiting to show their extra upgrade pick. */
-  private echoes = 0;
+  /** Shardstones waiting to show their ability pick (after the fight). */
+  private shards = 0;
+  /** Teammates' positions for powers (reused objects, no allocation per frame). */
+  private allyPos: { x: number; y: number; z: number }[] = [];
+  private allyView: { x: number; y: number; z: number }[] = [];
   private pickStack = 0;
   private perks: PerkView[] = [];
   private seenLeech = 0;
@@ -124,11 +131,12 @@ export class Game {
       fx: (f) => this.send.fx(f),
       heal: (x, z, r, a) => { this.healAt(x, z, r, a); this.send.heal([x, z, r, a]); },
       blink: (dx, dz) => this.blink(dx, dz),
-      cast: (k) => this.onCast(k),
+      cast: (k, alt) => this.onCast(k, alt),
       zone: (z) => { this.zones.add(z); this.send.zone(z); },
       body: this.player,
     }, scene);
     this.player.onVerb = (tag) => this.combat.flow.verb(tag);
+    this.combat.powers.allies = () => this.allyView;
     this.combat.onCombo = (id) => this.onCombo(id);
     this.player.onSlam = (x, y, z, fall) => { this.combat.flow.verb('slam'); this.vm.gesture('slam'); heroOf(this.player.avatar)?.anim.slam(fall); this.combat.slam(x, y, z, fall); };
     // V switches third / first person
@@ -217,9 +225,9 @@ export class Game {
   }
 
   /** A kit used an ability: hands in first person, the body in third person, and friends see it too. */
-  private onCast(k: CastKind): void {
+  private onCast(k: CastKind, alt = false): void {
     this.vm.cast(k);
-    const charged = this.combat.el === El.Earth && k === 'basic' && this.lastCharge > 0.35;
+    const charged = alt || (this.combat.el === El.Earth && k === 'basic' && this.lastCharge > 0.35);
     heroOf(this.player.avatar)?.cast(k, charged);
     this.player.castSeq = (this.player.castSeq + 1) % 1000;
     this.player.castKind = ['basic', 'tech', 'move', 'ult'].indexOf(k);
@@ -290,26 +298,28 @@ export class Game {
   /** I collected a drop: apply it to me only. */
   private pickDrop(t: Drop, x: number, y: number, z: number): void {
     const st = this.combat.stats;
-    if (t === Drop.Health) this.player.hp = Math.min(st.maxHp, this.player.hp + 25);
+    if (t === Drop.Health) this.player.hp = Math.min(st.maxHp, this.player.hp + HEALTH_DROP);
     else if (t === Drop.Ult) this.combat.ult = Math.min(1, this.combat.ult + 0.15);
     else if (t === Drop.Ember) { this.combat.embers++; st.dmg *= 1.03; this.refreshPerks(); }
-    else if (t === Drop.Echo) { this.echoes++; this.refreshPerks(); if (this.run.phase === 'fight') this.hud.flash('ECHO', DROP_CSS[t], 'Extra power when this fight is over'); }
+    else if (t === Drop.Shard) { this.shards++; this.refreshPerks(); if (this.run.phase === 'fight') this.hud.flash('SHARDSTONE', DROP_CSS[t], 'A new ability to choose when this fight is over'); }
     const css = DROP_CSS[t];
     const rgb: [number, number, number] = t === Drop.Health ? [0.6, 3, 0.9] : t === Drop.Ult ? [0.7, 2, 3.5] : t === Drop.Ember ? [3.5, 1.5, 0.3] : [2.5, 1, 3.6];
-    this.vfx.burst(this.player.pos.x, this.player.pos.y + 0.9, this.player.pos.z, t === Drop.Echo ? 2.2 : 1.1, rgb.map((v) => v * 0.45) as [number, number, number], 0.3, true);
+    this.vfx.burst(this.player.pos.x, this.player.pos.y + 0.9, this.player.pos.z, t === Drop.Shard ? 2.2 : 1.1, rgb.map((v) => v * 0.45) as [number, number, number], 0.3, true);
     this.vfx.number(x, y + 0.6 + (this.pickStack++ % 3) * 0.45, z, DROP_NAME[t], css, true);
   }
 
-  /** Show an upgrade pick (island reward or Echo), never two at once. */
-  private showPick(title?: string, after?: (u: Upgrade) => void): void {
-    const el = this.combat.el, no = this.pickNo++;
-    let hand = offers(el, this.combat.stats, this.taken, no);
+  /** Show an upgrade pick (island reward or Shardstone), never two at once. */
+  private showPick(title?: string, after?: (u: Upgrade) => void, shard = false): void {
+    const el = this.combat.el, no = shard ? this.pickNo : this.pickNo++;
+    let hand = offers(el, this.combat.stats, this.taken, no, [], shard);
     this.hud.showPicks(hand, (u) => {
       const st = this.combat.stats;
       this.taken.push(u.id);
+      const hadPower = st.power;
       u.apply(st);
+      if (u.kind === 'power' && hadPower !== st.power) this.combat.powers.cd = 0;
       this.player.speedMul = st.speed;
-      if (u.id === 'vigor') this.player.hp = st.maxHp;
+      if (u.id === 'vigor') this.player.hp += 40; // the new health only, never a full heal
       this.player.hp = Math.min(this.player.hp, st.maxHp);
       const k = classOf(u, el);
       this.hud.flash(u.name.toUpperCase(), k === 'keystone' ? '#ff7ab0' : k === 'boost' ? '#ffd27a' : '#' + INFO[el].color.toString(16).padStart(6, '0'), u.cost ? `${u.desc} / ${u.cost}` : u.desc);
@@ -317,7 +327,9 @@ export class Game {
       after?.(u);
     }, title, {
       classOf: (u) => classOf(u, el),
-      reroll: () => (hand = offers(el, this.combat.stats, this.taken, no, hand.map((u) => u.id))),
+      reroll: () => (hand = offers(el, this.combat.stats, this.taken, no, hand.map((u) => u.id), shard)),
+      icon: (u) => (u.kind === 'power' ? powerDef(u.id)?.glyph ?? '' : ''),
+      note: (u) => { const cur = this.combat.stats.power; return u.kind === 'power' && cur && cur !== u.id ? `Replaces ${powerDef(cur)?.name ?? 'your power'}` : ''; },
     });
   }
 
@@ -340,7 +352,7 @@ export class Game {
 
   private refreshPerks(): void {
     const s = this.combat.stats;
-    this.perks = perkList(this.combat.el, this.taken, [s.evo1, s.evo2, s.evo3], this.combat.embers, this.echoes, s.mods);
+    this.perks = perkList(this.combat.el, this.taken, [s.evo1, s.evo2, s.evo3], this.combat.embers, this.shards, s.mods, s.power);
     this.hud.setPerks(this.perks);
   }
 
@@ -470,7 +482,7 @@ export class Game {
     if (rs.id !== this.seenRunId) {
       // level restarted: fresh hero
       this.seenRunId = rs.id; this.picksGiven = 0; this.pickNo = 0; this.taken = []; this.combat.flow.reset();
-      this.combat.stats = baseStats(); this.combat.embers = 0; this.echoes = 0;
+      this.combat.stats = baseStats(); this.combat.embers = 0; this.shards = 0; this.combat.powers.reset();
       this.combat.ult = 0; this.player.speedMul = 1;
       this.drops.clear(); this.refreshPerks();
       this.startTime = performance.now();
@@ -508,7 +520,8 @@ export class Game {
     } else if (rs.phase === 'fight' && rs.wave > prev.wave) this.hud.flash(`WAVE ${rs.wave + 1}`, '#ffd27a');
     else if (rs.phase === 'explore' && prev.phase === 'fight') {
       this.hud.flash('AREA CLEARED', '#9dff6a', `Next: ${ISLANDS[rs.checkpoint + 1]?.name ?? ''}`);
-      this.player.hp = Math.min(this.combat.stats.maxHp, this.player.hp + this.combat.stats.maxHp * 0.5);
+      // a breather between islands, not a full heal
+      this.player.hp = Math.min(this.combat.stats.maxHp, this.player.hp + this.combat.stats.maxHp * ISLAND_HEAL);
       if (this.player.down) this.reviveMe();
     } else if (rs.phase === 'wipe') this.hud.flash('EVERYONE IS DOWN', '#ff6a6a', 'Back to the last checkpoint...');
     else if (rs.phase === 'victory') this.hud.flash('STORMHEART SHATTERED', '#ffdf9e', 'Level complete!');
@@ -558,6 +571,8 @@ export class Game {
 
   private hurtMe(dmg: number, x: number, z: number, knock: number): void {
     if (this.player.down || this.run.phase === 'victory') return;
+    dmg = this.combat.powers.absorb(dmg);
+    if (dmg <= 0) { this.vfx.shake = Math.max(this.vfx.shake, 0.12); return; }
     this.player.hp -= dmg;
     this.combat.flow.hurt();
     this.hud.hit();
@@ -584,7 +599,7 @@ export class Game {
   private reviveMe(): void {
     if (!this.player.down) return;
     this.player.down = false;
-    this.player.hp = this.combat.stats.maxHp * 0.5;
+    this.player.hp = this.combat.stats.maxHp * REVIVE_HP;
     this.vfx.burst(this.player.pos.x, this.player.pos.y + 1, this.player.pos.z, 3, [2, 3, 1.5], 0.6, true);
     this.hud.flash('REVIVED', '#9dff6a');
   }
@@ -655,7 +670,10 @@ export class Game {
     const m = third && hero ? hero.anim.muzzle(this.v, d) : this.vm.muzzle();
     const aim = { hx: m.x, hy: m.y, hz: m.z, ax: o.x + d.x * t, ay: o.y + d.y * t, az: o.z + d.z * t, px: p.x, py: p.y, pz: p.z };
     const canAct = locked && !this.player.down && this.run.phase !== 'victory';
-    this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), canAct && (isDown('ShiftLeft') || isDown('ShiftRight')), canAct && isDown('Space'), aim);
+    this.combat.powers.firstPerson = !third;
+    this.combat.update(dt, canAct && this.mouse.left, canAct && this.mouse.right, canAct && isDown('KeyQ'), canAct && (isDown('ShiftLeft') || isDown('ShiftRight')), canAct && isDown('Space'), aim, canAct && isDown('KeyF'));
+    this.player.aura = this.combat.powers.auraBits();
+    this.combat.powers.beginAuras();
     this.lastCharge = this.combat.charge;
     this.zones.update(dt);
     this.vm.setCharge(this.combat.el === El.Earth || this.combat.el === El.Water ? this.combat.charge : 0);
@@ -679,6 +697,7 @@ export class Game {
 
     // Remote heroes, revive by holding E.
     let reviving: string | null = null;
+    let nAlly = 0;
     for (const [id, peer] of this.net.peers) {
       let r = this.remotes.get(id);
       const el = peer.hello?.el ?? 0;
@@ -719,6 +738,10 @@ export class Game {
             sliding: (mb & 1) !== 0, gliding: (mb & 2) !== 0, aimYaw: st.yaw, aimPitch: st.pi ?? 0, holding: (mb & 8) !== 0 });
         }
         if (st.anim === 3) this.vfx.column(id, r.obj.position.x, r.obj.position.y, r.obj.position.z);
+        // a teammate's power on their hero (Bubble Shell, Stone Armor, Slipstream)
+        const aura = (st.m ?? 0) >> 4;
+        if (aura) this.combat.powers.remoteAura(r.obj.position.x, r.obj.position.y, r.obj.position.z, aura);
+        if (st.anim !== 2) { const ap = this.allyPos[nAlly] ?? (this.allyPos[nAlly] = { x: 0, y: 0, z: 0 }); ap.x = r.obj.position.x; ap.y = r.obj.position.y; ap.z = r.obj.position.z; nAlly++; }
         if (st.anim === 2 && !this.player.down && r.obj.position.distanceTo(p) < 2.6) reviving = id;
       }
       const down = peer.state?.anim === 2;
@@ -731,6 +754,10 @@ export class Game {
       if (vis) { r.label.style.left = `${(this.v.x * 0.5 + 0.5) * innerWidth}px`; r.label.style.top = `${(-this.v.y * 0.5 + 0.5) * innerHeight}px`; }
     }
     for (const [id, r] of this.remotes) if (!this.net.peers.has(id)) { this.scene.remove(r.obj); r.label.remove(); this.remotes.delete(id); }
+    this.combat.powers.endAuras();
+    // the list of teammates the powers see (same objects every frame; only the length changes)
+    this.allyView.length = 0;
+    for (let i = 0; i < nAlly; i++) this.allyView.push(this.allyPos[i]);
     if (reviving && isDown('KeyE')) {
       this.reviveT += dt;
       if (this.reviveT >= 2) { this.reviveT = 0; this.send.revive(reviving); }
@@ -739,18 +766,21 @@ export class Game {
     this.vfx.update(dt);
     this.view.update(dt);
     this.drops.update(dt, p.x, p.y, p.z, !this.player.down);
-    // Echo picks wait until the fight is over (the pick screen never covers a fight)
-    if (this.echoes > 0 && !this.hud.picking && this.run.phase === 'explore') { this.echoes--; this.refreshPerks(); this.showPick('Echo! Choose an extra power'); }
+    // Shardstone picks wait until the fight is over (the pick screen never covers a fight)
+    if (this.shards > 0 && !this.hud.picking && this.run.phase === 'explore') { this.shards--; this.refreshPerks(); this.showPick('Shardstone: change how you fight', undefined, true); }
 
     // HUD
     const st = this.combat.stats;
     this.hud.setHp(this.player.hp, st.maxHp);
     this.hud.setTech(this.combat.techCd, this.combat.techCooldown());
+    this.hud.setTechPips(this.combat.pips, this.combat.pipsMax);
+    const pw = st.power ? powerDef(st.power) : null;
+    this.hud.setPower(pw?.glyph ?? '', pw?.name ?? '', this.combat.powers.cd, this.combat.powers.total);
     this.hud.setUlt(this.combat.ult);
     this.hud.setMove(this.combat.charges, this.combat.maxCharges);
     const flow = this.combat.flow;
     this.hud.setFlow(flow.v, flow.tier, this.freshness);
-    this.player.flowSpeed = flow.speedMul();
+    this.player.flowSpeed = flow.speedMul() * this.combat.powers.speedMul();
     if (st.mods.has(KS.restless)) this.hud.perkState(KS.restless, flow.tier >= 1 && !this.combat.restlessDrain);
     if (st.mods.has(KS.daredevil)) this.hud.perkState(KS.daredevil, flow.tier >= 2);
     // conditional perks light up while they apply

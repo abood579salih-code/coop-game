@@ -8,6 +8,39 @@
 <body>
 <canvas id="game"></canvas>
 <div id="ui"></div>
+<div id="loading">
+  <style>
+    #loading { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; color: #ece6d8; --p: 0.04;
+      font-family: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif; transition: opacity .55s ease;
+      background: radial-gradient(ellipse 70% 60% at 50% 45%, #1d2235 0%, #0b0d16 60%, #05060a 100%); }
+    #loading.quick { background: radial-gradient(ellipse 70% 60% at 50% 45%, rgba(29,34,53,.92) 0%, rgba(8,10,16,.96) 70%); }
+    #loading.out { opacity: 0; pointer-events: none; }
+    #loading.gone { display: none; }
+    #loading .ld-box { width: min(560px, 82vw); text-align: center; }
+    #loading h1 { margin: 0; font-style: italic; font-weight: 800; font-size: clamp(48px, 9vw, 96px); line-height: .9; letter-spacing: .01em; color: #fff;
+      text-shadow: 0 4px 0 rgba(0,0,0,.35), 0 0 50px rgba(255,190,110,.22); }
+    #loading h1 span { background: linear-gradient(180deg, #ffe7b0 10%, #f3a43b 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    #loading .ld-gems { display: flex; justify-content: center; gap: 22px; margin: 34px 0 30px; }
+    #loading .ld-gems i { width: 14px; height: 14px; transform: rotate(45deg); border-radius: 2px; background: var(--c); opacity: .25; box-shadow: 0 0 14px var(--c);
+      animation: ld-gem 1.6s ease-in-out infinite; }
+    #loading .ld-gems i:nth-child(2) { animation-delay: .16s } #loading .ld-gems i:nth-child(3) { animation-delay: .32s }
+    #loading .ld-gems i:nth-child(4) { animation-delay: .48s } #loading .ld-gems i:nth-child(5) { animation-delay: .64s }
+    @keyframes ld-gem { 0%, 100% { opacity: .22; transform: rotate(45deg) scale(.8); } 35% { opacity: 1; transform: rotate(45deg) scale(1.15); } }
+    #loading .ld-bar { position: relative; height: 8px; transform: skewX(-20deg); background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14); border-radius: 2px; overflow: hidden; }
+    #loading .ld-fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p));
+      background: linear-gradient(90deg, #ff6a2a, #3fb6ff 30%, #c99a5b 50%, #b89bff 70%, #9ff0d8); box-shadow: 0 0 16px rgba(255,210,140,.5); }
+    #loading .ld-fill::after { content: ''; position: absolute; top: 0; bottom: 0; width: 80px; left: -80px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent); animation: ld-sheen 1.4s linear infinite; }
+    @keyframes ld-sheen { to { left: 100%; } }
+    #loading .ld-row { display: flex; justify-content: space-between; margin-top: 12px; font-weight: 600; font-size: 15px; letter-spacing: .22em; text-transform: uppercase; color: #9ea2ad; }
+    #loading .ld-pct { color: #fff; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+  </style>
+  <div class="ld-box">
+    <h1>SHARD<span>BORN</span></h1>
+    <div class="ld-gems"><i style="--c:#ff6a2a"></i><i style="--c:#3fb6ff"></i><i style="--c:#c99a5b"></i><i style="--c:#b89bff"></i><i style="--c:#9ff0d8"></i></div>
+    <div class="ld-bar"><div class="ld-fill"></div></div>
+    <div class="ld-row"><span class="ld-label">Loading game files</span><span class="ld-pct">4%</span></div>
+  </div>
+</div>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

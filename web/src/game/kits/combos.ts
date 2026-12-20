@@ -13,12 +13,12 @@ export const COMBOS: Record<El, ComboDef[]> = {
   [El.Water]: [
     { id: 'water.tidal_surge', name: 'Tidal Surge', input: 'Whip until the wide third lash, then RMB within 0.8 s', desc: 'A wave with nobody on it rolls 18 m along the ground, ploughing and soaking everything it meets.' },
     { id: 'water.crashing_wave', name: 'Crashing Wave', input: 'Surf (Shift), hop off with Space, then LMB in the air (within 1.2 s)', desc: 'Dive down as a breaking wave: a huge splash, and the wave rolls on ahead of you.' },
-    { id: 'water.whirlpool', name: 'Whirlpool', input: 'Hold the Current (RMB), then press Shift', desc: 'The stream coils around you, drags nearby enemies in, heals you for each, then bursts outward.' },
+    { id: 'water.whirlpool', name: 'Whirlpool', input: 'Hold the Current (RMB), then press Shift', desc: 'The stream coils around you, drags nearby enemies in, heals you a little for each, then bursts outward.' },
   ],
   [El.Earth]: [
-    { id: 'earth.avalanche', name: 'Avalanche Kick', input: 'Slide (C), then RMB while sliding', desc: 'Rip a boulder out mid-slide and kick it rolling along the ground: it bowls through every enemy in its path.' },
+    { id: 'earth.avalanche', name: 'Avalanche Kick', input: 'Slide (C), then RMB while sliding', desc: 'Rip a big boulder out mid-slide and kick it rolling along the ground: it bowls through every enemy in its path. (It does not use up your hovering rocks.)' },
     { id: 'earth.quake', name: 'Tectonic Quake', input: 'Pillar Launch (Shift), then C in the air', desc: 'Come down into three rings of rock that heave up one after another and launch everything around you.' },
-    { id: 'earth.shrapnel', name: 'Shrapnel Burst', input: 'Kick a boulder (RMB) into a stone pillar', desc: 'The rock explodes against the pillar into a fan of stone shards thrown on along its flight.' },
+    { id: 'earth.shrapnel', name: 'Shrapnel Burst', input: 'Kick a hovering rock (LMB) into a stone pillar', desc: 'The rock explodes against the pillar into a fan of stone shards thrown on along its flight.' },
   ],
   [El.Lightning]: [
     { id: 'lightning.ricochet', name: 'Arc Ricochet', input: 'Hold LMB to tether an enemy, then Blink (Shift)', desc: 'Blink straight through the tethered enemy; the current stored in the tether ricochets on to 4 more.' },

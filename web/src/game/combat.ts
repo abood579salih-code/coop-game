@@ -6,6 +6,7 @@ import type { ZoneMsg } from './zones';
 import type { Kit } from './kits/kit';
 import { makeKit } from './kits';
 import { Flow, KS } from './flow';
+import { Powers } from './kits/powers';
 
 /**
  * The local player's combat core. Each player simulates their own attacks and movement powers,
@@ -25,8 +26,9 @@ export interface Stats {
   /** Extra movement charges. */ extraCharges: number;
   evo1: boolean; evo2: boolean; evo3: boolean; duo: boolean;
   /** Transformer upgrades taken (ids from kits/mods.ts). Kits check them with `c.hasMod(id)`. */ mods: Set<string>;
+  /** The new power on F (id from kits/powerdefs.ts), '' = none. One slot: a new one replaces it. */ power: string;
 }
-export const baseStats = (): Stats => ({ dmg: 1, rate: 1, cd: 1, size: 1, maxHp: 100, speed: 1, ultGain: 1, momentum: 0, leech: 0, extraCharges: 0, evo1: false, evo2: false, evo3: false, duo: false, mods: new Set() });
+export const baseStats = (): Stats => ({ dmg: 1, rate: 1, cd: 1, size: 1, maxHp: 100, speed: 1, ultGain: 1, momentum: 0, leech: 0, extraCharges: 0, evo1: false, evo2: false, evo3: false, duo: false, mods: new Set(), power: '' });
 
 /** Network effect message so other players see my attacks. `k: 'k'` is free-form per kit (see Kit.remote). */
 export type Fx =
@@ -37,6 +39,8 @@ export type Fx =
   | { k: 'o'; id: number; p: number[]; r: number; end?: boolean }
   | { k: 'w'; p: number[]; d: number[]; len: number; w: number }
   | { k: 'k'; e: El; t: string; d: number[] }
+  /** A new power on F (drawn by every player's Powers, see kits/powers.ts). */
+  | { k: 'f'; t: string; d: number[] }
   /** A learned combo landed (teammates show its name over my head). */
   | { k: 'c'; id: string };
 
@@ -55,7 +59,8 @@ export interface CombatIO {
   fx: (f: Fx) => void;
   heal: (x: number, z: number, r: number, amount: number) => void;
   blink: (dx: number, dz: number) => { x: number; y: number; z: number };
-  cast: (kind: 'basic' | 'tech' | 'ult' | 'move') => void;
+  /** `alt` = the alternate pose for that cast (Earth: a tech cast with alt is the kick, not the stomp). */
+  cast: (kind: 'basic' | 'tech' | 'ult' | 'move', alt?: boolean) => void;
   zone: (z: ZoneMsg) => void;
   body: MoveBody;
 }
@@ -67,6 +72,9 @@ export interface Aim { hx: number; hy: number; hz: number; ax: number; ay: numbe
 export interface Input { fire: boolean; fireDown: boolean; fireUp: boolean; tech: boolean; techDown: boolean; ult: boolean; move: boolean; moveDown: boolean; moveUp: boolean; jump: boolean; aim: Aim }
 
 export type Target = ReturnType<EnemyView['targets']>[number];
+
+/** Most health life steal (Vigor) can give back per second. */
+export const LEECH_CAP = 4;
 
 /** Momentum: no bonus at a plain run, full bonus at slide / dash / surf speed (m/s). */
 export const MOMENTUM_MIN = 9.5;
@@ -81,9 +89,16 @@ export class Combat {
   charges: number;
   /** 0..1 charge shown on the hands (Earth boulder, Water orb...). Kits write it. */
   charge = 0;
+  /** Small pips on the technique button (Earth: rocks hovering). -1 = none. Kits write them. */
+  pips = -1;
+  pipsMax = 0;
   fireCd = 0;
   readonly kit: Kit;
-  private prev = { fire: false, tech: false, move: false };
+  /** The new power on F (and the drawing of every teammate's power). */
+  readonly powers: Powers;
+  private prev = { fire: false, tech: false, move: false, power: false };
+  /** Glass Core: enemies already hit once (the first hit on each deals triple). */
+  private struck = new Set<number>();
   private shots = 0;
   private leechAcc = 0;
   private leechT = 0;
@@ -115,8 +130,14 @@ export class Combat {
     io.body.canGlide = false;
     // Every ability use reaches io.cast: feed Flow from it unless the kit reports that verb itself.
     const cast = io.cast;
-    io.cast = (k) => { cast(k); if (!this.kitVerbs.has(k)) this.flow.verb(k); };
+    io.cast = (k, alt) => {
+      cast(k, alt);
+      if (!this.kitVerbs.has(k)) this.flow.verb(k);
+      // Hair Trigger: every use of your movement power takes 2 s off the technique cooldown
+      if (k === 'move' && this.hasMod(KS.trigger)) this.techCd = Math.max(0, this.techCd - 2);
+    };
     this.kit = makeKit(el, this);
+    this.powers = new Powers(this, scene);
   }
 
   // ---- Phase 2 contract (kits call these; the core owner fills in Flow, HUD and rewards) ----
@@ -154,14 +175,15 @@ export class Combat {
   get body(): MoveBody { return this.io.body; }
   techCooldown(): number { return this.info.tech.cd * this.stats.cd; }
 
-  update(dt: number, fire: boolean, tech: boolean, ult: boolean, move: boolean, jump: boolean, aim: Aim): void {
+  update(dt: number, fire: boolean, tech: boolean, ult: boolean, move: boolean, jump: boolean, aim: Aim, power = false): void {
     this.fireCd -= dt;
     this.keystones();
     this.flow.update(dt);
     this.techCd = Math.max(0, this.techCd - dt);
     const m = this.info.move;
     this.leechT -= dt;
-    if (this.leechAcc >= 1 && this.leechT <= 0) { this.leechT = 0.4; this.io.heal(this.body.pos.x, this.body.pos.z, 0.6, Math.round(this.leechAcc)); this.leechAcc = 0; this.leechPulses++; }
+    // life steal: paid out every 0.5 s, at most LEECH_CAP per second (the rest is lost)
+    if (this.leechAcc >= 1 && this.leechT <= 0) { this.leechT = 0.5; this.io.heal(this.body.pos.x, this.body.pos.z, 0.6, Math.min(LEECH_CAP * 0.5, Math.round(this.leechAcc))); this.leechAcc = 0; this.leechPulses++; }
     const regen = (dt * this.stats.speed) / m.cd * (this.kit.regenMul?.() ?? 1);
     if (!this.kit.meterBusy?.()) this.charges = Math.min(this.maxCharges, this.charges + regen);
     const inp: Input = {
@@ -169,8 +191,10 @@ export class Combat {
       tech, techDown: tech && !this.prev.tech, ult,
       move, moveDown: move && !this.prev.move, moveUp: !move && this.prev.move, jump, aim,
     };
-    this.prev = { fire, tech, move };
+    const powerDown = power && !this.prev.power;
+    this.prev.fire = fire; this.prev.tech = tech; this.prev.move = move; this.prev.power = power;
     this.kit.update(dt, inp);
+    this.powers.update(dt, powerDown, aim);
     if (ult && this.ult >= 1) { this.ult = 0; this.io.cast('ult'); this.vfx.shake = Math.max(this.vfx.shake, 0.5); this.kit.ultimate(inp.aim); }
     this.collide();
     for (const k of remoteKits.values()) k.tickRemote?.(dt);
@@ -191,6 +215,7 @@ export class Combat {
     else if (f.k === 'w') this.vfx.wave(f.p[0], f.p[1], f.p[2], f.d[0], f.d[1], f.len, f.w);
     else if (f.k === 's') this.vfx.spire(f.p[0], f.p[1], f.p[2], f.r);
     else if (f.k === 'k') remoteKit(f.e, this).remote?.(f.t, f.d);
+    else if (f.k === 'f' && typeof f.t === 'string' && Array.isArray(f.d)) this.powers.remote(f.t, f.d);
     // 'c' (combo names) is shown by the game, next to the sender's name
   }
 
@@ -224,7 +249,14 @@ export class Combat {
 
   /** Report damage on one enemy (host applies it, plus my element's status). `up` launches it. */
   dealt(id: number, dmg: number, knock: number, sx: number, sz: number, x: number, y: number, z: number, up = 0): void {
-    const d = Math.round(dmg * this.stats.dmg * (1 + this.stats.momentum * this.momentumFrac()) * this.flowMul());
+    let glass = 1;
+    if (this.hasMod(KS.glass) && !this.struck.has(id)) {
+      // Glass Core: the first hit on each enemy lands triple
+      if (this.struck.size > 600) this.struck.clear();
+      this.struck.add(id); glass = 3;
+      this.vfx.sparksAt(x, y, z, this.el, 10, 7);
+    }
+    const d = Math.round(dmg * glass * this.stats.dmg * (1 + this.stats.momentum * this.momentumFrac()) * this.flowMul());
     this.flow.hit();
     if (this.stats.leech > 0) this.leechAcc += d * this.stats.leech;
     this.io.hit({ id, el: this.el, dmg: d, knock, sx, sz, up });
@@ -264,6 +296,9 @@ export class Combat {
     this.vfx.impact(el, x, y, z, r);
     this.io.fx({ k: 'x', e: el, p: [r2(x), r2(y), r2(z)], r, ring });
   }
+
+  /** Send a power effect to other players (their Powers.remote(t, d) draws it). */
+  sendPower(t: string, d: number[]): void { this.io.fx({ k: 'f', t, d: d.map(r2) }); }
 
   /** Send a kit-specific effect to other players (they get Kit.remote(t, d)). */
   send(t: string, d: number[]): void { this.io.fx({ k: 'k', e: this.el, t, d: d.map(r2) }); }

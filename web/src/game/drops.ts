@@ -9,28 +9,31 @@ import { Foe } from './level';
  * nothing is allocated while playing.
  */
 
-export enum Drop { Health = 0, Ult = 1, Ember = 2, Echo = 3 }
+export enum Drop { Health = 0, Ult = 1, Ember = 2, Shard = 3 }
 
-export const DROP_NAME: Record<Drop, string> = { [Drop.Health]: '+25 HEALTH', [Drop.Ult]: '+15% ULTIMATE', [Drop.Ember]: 'EMBER +3% DAMAGE', [Drop.Echo]: 'ECHO: EXTRA POWER' };
-export const DROP_CSS: Record<Drop, string> = { [Drop.Health]: '#7dff8a', [Drop.Ult]: '#7fd8ff', [Drop.Ember]: '#ffb347', [Drop.Echo]: '#e7a6ff' };
+export const DROP_NAME: Record<Drop, string> = { [Drop.Health]: '+18 HEALTH', [Drop.Ult]: '+15% ULTIMATE', [Drop.Ember]: 'EMBER +3% DAMAGE', [Drop.Shard]: 'SHARDSTONE' };
+export const DROP_CSS: Record<Drop, string> = { [Drop.Health]: '#7dff8a', [Drop.Ult]: '#7fd8ff', [Drop.Ember]: '#ffb347', [Drop.Shard]: '#e7a6ff' };
 /** HDR colours (values above 1 bloom). */
-const CORE: Record<Drop, [number, number, number]> = { [Drop.Health]: [0.6, 3.2, 0.9], [Drop.Ult]: [0.7, 2.2, 3.6], [Drop.Ember]: [3.6, 1.6, 0.35], [Drop.Echo]: [2.6, 1.0, 3.8] };
-const SIZE: Record<Drop, number> = { [Drop.Health]: 0.27, [Drop.Ult]: 0.27, [Drop.Ember]: 0.25, [Drop.Echo]: 0.36 };
+const CORE: Record<Drop, [number, number, number]> = { [Drop.Health]: [0.6, 3.2, 0.9], [Drop.Ult]: [0.7, 2.2, 3.6], [Drop.Ember]: [3.6, 1.6, 0.35], [Drop.Shard]: [2.6, 1.0, 3.8] };
+const SIZE: Record<Drop, number> = { [Drop.Health]: 0.27, [Drop.Ult]: 0.27, [Drop.Ember]: 0.25, [Drop.Shard]: 0.4 };
 
-/** Normal enemies: ~15% chance. Elites (brutes) always drop one; the boss drops a handful. */
-export const DROP_CHANCE = 0.15;
+/** Normal enemies: 12% chance of ultimate charge or an ember, never health. Elites (brutes) always drop. */
+export const DROP_CHANCE = 0.12;
+/** Elites: chance that their first drop is a Shardstone (a new ability pick). The boss always drops one. */
+export const SHARD_CHANCE = 0.2;
 
-/** Host: what a defeated foe drops. Returns a flat list [type, type, ...]. */
+/**
+ * Host: what a defeated foe drops. Returns a flat list [type, type, ...].
+ * Health only comes from elites and the boss (healing is scarce on purpose); Shardstones only from them too.
+ */
 export function rollDrops(type: Foe): Drop[] {
-  const pick = (echo: number): Drop => {
-    const r = Math.random();
-    if (r < echo) return Drop.Echo;
-    const k = (r - echo) / (1 - echo);
-    return k < 0.4 ? Drop.Health : k < 0.72 ? Drop.Ult : Drop.Ember;
-  };
-  if (type === Foe.Boss) return [Drop.Echo, Drop.Ember, Drop.Ember, Drop.Health, Drop.Ult];
-  if (type === Foe.Brute) return Math.random() < 0.5 ? [pick(0.3), pick(0)] : [pick(0.3)];
-  return Math.random() < DROP_CHANCE ? [pick(0.06)] : [];
+  if (type === Foe.Boss) return [Drop.Shard, Drop.Ember, Drop.Ember, Drop.Health, Drop.Ult];
+  if (type === Foe.Brute) {
+    const elite = (): Drop => { const r = Math.random(); return r < 0.35 ? Drop.Health : r < 0.7 ? Drop.Ult : Drop.Ember; };
+    const first = Math.random() < SHARD_CHANCE ? Drop.Shard : elite();
+    return Math.random() < 0.4 ? [first, elite()] : [first];
+  }
+  return Math.random() < DROP_CHANCE ? [Math.random() < 0.55 ? Drop.Ult : Drop.Ember] : [];
 }
 
 interface Item { type: Drop; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; settled: boolean; spin: number; alive: boolean }
@@ -136,7 +139,7 @@ export class Drops {
 
   /** One resting crystal far below the world, so its shaders compile during the warm-up frames. */
   warm(): void {
-    this.spawn(Drop.Echo, 5000, -500, 5000);
+    this.spawn(Drop.Shard, 5000, -500, 5000);
     const it = this.items.find((q) => q.alive && q.x === 5000)!;
     it.settled = true; it.age = LIFE - 2;
   }

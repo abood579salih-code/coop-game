@@ -232,12 +232,55 @@ svg.ic .cut { fill: none; stroke: rgba(0, 0, 0, .45); stroke-width: 1.4; }
 .ph b { font: 700 17px/1 var(--fd); letter-spacing: .04em; color: #fff; }
 .ph small { font: 600 12px/1 var(--fd); color: #8d8f99; }
 
-/* upgrade picks */
-.picks h2 { font: italic 800 46px/1 var(--fd) !important; text-transform: uppercase; color: #fff !important; letter-spacing: .02em; }
-.picks .card { border-radius: 6px !important; }
-.picks .card strong { font: italic 800 26px/1 var(--fd) !important; text-transform: uppercase; }
-.picks .card .tag, .picks .card .kind { font-family: var(--fd) !important; font-size: 12px !important; }
-.picks .card .desc { font-size: 14px; line-height: 1.35; }
-.picks .key { font: 800 14px/1 var(--fd) !important; }
+/* ================= upgrade picks ================= */
+.picks { background: radial-gradient(ellipse at 50% 55%, rgba(5, 7, 13, .55), rgba(5, 7, 13, .88)) !important; }
+.picks h2 { font: italic 800 50px/1 var(--fd) !important; text-transform: uppercase; color: #fff !important; letter-spacing: .02em; margin-bottom: 26px !important; text-shadow: 0 4px 0 rgba(0, 0, 0, .35) !important; }
+.picks .cards { display: flex; justify-content: center; gap: 22px; perspective: 1200px; }
+#ui .picks .card { all: unset; box-sizing: border-box; position: relative; width: 236px; min-height: 340px; padding: 18px 18px 20px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; color: #eee; z-index: 0; overflow: hidden; --rc: #b9c2cf; --rg: rgba(185, 194, 207, .25);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 16%, #161b2a), #0c0f18 62%); border: 2px solid color-mix(in srgb, var(--rc) 55%, transparent); border-radius: 8px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .05), inset 0 40px 60px -40px var(--rg); transition: transform .16s, box-shadow .16s, border-color .16s; }
+#ui .picks .card.rare { --rc: #4fb3ff; --rg: rgba(79, 179, 255, .45); }
+#ui .picks .card.epic { --rc: #c57bff; --rg: rgba(197, 123, 255, .55); }
+#ui .picks .card.legendary { --rc: #ffbf3d; --rg: rgba(255, 191, 61, .6); }
+#ui .picks .card:hover { transform: translateY(-8px) scale(1.03); border-color: var(--rc); box-shadow: 0 22px 44px rgba(0, 0, 0, .6), 0 0 34px var(--rg), inset 0 40px 60px -40px var(--rg); }
+/* inner frame line for rare and up */
+#ui .picks .card:not(.common)::before { content: ''; position: absolute; inset: 5px; border: 1px solid color-mix(in srgb, var(--rc) 45%, transparent); border-radius: 5px; pointer-events: none; }
+/* epic and up: a slowly turning light edge */
+#ui .picks .card.epic::after, #ui .picks .card.legendary::after { content: ''; position: absolute; inset: -2px; border-radius: 9px; padding: 2px; pointer-events: none;
+  background: conic-gradient(from var(--a, 0deg), transparent 0 60%, #fff 70%, var(--rc) 78%, transparent 90%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: edge 3s linear infinite; }
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes edge { to { --a: 360deg; } }
+.picks .card .rays { position: absolute; left: 50%; top: 92px; width: 420px; height: 420px; margin: -210px; z-index: -1; pointer-events: none; opacity: 0; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 55%, transparent) 0 6deg, transparent 6deg 22deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 68%); mask: radial-gradient(circle, #000 0, transparent 68%); }
+#ui .picks .card.epic .rays, #ui .picks .card.legendary .rays { opacity: .35; animation: spin 14s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.picks .card .flare { position: absolute; inset: -30px; border-radius: 50%; pointer-events: none; opacity: 0; background: radial-gradient(circle, #fff 0, var(--rc) 30%, transparent 65%); }
+.picks .card .rar { font: 800 12px/1 var(--fd); letter-spacing: .34em; text-transform: uppercase; color: var(--rc); text-shadow: 0 0 10px var(--rg); }
+#ui .picks .card .key { position: absolute; top: 12px; right: 12px; }
+.picks .card .emb { position: relative; width: 104px; height: 104px; margin: 6px 0 4px; display: grid; place-items: center; color: #fff; }
+.picks .card .emb::before { content: ''; position: absolute; inset: 14px; transform: rotate(45deg); border-radius: 10px; border: 2px solid var(--rc);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rc) 45%, #111), #0b0e16 75%); box-shadow: 0 0 22px var(--rg), inset 0 0 16px var(--rg); }
+.picks .card.common .emb::before { background: radial-gradient(circle at 50% 40%, #39404f, #0b0e16 75%); }
+.picks .card .emb svg.ic { position: relative; width: 44px; height: 44px; filter: drop-shadow(0 0 6px var(--rc)) drop-shadow(0 2px 0 rgba(0, 0, 0, .4)); }
+.picks .card.evolution .emb svg.ic, .picks .card.transformer .emb svg.ic { color: color-mix(in srgb, var(--el) 50%, #fff); }
+.picks .card .emb .swap { position: absolute; right: 6px; bottom: 6px; width: 28px; height: 28px; padding: 5px; border-radius: 50%; background: var(--rc); color: #0b0e16; box-shadow: 0 0 10px var(--rg); }
+.picks .card .emb .swap svg { stroke-width: 2.6; }
+#ui .picks .card strong { font: italic 800 30px/1 var(--fd) !important; text-transform: uppercase; color: #fff !important; letter-spacing: .01em; text-shadow: 0 2px 0 rgba(0, 0, 0, .4); }
+.picks .card .meta { display: flex; gap: 8px; align-items: center; }
+.picks .card .cls { font: 700 12px/1 var(--fd); letter-spacing: .2em; text-transform: uppercase; color: #9ea2ad; }
+.picks .card .chip { font: 700 12px/1 var(--fd); letter-spacing: .1em; text-transform: uppercase; color: #0b0e16; background: var(--rc); padding: 4px 8px 3px; border-radius: 3px; }
+#ui .picks .card .desc { font: 400 15px/1.35 var(--fb); color: #d4d0c6 !important; }
+#ui .picks .card .cost { margin-top: auto; font: 700 14px/1.2 var(--fd); letter-spacing: .04em; color: #ff8a7a; padding: 6px 10px; border-radius: 4px; background: rgba(255, 70, 50, .12); border: 1px solid rgba(255, 90, 70, .35); }
+#ui .picks .card .cost::before { content: 'Cost: '; color: #ff8a7a; font-weight: 700; }
+
+/* reveal: each card turns over in order; rare cards flare, epic cards charge up first */
+.picks .cards.deal .card { animation: deal .5s cubic-bezier(.2, .9, .3, 1.15) var(--d, 0s) backwards !important; }
+@keyframes deal { 0% { transform: translateY(40px) rotateY(180deg); filter: brightness(0) drop-shadow(0 0 0 var(--rc)); opacity: 0; } 30% { opacity: 1; } 60% { filter: brightness(0) drop-shadow(0 0 16px var(--rc)); } 100% { transform: none; filter: none; } }
+.picks .cards.deal .card.rare, .picks .cards.deal .card.epic, .picks .cards.deal .card.legendary { animation-name: deal, charge !important; animation-duration: .5s, .5s !important; animation-delay: calc(var(--d) - .35s), var(--d) !important; }
+@keyframes charge { 0%, 70% { filter: brightness(0) drop-shadow(0 0 24px var(--rc)); transform: scale(.96); } 100% { filter: none; transform: none; } }
+.picks .cards.deal .card:not(.common) .flare { animation: flare .7s ease-out calc(var(--d) + .45s) both; }
+@keyframes flare { 0% { opacity: 0; transform: scale(.3); } 25% { opacity: .85; } 100% { opacity: 0; transform: scale(1.6); } }
+.picks .key { font: 800 13px/1 var(--fd) !important; }
 
 #ui:has(.pause-screen) .hud, #ui:has(.pause-screen) .party-hud { visibility: hidden; }

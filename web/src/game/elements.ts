@@ -39,7 +39,7 @@ export const INFO: Record<El, ElementInfo> = {
     name: 'Earth', color: 0xc99a5b, glow: [2.4, 1.6, 0.8],
     blurb: 'Break the ground and kick it at them. Staggers.',
     basic: { name: 'Fissure', rate: 1.6, dmg: 24, speed: 32, radius: 0.42, splash: 2.2, pierce: false, hitscan: false },
-    tech: { name: 'Uproot & Kick', cd: 5, dmg: 60, radius: 3.2, desc: 'Stomp a boulder out of the ground and kick it at the crosshair. Hold RMB to keep it up (teammates can prime it), click to kick early.' },
+    tech: { name: 'Raise Stone', cd: 1.6, dmg: 40, radius: 3.2, desc: 'Stomp a rock out of the ground; it hovers beside you (up to 3). LMB kicks the oldest at the crosshair; RMB then LMB raises and kicks at once.' },
     ult: { name: 'Cataclysm', dmg: 160, radius: 12 },
     move: { name: 'Pillar Launch', charges: 2, cd: 4.5, desc: 'A stone pillar punches up under you and throws you high. Stand still to land on top (a perch); it stays as cover and throws nearby enemies up' },
   },

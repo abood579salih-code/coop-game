@@ -224,9 +224,9 @@ export class HeroAnimator {
     let a = CASTS[this.el][kind];
     if (this.el === El.Earth && kind === 'basic' && charged) a = STOMP;
     if (this.el === El.Earth && kind === 'tech') {
-      // Avalanche Kick: RMB mid-slide rips the rock up and kicks it in one motion (no stomp)
-      if (this.st.slide > 0.5) { this.techT = 9; this.doKick(); return; }
-      if (this.techT < 2.4 && !this.kickUsed) { this.doKick(); return; }
+      // Earth: a tech cast flagged `charged` is the kick (LMB launching a hovering rock); Avalanche Kick (RMB
+      // mid-slide) rips the rock up and kicks it in one motion (no stomp); any other tech cast is the stomp.
+      if (charged || this.st.slide > 0.5) { this.techT = 9; this.doKick(); return; }
       this.techT = 0; this.kickUsed = false;
     }
     if (this.el === El.Earth && kind === 'move') { this.doRise(); return; }

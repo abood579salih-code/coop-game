@@ -89,10 +89,13 @@ export class Net {
   }
 
   private async measurePings(): Promise<void> {
+    let changed = false;
     for (const p of this.peers.values()) {
+      const before = p.pingMs == null ? -1 : Math.round(p.pingMs);
       try { p.pingMs = await this.room.ping(p.id); } catch { /* peer leaving */ }
+      if ((p.pingMs == null ? -1 : Math.round(p.pingMs)) !== before) changed = true;
     }
-    this.onChange();
+    if (changed) this.onChange(); // the party lists show pings: redraw only when one changed
   }
 
   updateMe(me: Partial<Hello>): void {

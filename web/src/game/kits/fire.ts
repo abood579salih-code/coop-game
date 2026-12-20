@@ -22,7 +22,11 @@ import type { Kit } from './kit';
  * Meteor Dive (Flame Jet, then RMB in the air: dive onto the crosshair as a comet), Flame Wheel (LMB while sliding:
  * a spinning kick of fire all around you).
  * Transformers (mods.ts): fire.slow_burn (the lash tip plants a seed that erupts into a flame pillar),
- * fire.afterburner (Flame Jet drops ember mines that blow up on contact; the jet burns fuel faster).
+ * fire.afterburner (Flame Jet drops ember mines that blow up on contact; the jet burns fuel faster),
+ * fire.pressure_valve (an overheated stream blows out as a fireball at the crosshair, shorter vent),
+ * fire.backdraft (a finished Firebreak inhales: enemies near the line are dragged onto it, the flames flare),
+ * fire.starburst (Wildfire: six shorter waves burst out from you), fire.cinder_rain (Meteor Drop throws cinders).
+ * More tags: bd (backdraft line).
  *
  * Network tags (c.send): lash, fs (stream pulse), vent, fb (firebreak point), ring, jet (on/kick/off), boom, comet, met, wf,
  * kin (kindling), dive (meteor dive crater), whl (flame wheel), seed, emine.
@@ -170,7 +174,41 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       c.area(cx, cz, r + 1, 30, 0, cy);
       c.vfx.shake = Math.max(c.vfx.shake, 0.15);
     }
+    if (c.hasMod('fire.backdraft') && breakPts.length >= 4 && backdrafts.length < 3) backdrafts.push({ t: 1, pts: breakPts.slice() });
     breakPts.length = 0;
+  };
+  /** Backdraft: the line flares and drags enemies near it onto it. */
+  const backdrafts: { t: number; pts: number[] }[] = [];
+  const backdraftFx = (pts: number[]) => {
+    for (let k = 0; k + 1 < pts.length; k += 2) {
+      const x = pts[k], z = pts[k + 1], y = c.groundY(x, z);
+      if (y < -50) continue;
+      for (let i = 0; i < 2; i++) fx.tongues.add(x + (rnd() - 0.5) * 0.6, y, z + (rnd() - 0.5) * 0.6, 0.7 + rnd() * 0.3, 2.2 + rnd() * 1.2, 0.9, i * 0.04);
+      // flame sucked in from both sides
+      for (let i = 0; i < 3; i++) { const a = rnd() * TAU, d = 3 + rnd(); fx.flames.add(x + Math.cos(a) * d, y + 0.4, z + Math.sin(a) * d, -Math.cos(a) * d * 2.2, 1.5, -Math.sin(a) * d * 2.2, 0.45, 0.22, -2, 1, 2, y); }
+    }
+  };
+  const tickBackdrafts = (dt: number) => {
+    for (let i = backdrafts.length - 1; i >= 0; i--) {
+      const bd = backdrafts[i];
+      if ((bd.t -= dt) > 0) continue;
+      backdrafts.splice(i, 1);
+      backdraftFx(bd.pts);
+      c.send('bd', bd.pts);
+      for (const o of c.foes.targets()) {
+        // nearest point on the line
+        let best = 1e9, bx = 0, bz = 0;
+        for (let k = 0; k + 3 < bd.pts.length; k += 2) {
+          const ax = bd.pts[k], az = bd.pts[k + 1], vx = bd.pts[k + 2] - ax, vz = bd.pts[k + 3] - az, l2 = vx * vx + vz * vz || 1;
+          const u = Math.max(0, Math.min(1, ((o.x - ax) * vx + (o.z - az) * vz) / l2)), px = ax + vx * u, pz = az + vz * u, d2 = (o.x - px) ** 2 + (o.z - pz) ** 2;
+          if (d2 < best) { best = d2; bx = px; bz = pz; }
+        }
+        if (best > 16) continue;
+        // pull: knock away from a point on the far side of the foe
+        c.dealt(o.id, 26, best > 1 ? 8 : 0, o.x + (o.x - bx), o.z + (o.z - bz), o.x, o.y + o.h, o.z);
+      }
+      c.vfx.shake = Math.max(c.vfx.shake, 0.15);
+    }
   };
   const tickFireRings = (dt: number) => {
     for (let i = fireRings.length - 1; i >= 0; i--) {
@@ -632,6 +670,8 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     }
   };
 
+  const cin: Aim = { hx: 0, hy: 0, hz: 0, ax: 0, ay: 0, az: 0, px: 0, py: 0, pz: 0 };
+
   return {
     meterBusy: () => jetting,
     update(dt, inp: Input) {
@@ -695,6 +735,20 @@ export function fireKit(c: Combat, remote: boolean): Kit {
           if (heat >= 1) {
             vent = VENT; streaming = false; holdT = 0;
             c.vfx.burst(aim.hx, aim.hy, aim.hz, 0.8, [2.4, 2.4, 2.4], 0.3);
+            if (c.hasMod('fire.pressure_valve')) {
+              // Pressure Valve: the built-up heat blows out as a fireball where you aim (within 16 m)
+              vent = VENT * 0.45;
+              let ex = aim.ax, ey = aim.ay, ez = aim.az;
+              const ll = Math.hypot(ex - aim.hx, ey - aim.hy, ez - aim.hz), R = 16 * c.stats.size;
+              if (ll > R) { const k = R / ll; ex = aim.hx + (ex - aim.hx) * k; ey = aim.hy + (ey - aim.hy) * k; ez = aim.hz + (ez - aim.hz) * k; }
+              for (let i = 1; i <= 8; i++) { const k = i / 8; fx.flames.add(aim.hx + (ex - aim.hx) * k, aim.hy + (ey - aim.hy) * k, aim.hz + (ez - aim.hz) * k, 0, 1, 0, 0.3, 0.25 + k * 0.2, -2, 2, 2); }
+              boom(ex, ey, ez, 4.2);
+              c.send('boom', [ex, ey, ez, 4.2]);
+              c.area(ex, ez, 4.2 * c.stats.size, 55, 8, ey, 4);
+              const g = c.groundY(ex, ez);
+              if (g > -50 && ey - g < 3) c.zone('fire', ex, ez, 2.6, 4, g);
+              c.vfx.shake = Math.max(c.vfx.shake, 0.3);
+            }
           }
         }
       } else {
@@ -743,6 +797,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
         if (!inp.tech || drawLen >= BREAK_LEN * c.stats.size || drawT > 3) endBreak();
       }
       tickFireRings(dt);
+      tickBackdrafts(dt);
 
       // ---- Shift: Flame Jet (hold)
       if (diveT < 0) tickJet(dt, inp);
@@ -762,8 +817,18 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       const dx = lx / l, dz = lz / l, len = WILD_LEN * c.stats.size, w = WILD_W * c.stats.size;
       const sx = aim.px + dx * 3, sz = aim.pz + dz * 3;
       c.verb('ult');
-      startWild(sx, aim.py, sz, dx, dz, len, w, true);
-      c.send('wf', [sx, aim.py, sz, dx, dz, len, w]);
+      if (c.hasMod('fire.starburst')) {
+        // Starburst: six shorter waves roll out from you in every direction
+        for (let k = 0; k < 6; k++) {
+          const a = Math.atan2(dz, dx) + (k / 6) * TAU, ux = Math.cos(a), uz = Math.sin(a);
+          const x0 = aim.px + ux * 1.5, z0 = aim.pz + uz * 1.5;
+          startWild(x0, aim.py, z0, ux, uz, len * 0.5, w * 0.75, true);
+          c.send('wf', [x0, aim.py, z0, ux, uz, len * 0.5, w * 0.75]);
+        }
+      } else {
+        startWild(sx, aim.py, sz, dx, dz, len, w, true);
+        c.send('wf', [sx, aim.py, sz, dx, dz, len, w]);
+      }
       c.vfx.shake = Math.max(c.vfx.shake, 0.5);
     },
 
@@ -774,6 +839,16 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       c.area(x, z, r * 0.85, 30 + Math.min(40, fall * 0.9), 9, y, 6);
       c.zone('fire', x, z, r * 0.8, 5, y);
       c.vfx.shake = Math.max(c.vfx.shake, 0.55);
+      if (c.hasMod('fire.cinder_rain')) {
+        // Cinder Rain: molten cinders thrown out of the crater in a ring, each landing as a small blast
+        const a0 = rnd() * TAU;
+        for (let k = 0; k < 6; k++) {
+          const a = a0 + (k / 6) * TAU, ca = Math.cos(a), sa = Math.sin(a);
+          cin.hx = x + ca * 1.2; cin.hy = y + 1.2; cin.hz = z + sa * 1.2;
+          cin.ax = x + ca * 6; cin.ay = y + 4; cin.az = z + sa * 6;
+          c.shoot(cin, { el: El.Fire, speed: 12, grav: 16, dmg: 22, splash: 2.2, scale: 1.6, radius: 0.35, knock: 4, up: 2, pierce: false, life: 2 });
+        }
+      }
     },
 
     remote(t, d) {
@@ -798,6 +873,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       else if (t === 'whl') wheelFx(d[0], d[1], d[2], d[3], false);
       else if (t === 'seed') plantSeed(seeds, d[0], d[1], d[2], 0.75, false);
       else if (t === 'emine') plantSeed(emines, d[0], d[1], d[2], 8, false);
+      else if (t === 'bd') backdraftFx(d);
       else if (t === 'emx') { for (const m of emines) if (m.live && (m.x - d[0]) ** 2 + (m.z - d[1]) ** 2 < 1) { m.live = false; break; } }
     },
     tickRemote(dt) { tickAll(dt); },

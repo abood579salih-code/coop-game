@@ -21,7 +21,9 @@ import type { Kit } from './kit';
  * Twister Seed (Cutter, then RMB while it flies: the blade blooms into a bigger Cyclone where it is),
  * Pressure Drop (hover, then C: the air is sucked in around your landing, then blasts everything skyward).
  * Transformers (mods.ts): air.lensing (cutters curve onto the foe nearest your crosshair),
- * air.wind_wall (sliding leaves a wall of wind that shoves back enemies who touch it).
+ * air.wind_wall (sliding leaves a wall of wind that shoves back enemies who touch it),
+ * air.fan (each Cutter is a fan of three smaller blades), air.twin_cyclone (Cyclone splits into two twisters),
+ * air.tailwind (Gust Leap blasts enemies back from your take-off), air.storm_slam (Eye of the Storm ends in a slam).
  */
 
 const TAP = 0.2;
@@ -40,7 +42,7 @@ const TINTS: Record<string, [number, number, number]> = {
   none: [1, 1, 1], fire: [2.2, 0.75, 0.25], water: [0.45, 0.9, 1.6], shock: [1.2, 1.0, 2.2],
 };
 
-interface Cutter { tg: number; live: boolean; mine: boolean; x: number; y: number; z: number; dx: number; dy: number; dz: number; d: number; back: boolean; backT: number; boom: boolean; roll: number; s: number; ox: number; oy: number; oz: number; hit: Set<number> }
+interface Cutter { k: number; tg: number; live: boolean; mine: boolean; x: number; y: number; z: number; dx: number; dy: number; dz: number; d: number; back: boolean; backT: number; boom: boolean; roll: number; s: number; ox: number; oy: number; oz: number; hit: Set<number> }
 interface Cyc { live: boolean; id: number; mine: boolean; ctr: Center; vx: number; vz: number; t: number; life: number; r: number; steer: boolean; reT: number; carry: string; carryT: number; zapT: number }
 interface Trail { t: number; x: number; y: number; z: number; vx: number; vy: number; vz: number }
 interface Peer { ctr: Center; seen: number; cone: Cone | null; hx: number; hy: number; hz: number; dx: number; dy: number; dz: number; gSeen: number }
@@ -109,12 +111,12 @@ export function airKit(c: Combat, remote: boolean): Kit {
 
   // ------------------------------------------------------------------ Cutter
   const cutters: Cutter[] = [];
-  for (let i = 0; i < 28; i++) cutters.push({ tg: -1, live: false, mine: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, d: 0, back: false, backT: 0, boom: false, roll: 0, s: 1, ox: 0, oy: 0, oz: 0, hit: new Set() });
+  for (let i = 0; i < 28; i++) cutters.push({ k: 1, tg: -1, live: false, mine: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, d: 0, back: false, backT: 0, boom: false, roll: 0, s: 1, ox: 0, oy: 0, oz: 0, hit: new Set() });
   let rollSign = 1;
   const spawnCutter = (mine: boolean, x: number, y: number, z: number, dx: number, dy: number, dz: number, roll: number, boom: boolean, s: number) => {
     const cu = cutters.find((q) => !q.live) ?? cutters[0];
     cu.live = true; cu.mine = mine; cu.x = x; cu.y = y; cu.z = z; cu.dx = dx; cu.dy = dy; cu.dz = dz; cu.d = 0;
-    cu.tg = -1; cu.back = false; cu.backT = 0; cu.boom = boom; cu.roll = roll; cu.s = s; cu.ox = x; cu.oy = y; cu.oz = z; cu.hit.clear();
+    cu.k = 1; cu.tg = -1; cu.back = false; cu.backT = 0; cu.boom = boom; cu.roll = roll; cu.s = s; cu.ox = x; cu.oy = y; cu.oz = z; cu.hit.clear();
     // release puff at the hand
     for (let i = 0; i < 5; i++) streak(x, y, z, dx * 14 + (rnd() - 0.5) * 6, dy * 14 + (rnd() - 0.5) * 3, dz * 14 + (rnd() - 0.5) * 6, 0.18, 0.06, 0.9, 6);
     return cu;
@@ -181,7 +183,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
           if (Math.hypot(o.x - (px + sx * t), o.z - (pz + sz * t)) > half + o.r) continue;
           cu.hit.add(o.id);
           const hl = Math.hypot(cu.dx, cu.dz) || 1;
-          push(o, c.info.basic.dmg * (cu.back ? 0.8 : 1), 5, cu.dx / hl, cu.dz / hl, o.y + o.h * 0.7);
+          push(o, c.info.basic.dmg * cu.k * (cu.back ? 0.8 : 1), 5, cu.dx / hl, cu.dz / hl, o.y + o.h * 0.7);
           c.vfx.impact(El.Air, o.x, cu.y, o.z, 0.5, 0.4);
           for (let i = 0; i < 4; i++) c.vfx.dust.add(o.x + (rnd() - 0.5), o.y + 0.2, o.z + (rnd() - 0.5), cu.dx * 2, 0.6, cu.dz * 2, 0.5, 0.3 + rnd() * 0.2, -0.3, 2.5, 1.6);
           ringBurst(o.x, cu.y, o.z, cu.dx, cu.dy, cu.dz, 6, 6, 0.7);
@@ -603,8 +605,18 @@ export function airKit(c: Combat, remote: boolean): Kit {
     const [dx, dy, dz] = aimDir3(aim);
     rollSign = -rollSign;
     const roll = rollSign * (0.18 + rnd() * 0.2), boom = c.stats.evo2, s = c.stats.size;
-    lastCut = spawnCutter(true, aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom, s);
-    c.send('cut', [aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom ? 1 : 0, s]);
+    const fan = c.hasMod('air.fan');
+    lastCut = spawnCutter(true, aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom, fan ? s * 0.7 : s);
+    c.send('cut', [aim.hx, aim.hy, aim.hz, dx, dy, dz, roll, boom ? 1 : 0, fan ? s * 0.7 : s]);
+    if (fan) {
+      // Fan of Blades: two more, smaller blades spreading out to the sides (each hits for 55%)
+      lastCut.k = 0.55;
+      for (const a of [-0.3, 0.3]) {
+        const cs = Math.cos(a), sn = Math.sin(a), fx1 = dx * cs - dz * sn, fz1 = dx * sn + dz * cs;
+        spawnCutter(true, aim.hx, aim.hy, aim.hz, fx1, dy, fz1, -roll, boom, s * 0.6).k = 0.55;
+        c.send('cut', [aim.hx, aim.hy, aim.hz, fx1, dy, fz1, -roll, boom ? 1 : 0, s * 0.6]);
+      }
+    }
     cutAt = clock;
     if (lastCut && c.hasMod('air.lensing')) {
       // the foe closest to the crosshair, within a narrow cone
@@ -696,6 +708,13 @@ export function airKit(c: Combat, remote: boolean): Kit {
       c.area(p.x, p.z, 3.5, 8, 10, p.y, 3);
       updraftFx(p.x, p.y, p.z, true);
       c.send('leap', [p.x, p.y, p.z, look.x, look.y, look.z]);
+      if (c.hasMod('air.tailwind')) {
+        // Tailwind: the take-off blasts the ground around you, throwing enemies back
+        const g = c.groundY(p.x, p.z), gy = g > -50 ? g : p.y;
+        c.area(p.x, p.z, 5.5, 18, 14, gy, 4);
+        downFx(p.x, gy, p.z, 5.5, true);
+        c.send('down', [p.x, gy, p.z, 5.5, 1]);
+      }
       c.vfx.shake = Math.max(c.vfx.shake, 0.12);
       leapT = 0; riding = 1;
     }
@@ -759,7 +778,16 @@ export function airKit(c: Combat, remote: boolean): Kit {
         pullHit(o, e.x, e.z, 10, 3, 8);
       }
     }
-    if (e.t >= 4.2) eye = null;
+    if (e.t >= 4.2) {
+      eye = null;
+      if (c.hasMod('air.storm_slam')) {
+        // Storm Slam: everything the eye held is hurled into the ground
+        for (const o of c.foes.targets()) if ((o.x - e.x) ** 2 + (o.z - e.z) ** 2 < 9 * 9 && Math.abs(o.y - e.y) < 14) hit(o.id, 55, 4, e.x, e.z, o.x, o.y + o.h, o.z);
+        downFx(e.x, e.y, e.z, 8, true);
+        c.send('down', [e.x, e.y, e.z, 8, 1]);
+        c.vfx.shake = Math.max(c.vfx.shake, 0.5);
+      }
+    }
   };
 
   return {
@@ -783,11 +811,22 @@ export function airKit(c: Combat, remote: boolean): Kit {
         if (gy > -50 && c.useTech()) {
           const r = 2.2 * c.stats.size, steer = c.stats.evo1, id = (Math.random() * 1e9) | 0;
           const vx = dx * 2.5, vz = dz * 2.5;
-          if (!steer) c.zone('wind', x, z, r, 5, gy, vx, vz);
-          else c.zone('wind', x, z, r, 0.5, gy, vx, vz);
-          startCyc(true, id, x, gy, z, vx, vz, 5, r, steer);
+          if (c.hasMod('air.twin_cyclone')) {
+            // Twin Cyclone: two smaller twisters drifting apart
+            for (const a of [-0.55, 0.55]) {
+              const cs = Math.cos(a), sn = Math.sin(a), tx = (dx * cs - dz * sn) * 3.2, tz = (dx * sn + dz * cs) * 3.2, id2 = (Math.random() * 1e9) | 0, r2 = r * 0.8;
+              const x2 = x + (a < 0 ? dz : -dz) * 1.2, z2 = z + (a < 0 ? -dx : dx) * 1.2;
+              c.zone('wind', x2, z2, r2, steer ? 0.5 : 5, gy, tx, tz);
+              startCyc(true, id2, x2, gy, z2, tx, tz, 5, r2, steer);
+              c.send('cyc', [id2, x2, gy, z2, tx, tz, 5, r2]);
+            }
+          } else {
+            if (!steer) c.zone('wind', x, z, r, 5, gy, vx, vz);
+            else c.zone('wind', x, z, r, 0.5, gy, vx, vz);
+            startCyc(true, id, x, gy, z, vx, vz, 5, r, steer);
+            c.send('cyc', [id, x, gy, z, vx, vz, 5, r]);
+          }
           c.verb('tech');
-          c.send('cyc', [id, x, gy, z, vx, vz, 5, r]);
           c.area(x, z, r + 1, c.info.tech.dmg, 0, gy, 4);
         }
       }
