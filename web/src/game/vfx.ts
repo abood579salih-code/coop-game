@@ -3,7 +3,7 @@ import { settings } from '../settings';
 import { float, interleavedGradientNoise, positionView, screenCoordinate, smoothstep, uniform, vec3 } from 'three/tsl';
 import { El, INFO } from './elements';
 import { Juice } from './juice';
-import { electricMaterial, puffSpriteMaterial, flameMaterial, nearAt, nearFade, puffMaterial, stoneMaterial, waterMaterial, windMaterial } from './materials';
+import { electricMaterial, fxCamera, puffSpriteMaterial, flameMaterial, nearAt, nearFade, puffMaterial, stoneMaterial, waterMaterial, windMaterial } from './materials';
 
 /**
  * Pooled visual effects: projectiles, bursts, bolts, spires, sparks and floating numbers.
@@ -209,6 +209,7 @@ export class Vfx {
 
     this.initElemental(scene);
     this.juice = new Juice(scene, camera, this);
+    fxCamera.cam = camera;
 
     for (let i = 0; i < 48; i++) {
       const d = document.createElement('div');
