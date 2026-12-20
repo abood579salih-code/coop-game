@@ -2,7 +2,10 @@ import * as THREE from 'three/webgpu';
 import type { Aim, Combat, Input, MoveBody, Target } from '../combat';
 import { type Kit, type KitRes, slamDmg, slamK, slamSize } from './kit';
 import { ComboCds } from './combos';
-import { crackle } from './sfx';
+import { crackle, cue } from './sfx';
+import { El } from '../elements';
+import { statusFx } from './status';
+import { held } from '../../input/bindings';
 import { type Cloud, LightningFx, makeCloud, makeField, RodArt, type RodMesh } from './lightning-fx';
 
 /**
@@ -20,9 +23,10 @@ import { type Cloud, LightningFx, makeCloud, makeField, RodArt, type RodMesh } f
  *  Q         Skyfall: a storm cloud over a 10 m circle; 8 bolts fall over 4 s, each chaining to 2 more.
  * Evolutions: evo1 Triangle (third rod; three rods form a field); evo2 Afterimage (blink leaves a rod behind);
  *             evo3 Jumping Tether (on kill it jumps to the nearest enemy).
- * Combos (combos.ts): Arc Ricochet (Shift while tethered: blink through the foe, the stored current ricochets on),
- * Rod Surge (blink onto your Rod, then LMB: the rod takes a bolt from the sky and lashes every foe around it),
- * Thunderfall (Blink in the air, then C: you come down inside a lightning strike).
+ * Combos (combos.ts): Arc Ricochet (Shift once the tether is full: blink through the foe, the current ricochets on),
+ * Rod Surge (blink onto your Rod, wait for its flash, LMB: a bolt from the sky, the rod lashes every foe around it),
+ * Thunderfall (exactly two Blinks in one airtime, then C: you come down inside a lightning strike).
+ * JOLT (on-hit): every 4th hit on the same foe staggers it (interrupts a wind-up), 5 s per foe.
  * Transformers (mods.ts): lightning.static_charge (rods charge up and release a nova every few seconds),
  * lightning.phase_step (Blink goes 40% further and leaves a live wire along its path),
  * lightning.overclock (Arc chains to 4), lightning.capacitor (Skyfall bolts leave nodes that strike again when
@@ -47,8 +51,15 @@ const HEAD = 1.8;
 const WIRE = 1.15;
 const ROD_DISC = 1.35;
 const COS30 = Math.cos(Math.PI / 6);
-/** Combo windows (s): LMB after blinking onto a rod, C after an air blink. */
-const SURGE_WINDOW = 1.0, FALL_WINDOW = 1.4;
+/**
+ * Combos. Arc Ricochet: Blink while the tether is fully charged (2 s on one foe). Rod Surge: blink onto your Rod,
+ * wait for it to flash (SURGE_OPEN), then LMB before SURGE_CLOSE; a press before the flash spoils it.
+ * Thunderfall: exactly two Blinks in one airtime, then C within FALL_WINDOW of the second (even if you just landed).
+ */
+const SURGE_OPEN = 0.35, SURGE_CLOSE = 1.2, FALL_WINDOW = 0.5;
+/** JOLT (Lightning's on-hit identity): every JOLT_N-th hit on the same foe (hits less than JOLT_GAP apart) jolts it:
+ *  the host's stagger (interrupts a wind-up), JOLT_DMG extra, then that foe can't be jolted for JOLT_ICD. */
+const JOLT_N = 4, JOLT_GAP = 2.5, JOLT_ICD = 5, JOLT_DMG = 10;
 /** Static: bleed delay and rate, the charged threshold, the supercharged burst (range, foes, damage). */
 const STATIC_HOLD = 3, STATIC_BLEED = 0.12, STATIC_MID = 0.5, SUPER_R = 9, SUPER_N = 6, SUPER_DMG = 45;
 /** Reused bolt options for effects that fire every few frames (no allocation per bolt). */
@@ -611,10 +622,10 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       end = c.io.blink(dx * k, dz * k);
       c.charges = Math.min(BLINK_CHARGES, c.charges + 0.5);
       fx.flash(best.x, headOf(best), best.z, 1.2, 0.18);
-      surgeAt = clock; surgeRod = best;
+      surgeAt = clock; surgeRod = best; surgeCue = false;
     } else end = c.io.blink(lx * BLINK * c.stats.size * phase, lz * BLINK * c.stats.size * phase);
     if (lift) { p.y += lift; end.y += lift; }
-    if (air) fallAt = clock;
+    if (air) { airBlinks++; fallAt = -9; if (airBlinks === 2) { fallAt = clock; if (cds.ok(c, 'lightning.thunderfall')) handCue(end.x, end.y + 1.2, end.z); } }
     if (phase > 1) { const g1 = c.groundY(sx, sz), g2 = c.groundY(end.x, end.z); startWire(sx, (g1 > -50 ? g1 : sy) + 0.35, sz, end.x, (g2 > -50 ? g2 : end.y) + 0.35, end.z, true); c.send('pw', [sx, (g1 > -50 ? g1 : sy) + 0.35, sz, end.x, (g2 > -50 ? g2 : end.y) + 0.35, end.z]); }
     if (c.stats.evo2) { const gy = c.groundY(sx, sz); if (gy > -50) placeRod(sx, gy, sz); }
     const charged = stat >= STATIC_MID;
@@ -695,8 +706,12 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
   };
 
   // ------------------------------------------------------------ combos
-  let clock = 0, surgeAt = -9, fallAt = -9;
+  let clock = 0, surgeAt = -9, fallAt = -9, airBlinks = 0, tfPending = false, cPrev = false, surgeCue = false, ricCue = false, cueGlow = 0;
   let surgeRod: Rod | null = null;
+  const handCue = (x: number, y: number, z: number) => { spark(x, y, z, 14, 6, 0.06); fx.flash(x, y, z, 0.8, 0.14, 1.1); cue(1320); cueGlow = 0.35; };
+  // JOLT bookkeeping per foe
+  const jolts = new Map<number, { n: number; last: number; ready: number }>();
+  let jolting = false;
   const BIG: { w: number; branch: number; jag: number; life: number; after: number; restrike: number; levels: number; inten: number } = { w: 0.42, branch: 3, jag: 0.09, life: 0.22, after: 0.55, restrike: 0.05, levels: 6, inten: 1.5 };
   const THIN = { w: 0.07, branch: 2, jag: 0.16, life: 0.12, after: 0.3, levels: 5, inten: 0.9 };
 
@@ -798,6 +813,21 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     spark(x, y + 0.5, z, 30, 12);
   };
 
+  /** Thunderfall lands: a column from the sky and a 7 m ring of arcs. */
+  function thunderfall(x: number, y: number, z: number, fall: number): void {
+    tfPending = false; fallAt = -9;
+    if (!cds.ok(c, 'lightning.thunderfall')) return;
+    cds.start('lightning.thunderfall');
+    const r = 7 * c.stats.size;
+    fallFx(x, y, z, r);
+    c.send('tfall', [x, y, z, r]);
+    c.area(x, z, r, 60 + 15 * slamK(fall), 8, y, 5);
+    addStatic(0.15);
+    c.zone('shock', x, z, r * 0.75, 3, y);
+    c.vfx.shake = Math.max(c.vfx.shake, 0.6);
+    c.combo('lightning.thunderfall');
+  }
+
   /** Phase Step: a live wire left along the blink, crackling and biting what crosses it. */
   const wires: Wire[] = [0, 1, 2].map(() => ({ on: false, ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, t: 0, drawT: 0, tick: 0, mine: false }));
   function startWire(ax: number, ay: number, az: number, bx: number, by: number, bz: number, mine: boolean): void {
@@ -849,10 +879,27 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
   // ------------------------------------------------------------ the kit
 
   return {
+    onHit(id, x, y, z) {
+      if (remote || jolting) return;
+      let j = jolts.get(id);
+      if (!j) { if (jolts.size > 200) jolts.clear(); j = { n: 0, last: -9, ready: 0 }; jolts.set(id, j); }
+      j.n = clock - j.last < JOLT_GAP ? j.n + 1 : 1;
+      j.last = clock;
+      if (j.n < JOLT_N || clock < j.ready) return;
+      j.n = 0; j.ready = clock + JOLT_ICD;
+      // JOLT: the current locks its muscles: a stagger from the host (it drops a wind-up), a crackle everyone sees
+      const f = c.foes.foes.get(id);
+      c.statusHit(id, El.Earth, f ? f.x : x, f ? f.z : z);
+      jolting = true;
+      c.dealt(id, JOLT_DMG, 0, x, z, x, y, z);
+      jolting = false;
+      statusFx(c).jolt(x, y, z, true);
+      c.send('jlt', [x, y, z]);
+    },
     resource() {
       res.v = stat; res.label = stat >= 1 ? 'SUPERCHARGED' : 'STATIC';
       res.state = stat >= 1 ? 1 : 0;
-      res.hand = stat >= STATIC_MID ? stat * 0.6 : 0;
+      res.hand = cueGlow > 0 ? 1 : stat >= STATIC_MID ? stat * 0.6 : 0;
       return res;
     },
     update(dt, inp: Input) {
@@ -878,8 +925,29 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       // a ready Thunderfall lets C go off from low air blinks (player.ts slamCombo)
       (c.body as MoveBody & { slamCombo?: boolean }).slamCombo = clock - fallAt < FALL_WINDOW && cds.ok(c, 'lightning.thunderfall');
 
-      // combo: blink onto your Rod, then LMB = Rod Surge (instead of an Arc)
-      if (inp.fireDown && !teth && surgeRod && clock - surgeAt < SURGE_WINDOW && surgeRod.live && cds.ok(c, 'lightning.rod_surge') && c.useFire()) { rodSurge(surgeRod, targets); c.verb('basic'); holdT = -9; }
+      cueGlow = Math.max(0, cueGlow - dt);
+      // the tether is full: Blink now is an Arc Ricochet
+      if (teth && teth.ramp >= 1 && !ricCue && cds.ok(c, 'lightning.ricochet')) { ricCue = true; handCue(aim.hx, aim.hy, aim.hz); }
+      if (!teth) ricCue = false;
+      // Thunderfall: count blinks in this airtime; C in the window after exactly two drives you down into the strike
+      // (read here, not only from the slam, so it works from a low jump too)
+      const cNow = held('slide'), cDown = cNow && !cPrev;
+      cPrev = cNow;
+      if (cDown && !tfPending && clock - fallAt < FALL_WINDOW && cds.ok(c, 'lightning.thunderfall')) {
+        fallAt = -9;
+        if (c.body.grounded) { const p = c.body.pos, g = c.groundY(p.x, p.z); thunderfall(p.x, g > -50 ? g : p.y, p.z, 0); }
+        else { tfPending = true; c.body.vel.y = Math.min(c.body.vel.y, -30); c.body.vel.x *= 0.35; c.body.vel.z *= 0.35; }
+      }
+      if (c.body.grounded) {
+        airBlinks = 0;
+        if (tfPending) { const p = c.body.pos, g = c.groundY(p.x, p.z); thunderfall(p.x, g > -50 ? g : p.y, p.z, 0); }
+      }
+      // combo: blink onto your Rod, wait for its flash, then LMB = Rod Surge (instead of an Arc). Pressing before the flash spoils it.
+      const surgeAge = clock - surgeAt;
+      if (surgeRod && (!surgeRod.live || surgeAge > SURGE_CLOSE)) surgeRod = null;
+      if (surgeRod && inp.fireDown && surgeAge < SURGE_OPEN) surgeRod = null;
+      if (surgeRod && !surgeCue && surgeAge >= SURGE_OPEN && cds.ok(c, 'lightning.rod_surge')) { surgeCue = true; handCue(surgeRod.x, headOf(surgeRod), surgeRod.z); handCue(aim.hx, aim.hy, aim.hz); }
+      if (inp.fireDown && !teth && surgeRod && surgeAge >= SURGE_OPEN && cds.ok(c, 'lightning.rod_surge') && c.useFire()) { rodSurge(surgeRod, targets); c.verb('basic'); holdT = -9; }
       // LMB: tap = Arc on press, hold = Tether
       else if (inp.fireDown && !teth && c.useFire()) { arc(aim); c.verb('basic'); }
       if (inp.fire) {
@@ -908,7 +976,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       // Shift: Blink (2 charges)
       if (c.charges > BLINK_CHARGES) c.charges = BLINK_CHARGES;
       // combo: Shift while tethered = Arc Ricochet (blink through the foe)
-      if (inp.moveDown && c.charges >= 1) { if (teth && cds.ok(c, 'lightning.ricochet')) ricochet(targets); else { if (teth) endTether(); blink(); } }
+      if (inp.moveDown && c.charges >= 1) { if (teth && teth.ramp >= 1 && cds.ok(c, 'lightning.ricochet')) ricochet(targets); else { if (teth) endTether(); blink(); } }
 
       // Q: Skyfall bolts
       if (sky) {
@@ -936,20 +1004,8 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
     },
 
     slam(x, y, z, fall) {
-      // combo: Blink in the air, then C = Thunderfall (instead of a Thunderdrop)
-      if (clock - fallAt < FALL_WINDOW && cds.ok(c, 'lightning.thunderfall')) {
-        fallAt = -9;
-        cds.start('lightning.thunderfall');
-        const r = 7 * c.stats.size;
-        fallFx(x, y, z, r);
-        c.send('tfall', [x, y, z, r]);
-        c.area(x, z, r, 60 + 15 * slamK(fall), 8, y, 5);
-        addStatic(0.15);
-        c.zone('shock', x, z, r * 0.75, 3, y);
-        c.vfx.shake = Math.max(c.vfx.shake, 0.6);
-        c.combo('lightning.thunderfall');
-        return;
-      }
+      // combo: two Blinks in the air, then C = Thunderfall (instead of a Thunderdrop)
+      if (tfPending) { thunderfall(x, y, z, fall); return; }
       const r = 5 * c.stats.size * slamSize(fall);
       c.zone('shock', x, z, r, 2.5, y);
       c.area(x, z, r, 60 * slamDmg(fall), 5, y, 2);
@@ -980,6 +1036,7 @@ export function lightningKit(c: Combat, remote: boolean): Kit {
       else if (t === 'surge') surgeFx(d);
       else if (t === 'tfall') fallFx(d[0], d[1], d[2], d[3]);
       else if (t === 'nova') novaFx(d);
+      else if (t === 'jlt') statusFx(c).jolt(d[0], d[1], d[2], false);
       else if (t === 'sup') superFx(d[0], d[1], d[2], d[3], d[4], d[5]);
       else if (t === 'pw') startWire(d[0], d[1], d[2], d[3], d[4], d[5], false);
       else if (t === 'cap') addNode(d[0], d[1], d[2], false);

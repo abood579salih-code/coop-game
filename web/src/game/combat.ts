@@ -8,6 +8,7 @@ import { makeKit } from './kits';
 import { Flow, HURT_LOSS, KS } from './flow';
 import { COMBOS } from './kits/combos';
 import { Powers } from './kits/powers';
+import { tickStatusFx } from './kits/status';
 
 /**
  * The local player's combat core. Each player simulates their own attacks and movement powers,
@@ -257,6 +258,7 @@ export class Combat {
     if (ult && this.ult >= 1) { this.ult = 0; this.io.cast('ult'); this.vfx.shake = Math.max(this.vfx.shake, 0.5); this.kit.ultimate(inp.aim); }
     this.collide();
     for (const k of remoteKits.values()) k.tickRemote?.(dt);
+    tickStatusFx(this, dt);
     this.flush();
   }
 
@@ -266,7 +268,7 @@ export class Combat {
     this.comboFrame = false;
     for (let i = 0; i < this.queueN; i++) {
       const r = this.queue[i];
-      if (combo) r.src = SRC.combo;
+      if (combo && r.el >= 0) r.src = SRC.combo;
       this.io.hit(r);
     }
     this.queueN = 0;
@@ -357,6 +359,26 @@ export class Combat {
     row.id = id; row.el = this.el; row.dmg = d; row.knock = knock; row.sx = sx; row.sz = sz; row.up = up; row.src = this.src;
     this.vfx.number(x, y, z, String(d), '#' + INFO[this.el].color.toString(16).padStart(6, '0'));
     this.gain(d * 0.0008);
+    this.kit.onHit?.(id, x, y, z);
+  }
+
+  /** Damage over time (Fire's burn stacks): plain damage with no element (no status, no reaction), no skill-meter
+   *  hit and no on-hit passives. Sent as a 'move' hit so it doesn't feed the Prism's basic/tech mirror. */
+  dot(id: number, dmg: number, x: number, y: number, z: number): void {
+    const d = Math.round(dmg * this.stats.dmg);
+    if (d <= 0) return;
+    const row = this.queue[this.queueN] ?? (this.queue[this.queueN] = { id: 0, el: this.el, dmg: 0, knock: 0, sx: 0, sz: 0, up: 0, src: 0 });
+    this.queueN++;
+    row.id = id; row.el = -1 as El; row.dmg = d; row.knock = 0; row.sx = x; row.sz = z; row.up = 0; row.src = SRC.move;
+    this.vfx.number(x, y, z, String(d), '#ffa860');
+  }
+
+  /** Apply element `el`'s status to enemy `id` with no damage (Lightning's Jolt sends Earth's stagger: the host's
+   *  existing interrupt). No skill-meter hit, no number. */
+  statusHit(id: number, el: El, x: number, z: number): void {
+    const row = this.queue[this.queueN] ?? (this.queue[this.queueN] = { id: 0, el: this.el, dmg: 0, knock: 0, sx: 0, sz: 0, up: 0, src: 0 });
+    this.queueN++;
+    row.id = id; row.el = el; row.dmg = 0; row.knock = 0; row.sx = x; row.sz = z; row.up = 0; row.src = this.src;
   }
 
   /** Damage every enemy inside a circle (knocked away from its centre). */

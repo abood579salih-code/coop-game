@@ -20,7 +20,16 @@ function inputHtml(s: string): string {
   return esc(s).replace(/\s?\((LMB|RMB|Shift|Space|C|Q|F)\)/g, ' $1').replace(/\b(LMB|RMB|Shift|Space|C|Q|F)\b/g, (w) => `<kbd class="cap">${esc(keyLabel(bindings[DEFAULT_WORD[w]]))}</kbd>`);
 }
 
-export interface HeroInfoSource { el: El; perks: PerkView[] }
+export interface HeroInfoSource { el: El; perks: PerkView[]; res?: { v: number; label: string; state: number } | null }
+
+/** One line on each hero's own resource (the bar above the ability buttons). */
+const RES_TEXT: Record<string, string> = {
+  HEAT: 'Attacks build heat, and hotter hits harder. At full you overheat and vent. Flame Jet and Firebreak spend it.',
+  TIDE: 'The water you carry. Whips spend it, standing in water refills it, and high tide hits harder.',
+  LIFT: 'Builds while you are in the air and makes every hit and push stronger. Drains on the ground.',
+  STATIC: 'Every hit builds it. At half your arcs fork; when full, your next Blink bursts into chain lightning.',
+  STONES: 'Rocks you have raised and can kick.',
+};
 
 export class HeroInfo {
   readonly root = document.createElement('div');
@@ -55,7 +64,7 @@ export class HeroInfo {
     document.body.classList.toggle('info-open', on);
   }
 
-  private draw({ el, perks }: HeroInfoSource): void {
+  private draw({ el, perks, res }: HeroInfoSource): void {
     const i = INFO[el];
     this.root.style.setProperty('--el', hex(i.color));
     const ab = (slot: 'basic' | 'tech' | 'move' | 'ult', name: string, desc: string) =>
@@ -66,6 +75,7 @@ export class HeroInfo {
       ${ab('tech', i.tech.name, i.tech.desc)}
       ${ab('move', i.move.name, i.move.desc)}
       ${ab('ult', i.ult.name, 'Ultimate. Charges as you fight')}
+      ${res ? (() => { const name = res.label.split(' ')[0]; return `<div class="hi-res${res.state === 1 ? ' hot' : res.state === 2 ? ' lock' : ''}"><div class="hi-res-top"><b>${esc(name)}</b><i class="hi-res-bar"><i style="transform:scaleX(${Math.max(0, Math.min(1, res.v))})"></i></i></div><span>${esc(RES_TEXT[name] ?? '')}</span></div>`; })() : ''}
       <div class="hi-match"><span class="good"><i style="--c:${hex(INFO[beats].color)}">${EMBLEM[beats]}</i>Strong vs ${INFO[beats].name}</span><span class="bad"><i style="--c:${hex(INFO[beatenBy].color)}">${EMBLEM[beatenBy]}</i>Weak vs ${INFO[beatenBy].name}</span></div>
     </section>`;
 

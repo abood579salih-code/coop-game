@@ -4,7 +4,8 @@ import { El, INFO } from '../elements';
 import { FireFx } from './fire-fx';
 import { type Kit, type KitRes, slamDmg, slamSize } from './kit';
 import { ComboCds } from './combos';
-import { hiss } from './sfx';
+import { cue, hiss } from './sfx';
+import { statusFx } from './status';
 
 /**
  * FIRE, "The Kiln": area denial, damage over time. Paint the ground with flame and herd enemies through it.
@@ -22,9 +23,10 @@ import { hiss } from './sfx';
  * Evolutions: evo1 Triple Lash (three ribbons in a fan); evo2 Ring of Fire (close the firebreak near its start
  * for a ring that keeps burning what stands on it); evo3 Flashpoint (the jet ends in an explosion).
  *
- * Combos (learned, see combos.ts): Kindling (LMB x3 in rhythm: a white-hot whip that leaves a burning line),
- * Meteor Dive (Flame Jet, then RMB in the air: dive onto the crosshair as a comet), Flame Wheel (LMB while sliding:
- * a spinning kick of fire all around you).
+ * Combos (learned, see combos.ts): Kindling (quick double lash, wait for the flare, lash: a white-hot whip that
+ * leaves a burning line), Flame Wheel (slide through your own Firebreak, then LMB: a spinning kick of fire),
+ * Meteor Dive (climb on the jet, let go, RMB at the peak: dive onto the crosshair as a comet).
+ * BURN (on-hit): every Fire hit adds a burn stack (max 5, one per 0.25 s per foe, 3 s): ~3 damage/s per stack.
  * Transformers (mods.ts): fire.slow_burn (the lash tip plants a seed that erupts into a flame pillar),
  * fire.afterburner (Flame Jet drops ember mines that blow up on contact; the jet burns fuel faster),
  * fire.pressure_valve (an overheated stream blows out as a fireball at the crosshair, shorter vent),
@@ -45,8 +47,16 @@ const BREAK_CD = 8, BREAK_LEN = 10, BREAK_GAP = 1.25, BREAK_LIFE = 6, BREAK_REAC
 /** Flame Jet: cruise speed, ignition kick, fuel to start, cost of the kick, height it holds over the ground. */
 const JET_SPEED = 17, JET_KICK = 21, JET_MIN = 0.35, JET_KICK_COST = 0.25, JET_ALT = 1.7;
 const WILD_LEN = 30, WILD_W = 6, WILD_SPEED = 15;
-/** Combos: rhythm window between lashes, meteor dive speed / reach / window after the jet, flame wheel radius. */
-const KIN_MIN = 0.22, KIN_MAX = 0.85, DIVE_SPEED = 38, DIVE_REACH = 26, DIVE_WINDOW = 1.0, WHEEL_R = 4.6;
+/**
+ * Combos. Kindling: a quick double lash (the 2nd within KIN_FAST of the 1st), then a pause until the palms flare
+ * (KIN_FLARE after the 2nd) and a 3rd lash before KIN_LATE. Clicking at any steady pace can't fit both gaps, and a
+ * press before the flare spoils it. Meteor Dive: after letting go of a climbing jet, RMB at the top of the arc
+ * (let go while climbing faster than DIVE_CLIMB; |vertical speed| < DIVE_APEX, DIVE_H over the ground, within DIVE_WINDOW).
+ * Flame Wheel: the first LMB of a slide that has passed through your own Firebreak.
+ */
+const KIN_FAST = 0.6, KIN_FLARE = 0.75, KIN_LATE = 1.3, DIVE_SPEED = 38, DIVE_REACH = 26, DIVE_WINDOW = 1.6, DIVE_APEX = 3.5, DIVE_CLIMB = 4, DIVE_H = 5, WHEEL_R = 4.6;
+/** BURN (Fire's on-hit identity): stacks per enemy, one per BURN_GAP per enemy, BURN_DMG per stack every BURN_TICK, BURN_T after the last hit. */
+const BURN_MAX = 5, BURN_GAP = 0.25, BURN_DMG = 1.5, BURN_TICK = 0.5, BURN_T = 3;
 const TAU = Math.PI * 2;
 
 interface Stream { x: number; y: number; z: number; dx: number; dy: number; dz: number; half: number; ttl: number }
@@ -189,6 +199,8 @@ export function fireKit(c: Combat, remote: boolean): Kit {
   // ------------------------------------------------------------ Firebreak
   let drawing = false, drawT = 0, drawLen = 0, lastX = 0, lastZ = 0, firstX = 0, firstZ = 0;
   const breakPts: number[] = [];
+  /** Points of my standing Firebreaks (seconds left), for Flame Wheel. */
+  const myBreak: { x: number; z: number; t: number }[] = [];
   const fireRings: FireRing[] = [];
   /** Heat dumped into the firebreak being drawn (0..1), and who its flare already hit. */
   let breakHeat = 0;
@@ -205,6 +217,8 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     if (y < -50) return;
     breakPts.push(x, z);
     const life = BREAK_LIFE * (1 + 0.6 * breakHeat), r = 1.05 * c.stats.size * (1 + 0.3 * breakHeat);
+    const mp = myBreak.find((q) => q.t <= 0) ?? (myBreak.length < 40 ? (myBreak[myBreak.length] = { x: 0, z: 0, t: 0 }) : myBreak[0]);
+    mp.x = x; mp.z = z; mp.t = life;
     breakPoint(x, y, z, life, breakHeat);
     c.zone('fire', x, z, r, life, y);
     c.send('fb', [x, y, z, life, breakHeat]);
@@ -470,7 +484,29 @@ export function fireKit(c: Combat, remote: boolean): Kit {
   };
 
   // ------------------------------------------------------------ Combos
-  let clock = 0, lashChain = 0, lastLash = -9, jetOff = -9, wheelLock = false;
+  let clock = 0, jetOff = -9, wheelLock = false;
+  // Kindling chain: lashes in the current chain (0-2), when the last one cracked, a press came too early, the flare shown
+  let kinN = 0, kinT = -9, kinEarly = false, kinCue = false;
+  // Flame Wheel: this slide went through my Firebreak; LMB presses during this slide
+  let wasSliding = false, slideFire = false, slidePresses = 0, lastPress = -9;
+  // Meteor Dive: RMB pressed since letting go of the jet (only the first can dive), the apex cue shown
+  let diveSpoilt = false, diveCue = false, cueGlow = 0, wasJetting = false, relVy = 0;
+  const handCue = (aim: Aim, big: boolean) => {
+    // the palms flare white-hot: a puff of bright flame and a crackle of sparks at the hand (never over the view)
+    for (let i = 0; i < (big ? 10 : 6); i++) fx.flames.add(aim.hx, aim.hy, aim.hz, (rnd() - 0.5) * 1.5, 1.5 + rnd() * 2, (rnd() - 0.5) * 1.5, 0.3, 0.1 + rnd() * 0.05, -2, 3, 2);
+    c.vfx.sparksAt(aim.hx, aim.hy, aim.hz, El.Fire, 8, 5, 0.05);
+    cue(660);
+    cueGlow = 0.35;
+  };
+  /** A tap lash cracked: move the Kindling chain on. Returns true if this lash is the Kindling. */
+  const kinStep = (): boolean => {
+    const gap = clock - kinT, early = kinEarly;
+    kinEarly = false; kinT = clock; kinCue = false;
+    if (kinN === 1 && gap <= KIN_FAST) { kinN = 2; return false; }
+    if (kinN === 2 && !early && gap >= KIN_FLARE && gap <= KIN_LATE && cds.ok(c, 'fire.kindling')) { kinN = 0; return true; }
+    kinN = 1;
+    return false;
+  };
   let diveT = -1, ddx = 0, ddy = -1, ddz = 0, diveSend = 0;
   const pl = c.body as MoveBody & { sliding?: number };
   /** A burning ring sheet rolling out from (x, z) (the meteor's ring look). `live` = it also burns what it crosses. */
@@ -751,26 +787,62 @@ export function fireKit(c: Combat, remote: boolean): Kit {
 
   const cin: Aim = { hx: 0, hy: 0, hz: 0, ax: 0, ay: 0, az: 0, px: 0, py: 0, pz: 0 };
 
+  // ------------------------------------------------------------ BURN: every Fire hit adds a stack (max 5)
+  const burns = new Map<number, { n: number; t: number; tick: number; add: number; sent: number }>();
+  const sfx = statusFx(c);
+  const tickBurns = (dt: number) => {
+    if (!burns.size) return;
+    for (const [id, bu] of burns) {
+      bu.t -= dt;
+      const f = c.foes.foes.get(id);
+      if (bu.t <= 0 || !f || f.hp <= 0) { burns.delete(id); sfx.setBurn(id, 0); c.send('brn', [id, 0, 0]); continue; }
+      if ((bu.tick -= dt) <= 0) { bu.tick = BURN_TICK; c.dot(id, BURN_DMG * bu.n, f.x, f.y + 1.6, f.z); }
+    }
+  };
+
   return {
+    onHit(id) {
+      if (remote) return;
+      let bu = burns.get(id);
+      if (!bu) { if (burns.size > 60) return; bu = { n: 0, t: 0, tick: BURN_TICK, add: -9, sent: -9 }; burns.set(id, bu); }
+      bu.t = BURN_T;
+      const grow = clock - bu.add >= BURN_GAP && bu.n < BURN_MAX;
+      if (grow) { bu.add = clock; bu.n++; }
+      sfx.setBurn(id, bu.n, BURN_T);
+      // teammates see the stacks too (on a change, and a refresh now and then while it keeps burning)
+      if (grow || clock - bu.sent > 1) { bu.sent = clock; c.send('brn', [id, bu.n, BURN_T]); }
+    },
     meterBusy: () => jetting,
     resource() {
       res.v = heat; res.label = vent > 0 ? 'VENTING' : 'HEAT';
       res.state = vent > 0 ? 2 : heat >= 0.7 ? 1 : 0;
-      res.hand = vent > 0 ? 0.1 : heat;
+      res.hand = vent > 0 ? 0.1 : Math.max(heat, cueGlow > 0 ? 1 : 0);
       return res;
     },
     update(dt, inp: Input) {
       if (remote) return;
       const aim = inp.aim, b = c.body;
       clock += dt;
-      const sliding = (pl.sliding ?? 0) > 0 && b.grounded;
 
       cds.tick(dt);
       idleT += dt;
 
-      // ---- combo: LMB while sliding = Flame Wheel (instead of a lash); the press is used up until you let go.
-      // On its own cooldown, LMB while sliding is just a lash.
-      if (inp.fireDown && sliding && vent <= 0 && diveT < 0 && cds.ok(c, 'fire.flame_wheel') && c.useFire(LASH_RATE / c.info.basic.rate)) { flameWheel(); wheelLock = true; c.verb('basic'); addHeat(HEAT_LASH, aim); }
+      // ---- Kindling chain bookkeeping: a press before the flare spoils it; the flare is the cue; too late resets
+      if (inp.fireDown && kinN === 2 && clock - kinT < KIN_FLARE) kinEarly = true;
+      if (kinN === 2 && !kinEarly && !kinCue && clock - kinT >= KIN_FLARE && cds.ok(c, 'fire.kindling')) { kinCue = true; handCue(aim, false); }
+      if (kinN > 0 && clock - kinT > KIN_LATE) { kinN = 0; kinCue = false; kinEarly = false; }
+      cueGlow = Math.max(0, cueGlow - dt);
+      for (const q of myBreak) if (q.t > 0) q.t -= dt;
+
+      // ---- combo: slide through your own Firebreak, then LMB = Flame Wheel. Only the FIRST LMB of the slide counts:
+      // a press before you reach the fire spoils it, so clicking all through a slide never makes a wheel.
+      // (a click just before the slide counts too, so clicking straight through a slide never makes a wheel)
+      const slid = (pl.sliding ?? 0) > 0;
+      if (slid && !wasSliding) { slideFire = false; slidePresses = clock - lastPress < 0.3 ? 1 : 0; }
+      wasSliding = slid;
+      if (inp.fireDown) { lastPress = clock; if (slid) slidePresses++; }
+      if (slid && !slideFire) for (const q of myBreak) if (q.t > 0 && (q.x - b.pos.x) ** 2 + (q.z - b.pos.z) ** 2 < 2.6) { slideFire = true; if (slidePresses === 0 && cds.ok(c, 'fire.flame_wheel')) handCue(aim, false); break; }
+      if (inp.fireDown && slid && slideFire && slidePresses === 1 && vent <= 0 && diveT < 0 && cds.ok(c, 'fire.flame_wheel') && c.useFire(LASH_RATE / c.info.basic.rate)) { flameWheel(); wheelLock = true; kinN = 0; c.verb('basic'); addHeat(HEAT_LASH, aim); }
       if (wheelLock) { if (!inp.fire) wheelLock = false; holdT = 0; streaming = false; }
 
       // ---- LMB: tap = Ember Lash, hold = Flame Stream. Both build HEAT.
@@ -787,7 +859,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       } else if (inp.fire) {
         holdT += dt;
         if (holdT > TAP) {
-          if (!streaming) { streaming = true; streamT = 0; tickT = 0; sendT = 0; zoneT = 0.25; c.io.cast('basic'); c.verb('fire.stream'); }
+          if (!streaming) { streaming = true; streamT = 0; tickT = 0; sendT = 0; zoneT = 0.25; kinN = 0; c.io.cast('basic'); c.verb('fire.stream'); }
           streamT += dt;
           let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
           const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
@@ -826,11 +898,8 @@ export function fireKit(c: Combat, remote: boolean): Kit {
         }
       } else {
         if (inp.fireUp && !streaming && holdT > 0 && holdT <= TAP && c.useFire(LASH_RATE / c.info.basic.rate)) {
-          // three lashes in rhythm: the third is Kindling (when it is off its cooldown)
-          const gap = clock - lastLash;
-          lastLash = clock;
-          lashChain = gap > KIN_MIN && gap < KIN_MAX ? lashChain + 1 : 1;
-          if (lashChain >= 3 && cds.ok(c, 'fire.kindling')) { lashChain = 0; kindling(aim); addHeat(HEAT_KIN, aim); } else { lash(aim); addHeat(HEAT_LASH, aim); }
+          // quick double lash, pause for the flare, lash: the third is Kindling (when it is off its cooldown)
+          if (kinStep()) { kindling(aim); addHeat(HEAT_KIN, aim); } else { lash(aim); addHeat(HEAT_LASH, aim); }
           c.verb('basic');
         }
         streaming = false; holdT = 0;
@@ -840,8 +909,17 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       c.charge = heat;
       handHeat(dt, aim.hx, aim.hy, aim.hz);
 
-      // ---- combo: Flame Jet, then RMB in the air = Meteor Dive (instead of a Firebreak)
-      if (inp.techDown && !drawing && diveT < 0 && !b.grounded && (jetting || clock - jetOff < DIVE_WINDOW) && cds.ok(c, 'fire.meteor_dive') && c.useTech()) { startDive(aim); c.verb('tech'); }
+      // ---- combo: climb on the Flame Jet, let go, RMB at the top of the arc = Meteor Dive (instead of a Firebreak).
+      // Only one RMB in this flight counts: pressing it earlier (while jetting, or on the way up) spoils it.
+      if (b.grounded || (jetting && !wasJetting)) { diveSpoilt = false; diveCue = false; }
+      if (wasJetting && !jetting) relVy = b.vel.y; // still climbing when you let go? (level flight has no peak to hit)
+      wasJetting = jetting;
+      const gDive = c.groundY(b.pos.x, b.pos.z);
+      const apex = !jetting && !b.grounded && relVy > DIVE_CLIMB && clock - jetOff < DIVE_WINDOW && Math.abs(b.vel.y) < DIVE_APEX && (gDive < -50 || b.pos.y - gDive >= DIVE_H);
+      if (apex && !diveSpoilt && !diveCue && diveT < 0 && cds.ok(c, 'fire.meteor_dive')) { diveCue = true; handCue(aim, true); }
+      if (inp.techDown && !drawing && diveT < 0 && apex && !diveSpoilt && cds.ok(c, 'fire.meteor_dive')) { startDive(aim); c.verb('tech'); }
+      else if (inp.techDown && !b.grounded && (jetting || clock - jetOff < DIVE_WINDOW)) diveSpoilt = true; // RMB in flight before the peak spoils it
+      tickBurns(dt);
       tickDive(dt);
 
       // ---- RMB: Firebreak (hold and sweep)
@@ -947,6 +1025,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       else if (t === 'comet') cometTrail(d[0], d[1], d[2]);
       else if (t === 'met') meteorFx(d[0], d[1], d[2], d[3], false);
       else if (t === 'wf') startWild(d[0], d[1], d[2], d[3], d[4], d[5], d[6], false);
+      else if (t === 'brn') statusFx(c).setBurn(d[0], d[1], d[2]);
       else if (t === 'kin') kindleFx(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]);
       else if (t === 'dive') diveFx(d[0], d[1], d[2], d[3], false);
       else if (t === 'whl') wheelFx(d[0], d[1], d[2], d[3], false);

@@ -58,10 +58,10 @@ const EL_KEY: Record<El, string> = { [El.Fire]: 'fire', [El.Water]: 'water', [El
 
 /** The combo each hero starts with: the simplest input of its three, so the first one teaches the idea. */
 const STARTER: Record<El, string> = {
-  [El.Fire]: 'fire.kindling',        // LMB x3 in rhythm
-  [El.Water]: 'water.whirlpool',     // hold RMB, press Shift
+  [El.Fire]: 'fire.kindling',        // LMB, LMB, wait for the flare, LMB
+  [El.Water]: 'water.whirlpool',     // hold RMB, sweep a full circle
   [El.Earth]: 'earth.avalanche',     // slide, RMB
-  [El.Lightning]: 'lightning.ricochet', // tether, Shift
+  [El.Lightning]: 'lightning.ricochet', // tether until it peaks, Shift
   [El.Air]: 'air.twister',           // Cutter, RMB while it flies
 };
 

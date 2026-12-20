@@ -6,30 +6,32 @@ export interface ComboDef { id: string; name: string; input: string; desc: strin
 
 /** Filled in by the kit owner. `input` is plain words, e.g. "Shift, then RMB in the air". */
 export const COMBOS: Record<El, ComboDef[]> = {
+  // Each element: easy (the starter, talents.ts), medium, hard. None is a plain button count: each needs a pause
+  // spam can't make, a place to be, or one of your own objects (and extra presses spoil the timed ones).
   [El.Fire]: [
-    { id: 'fire.kindling', name: 'Kindling', input: 'LMB three times in rhythm (not too fast, not too slow)', desc: 'The third lash cracks white-hot and wide, and the ground along it bursts into a line of fire.', cd: 5 },
-    { id: 'fire.meteor_dive', name: 'Meteor Dive', input: 'Flame Jet (Shift), then RMB while airborne (within 1 s of letting go)', desc: 'Fold the jets back and dive onto the crosshair as a comet: a crater of fire and a ring of flame.', cd: 9 },
-    { id: 'fire.flame_wheel', name: 'Flame Wheel', input: 'Slide (C), then LMB while sliding', desc: 'A low spinning kick throws a disc of fire all around you and carries you on through the slide.', cd: 6 },
+    { id: 'fire.kindling', name: 'Kindling', input: 'LMB twice quickly, wait for your hands to flare, LMB', desc: 'A white-hot lash sets the ground ablaze.', cd: 5 },
+    { id: 'fire.flame_wheel', name: 'Flame Wheel', input: 'Slide (C) through your Firebreak, then LMB', desc: 'A spinning kick throws a disc of fire around you.', cd: 6 },
+    { id: 'fire.meteor_dive', name: 'Meteor Dive', input: 'Flame Jet upward (Shift), let go, RMB at the peak', desc: 'Dive onto the crosshair as a comet. Crater of fire.', cd: 9 },
   ],
   [El.Water]: [
-    { id: 'water.tidal_surge', name: 'Tidal Surge', input: 'Whip until the wide third lash, then RMB within 0.8 s', desc: 'A wave with nobody on it rolls 18 m along the ground, ploughing and soaking everything it meets.', cd: 8 },
-    { id: 'water.crashing_wave', name: 'Crashing Wave', input: 'Surf (Shift), hop off with Space, then LMB in the air (within 1.2 s)', desc: 'Dive down as a breaking wave: a huge splash, and the wave rolls on ahead of you.', cd: 8 },
-    { id: 'water.whirlpool', name: 'Whirlpool', input: 'Hold the Current (RMB), then press Shift', desc: 'The stream coils around you, drags nearby enemies in, heals you a little for each, then bursts outward.', cd: 10 },
+    { id: 'water.whirlpool', name: 'Whirlpool', input: 'Hold RMB and swing the stream in a full circle', desc: 'The stream coils round you, drags enemies in, heals, bursts.', cd: 10 },
+    { id: 'water.tidal_surge', name: 'Tidal Surge', input: 'Pause, LMB 3 times in rhythm, wait for the swell, RMB', desc: 'A riderless wave rolls 18 m, ploughing and soaking.', cd: 8 },
+    { id: 'water.crashing_wave', name: 'Crashing Wave', input: 'Surf (Shift), hop (Space), then LMB once over water', desc: 'Dive down as a breaking wave that rolls on ahead.', cd: 8 },
   ],
   [El.Earth]: [
-    { id: 'earth.avalanche', name: 'Avalanche Kick', input: 'Slide (C), then RMB while sliding', desc: 'Rip a big boulder out mid-slide and kick it rolling along the ground: it bowls through every enemy in its path. (It does not use up your hovering rocks.)', cd: 7 },
-    { id: 'earth.quake', name: 'Tectonic Quake', input: 'Pillar Launch (Shift), then C in the air', desc: 'Come down into three rings of rock that heave up one after another and launch everything around you.', cd: 9 },
-    { id: 'earth.shrapnel', name: 'Shrapnel Burst', input: 'Kick a hovering rock (LMB) into a stone pillar', desc: 'The rock explodes against the pillar into a fan of stone shards thrown on along its flight.', cd: 6 },
+    { id: 'earth.avalanche', name: 'Avalanche Kick', input: 'Slide (C), then RMB once', desc: 'Kick a big boulder rolling through every enemy in line.', cd: 7 },
+    { id: 'earth.shrapnel', name: 'Shrapnel Burst', input: 'Kick a hovering rock (LMB) into your own pillar', desc: 'The rock bursts into a fan of stone shards.', cd: 6 },
+    { id: 'earth.quake', name: 'Tectonic Quake', input: 'Pillar Launch (Shift), then C at once, while it rises', desc: 'Stomp the pillar home: three rings of rock launch enemies.', cd: 9 },
   ],
   [El.Lightning]: [
-    { id: 'lightning.ricochet', name: 'Arc Ricochet', input: 'Hold LMB to tether an enemy, then Blink (Shift)', desc: 'Blink straight through the tethered enemy; the current stored in the tether ricochets on to 4 more.', cd: 8 },
-    { id: 'lightning.rod_surge', name: 'Rod Surge', input: 'Blink onto your Rod, then LMB within 1 s', desc: 'A bolt from the sky hits the rod and it lashes every enemy within 8 m. The rod is used up.', cd: 7 },
-    { id: 'lightning.thunderfall', name: 'Thunderfall', input: 'Blink while airborne, then C within 1.4 s', desc: 'Come down inside a lightning strike: a column from the sky and a 7 m ring of arcs.', cd: 8 },
+    { id: 'lightning.ricochet', name: 'Arc Ricochet', input: 'Hold LMB on an enemy until the tether peaks, then Shift', desc: 'Blink through them; the current jumps to 4 more.', cd: 8 },
+    { id: 'lightning.rod_surge', name: 'Rod Surge', input: 'Blink (Shift) onto your Rod, wait for its flash, LMB', desc: 'A sky bolt hits the rod; it lashes everything within 8 m.', cd: 7 },
+    { id: 'lightning.thunderfall', name: 'Thunderfall', input: 'Blink (Shift) twice in the air, then C', desc: 'Land inside a lightning strike: a 7 m ring of arcs.', cd: 8 },
   ],
   [El.Air]: [
-    { id: 'air.twister', name: 'Twister Seed', input: 'Cutter (LMB), then RMB while the blade is still flying', desc: 'The blade blooms into a bigger, longer Cyclone right where it is, far from you.', cd: 6 },
-    { id: 'air.cyclone_dash', name: 'Cyclone Dash', input: 'Slide (C), then Shift while sliding', desc: 'A low spinning gust dash along the ground that bats enemies aside and up.', cd: 5 },
-    { id: 'air.pressure_drop', name: 'Pressure Drop', input: 'Hover (hold Space in the air), then C', desc: 'The air is sucked in around your landing, dragging enemies to you, then blasts them all skyward.', cd: 8 },
+    { id: 'air.twister', name: 'Twister Seed', input: 'One Cutter (LMB), then RMB while it still flies', desc: 'The blade blooms into a big Cyclone where it is.', cd: 6 },
+    { id: 'air.cyclone_dash', name: 'Cyclone Dash', input: 'Slide (C) into your own Cyclone, then Shift', desc: 'A spinning gust dash that bats enemies aside and up.', cd: 5 },
+    { id: 'air.pressure_drop', name: 'Pressure Drop', input: 'From high up, slam (C) into your own Cyclone', desc: 'Air rushes in around you, then blasts everyone skyward.', cd: 8 },
   ],
 };
 

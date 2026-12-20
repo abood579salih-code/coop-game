@@ -13,7 +13,18 @@
  * Coordinates: forward is -z. Areas are flat; paths are ramps between them.
  */
 
-export interface Island { name: string; x: number; z: number; r: number; y: number; theme: number }
+/** `side`: an optional side map (reached only through its hidden door, never part of the main route). */
+export interface Island { name: string; x: number; z: number; r: number; y: number; theme: number; side?: boolean }
+
+/**
+ * The level's optional side map: a hidden door in area `door.island` leads to the side area `island`
+ * (enclosed by cliffs, no path in). `kind` is its twist: 'tide' = the water rises while you fight, climb or
+ * drown; 'duel' = one champion that mirrors the move you lean on. Clearing it pays out a boss's loot twice.
+ */
+export interface SideMap { kind: 'tide' | 'duel'; island: number; door: { x: number; z: number; island: number }; exit: { x: number; z: number } }
+export const SIDE: SideMap = { kind: 'tide', island: 5, door: { x: 15, z: -98, island: 2 }, exit: { x: -48, z: -100 } };
+/** Index of the boss area: the last area on the main route. */
+export const bossIsland = (): number => { let k = 0; ISLANDS.forEach((i, j) => { if (!i.side) k = j; }); return k; };
 /** A walkable path (ramp) between areas. `gate` = area whose fight opens it (-1 = always open). */
 export interface Bridge { ax: number; az: number; bx: number; bz: number; w: number; ay: number; by: number; gate: number }
 /** A pool of water. `frozen` pools (level 2) are ice until fire melts them; `melt` = seconds until they freeze again. */
@@ -26,6 +37,16 @@ export interface Pillar { x: number; z: number; r: number; h: number; island: nu
  * metal carries lightning to foes around it, ice melts under fire and water freezes it back.
  * `down` > 0 means it is gone (seconds until it returns; Infinity = for good). `burn` / `charge` are timers.
  */
+/**
+ * Raised ground you can stand on: rooftops of ruins, rock shelves, cliff ledges, ice floes.
+ * A circle (`r`) or a box (`w` x `d`, turned by `yaw`), whose flat top is `h` above its area's floor.
+ * Its sides block like walls until your feet are near the top. `climb: false` marks a sheer face that the
+ * universal mantle can't take (element moves only). `kind` picks the look.
+ */
+export interface Platform { x: number; z: number; r?: number; w?: number; d?: number; yaw?: number; h: number; island: number; kind: 'ruin' | 'rock' | 'ice' | 'wood'; climb?: boolean }
+/** Highest a ledge can be above your feet for the everyone-can-do-it mantle. */
+export const MANTLE = 2.6;
+
 export type WallMat = 'wood' | 'stone' | 'metal' | 'ice';
 export interface Wall { ax: number; az: number; bx: number; bz: number; t: number; h: number; mat: WallMat; island: number; down?: number; burn?: number; charge?: number }
 
@@ -35,6 +56,8 @@ export const ISLANDS: Island[] = [
   { name: 'Pillar Court', x: 30, z: -92, r: 19, y: 3, theme: 2 },
   { name: 'The Rise', x: 2, z: -146, r: 17, y: 7, theme: 3 },
   { name: 'Stormheart', x: 0, z: -206, r: 26, y: 9, theme: 4 },
+  // side map: a flooded sunken court west of Pillar Court, sealed in by cliffs
+  { name: 'Rising Tide', x: -48, z: -96, r: 13, y: 2, theme: 2, side: true },
 ];
 
 /** Paths. Each starts inside one area and ends inside the next, so the ground is continuous. */
@@ -185,6 +208,83 @@ export const DUMMIES = [{ x: 5, z: -3 }, { x: -5, z: -4 }, { x: 0, z: -7 }];
 
 export const BOSS_SPIRE = { x: 0, z: -224, y: 9 };
 
+/**
+ * A staircase of ledges along an area's rim: one box per [angle, height], angle measured from +z toward +x,
+ * long side along the rim. Gives each area a high route you can run around above the fight.
+ */
+export function rimSteps(islands: Island[], island: number, steps: [number, number][], kind: Platform['kind'], climb = true): Platform[] {
+  const i = islands[island];
+  return steps.map(([a, h]) => ({ x: i.x + Math.sin(a) * (i.r - 3), z: i.z + Math.cos(a) * (i.r - 3), w: 4.4, d: 3.4, yaw: a, h, island, kind, climb: climb ? undefined : false }));
+}
+
+/** A climb: `n` ledges in a ring of radius `rad` around an area's centre, each `da` further round and `dh` higher. */
+export function spiral(islands: Island[], island: number, rad: number, n: number, da: number, h0: number, dh: number, kind: Platform['kind']): Platform[] {
+  const i = islands[island], out: Platform[] = [];
+  for (let k = 0; k < n; k++) {
+    const a = 0.4 + k * da;
+    out.push({ x: i.x + Math.sin(a) * rad, z: i.z + Math.cos(a) * rad, w: 6, d: 3.4, yaw: a, h: h0 + k * dh, island, kind });
+  }
+  return out;
+}
+
+/** Raised ground per area (positions are in the original, ungrown layout; growLevel moves them). */
+export const PLATFORMS: Platform[] = [
+  // Landing: a step and a shelf to learn the mantle on
+  { x: -8, z: 6, r: 2.4, h: 1.2, island: 0, kind: 'rock' },
+  { x: -11.5, z: 9, w: 4, d: 3.5, yaw: 0.3, h: 2.4, island: 0, kind: 'rock' },
+  // Tide Pools: cliff shelves above the water, and a sheer stack only element moves can top
+  { x: -12, z: -36, w: 5, d: 4, yaw: 0.4, h: 2.2, island: 1, kind: 'rock' },
+  ...rimSteps(ISLANDS, 1, [[0.85, 1.2], [1.2, 2.4], [1.55, 3.5], [1.9, 2.4]], 'rock'),
+  { x: -8, z: -55, w: 4, d: 4, yaw: 0.2, h: 4.6, island: 1, kind: 'rock', climb: false },
+  // Pillar Court: ruin rooftops and a broken tower
+  ...rimSteps(ISLANDS, 2, [[0.95, 1.4], [1.35, 2.8], [1.75, 4], [2.15, 2.8]], 'ruin'),
+  { x: 19, z: -88, w: 4, d: 5, yaw: 0.3, h: 2.6, island: 2, kind: 'ruin' },
+  { x: 33, z: -86, r: 2, h: 5, island: 2, kind: 'ruin', climb: false },
+  // The Rise: cliff ledges
+  ...rimSteps(ISLANDS, 3, [[-0.85, 1.2], [-1.2, 2.4], [-1.55, 3.6]], 'rock'),
+  { x: -8, z: -155, w: 4, d: 4, yaw: -0.2, h: 2.2, island: 3, kind: 'rock' },
+  { x: 14, z: -148, r: 2.2, h: 3.8, island: 3, kind: 'rock', climb: false },
+  // Rising Tide: a spiral of broken ruin ledges climbing out of the flood (about 1.1 m per step)
+  ...spiral(ISLANDS, 5, 8.3, 10, 0.6, 1.1, 1.15, 'ruin'),
+  { x: -48, z: -96, r: 2.2, h: 0.9, island: 5, kind: 'ruin' },
+  // Stormheart: two low rocks to hop onto over the boss's rings
+  { x: -16, z: -214, r: 2.5, h: 1.4, island: 4, kind: 'rock' },
+  { x: 18, z: -212, r: 2.5, h: 1.4, island: 4, kind: 'rock' },
+];
+
+/**
+ * Bigger areas (user, 2026-12-20): every level is laid out at its original size, then grown here. Area
+ * centres move out by `pos` and areas get `rad` times wider; everything inside an area (pools, pillars,
+ * walls, dummies, the boss spire) moves out with it, so paths between areas stay about as long as before
+ * while every fight gets more room. Walls keep their length (more gaps to move through).
+ */
+export const GROW = { pos: 1.25, rad: 1.4 };
+export function growLevel(d: { islands: Island[]; bridges: Bridge[]; pools: Pool[]; pillars: Pillar[]; walls: Wall[]; platforms: Platform[]; dummies: { x: number; z: number }[]; bossSpire: { x: number; z: number }; side?: SideMap }): void {
+  const old = d.islands.map((i) => ({ ...i }));
+  const home = (x: number, z: number) => { let k = 0, b = 1e9; old.forEach((i, j) => { const dd = Math.hypot(x - i.x, z - i.z) - i.r; if (dd < b) { b = dd; k = j; } }); return k; };
+  const move = (o: { x: number; z: number }, k = home(o.x, o.z)) => {
+    const i = old[k], n = d.islands[k];
+    o.x = n.x + (o.x - i.x) * GROW.rad; o.z = n.z + (o.z - i.z) * GROW.rad;
+  };
+  for (const i of d.islands) { i.x *= GROW.pos; i.z *= GROW.pos; i.r *= GROW.rad; }
+  for (const b of d.bridges) {
+    const a = { x: b.ax, z: b.az }, c = { x: b.bx, z: b.bz };
+    move(a); move(c); b.ax = a.x; b.az = a.z; b.bx = c.x; b.bz = c.z; b.w *= 1.15;
+  }
+  for (const p of d.pools) { move(p, p.island); p.r *= 1.2; }
+  for (const p of d.pillars) move(p, p.island);
+  for (const w of d.walls) {
+    const m = { x: (w.ax + w.bx) / 2, z: (w.az + w.bz) / 2 }, hx = (w.bx - w.ax) / 2, hz = (w.bz - w.az) / 2;
+    move(m, w.island); w.ax = m.x - hx; w.az = m.z - hz; w.bx = m.x + hx; w.bz = m.z + hz;
+  }
+  for (const p of d.platforms) move(p, p.island);
+  for (const p of d.dummies) move(p, 0);
+  let boss = 0; old.forEach((i, j) => { if (!i.side) boss = j; });
+  move(d.bossSpire, boss);
+  if (d.side) { move(d.side.door, d.side.door.island); move(d.side.exit, d.side.island); }
+}
+growLevel({ islands: ISLANDS, bridges: BRIDGES, pools: POOLS, pillars: PILLARS, walls: WALLS, platforms: PLATFORMS, dummies: DUMMIES, bossSpire: BOSS_SPIRE, side: SIDE });
+
 /** Where players appear when they join or after falling, per checkpoint (last cleared island). */
 export function spawnPoint(checkpoint: number): { x: number; z: number; y: number } {
   const i = ISLANDS[Math.max(0, Math.min(checkpoint, ISLANDS.length - 1))];
@@ -193,6 +293,50 @@ export function spawnPoint(checkpoint: number): { x: number; z: number; y: numbe
 
 /** Stone pillars raised by Earth players: temporary cover and platforms. Managed by zones.ts. */
 export const DYN_PILLARS: { id: number; x: number; z: number; r: number; top: number }[] = [];
+
+/** Is (x, z) on this platform's footprint (grown by `pad`)? */
+export function onPlatform(p: Platform, x: number, z: number, pad = 0): boolean {
+  if (p.r) return (x - p.x) ** 2 + (z - p.z) ** 2 <= (p.r + pad) ** 2;
+  const c = Math.cos(p.yaw ?? 0), s = Math.sin(p.yaw ?? 0), dx = x - p.x, dz = z - p.z;
+  const lx = dx * c - dz * s, lz = dx * s + dz * c;
+  return Math.abs(lx) <= p.w! / 2 + pad && Math.abs(lz) <= p.d! / 2 + pad;
+}
+/** Absolute height of a platform's top. */
+export const platformTop = (p: Platform): number => ISLANDS[p.island].y + p.h;
+
+/** Highest platform top under (x, z) that feet at `y` stand on (within 0.6 below the top), or null. */
+export function platformAt(x: number, z: number, y: number): number | null {
+  let best: number | null = null;
+  for (const p of PLATFORMS) {
+    const top = platformTop(p);
+    if (y >= top - 0.6 && (best === null || top > best) && onPlatform(p, x, z)) best = top; // step up 0.6 m; higher needs a jump or a mantle
+  }
+  return best;
+}
+
+/**
+ * For climbing (gameplay thread): the nearest platform edge in front of you that you could pull yourself
+ * onto. Probes `reach` metres along (dirX, dirZ) from (x, z); returns the top height and a standing point
+ * just inside the edge, or null. Only ledges 0.4..MANTLE above the feet, and only climbable ones, unless
+ * `any` (element moves that scale sheer faces, e.g. Earth steps) asks for every face up to `maxUp`.
+ */
+export function ledgeAt(x: number, z: number, feetY: number, dirX: number, dirZ: number, reach = 0.9, any = false, maxUp = MANTLE): { top: number; x: number; z: number } | null {
+  const l = Math.hypot(dirX, dirZ) || 1, ux = dirX / l, uz = dirZ / l;
+  let best: { top: number; x: number; z: number } | null = null;
+  for (const p of PLATFORMS) {
+    if (!any && p.climb === false) continue;
+    const top = platformTop(p), up = top - feetY;
+    if (up < 0.4 || up > maxUp) continue;
+    for (let k = 0.3; k <= reach + 0.45; k += 0.15) {
+      const px = x + ux * k, pz = z + uz * k;
+      if (onPlatform(p, px, pz)) {
+        if (!best || top < best.top) best = { top, x: x + ux * (k + 0.45), z: z + uz * (k + 0.45) };
+        break;
+      }
+    }
+  }
+  return best;
+}
 
 /**
  * Ground height at (x, z), or null outside the walkable ground (canyon walls: you can't go there). `open(gate)` says if a gated bridge is open.
@@ -205,6 +349,8 @@ export function groundAt(x: number, z: number, open: (gate: number) => boolean, 
   }
   const r = regionAt(x, z, open);
   if (r.d <= 0) best = Math.max(best ?? -1e9, r.y);
+  const pt = platformAt(x, z, y);
+  if (pt !== null) best = Math.max(best ?? -1e9, pt);
   return best;
 }
 
@@ -226,6 +372,18 @@ export function pushOutOfPillars(p: { x: number; z: number }, r: number, y = -1e
   };
   for (const c of PILLARS) push(c);
   for (const c of DYN_PILLARS) if (y < c.top - 0.3) push(c);
+  for (const q of PLATFORMS) {
+    if (y >= platformTop(q) - 0.3 || !onPlatform(q, p.x, p.z, r)) continue;
+    if (q.r) push({ x: q.x, z: q.z, r: q.r });
+    else {
+      // out through the nearest side of the box
+      const c = Math.cos(q.yaw ?? 0), s = Math.sin(q.yaw ?? 0), dx = p.x - q.x, dz = p.z - q.z;
+      let lx = dx * c - dz * s, lz = dx * s + dz * c;
+      const ex = q.w! / 2 + r - Math.abs(lx), ez = q.d! / 2 + r - Math.abs(lz);
+      if (ex < ez) lx = Math.sign(lx || 1) * (q.w! / 2 + r); else lz = Math.sign(lz || 1) * (q.d! / 2 + r);
+      p.x = q.x + lx * c + lz * s; p.z = q.z - lx * s + lz * c;
+    }
+  }
   for (const w of WALLS) {
     if (!wallUp(w) || y > ISLANDS[w.island].y + w.h - 0.25) continue;
     const g = wallGap(w, p.x, p.z), min = w.t / 2 + r;
@@ -321,6 +479,12 @@ export const ENCOUNTERS: Record<number, Foe[][]> = {
     [Foe.Brute, Foe.Bulwark, Foe.Shellback, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
   ],
   4: [[Foe.Boss]],
+  // Rising Tide: fliers and casters harass you while the water climbs; grunts leap up the ledges after you
+  5: [
+    [Foe.Skywing, Foe.Skywing, Foe.Skywing, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Skywing, Foe.Skywing, Foe.Prism, Foe.Spitter, Foe.Spitter, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+    [Foe.Skywing, Foe.Skywing, Foe.Skywing, Foe.Skywing, Foe.Prism, Foe.Prism, Foe.Grunt, Foe.Grunt, Foe.Grunt, Foe.Grunt],
+  ],
 };
 
 /**

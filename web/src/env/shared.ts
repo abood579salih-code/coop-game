@@ -16,7 +16,7 @@ export type N = any; // TSL node (the bundled typings are too loose to be useful
 export const SUN_DIR = new THREE.Vector3(0.66, 0.56, 0.5).normalize();
 export const sunDirNode = vec3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z);
 
-export const X0 = -80, X1 = 100, Z0 = -262, Z1 = 60;
+export const X0 = -100, X1 = 125, Z0 = -330, Z1 = 70; // world bounds (areas were grown 1.25x, see level.ts GROW)
 export const allOpen = (): boolean => true;
 
 export function smoothstep01(t: number): number { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }

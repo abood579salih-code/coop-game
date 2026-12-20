@@ -257,3 +257,9 @@ export class DynRes {
     return null;
   }
 }
+
+/** Give the main thread back so paints and input run between chunks of startup work (long tasks stay short). */
+export function yieldMain(): Promise<void> {
+  const sched = (globalThis as unknown as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  return sched?.yield ? sched.yield() : new Promise((r) => setTimeout(r, 0));
+}

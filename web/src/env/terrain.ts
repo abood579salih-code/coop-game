@@ -9,6 +9,14 @@ import { FALLS, X0, X1, Z0, Z1, allOpen, beachSide, grassColor, heightAt, pathDi
  * noisy, brush-like transitions: meadow greens, layered sandstone strata, grass caps on ledges.
  */
 export function buildTerrain(scene: THREE.Scene): THREE.Mesh {
+  const g = buildTerrainSteps(scene);
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+}
+
+/** The same build as steps: each `yield` is a safe place to give the main thread back (startup keeps animating). */
+export function* buildTerrainSteps(scene: THREE.Scene): Generator<void, THREE.Mesh, void> {
   const STEP = 1.1;
   const nx = Math.round((X1 - X0) / STEP), nz = Math.round((Z1 - Z0) / STEP);
   const geo = new THREE.PlaneGeometry(X1 - X0, Z1 - Z0, nx, nz);
@@ -17,7 +25,7 @@ export function buildTerrain(scene: THREE.Scene): THREE.Mesh {
   geo.deleteAttribute('uv');
   const p = geo.attributes.position;
   const H = new Float32Array(p.count);
-  for (let i = 0; i < p.count; i++) { H[i] = heightAt(p.getX(i), p.getZ(i)); p.setY(i, H[i]); }
+  for (let i = 0; i < p.count; i++) { H[i] = heightAt(p.getX(i), p.getZ(i)); p.setY(i, H[i]); if ((i & 4095) === 4095) yield; }
   geo.computeVertexNormals();
 
   // Masks: x = wall (outside walkable), y = sand, z = worn path, w = ambient occlusion.
@@ -25,6 +33,7 @@ export function buildTerrain(scene: THREE.Scene): THREE.Mesh {
   const wet = new Float32Array(p.count);
   const W = nx + 1;
   for (let i = 0; i < p.count; i++) {
+    if ((i & 1023) === 1023) yield;
     const x = p.getX(i), z = p.getZ(i), y = H[i];
     const r = regionAt(x, z, allOpen);
     const wall = smoothstep01((r.d + 0.2) / 1.4);

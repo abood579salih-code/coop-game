@@ -1,6 +1,8 @@
 import type * as THREE from 'three/webgpu';
 import { El, ELEMENTS, INFO } from '../game/elements';
-import { DIFFICULTIES, type Difficulty } from '../game/level';
+import { DIFFICULTIES, ISLANDS, type Difficulty } from '../game/level';
+import { profile } from '../game/profile';
+import { talents } from '../game/talents';
 import type { Net } from '../net';
 import { toast } from '../perf';
 import { wireControls } from './controls';
@@ -19,6 +21,7 @@ export interface Me { name: string; el: number; color: number }
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const MAX = 4;
+const SHARD = '<svg class="ic" viewBox="0 0 24 24"><path class="f" d="M12 2l4 8-4 12-4-12z"/></svg>';
 const LOCK = '<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 
 const KEY = (slot: 'basic' | 'tech' | 'move' | 'ult') => label(slot).toUpperCase();
@@ -48,6 +51,9 @@ export class TitleScreen {
   readonly ready: Promise<void>;
   onPlay: (() => void) | null = null;
   onSettings: (() => void) | null = null;
+  /** Continue the saved solo run (main.ts); the button shows only while one is saved and you're alone. */
+  onContinue: (() => void) | null = null;
+  onTalents: (() => void) | null = null;
 
   constructor(private ui: HTMLElement, private net: Net, private me: Me, scene: THREE.Scene, camera: THREE.PerspectiveCamera, _build?: string) {
     this.showcase = new Showcase(scene, camera);
@@ -56,7 +62,7 @@ export class TitleScreen {
     r.className = 'title-screen';
     r.innerHTML = `
       <div class="ts-shade"></div>
-      <header class="ts-logo"><h1>SHARD<span>BORN</span></h1><p>Elemental co-op &middot; 1 to 4 players</p></header>
+      <header class="ts-logo"><h1>BOM<span>BA</span></h1><p>Elemental co-op &middot; 1 to 4 players</p></header>
       <section class="ts-hero">
         <div class="ts-elname"></div>
         <div class="ts-blurb"></div>
@@ -66,6 +72,7 @@ export class TitleScreen {
       <aside class="ts-party"></aside>
       <div class="ts-actions">
         <div class="ts-icons"></div>
+        <button class="ts-cont" type="button" hidden></button>
         <div class="ts-diff"></div>
         <button class="ts-play"><span>Play</span><kbd>Enter</kbd></button>
       </div>
@@ -90,6 +97,12 @@ export class TitleScreen {
     iconBtn(UI_ICON.link, 'Invite friends', () => void copyInvite());
     iconBtn(UI_ICON.keys, 'Controls', () => this.showControls());
     iconBtn(UI_ICON.gear, 'Settings', () => this.onSettings?.());
+    // talents: the Shards you can spend, right beside the menu icons
+    const tal = document.createElement('button');
+    tal.className = 'icon-btn ts-tal'; tal.dataset.tip = 'Talents'; tal.setAttribute('aria-label', 'Talents');
+    tal.addEventListener('click', (e) => { e.stopPropagation(); this.onTalents?.(); });
+    icons.prepend(tal);
+    profile.onChange(() => { if (this.root.isConnected) this.drawMeta(); });
     q<HTMLButtonElement>('.ts-play').addEventListener('click', (e) => { e.stopPropagation(); this.onPlay?.(); });
 
     // element picker
@@ -143,6 +156,27 @@ export class TitleScreen {
     this.root.querySelectorAll<HTMLElement>('.pick-el').forEach((b, n) => b.classList.toggle('on', ELEMENTS[n] === el));
   }
 
+  /** Talents button (Shards to spend) and the Continue button for a saved solo run. */
+  private drawMeta(): void {
+    const tal = this.root.querySelector('.ts-tal') as HTMLElement | null;
+    if (tal) {
+      const can = talents.list().some((n) => profile.canBuy(n.id) === 'ok');
+      tal.innerHTML = `<i>${SHARD}</i><b>${profile.shards}</b>`;
+      tal.classList.toggle('can', can);
+    }
+    const c = this.root.querySelector('.ts-cont') as HTMLButtonElement;
+    const r = profile.savedRun();
+    const show = !!r && !this.net.peers.size;
+    c.hidden = !show;
+    if (!show || !r) return;
+    const k = `${r.el}|${r.checkpoint}`;
+    if (c.dataset.k === k) return;
+    c.dataset.k = k;
+    c.style.setProperty('--c', hex(INFO[r.el].color));
+    c.innerHTML = `<i>${EMBLEM[r.el]}</i><span><b>Continue run</b><small>${esc(INFO[r.el].name)} &middot; ${esc(ISLANDS[r.checkpoint]?.name ?? 'Island ' + (r.checkpoint + 1))}</small></span>`;
+    if (!c.onclick) c.onclick = (e) => { e.stopPropagation(); this.onContinue?.(); };
+  }
+
   /**
    * Difficulty: three carved tiles above Play. Only the host's choice counts, so friends see it but can't
    * change it. A tier opens once the one before it is cleared (saved as 'diff-cleared', the highest cleared).
@@ -173,6 +207,7 @@ export class TitleScreen {
   /** Party cards (top right) and the heroes standing on stage. */
   drawParty(): void {
     this.drawDiff();
+    this.drawMeta();
     const net = this.net;
     const peers = [...net.peers.values()].slice(0, MAX - 1);
     const els: (El | null)[] = [this.me.el as El, ...peers.map((p) => (p.hello?.el ?? null) as El | null)];

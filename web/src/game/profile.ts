@@ -1,4 +1,5 @@
-import { El, ELEMENTS } from './elements';
+import type { El } from './elements';
+import { SAVE_VERSION, sanitizeProfile, sanitizeRun, type ElStats, type ProfileData, type SavedRun } from '../savedata';
 import { talents } from './talents';
 
 /**
@@ -10,27 +11,19 @@ import { talents } from './talents';
  *  - per-element stats: runs, wins, best time, best island reached
  *  - one saved SOLO run (separate key), resumed from the title screen
  *
- * Versioned and defensive: anything unreadable is dropped field by field, never thrown. The hero name and
- * element live in the older 'player' key (main.ts) and are left there.
+ * Versioned and defensive: anything unreadable is dropped field by field, never thrown (format and sanitizers
+ * in src/savedata.ts, shared with the cloud save and backup files). The hero name and element live in the older
+ * 'player' key (main.ts) and are left there.
  */
 
 const KEY = 'shardborn.profile';
 const RUN_KEY = 'shardborn.run';
 const OLD_COMBO_PREFIX = 'shardborn.combo.';
-const VERSION = 1;
+const VERSION = SAVE_VERSION;
 
-export interface ElStats { runs: number; wins: number; bestTime: number; bestIsland: number }
-interface Data { v: number; shards: number; earned: number; talents: string[]; learned: string[]; stats: Record<number, ElStats> }
+export type { ElStats, SavedRun };
+type Data = ProfileData;
 
-/** A solo run saved at an island checkpoint. Upgrades are replayed from `taken` (robust to stat changes). */
-export interface SavedRun {
-  v: number; el: El; checkpoint: number; picksGiven: number; pickNo: number;
-  hp: number; ult: number; taken: string[]; embers: number; stones: number;
-  runShards: number; killAcc: number; time: number; second: boolean; savedAt: number;
-}
-
-const num = (x: unknown, d = 0, lo = -Infinity, hi = Infinity): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
-const strs = (x: unknown): string[] => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string' && s.length < 80).slice(0, 500) : []);
 const emptyStats = (): ElStats => ({ runs: 0, wins: 0, bestTime: 0, bestIsland: 0 });
 
 function read(key: string): unknown {
@@ -41,20 +34,7 @@ function write(key: string, v: unknown): void {
 }
 
 function load(): Data {
-  const raw = read(KEY) as Partial<Data> | null;
-  const d: Data = { v: VERSION, shards: 0, earned: 0, talents: [], learned: [], stats: {} };
-  if (raw && typeof raw === 'object') {
-    d.shards = Math.floor(num(raw.shards, 0, 0, 1e7));
-    d.earned = Math.floor(num(raw.earned, d.shards, 0, 1e8));
-    d.talents = [...new Set(strs(raw.talents))];
-    d.learned = [...new Set(strs(raw.learned))];
-    const st = raw.stats && typeof raw.stats === 'object' ? raw.stats as Record<string, Partial<ElStats>> : {};
-    for (const el of ELEMENTS) {
-      const s = st[el];
-      if (s && typeof s === 'object') d.stats[el] = { runs: num(s.runs, 0, 0), wins: num(s.wins, 0, 0), bestTime: num(s.bestTime, 0, 0), bestIsland: num(s.bestIsland, 0, 0, 99) };
-    }
-    // future versions: migrate here (raw.v < VERSION)
-  }
+  const d = sanitizeProfile(read(KEY));
   // migrate the old per-combo keys (shardborn.combo.<id> = '1')
   try {
     const old: string[] = [];
@@ -67,22 +47,7 @@ function load(): Data {
   return d;
 }
 
-function loadRun(): SavedRun | null {
-  const r = read(RUN_KEY) as Partial<SavedRun> | null;
-  if (!r || typeof r !== 'object' || r.v !== VERSION) return null;
-  const el = num(r.el, -1);
-  if (!ELEMENTS.includes(el as El)) return null;
-  const checkpoint = Math.floor(num(r.checkpoint, 0, 0, 20));
-  if (checkpoint < 1) return null;
-  return {
-    v: VERSION, el: el as El, checkpoint,
-    picksGiven: Math.floor(num(r.picksGiven, 0, 0, 50)), pickNo: Math.floor(num(r.pickNo, 0, 0, 100)),
-    hp: num(r.hp, 1, 1, 10000), ult: num(r.ult, 0, 0, 1), taken: strs(r.taken),
-    embers: Math.floor(num(r.embers, 0, 0, 500)), stones: Math.floor(num(r.stones, 0, 0, 20)),
-    runShards: Math.floor(num(r.runShards, 0, 0, 1e5)), killAcc: num(r.killAcc, 0, 0, 1e5),
-    time: num(r.time, 0, 0, 1e7), second: r.second === true, savedAt: num(r.savedAt, 0),
-  };
-}
+const loadRun = (): SavedRun | null => sanitizeRun(read(RUN_KEY));
 
 class Profile {
   private d = load();
@@ -163,6 +128,23 @@ class Profile {
     if (!this.run && read(RUN_KEY) === null) return;
     this.run = null;
     try { localStorage.removeItem(RUN_KEY); } catch { /* storage off */ }
+    // remembered so an older copy of this run (cloud, backup) isn't brought back
+    this.d.runCleared = Date.now();
+    this.save();
+  }
+
+  // ---- cloud save / backup (cloud.ts, backup.ts)
+  /** A deep copy of the saved progress and run. */
+  snapshot(): { profile: ProfileData; run: SavedRun | null } {
+    return JSON.parse(JSON.stringify({ profile: this.d, run: this.run })) as { profile: ProfileData; run: SavedRun | null };
+  }
+  /** Replaces the progress and run (after a merge), saves both and tells every screen. */
+  replace(p: ProfileData, run: SavedRun | null): void {
+    this.d = sanitizeProfile(p);
+    this.run = sanitizeRun(run);
+    write(KEY, this.d);
+    if (this.run) write(RUN_KEY, this.run);
+    else { try { localStorage.removeItem(RUN_KEY); } catch { /* storage off */ } }
     this.emit();
   }
 

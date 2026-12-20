@@ -199,8 +199,8 @@ export class Hud {
     if (!this.resBox) {
       const box = document.createElement('div');
       box.className = 'res';
-      box.style.cssText = 'display:none;align-self:stretch;align-items:center;gap:8px;min-width:200px;font:700 9px/1 system-ui,sans-serif;letter-spacing:.08em;color:#fff;text-shadow:0 1px 2px #000';
-      box.innerHTML = '<b style="min-width:44px"></b><div class="res-bar" style="flex:1;height:8px;border-radius:4px;background:rgba(10,12,18,.7);border:1px solid rgba(255,255,255,.18);overflow:hidden"><div class="res-fill" style="height:100%;width:0;background:var(--el);transition:background .15s"></div></div>';
+      box.style.display = 'none';
+      box.innerHTML = '<b></b><div class="res-bar"><div class="res-fill"></div><i class="res-q"></i><i class="res-q"></i><i class="res-q"></i></div>';
       const col = this.root.querySelector('.kitcol') as HTMLElement;
       col.insertBefore(box, col.querySelector('.slots'));
       this.resBox = box; this.resLabel = box.querySelector('b'); this.resFill = box.querySelector('.res-fill');
@@ -211,10 +211,8 @@ export class Hud {
       const box = this.resBox!, fill = this.resFill!;
       box.style.display = k < 0 ? 'none' : 'flex';
       if (k < 0) return;
-      fill.style.width = `${k * 100}%`;
+      fill.style.transform = `scaleX(${k})`;
       box.classList.toggle('hot', state === 1); box.classList.toggle('lock', state === 2);
-      fill.style.background = state === 2 ? '#8a8f99' : state === 1 ? 'linear-gradient(90deg, var(--el), #fff6d8)' : 'var(--el)';
-      fill.style.boxShadow = state === 1 ? '0 0 8px #fff6d8' : 'none';
     });
   }
 
@@ -224,7 +222,7 @@ export class Hud {
     if (!this.slamEl) {
       const el = document.createElement('i');
       el.className = 'slam-cd';
-      el.style.cssText = 'position:absolute;left:3px;top:3px;font:700 9px/1 system-ui,sans-serif;font-style:normal;color:#fff;background:rgba(10,12,18,.8);border-radius:3px;padding:2px 3px;display:none';
+      el.style.display = 'none';
       this.dash.append(el);
       this.slamEl = el;
     }
@@ -232,7 +230,7 @@ export class Hud {
     this.set('slam', sec, () => {
       const el = this.slamEl!;
       el.style.display = sec > 0 ? 'block' : 'none';
-      el.textContent = `C\u2193 ${sec.toFixed(1)}`;
+      el.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 3v14M6 11l6 6 6-6M4 21h16"/></svg>${sec.toFixed(1)}`;
       el.title = `Slam ready in ${sec} s (of ${total})`;
     });
   }

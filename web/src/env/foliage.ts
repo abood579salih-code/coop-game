@@ -189,6 +189,14 @@ export function buildTrees(scene: THREE.Scene, rnd: () => number): { canopy: THR
 /** Grass tufts merged into per-area chunks (frustum culled), plus flower heads. */
 /** Grass and flowers; `setDensity(0..1)` thins them evenly (the Detail setting) without rebuilding anything. */
 export function buildGrass(scene: THREE.Scene, rnd: () => number): { setDensity: (f: number) => void } {
+  const g = buildGrassSteps(scene, rnd);
+  let r = g.next();
+  while (!r.done) r = g.next();
+  return r.value;
+}
+
+/** The same build as steps: each `yield` is a safe place to give the main thread back (startup keeps animating). */
+export function* buildGrassSteps(scene: THREE.Scene, rnd: () => number): Generator<void, { setDensity: (f: number) => void }, void> {
   const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 0.9, metalness: 0 });
   const t = attribute('bt', 'float');
   const wp = positionWorld;
@@ -224,6 +232,7 @@ export function buildGrass(scene: THREE.Scene, rnd: () => number): { setDensity:
   let placed = 0, tries = 0;
   const TARGET = 9500;
   while (placed < TARGET && tries++ < TARGET * 6) {
+    if (tries % 2500 === 0) yield;
     const isl = ISLANDS[Math.floor(rnd() * ISLANDS.length)];
     const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * (isl.r + 9);
     const x = isl.x + Math.cos(a) * d, z = isl.z + Math.sin(a) * d;

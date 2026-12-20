@@ -2,8 +2,8 @@ import * as THREE from 'three/webgpu';
 import { attribute, color, float, instancedDynamicBufferAttribute, mix, positionLocal, sin, smoothstep, time, uniform, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { El, INFO, St, affinity } from './elements';
-import { Foe, ISLANDS, LEVEL } from './level';
-import { BFL, BOSS_STATES, FL, FOES, HZ, HZ_ROW, ORB_ROW, ROW } from './enemies';
+import { Foe, ISLANDS, LEVEL, bossIsland } from './level';
+import { BFL, BOSS_STATES, CHAMP_SCALE, FL, FOES, HZ, HZ_ROW, ORB_ROW, ROW } from './enemies';
 
 /** What every player sees of the enemies. Fed by host snapshots; smooths movement between them. */
 export interface SeenFoe {
@@ -471,7 +471,7 @@ export class EnemyView {
   }
 
   bossFoe(): SeenFoe | null {
-    for (const f of this.foes.values()) if (f.type === Foe.Boss) return f;
+    for (const f of this.foes.values()) if (f.type === Foe.Boss || f.flags & FL.Champion) return f;
     return null;
   }
 
@@ -510,7 +510,7 @@ export class EnemyView {
         if (open) this.coreTint.value.set(9, 6.5, 1.6); else if (frost) this.coreTint.value.set(1.2, 4.5, 7); else this.coreTint.value.set(6, 1.2, 4);
         this.bossCore.scale.setScalar(open ? 1.7 + Math.sin(t * 12) * 0.15 : charged ? 0.8 : 1);
         if (f.aux > 0) {
-          const isl = ISLANDS[ISLANDS.length - 1];
+          const isl = ISLANDS[bossIsland()];
           this.closing.visible = true; this.closing.position.set(isl.x, isl.y + 1.6, isl.z); this.closing.scale.set(f.aux, 1, f.aux);
         }
         if (windup && rings < 24) this.ring(rings++, f.x, f.y, f.z, 4.5);
@@ -539,8 +539,9 @@ export class EnemyView {
       } else if (f.type === Foe.Bulwark && slam) pitch = 0.25;
       this.e.set(pitch, f.yaw, roll, 'YXZ');
       this.q.setFromEuler(this.e);
-      this.s.set(pop * spawnS, pop * spawnS * squash, pop * spawnS);
-      this.m.compose(this.p.set(f.x, f.y + bob, f.z), this.q, this.s);
+      const big = f.flags & FL.Champion ? CHAMP_SCALE : 1;
+      this.s.set(pop * spawnS * big, pop * spawnS * squash * big, pop * spawnS * big);
+      this.m.compose(this.p.set(f.x, f.y + bob * big, f.z), this.q, this.s);
       im.setMatrixAt(i, this.m);
       this.c.setRGB(1, 1, 1);
       for (const [bit, col] of TINT) if (f.status & bit) { this.c.copy(col); break; }
@@ -572,13 +573,13 @@ export class EnemyView {
         }
       } else if (f.type === Foe.Prism && f.mirror >= 0 && nMirror < this.mirrors.instanceMatrix.count) {
         const arming = (f.flags & FL.MirrorArm) !== 0;
-        const sc = arming ? 0.3 + Math.abs(Math.sin(t * 20)) * 0.5 : 1;
+        const sc = (arming ? 0.3 + Math.abs(Math.sin(t * 20)) * 0.5 : 1) * (f.flags & FL.Champion ? CHAMP_SCALE : 1);
         this.m.compose(this.p.set(f.x, f.y + bob, f.z), this.q2.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, f.yaw), this.s.setScalar(sc * spawnS));
         this.mirrors.setMatrixAt(nMirror++, this.m);
         if (nLabel < this.labels.length) {
           const sp = this.labels[nLabel++];
           sp.material = this.labelMats[f.mirror] ?? this.labelMats[0];
-          sp.position.set(f.x, f.y + 3.4 + bob, f.z); sp.visible = true;
+          sp.position.set(f.x, f.y + 3.4 * (f.flags & FL.Champion ? CHAMP_SCALE : 1) + bob, f.z); sp.visible = true;
         }
       }
       if (windup && f.type === Foe.Brute && rings < 24) this.ring(rings++, f.x, f.y, f.z, FOES[Foe.Brute].range);
@@ -649,7 +650,8 @@ export class EnemyView {
       const k = 1 - h.t / h.max; // 0 -> 1 as it nears eruption
       const glow = 0.55 + k * k * 1.4 + (h.t < 0.2 ? Math.sin(t * 60) * 0.25 : 0);
       this.c.setRGB(glow, glow, glow);
-      if (h.k === HZ.Strike) {
+      if (h.k === HZ.Tide) continue; // the flood level: drawn by the world, not as a telegraph
+      if (h.k === HZ.Strike || h.k === HZ.Mortar) {
         if (nr >= 48) continue;
         this.m.compose(this.p.set(h.x, h.y + 0.07, h.z), this.q.identity(), this.s.set(h.w, 1, h.w));
         this.hzRings.setMatrixAt(nr, this.m); this.hzRings.setColorAt(nr, this.c);
@@ -706,8 +708,8 @@ export class EnemyView {
     const out = [];
     for (const f of this.foes.values()) {
       if (f.spawning) continue;
-      const d = FOES[f.type];
-      out.push({ id: f.id, x: f.x, y: f.y, z: f.z, r: d.r, h: d.height, attune: f.attune, exposed: (f.flags & FL.Exposed) !== 0 });
+      const d = FOES[f.type], big = f.flags & FL.Champion ? CHAMP_SCALE : 1;
+      out.push({ id: f.id, x: f.x, y: f.y, z: f.z, r: d.r * big, h: d.height * big, attune: f.attune, exposed: (f.flags & FL.Exposed) !== 0 });
     }
     return out;
   }
