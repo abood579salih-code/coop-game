@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { nearFade } from '../materials';
-import { abs, attribute, clamp, dot, float, mix, mx_noise_float, normalView, positionGeometry, positionLocal, positionView, positionWorld, pow, sin, smoothstep, time, uniform, uv, vec3 } from 'three/tsl';
+import { abs, attribute, clamp, dot, float, mix, modelPosition, mx_noise_float, normalView, positionGeometry, positionLocal, positionView, positionWorld, pow, sin, smoothstep, time, uniform, uv, vec3 } from 'three/tsl';
 
 /**
  * Fire visuals for the Kiln kit: hand-painted hero-shooter flames.
@@ -493,12 +493,75 @@ export function makeRings(scene: THREE.Scene, n: number): Sheet[] {
   return out;
 }
 
+
+// ------------------------------------------------------------------ fireballs: a tapered, flickering flame head
+
+/** Fireball body: a hard-edged teardrop of flame. uv.y 0 = the round head .. 1 = the tail. Noise is sampled in local space and
+ *  scrolls toward the tail, so the flame streams backward; the edge is eroded more toward the tail; core white-yellow, rim orange-red. */
+function fireballMaterial(core: boolean): THREE.Material {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const along = uv().y;
+  const ph = modelPosition.x.add(modelPosition.z).mul(0.7);
+  const lp = positionLocal;
+  const n = mx_noise_float(vec3(lp.x.mul(2.6).add(ph), lp.y.mul(1.7).add(time.mul(9)), lp.z.mul(2.6))).mul(0.5).add(0.5);
+  const n2 = mx_noise_float(vec3(lp.x.mul(5.5), lp.y.mul(3.4).add(time.mul(15)).add(ph), lp.z.mul(5.5))).mul(0.5).add(0.5);
+  const f = fres(1.3);
+  const g = along.add(n.sub(0.5).mul(0.3)).add(f.mul(0.22));
+  let col = mix(vec3(2.6, 2.3, 1.3), vec3(2.4, 0.9, 0.14), smoothstep(0.14, 0.22, g));
+  col = mix(col, vec3(1.15, 0.16, 0.03), smoothstep(0.45, 0.58, g));
+  if (core) col = mix(vec3(3.0, 2.8, 2.0), vec3(2.6, 1.5, 0.35), smoothstep(0.1, 0.5, along));
+  m.colorNode = col.mul(0.6);
+  // hard edge: opacity steps on eroded noise, the tail breaking into licks
+  const edge = n.mul(0.62).add(n2.mul(0.38)).add(0.74).sub(along.mul(core ? 1.25 : 0.98));
+  m.opacityNode = smoothstep(0.0, 0.07, edge).mul(core ? 1 : 0.96).mul(nearFade);
+  return m;
+}
+
+function fireballGeometry(): THREE.BufferGeometry {
+  // head first (uv.y = 0) to the tail tip (uv.y = 1); radius, y along the flight axis (head toward +y)
+  const prof: [number, number][] = [[0, 0.62], [0.26, 0.55], [0.46, 0.4], [0.55, 0.12], [0.52, -0.2], [0.42, -0.6], [0.3, -1.1], [0.19, -1.7], [0.08, -2.3], [0, -2.8]];
+  const g = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 14);
+  return g;
+}
+
+/** Pooled fireball meshes. A kit owns the motion; this only places a ball (head at x,y,z, flying along d) and hides it. */
+export class FireBalls {
+  private meshes: THREE.Mesh[] = [];
+  private cores: THREE.Mesh[] = [];
+  private used: boolean[] = [];
+  constructor(scene: THREE.Scene, n: number) {
+    const geo = fireballGeometry(), mat = fireballMaterial(false), cmat = fireballMaterial(true);
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(geo, mat), c = new THREE.Mesh(geo, cmat);
+      m.visible = c.visible = false; m.frustumCulled = c.frustumCulled = false;
+      m.renderOrder = 4; c.renderOrder = 5;
+      scene.add(m); scene.add(c);
+      this.meshes.push(m); this.cores.push(c); this.used.push(false);
+    }
+  }
+  /** Take a slot (-1 when the pool is full). */
+  take(): number { const i = this.used.indexOf(false); if (i >= 0) this.used[i] = true; return i; }
+  free(i: number): void { if (i < 0) return; this.used[i] = false; this.meshes[i].visible = this.cores[i].visible = false; }
+  /** Place ball i: head at (x, y, z), flying along unit d, `s` = size (1 = a normal ball), `len` = tail length multiple. */
+  place(i: number, x: number, y: number, z: number, dx: number, dy: number, dz: number, s: number, len = 1): void {
+    if (i < 0) return;
+    const m = this.meshes[i], c = this.cores[i];
+    _d.set(dx, dy, dz);
+    _q.setFromUnitVectors(_u, _d);
+    const fl = 1 + (Math.random() - 0.5) * 0.14;
+    m.visible = c.visible = true;
+    m.position.set(x - dx * 0.05 * s, y - dy * 0.05 * s, z - dz * 0.05 * s); c.position.copy(m.position);
+    m.quaternion.copy(_q); c.quaternion.copy(_q);
+    m.scale.set(s * fl, s * len, s * fl); c.scale.set(s * 0.6 * fl, s * len * 0.62, s * 0.6 * fl);
+  }
+}
+
 // ------------------------------------------------------------------ the bundle a kit owns
 
 export class FireFx {
-  flames: FireParts; embers: FireParts; ash: FireParts; tongues: Tongues; scorch: Scorch; lashes: Lashes; crests: Sheet[]; rings: Sheet[];
+  flames: FireParts; embers: FireParts; ash: FireParts; tongues: Tongues; scorch: Scorch; lashes: Lashes; crests: Sheet[]; rings: Sheet[]; balls: FireBalls;
 
-  constructor(scene: THREE.Scene, ground: (x: number, z: number) => number) {
+  constructor(scene: THREE.Scene, ground: (x: number, z: number) => number, lashN = 6) {
     const puff = new THREE.IcosahedronGeometry(1, 1);
     jitter(puff, 0.22);
     this.flames = new FireParts(scene, puff, flamePuffMaterial(), 900, 'stretch');
@@ -506,7 +569,8 @@ export class FireFx {
     this.ash = new FireParts(scene, new THREE.PlaneGeometry(1, 0.7), ashMaterial(), 260, 'spin', ground);
     this.tongues = new Tongues(scene, 260, this.embers, this.flames);
     this.scorch = new Scorch(scene, 56);
-    this.lashes = new Lashes(scene, 6);
+    this.lashes = new Lashes(scene, lashN);
+    this.balls = new FireBalls(scene, 14);
     this.crests = makeCrests(scene, 2);
     this.rings = makeRings(scene, 3);
   }

@@ -20,7 +20,7 @@ const SIZE: Record<Drop, number> = { [Drop.Health]: 0.27, [Drop.Ult]: 0.27, [Dro
 /** Normal enemies: 12% chance of ultimate charge or an ember, never health. Elites (brutes) always drop. */
 export const DROP_CHANCE = 0.12;
 /** Elites: chance that their first drop is a Shardstone (a new ability pick). The boss always drops one. */
-export const SHARD_CHANCE = 0.2;
+export const SHARD_CHANCE = 0.1;
 
 /**
  * Host: what a defeated foe drops. Returns a flat list [type, type, ...].

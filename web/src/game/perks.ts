@@ -1,5 +1,5 @@
 import { El } from './elements';
-import { BOOSTS, EVOLUTIONS, KEYSTONES } from './upgrades';
+import { EVOLUTIONS, KEYSTONES } from './upgrades';
 import { TRANSFORMERS } from './kits/mods';
 import { KS } from './flow';
 import { powerDef } from './kits/powerdefs';
@@ -65,11 +65,7 @@ export function perkList(el: El, taken: string[], evo: [boolean, boolean, boolea
   for (const k of KEYSTONES) if (mods.has(k.id)) out.push({ id: k.id, name: k.name, desc: `${k.desc}. Cost: ${k.cost}${COND_NOTE[k.id] ?? ''}`, stacks: 1, cond: CONDITIONAL.has(k.id), kind: 'keystone', glyph: glyphFor('keystone') });
   evo.forEach((has, i) => { if (has) out.push({ id: `evo${i + 1}`, name: evos[i].name, desc: evos[i].desc, stacks: 1, cond: false, kind: 'evolution', glyph: glyphFor('', i) }); });
   for (const t of TRANSFORMERS[el]) if (mods.has(t.id)) out.push({ id: t.id, name: t.name, desc: t.desc, stacks: 1, cond: false, kind: 'transformer', glyph: glyphFor('transformer') });
-  for (const b of BOOSTS) {
-    const n = taken.filter((t) => t === b.id).length;
-    if (n) out.push({ id: b.id, name: b.name, desc: b.desc + (COND_NOTE[b.id] ?? ''), stacks: n, cond: CONDITIONAL.has(b.id), kind: 'boost', glyph: glyphFor(b.id) });
-  }
   if (embers > 0) out.push({ id: 'ember', name: 'Ember Shards', desc: `+${embers * 3}% damage for the rest of the run (+3% each)`, stacks: embers, cond: false, kind: 'drop', glyph: glyphFor('ember') });
-  if (shards > 0) out.push({ id: 'shard', name: 'Shardstone', desc: 'A new ability to choose (a transformer or a new power), offered as soon as the fight is over', stacks: shards, cond: false, kind: 'drop', glyph: glyphFor('shard') });
+  if (shards > 0) out.push({ id: 'shard', name: 'Shardstone', desc: 'A bonus ability pick, offered once the fight is over', stacks: shards, cond: false, kind: 'drop', glyph: glyphFor('shard') });
   return out;
 }

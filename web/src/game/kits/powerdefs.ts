@@ -24,33 +24,33 @@ const svg = (p: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="current
 export const POWERS: Record<El, PowerDef[]> = {
   [El.Fire]: [
     { id: 'p.flare_ward', el: El.Fire, name: 'Flare Ward', cd: 16, glyph: svg(I.ward),
-      desc: 'F: plant a stone brazier at the crosshair. For 8 s its flame spits fire bolts at the nearest enemy.' },
+      desc: 'F: plant a brazier that shoots fire bolts for 8 s' },
     { id: 'p.solar_flare', el: El.Fire, name: 'Solar Flare', cd: 12, glyph: svg(I.flare),
-      desc: 'F: hurl a slow, blazing sun. It bursts in a 5 m blast and leaves the ground burning.' },
+      desc: 'F: throw a slow sun that bursts and leaves burning ground' },
   ],
   [El.Water]: [
     { id: 'p.bubble_shell', el: El.Water, name: 'Bubble Shell', cd: 18, glyph: svg(I.bubble),
-      desc: 'F: a shell of water wraps you and every ally within 7 m, soaking up 30 damage for 5 s.' },
+      desc: 'F: you and allies within 7 m absorb 30 damage for 5 s' },
     { id: 'p.tide_prison', el: El.Water, name: 'Tide Prison', cd: 14, glyph: svg(I.prison),
-      desc: 'F: throw a bubble that traps the first enemy it hits in a floating ball of water for 3 s (lifted, soaked, helpless).' },
+      desc: 'F: trap the first enemy hit in a water ball for 3 s' },
   ],
   [El.Earth]: [
     { id: 'p.stone_armor', el: El.Earth, name: 'Stone Armor', cd: 20, glyph: svg(I.armor),
-      desc: 'F: rock plates close over you for 6 s. They soak up 45 damage, every hit you take blasts shards back at enemies near you, and they burst outward at the end.' },
+      desc: 'F: rock plates soak 45 damage and blast shards back' },
     { id: 'p.bulwark', el: El.Earth, name: 'Bulwark', cd: 14, glyph: svg(I.wall),
-      desc: 'F: a curved wall of stone columns erupts at the crosshair (cover for 8 s). Enemies where it rises are thrown up.' },
+      desc: 'F: raise a stone wall at the crosshair for 8 s' },
   ],
   [El.Lightning]: [
     { id: 'p.storm_pylon', el: El.Lightning, name: 'Storm Pylon', cd: 16, glyph: svg(I.pylon),
-      desc: 'F: plant a pylon for 8 s. Live arcs run from it to you and every ally within 14 m; enemies crossing an arc are shocked.' },
+      desc: 'F: a pylon for 8 s links shocking arcs to you and allies' },
     { id: 'p.ball_lightning', el: El.Lightning, name: 'Ball Lightning', cd: 12, glyph: svg(I.ball),
-      desc: 'F: release a crackling orb that drifts along your aim for 4 s, zapping up to two enemies around it several times a second.' },
+      desc: 'F: send a crackling orb along your aim for 4 s' },
   ],
   [El.Air]: [
     { id: 'p.updraft', el: El.Air, name: 'Updraft Zone', cd: 16, glyph: svg(I.updraft),
-      desc: 'F: a column of rising wind at the crosshair for 6 s. Allies inside float up and drift; enemies inside are lifted off their feet.' },
+      desc: 'F: a wind column lifts enemies and floats allies for 6 s' },
     { id: 'p.slipstream', el: El.Air, name: 'Slipstream', cd: 16, glyph: svg(I.slip),
-      desc: 'F: a rush of wind carries you and every ally within 9 m: +30% move speed for 6 s.' },
+      desc: 'F: you and allies within 9 m get +30% speed for 6 s' },
   ],
 };
 

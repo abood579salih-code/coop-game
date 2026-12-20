@@ -192,8 +192,10 @@ function crescentMat(fade: FloatNode): THREE.Material {
   const n = mx_noise_float(vec3(u.mul(6).sub(time.mul(3)), v.mul(2), time.mul(2)));
   const lines = pow(abs(sin(v.mul(Math.PI * 3.5).add(n.mul(1.2)))), 8);
   const dash = smoothstep(0.1, 0.7, sin(u.mul(26).add(v.mul(9)).add(time.mul(30))).mul(0.5).add(0.5));
-  m.colorNode = (mix(vec3(0.35, 1.15, 0.95), vec3(1.6, 1.7, 1.65), clamp(edge.add(lines.mul(0.6)), 0, 1))).mul(0.75);
-  m.opacityNode = (tips.mul(float(0.18).add(edge.mul(0.8)).add(lines.mul(dash).mul(0.6)).add(v.mul(0.15))).mul(fade)).mul(nearFade);
+  // fade > 1 = air bonus: whiter, brighter edge (fade is capped at 1 for opacity)
+  const bonus = clamp(fade.sub(1), 0, 1), fo = fade.min(1);
+  m.colorNode = (mix(mix(vec3(0.35, 1.15, 0.95), vec3(1.4, 1.9, 1.8), bonus), vec3(1.6, 1.7, 1.65).add(bonus.mul(1.2)), clamp(edge.add(lines.mul(0.6)), 0, 1))).mul(0.75);
+  m.opacityNode = (tips.mul(float(0.18).add(edge.mul(0.8)).add(lines.mul(dash).mul(0.6)).add(v.mul(0.15))).mul(fo)).mul(nearFade);
   return m;
 }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import type { Aim, Combat, Input, MoveBody } from '../combat';
+import type { Aim, Combat, Input, MoveBody, Target } from '../combat';
+import type { HitTest } from '../hitboxes';
 import { El, INFO } from '../elements';
 import { FireFx } from './fire-fx';
 import { type Kit, type KitRes, slamDmg, slamSize } from './kit';
@@ -8,44 +9,45 @@ import { cue, hiss } from './sfx';
 import { statusFx } from './status';
 
 /**
- * FIRE, "The Kiln": area denial, damage over time. Paint the ground with flame and herd enemies through it.
- *  LMB tap   Ember Lash: a 12 m whip of flame cracks along your aim; everything on the line burns.
- *  LMB hold  Flame Stream: a 9 m cone that widens while held. Drops small fires where it licks the ground.
- *  HEAT      Lashes and the stream build heat (0-100); hotter = up to +35% damage, the palms burn white-hot.
- *            It cools after a pause. At 100 you overheat: 1.3 s vent (no LMB) and the heat falls back to 20.
- *            Flame Jet and Firebreak dump the stored heat: a harder launch with a blast, a hotter, longer firebreak.
- *  RMB       Firebreak: hold and sweep the crosshair to draw up to 10 m of standing fire on the ground (6 s).
+ * FIRE, "The Kiln": aimed fireballs, heat and damage over time. (The old lash/stream kit is kits/classic/fire.ts, `?classic`.)
+ *  LMB tap   Fireball: a fast (55 m/s) ball of flame that flies where you aim. A small hit radius, a small burst where it lands
+ *            (25% damage, no crit). A hit on the head or weak spot is a critical. About 3 a second.
+ *  LMB hold  Charged Fireball: hold 0.6 s (the palms flare) and let go: a big slow ball (38 m/s) with a 2.5 m blast. Costs a chunk of heat.
+ *            Let go early and you throw a normal ball. Detonates burn stacks: each stack on the foe it hits adds damage.
+ *  HEAT      Every ball adds heat (0-100): hotter = bigger, harder balls (up to +25% damage). A ball that HITS vents a little heat,
+ *            a miss does not. Heat falls back after a pause. At 100 you overheat: 1.5 s vent (no LMB), then it falls back to 20.
+ *            So mashing and missing overheats; picking your shots stays cool. Flame Jet and Firebreak dump the stored heat.
+ *  RMB       Firebreak: hold and sweep the crosshair to draw up to 10 m of standing fire on the ground (6 s). A ball that flies
+ *            through your own Firebreak catches fire: bigger, +40% damage.
  *  Shift     Flame Jet: hold to fly low on flame thrusters (hands and feet), steering with your aim; look up to climb.
  *            A strong kick on ignition; fuel = the movement meter in seconds; let go and you keep your momentum.
  *            Leaves a burning trail on the ground below you.
  *  C         Meteor Drop: come down like a comet; a 5 m crater of fire and a ring of flame rolls outward.
  *  Q         Wildfire: a 6 m wide breaking wave of flame rolls 30 m forward, igniting everything it crosses.
- * Evolutions: evo1 Triple Lash (three ribbons in a fan); evo2 Ring of Fire (close the firebreak near its start
+ * Evolutions: evo1 Triple Ball (three fireballs in a fan, 70% damage each); evo2 Ring of Fire (close the firebreak near its start
  * for a ring that keeps burning what stands on it); evo3 Flashpoint (the jet ends in an explosion).
  *
- * Combos (learned, see combos.ts): Kindling (quick double lash, wait for the flare, lash: a white-hot whip that
- * leaves a burning line), Flame Wheel (slide through your own Firebreak, then LMB: a spinning kick of fire),
+ * Combos (learned, see combos.ts): Kindling (two quick balls, wait for the flare, a third: a white-hot ball that scorches a line of
+ * burning ground along its flight and hits hard), Flame Wheel (slide through your own Firebreak, then LMB: a spinning kick of fire),
  * Meteor Dive (climb on the jet, let go, RMB at the peak: dive onto the crosshair as a comet).
  * BURN (on-hit): every Fire hit adds a burn stack (max 5, one per 0.25 s per foe, 3 s): ~3 damage/s per stack.
- * Transformers (mods.ts): fire.slow_burn (the lash tip plants a seed that erupts into a flame pillar),
+ * Transformers (mods.ts): fire.slow_burn (a ball that lands plants a seed that erupts into a flame pillar),
  * fire.afterburner (Flame Jet drops ember mines that blow up on contact; the jet burns fuel faster),
- * fire.pressure_valve (an overheated stream blows out as a fireball at the crosshair, shorter vent),
+ * fire.pressure_valve (an overheat blows out as a fireball at the crosshair, shorter vent),
  * fire.backdraft (a finished Firebreak inhales: enemies near the line are dragged onto it, the flames flare),
  * fire.starburst (Wildfire: six shorter waves burst out from you), fire.cinder_rain (Meteor Drop throws cinders).
  * More tags: bd (backdraft line).
  *
- * Network tags (c.send): lash, fs (stream pulse), vent, fb (firebreak point), ring, jet (on/kick/off), boom, comet, met, wf,
- * kin (kindling), dive (meteor dive crater), whl (flame wheel), seed, emine.
+ * Network tags (c.send): fbl (fireball launched), fbx (fireball burst), vent, fb (firebreak point), ring, jet (on/kick/off), boom, comet, met, wf,
+ * kin (kindling burst), dive (meteor dive crater), whl (flame wheel), seed, emine.
  */
 
-const TAP = 0.18;
-/** Ember Lash: reach, damage, rate, and the half width of its hit line (it used to hit 0.75 m + the foe's radius off the line). */
-const LASH_RANGE = 12, LASH_DMG = 24, LASH_RATE = 2.6, LASH_W = 0.3;
-/** Flame Stream: a close-range spray. Narrower and softer than it was (4.5 a tick, a cone opening to 0.5 rad + a foe-size margin):
- * holding it on a crowd must not out-damage aimed lashes. It can't crit. */
-const STREAM_RANGE = 9, STREAM_TICK = 0.12, STREAM_DMG = 3.4, STREAM_HALF0 = 0.14, STREAM_HALF1 = 0.3;
-/** Heat (0..1): per lash, per second of stream, per Kindling; cooling delay and rate; overheat vent; damage bonus at full. */
-const HEAT_LASH = 0.11, HEAT_STREAM = 0.26, HEAT_KIN = 0.15, COOL_DELAY = 0.6, COOL_RATE = 0.28, VENT = 1.3, VENT_TO = 0.2, HEAT_DMG = 0.35;
+/** Fireball: speed, damage, hit radius, burst radius and the share of damage the burst deals. */
+const BALL_SPEED = 55, BALL_DMG = 26, BALL_R = 0.22, BALL_SPLASH = 1.1, SPLASH_K = 0.25, BALL_LIFE = 1.5;
+/** Charged fireball: hold time, speed, damage, hit radius, burst radius and share, heat cost, rate multiple after it, bonus damage per burn stack. */
+const CHARGE_T = 0.6, CHARGE_SPEED = 38, CHARGE_DMG = 80, CHARGE_R = 0.5, CHARGE_SPLASH = 2.5, CHARGE_K = 0.5, CHARGE_HEAT = 0.35, CHARGE_RATE = 0.55, DETONATE = 9;
+/** Heat (0..1): per ball, per Kindling, vented by a hit; cooling delay and rate; overheat vent; damage bonus at full; size bonus at full. */
+const HEAT_BALL = 0.12, HEAT_KIN = 0.1, HEAT_HIT = 0.05, COOL_DELAY = 0.45, COOL_RATE = 0.3, VENT = 1.5, VENT_TO = 0.2, HEAT_DMG = 0.25, HEAT_SIZE = 0.3;
 const BREAK_CD = 8, BREAK_LEN = 10, BREAK_GAP = 1.25, BREAK_LIFE = 6, BREAK_REACH = 24;
 /** Flame Jet: cruise speed, ignition kick, fuel to start, cost of the kick, height it holds over the ground. */
 const JET_SPEED = 17, JET_KICK = 21, JET_MIN = 0.35, JET_KICK_COST = 0.25, JET_ALT = 1.7;
@@ -62,7 +64,7 @@ const KIN_FAST = 0.6, KIN_FLARE = 0.75, KIN_LATE = 1.3, DIVE_SPEED = 38, DIVE_RE
 const BURN_MAX = 5, BURN_GAP = 0.25, BURN_DMG = 1.5, BURN_TICK = 0.5, BURN_T = 3;
 const TAU = Math.PI * 2;
 
-interface Stream { x: number; y: number; z: number; dx: number; dy: number; dz: number; half: number; ttl: number }
+interface Ball { live: boolean; slot: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; r: number; dmg: number; splash: number; sk: number; size: number; charged: boolean; kin: boolean; lit: boolean; trail: number; mark: number; ox: number; oy: number; oz: number }
 /** A flame jet in flight (mine, or a teammate's drawn from their updates). */
 interface Jet { x: number; y: number; z: number; vx: number; vy: number; vz: number; seen: number; zoneT: number; id: number }
 interface Ring { x: number; y: number; z: number; t: number; dur: number; max: number; live: boolean; hit: Set<number>; sheet: number; floor: number }
@@ -72,58 +74,167 @@ interface FireRing { pts: number[]; t: number; tick: number; cx: number; cz: num
 interface Seed { x: number; y: number; z: number; t: number; live: boolean; mine: boolean; pulse: number }
 
 export function fireKit(c: Combat, remote: boolean): Kit {
-  const fx = new FireFx(c.scene, (x, z) => c.groundY(x, z));
+  const fx = new FireFx(c.scene, (x, z) => c.groundY(x, z), 0);
   const v = new THREE.Vector3();
   const rnd = Math.random;
   const glow = INFO[El.Fire].glow;
 
-  // ------------------------------------------------------------ Ember Lash
-  fx.lashes.onCrack = (x, y, z, dx, dy, dz) => {
-    // the crack: a snap of sparks and a small flash at the tip
-    for (let i = 0; i < 10; i++) fx.embers.add(x, y, z, dx * 6 + (rnd() - 0.5) * 9, (rnd() - 0.2) * 7, dz * 6 + (rnd() - 0.5) * 9, 0.35 + rnd() * 0.35, 0.03 + rnd() * 0.03, 9, 1.5);
-    for (let i = 0; i < 4; i++) fx.flames.add(x, y, z, dx * 3 + (rnd() - 0.5) * 2, 1 + rnd() * 2, dz * 3 + (rnd() - 0.5) * 2, 0.35 + rnd() * 0.2, 0.18, -3, 3, 2.5, c.groundY(x, z));
+  // ------------------------------------------------------------ Fireballs
+  const balls: Ball[] = Array.from({ length: 14 }, () => ({ live: false, slot: -1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, r: 0, dmg: 0, splash: 0, sk: 0, size: 1, charged: false, kin: false, lit: false, trail: 0, mark: 0, ox: 0, oy: 0, oz: 0 }));
+  /** The shape of a ball's burst where it lands: flame, embers, a scorch on the ground and a puff of smoke. Charged = a real blast. */
+  const ballBurst = (x: number, y: number, z: number, r: number, charged: boolean) => {
+    const g = c.groundY(x, z), floor = g > -50 ? g : y;
+    if (charged) {
+      c.vfx.juice.hit(El.Fire, x, y, z, r * 0.7); // juice.ts: flash, debris, decal, linger, shake
+      fx.explode(x, y + 0.2, z, r * 0.7, floor);
+      c.vfx.burst(x, y + 0.1, z, r * 1.3, glow, 0.35, true);
+      if (g > -50 && y - g < 2) fx.scorch.add(x, g, z, r * 0.8, 8, 1.1);
+      for (let i = 0; i < 2; i++) c.vfx.smoke.add(x, y + 0.6, z, (rnd() - 0.5) * 2, 1.5 + rnd() * 2, (rnd() - 0.5) * 2, 1.4, 0.45, -1, 1.2, 2.4);
+      return;
+    }
+    for (let i = 0; i < 7; i++) { const a = rnd() * TAU, sp = 2.5 + rnd() * 3; fx.flames.add(x, y + 0.1, z, Math.cos(a) * sp, 0.8 + rnd() * 2.2, Math.sin(a) * sp, 0.28 + rnd() * 0.2, 0.13 + rnd() * 0.08, -2, 2.6, 1.8, floor); }
+    for (let i = 0; i < 9; i++) { const a = rnd() * TAU, sp = 3 + rnd() * 5; fx.embers.add(x, y + 0.1, z, Math.cos(a) * sp, 1.5 + rnd() * 4, Math.sin(a) * sp, 0.4 + rnd() * 0.4, 0.03, 8, 1); }
+    c.vfx.sparksAt(x, y, z, El.Fire, 6, 6, 0.05);
+    c.vfx.burst(x, y, z, r * 0.9, glow, 0.16, false);
+    if (g > -50 && y - g < 1.2) fx.scorch.add(x, g, z, 0.6, 5, 0.9);
+    c.vfx.smoke.add(x, y + 0.2, z, (rnd() - 0.5), 1.4, (rnd() - 0.5), 0.9, 0.22, -1, 1.5, 2.4);
   };
-  const drawLash = (hx: number, hy: number, hz: number, ex: number, ey: number, ez: number, swing: number) => {
-    fx.lashes.fire(hx, hy, hz, ex, ey, ez, swing);
-    for (let i = 0; i < 3; i++) fx.flames.add(hx, hy, hz, (ex - hx) * 0.15, 0.5, (ez - hz) * 0.15, 0.25, 0.12, -2, 4, 2.5);
+  const bh: HitTest = { t: 0, crit: false, x: 0, y: 0, z: 0 };
+  const killBall = (b: Ball) => { b.live = false; fx.balls.free(b.slot); b.slot = -1; };
+  const spawnBall = (x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, charged: boolean, kin: boolean): Ball | null => {
+    const b = balls.find((q) => !q.live);
+    if (!b) return null;
+    const slot = fx.balls.take();
+    if (slot < 0) return null;
+    b.live = true; b.slot = slot; b.x = x; b.y = y; b.z = z; b.vx = vx; b.vy = vy; b.vz = vz;
+    b.life = charged ? 2.2 : BALL_LIFE; b.size = size; b.charged = charged; b.kin = kin; b.lit = false; b.trail = 0; b.mark = 0;
+    b.ox = x; b.oy = y; b.oz = z;
+    return b;
   };
-  const lashEnd = (aim: Aim, yaw: number): [number, number, number] => {
+  /** Cast a ball from the hand toward the crosshair. `yaw` fans extra balls out (Triple Ball). */
+  const launch = (aim: Aim, charged: boolean, kin: boolean, yaw: number, dmgMul: number) => {
     let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
     const l = Math.hypot(dx, dy, dz) || 1;
     dx /= l; dy /= l; dz /= l;
     if (yaw) { const cs = Math.cos(yaw), sn = Math.sin(yaw); [dx, dz] = [dx * cs - dz * sn, dx * sn + dz * cs]; }
-    const len = Math.min(LASH_RANGE * c.stats.size, l + 0.4);
-    let ex = aim.hx + dx * len, ey = aim.hy + dy * len, ez = aim.hz + dz * len;
-    const g = c.groundY(ex, ez);
-    if (g > -50 && ey < g + 0.15) ey = g + 0.15;
-    return [ex, ey, ez];
+    const hotK = vent > 0 ? 0 : heat, grow = 1 + HEAT_SIZE * hotK + (kin ? 0.3 : 0);
+    const sp = charged ? CHARGE_SPEED : BALL_SPEED, r = (charged ? CHARGE_R : BALL_R) * grow * c.stats.size;
+    const size = r * 2;
+    const b = spawnBall(aim.hx + dx * 0.5, aim.hy + dy * 0.5, aim.hz + dz * 0.5, dx * sp, dy * sp, dz * sp, size, charged, kin);
+    if (!b) return;
+    b.r = r;
+    b.dmg = (charged ? CHARGE_DMG : BALL_DMG) * heatMul() * dmgMul * (kin ? 1.7 : 1);
+    b.splash = (charged ? CHARGE_SPLASH : BALL_SPLASH) * grow * c.stats.size;
+    b.sk = charged ? CHARGE_K : SPLASH_K;
+    c.send('fbl', [b.x, b.y, b.z, b.vx, b.vy, b.vz, size, charged ? 1 : 0, kin ? 1 : 0]);
+    // the throw: a lick of flame and sparks off the hand
+    for (let i = 0; i < (charged ? 10 : 4); i++) fx.flames.add(aim.hx, aim.hy, aim.hz, dx * 5 + (rnd() - 0.5) * 2, dy * 5 + rnd() * 1.5, dz * 5 + (rnd() - 0.5) * 2, 0.2, 0.09, -2, 3, 1.5);
+    c.vfx.sparksAt(aim.hx, aim.hy, aim.hz, El.Fire, charged ? 8 : 3, 6, 0.05);
+    if (charged) { c.vfx.shake = Math.max(c.vfx.shake, 0.1); hiss(0.25, 0.08); }
   };
-  const lash = (aim: Aim) => {
-    const yaws = c.stats.evo1 ? [-0.21, 0, 0.21] : [0];
-    const hit = new Set<number>();
-    for (let k = 0; k < yaws.length; k++) {
-      const [ex, ey, ez] = lashEnd(aim, yaws[k]);
-      const swing = (k - (yaws.length - 1) / 2 || (rnd() < 0.5 ? -1 : 1)) * 0.55;
-      drawLash(aim.hx, aim.hy, aim.hz, ex, ey, ez, swing);
-      c.send('lash', [aim.hx, aim.hy, aim.hz, ex, ey, ez, swing]);
-      // the lash is a thin line of flame: it hits what it really passes through (hit volumes, hitboxes.ts),
-      // everything along it, and the weak point it crosses takes a critical
-      const lw = LASH_W * c.stats.size;
-      for (const o of c.foes.targets()) {
-        if (hit.has(o.id)) continue;
-        const h = c.sweepHit(o, aim.hx, aim.hy, aim.hz, ex, ey, ez, lw, lw, 0.05);
-        if (!h) continue;
-        hit.add(o.id);
-        c.dealt(o.id, LASH_DMG * heatMul() * (yaws.length > 1 ? 0.8 : 1), 2.5, aim.hx, aim.hz, h.x, h.y + 0.2, h.z, 0, c.critFrom(o, h, 1));
-        c.vfx.sparksAt(h.x, h.y, h.z, El.Fire, 8, 7, 0.06);
-        for (let i = 0; i < 6; i++) fx.embers.add(h.x, h.y, h.z, (rnd() - 0.5) * 8, 2 + rnd() * 5, (rnd() - 0.5) * 8, 0.4 + rnd() * 0.4, 0.035, 9, 1);
+  /** What a ball does where it stops: the direct hit (with a crit on the head), the little burst, scorch, Slow Burn, Kindling. */
+  const land = (b: Ball, x: number, y: number, z: number, o: Target | null, h: HitTest | null, ground: boolean) => {
+    const sx = b.x - b.vx * 0.05, sz = b.z - b.vz * 0.05;
+    if (o && h) {
+      let dmg = b.dmg;
+      if (b.charged) {
+        // a charged ball detonates the burn on a foe: every stack adds damage and is spent
+        const bu = burns.get(o.id);
+        if (bu && bu.n > 0) { dmg += DETONATE * bu.n * heatMul(); burns.delete(o.id); sfx.setBurn(o.id, 0); c.send('brn', [o.id, 0, 0]); c.vfx.sparksAt(x, y, z, El.Fire, 14, 9, 0.07); }
       }
-      // Slow Burn: the tip of the lash plants a seed of fire in the ground that erupts a moment later
-      if (k === (yaws.length - 1) >> 1 && c.hasMod('fire.slow_burn')) {
-        const g = c.groundY(ex, ez);
-        if (g > -50 && ey - g < 2.5) { plantSeed(seeds, ex, g, ez, 0.75, true); c.send('seed', [ex, g, ez]); }
+      if (b.kin) { c.combo('fire.kindling'); kindleFx(x, y, z); c.send('kin', [x, y, z]); }
+      c.dealt(o.id, dmg, b.charged ? 7 : 2.2, sx, sz, h.x, h.y + 0.2, h.z, b.charged ? 1.5 : 0, c.critFrom(o, h, 1));
+      c.verb('basic');
+      if (vent <= 0) heat = Math.max(0, heat - HEAT_HIT * (b.charged ? 2 : 1)); // a hit vents a little heat; a miss does not
+    }
+    if (b.splash > 0) {
+      for (const q of c.foes.targets()) {
+        if (o && q.id === o.id) continue;
+        if ((q.x - x) ** 2 + (q.z - z) ** 2 > (b.splash + q.r) ** 2 || Math.abs(q.y + q.h * 0.5 - y) > b.splash + q.h * 0.5 + 0.5) continue;
+        c.dealt(q.id, b.dmg * b.sk, b.charged ? 4 : 1.5, x, z, q.x, q.y + q.h * 0.6, q.z);
       }
     }
+    ballBurst(x, y, z, b.splash, b.charged);
+    c.send('fbx', [x, y, z, b.splash, b.charged ? 1 : 0]);
+    // Cluster Ball: a plain ball splits into three small bursts around where it landed
+    if (!b.charged && !b.kin && c.hasMod('fire.cluster')) {
+      const a0 = rnd() * TAU, cr = 0.9 * c.stats.size;
+      for (let i = 0; i < 3; i++) {
+        const a = a0 + i * 2.094, cx = x + Math.cos(a) * 1.8, cz = z + Math.sin(a) * 1.8;
+        c.area(cx, cz, 1.1 * c.stats.size, b.dmg * 0.3, 2.5, y, 1);
+        ballBurst(cx, y, cz, cr, false);
+        c.send('clu', [cx, y, cz, cr]);
+      }
+    }
+    const g = c.groundY(x, z);
+    if (g > -50 && y - g < 2.5) {
+      if (b.charged) c.zone('fire', x, z, 1.7 * c.stats.size, 3, g);
+      // Slow Burn: where a ball lands it plants a seed of fire that erupts a moment later
+      if (c.hasMod('fire.slow_burn') && !b.charged) { plantSeed(seeds, x, g, z, 0.75, true); c.send('seed', [x, g, z]); }
+    }
+    if (b.charged) c.vfx.shake = Math.max(c.vfx.shake, 0.3);
+    killBall(b);
+  };
+  /** Move every ball: draw the flame head, its trail of embers and smoke, and (for my balls) hit what it flies into. */
+  const tickBalls = (dt: number) => {
+    for (const b of balls) {
+      if (!b.live) continue;
+      const ax = b.x, ay = b.y, az = b.z;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      b.life -= dt;
+      const sp = Math.hypot(b.vx, b.vy, b.vz) || 1, ux = b.vx / sp, uy = b.vy / sp, uz = b.vz / sp;
+      if (!remote) {
+        // a ball that flies through my own standing Firebreak catches fire
+        if (!b.lit) for (const q of myBreak) {
+          if (q.t > 0 && (q.x - b.x) ** 2 + (q.z - b.z) ** 2 < 1.7 && b.y - c.groundY(q.x, q.z) < 2.6) {
+            b.lit = true; b.dmg *= 1.4; b.r *= 1.2; b.size *= 1.25;
+            for (let i = 0; i < 8; i++) fx.flames.add(b.x, b.y, b.z, (rnd() - 0.5) * 4, 1 + rnd() * 3, (rnd() - 0.5) * 4, 0.35, 0.18, -2, 2, 2);
+            for (let i = 0; i < 8; i++) fx.embers.add(b.x, b.y, b.z, (rnd() - 0.5) * 6, 2 + rnd() * 4, (rnd() - 0.5) * 6, 0.5, 0.035, 6, 1);
+            break;
+          }
+        }
+        let best: Target | null = null, bt = 2;
+        const pad = b.r * 0.85;
+        for (const o of c.foes.targets()) {
+          const h = c.sweepHit(o, ax, ay, az, b.x, b.y, b.z, pad, pad, pad * 0.5);
+          if (h && h.t < bt) { bt = h.t; best = o; bh.t = h.t; bh.crit = h.crit; bh.x = h.x; bh.y = h.y; bh.z = h.z; }
+        }
+        if (best) { land(b, bh.x, bh.y, bh.z, best, bh, false); continue; }
+        const gy = c.groundY(b.x, b.z);
+        if ((gy > -50 && b.y < gy + 0.05) || c.coverAt(b.x, b.y, b.z)) { land(b, b.x - ux * 0.2, Math.max(b.y, gy + 0.15), b.z - uz * 0.2, null, null, true); continue; }
+        if (b.life <= 0) { land(b, b.x, b.y, b.z, null, null, false); continue; }
+        // Kindling: the white-hot ball scorches the ground it flies over
+        if (b.kin && (b.mark -= sp * dt) <= 0 && gy > -50 && b.y - gy < 2.6) {
+          b.mark = 2.2;
+          c.zone('fire', b.x, b.z, 1.15 * c.stats.size, 3.5, gy);
+        }
+      } else if (b.life <= -0.3) { killBall(b); continue; }
+      if (b.kin && b.slot >= 0 && rnd() < dt * 22) {
+        const g = c.groundY(b.x, b.z);
+        if (g > -50 && b.y - g < 2.6) { fx.tongues.add(b.x + (rnd() - 0.5) * 0.4, g, b.z + (rnd() - 0.5) * 0.4, 0.5, 1 + rnd() * 0.8, 2.6); fx.scorch.add(b.x, g, b.z, 0.9, 5, 1); }
+      }
+      // the body: a tapered flame, head forward
+      fx.balls.place(b.slot, b.x, b.y, b.z, ux, uy, uz, b.size, b.charged ? 1.15 : 1);
+      // the trail: licks of flame left behind, hot sparks, and dark smoke curling away
+      const s = b.size, n = Math.floor(dt * 110 + rnd());
+      for (let i = 0; i < n; i++) {
+        const back = rnd() * s * 1.6, o = s * 0.2;
+        fx.flames.add(b.x - ux * back + (rnd() - 0.5) * o, b.y - uy * back + (rnd() - 0.5) * o, b.z - uz * back + (rnd() - 0.5) * o, -ux * 2.5 + (rnd() - 0.5) * 1.2, -uy * 2.5 + 0.8 + rnd(), -uz * 2.5 + (rnd() - 0.5) * 1.2, 0.26 + rnd() * 0.2, s * (0.2 + rnd() * 0.12), -2, 2.2, 1.2);
+      }
+      if (rnd() < dt * 50) fx.embers.add(b.x - ux * s, b.y - uy * s, b.z - uz * s, -ux * 5 + (rnd() - 0.5) * 3, 1 + rnd() * 2, -uz * 5 + (rnd() - 0.5) * 3, 0.45 + rnd() * 0.4, 0.028, 5, 1);
+      if (rnd() < dt * 16) c.vfx.smoke.add(b.x - ux * s * 2, b.y - uy * s * 2, b.z - uz * s * 2, (rnd() - 0.5) * 0.6, 0.8 + rnd(), (rnd() - 0.5) * 0.6, 0.9, s * 0.45, -0.5, 1.2, 2.2);
+    }
+  };
+  /** A teammate's ball (draw only; it ends when their 'fbx' says it landed). */
+  const remoteBall = (d: number[]) => {
+    const b = spawnBall(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7] > 0, d[8] > 0);
+    if (b) b.life = 2.4;
+  };
+  const remoteBurst = (d: number[]) => {
+    let best: Ball | null = null, bd = 25;
+    for (const b of balls) if (b.live) { const q = (b.x - d[0]) ** 2 + (b.y - d[1]) ** 2 + (b.z - d[2]) ** 2; if (q < bd) { bd = q; best = b; } }
+    if (best) killBall(best);
+    ballBurst(d[0], d[1], d[2], d[3], d[4] > 0);
   };
 
   // ------------------------------------------------------------ Heat
@@ -138,7 +249,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     for (let i = 0; i < 12; i++) { const a = rnd() * TAU; fx.embers.add(x, y, z, Math.cos(a) * 5, 1 + rnd() * 4, Math.sin(a) * 5, 0.5 + rnd() * 0.3, 0.03, 6, 1); }
   };
   const overheat = (aim: Aim) => {
-    vent = VENT; streaming = false; holdT = 0;
+    vent = VENT; holdT = 0; chargeReady = false;
     overheatFx(aim.hx, aim.hy, aim.hz);
     c.send('ovh', [aim.hx, aim.hy, aim.hz]);
     hiss(VENT, 0.1);
@@ -173,25 +284,8 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     if (heat > 0.65) fx.embers.add(x, y + 0.05, z, (rnd() - 0.5) * 2, 1 + rnd() * 2, (rnd() - 0.5) * 2, 0.35, 0.02 + heat * 0.015, 2, 1);
   };
 
-  // ------------------------------------------------------------ Flame Stream
-  let holdT = 0, streamT = 0, tickT = 0, sendT = 0, zoneT = 0, streaming = false;
-  const streams: Stream[] = Array.from({ length: 6 }, () => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, half: 0, ttl: 0 }));
-  const emitStream = (s: Stream, dt: number) => {
-    const floor = c.groundY(s.x + s.dx * 3, s.z + s.dz * 3);
-    const n = Math.min(10, Math.floor(dt * 260) + (rnd() < (dt * 260) % 1 ? 1 : 0));
-    // a basis around the stream direction
-    let px = -s.dz, pz = s.dx; const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
-    const qx = -pz * s.dy, qy = pz * s.dx - px * s.dz, qz = px * s.dy;
-    for (let i = 0; i < n; i++) {
-      const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * Math.tan(s.half);
-      const ox = (px * Math.cos(a) + qx * Math.sin(a)) * rr, oy = qy * Math.sin(a) * rr, oz = (pz * Math.cos(a) + qz * Math.sin(a)) * rr;
-      const sp = 15 + rnd() * 6;
-      const vx = (s.dx + ox) * sp, vy = (s.dy + oy) * sp, vz = (s.dz + oz) * sp;
-      const j = 0.06;
-      fx.flames.add(s.x + s.dx * 0.35 + (rnd() - 0.5) * j, s.y + s.dy * 0.35 + (rnd() - 0.5) * j, s.z + s.dz * 0.35 + (rnd() - 0.5) * j, vx, vy, vz, 0.55 + rnd() * 0.3, 0.07 + rnd() * 0.05, -4.5, 1.9, 6 + rnd() * 3, floor);
-    }
-    if (rnd() < dt * 18) fx.embers.add(s.x + s.dx * 0.5, s.y + s.dy * 0.5, s.z + s.dz * 0.5, s.dx * 14 + (rnd() - 0.5) * 4, s.dy * 14 + 1 + rnd() * 2, s.dz * 14 + (rnd() - 0.5) * 4, 0.6 + rnd() * 0.4, 0.03, 2, 1.6);
-  };
+  // ------------------------------------------------------------ Venting and charging
+  let holdT = 0, chargeReady = false, pend = 0, pendT = 0, chargeFxT = 0;
   const ventFx = (x: number, y: number, z: number) => {
     // white steam rolling off the hands while they vent
     for (let i = 0; i < 4; i++) { const a = rnd() * TAU; c.vfx.foam.add(x + Math.cos(a) * 0.3, y + rnd() * 0.2, z + Math.sin(a) * 0.3, Math.cos(a) * 1.4, 1.6 + rnd() * 1.4, Math.sin(a) * 1.4, 0.8 + rnd() * 0.3, 0.2 + rnd() * 0.14, -1.2, 1.8, 2.4); }
@@ -525,37 +619,18 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     rings.push({ x, y, z, t: 0, dur, max, live, hit: new Set(), sheet: si, floor: y });
   };
 
-  /** Kindling: two white-hot lashes crack together and the ground along them bursts into a line of standing flame. */
-  const kindleFx = (hx: number, hy: number, hz: number, ex: number, ey: number, ez: number, gx: number, gz: number) => {
+  /** Kindling lands: the white-hot ball bursts and the ground along its flight is already ablaze (the ball draws that as it flies). */
+  const kindleFx = (ex: number, ey: number, ez: number) => {
     c.vfx.juice.hit(El.Fire, ex, ey, ez, 1.8); // juice.ts: flash, debris, decal, linger, shake
-    drawLash(hx, hy, hz, ex, ey, ez, 0.85);
-    drawLash(hx, hy, hz, ex, ey, ez, -0.6);
     c.vfx.burst(ex, ey, ez, 1.8, [5, 2.4, 0.9], 0.3, true);
-    const dx = ex - gx, dz = ez - gz, l = Math.hypot(dx, dz) || 1;
-    for (let d = 1.6; d <= l; d += 0.85) {
-      const x = gx + (dx * d) / l, z = gz + (dz * d) / l, y = c.groundY(x, z);
-      if (y < -50) continue;
-      fx.tongues.add(x + (rnd() - 0.5) * 0.4, y, z + (rnd() - 0.5) * 0.4, 0.5 + rnd() * 0.3, 1.1 + rnd() * 1.0, 3.2 - rnd() * 0.5, d * 0.018);
-      fx.scorch.add(x, y, z, 0.95, 6, 1);
-      for (let i = 0; i < 3; i++) fx.embers.add(x, y + 0.3, z, (rnd() - 0.5) * 3, 3 + rnd() * 4, (rnd() - 0.5) * 3, 0.6 + rnd() * 0.3, 0.035, 6, 1);
-    }
+    for (let i = 0; i < 10; i++) fx.embers.add(ex, ey + 0.2, ez, (rnd() - 0.5) * 6, 3 + rnd() * 5, (rnd() - 0.5) * 6, 0.6 + rnd() * 0.3, 0.035, 6, 1);
   };
+  /** Kindling: the third ball of the chain is white-hot: bigger, 70% harder, and it sets the ground ablaze along its path. */
   const kindling = (aim: Aim) => {
-    const [ex, ey, ez] = lashEnd(aim, 0);
-    kindleFx(aim.hx, aim.hy, aim.hz, ex, ey, ez, aim.px, aim.pz);
-    c.send('kin', [aim.hx, aim.hy, aim.hz, ex, ey, ez, aim.px, aim.pz]);
-    const size = c.stats.size;
-    for (const o of c.inLine(aim.hx, aim.hz, ex, ez, 2.8 * size)) {
-      if (Math.abs(o.y - aim.py) > 4) continue;
-      c.dealt(o.id, 40 * heatMul(), 6, aim.hx, aim.hz, o.x, o.y + o.h * 0.6, o.z, 4);
-      c.vfx.sparksAt(o.x, o.y + o.h * 0.6, o.z, El.Fire, 14, 9, 0.07);
-    }
-    // the line keeps burning for a few seconds
-    const dx = ex - aim.px, dz = ez - aim.pz, l = Math.hypot(dx, dz) || 1;
-    for (let d = 2; d <= l; d += 2.2) { const x = aim.px + (dx * d) / l, z = aim.pz + (dz * d) / l, y = c.groundY(x, z); if (y > -50) c.zone('fire', x, z, 1.15 * size, 3.5, y); }
-    c.vfx.shake = Math.max(c.vfx.shake, 0.16);
+    launch(aim, false, true, 0, 1);
     cds.start('fire.kindling');
-    c.combo('fire.kindling');
+    handCue(aim, true);
+    c.vfx.shake = Math.max(c.vfx.shake, 0.1);
   };
 
   /** Meteor Dive: fold the jet into a dive at the crosshair. */
@@ -699,7 +774,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
   };
 
   const tickAll = (dt: number) => {
-    for (const s of streams) if (s.ttl > 0) { s.ttl -= dt; emitStream(s, dt); }
+    tickBalls(dt);
     tickJets(dt);
     tickRings(dt);
     tickWilds(dt);
@@ -854,8 +929,8 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       wasSliding = slid;
       if (inp.fireDown) { lastPress = clock; if (slid) slidePresses++; }
       if (slid && !slideFire) for (const q of myBreak) if (q.t > 0 && (q.x - b.pos.x) ** 2 + (q.z - b.pos.z) ** 2 < 2.6) { slideFire = true; if (slidePresses === 0 && cds.ok(c, 'fire.flame_wheel')) handCue(aim, false); break; }
-      if (inp.fireDown && slid && slideFire && slidePresses === 1 && vent <= 0 && diveT < 0 && cds.ok(c, 'fire.flame_wheel') && c.useFire(LASH_RATE / c.info.basic.rate)) { flameWheel(); wheelLock = true; kinN = 0; c.verb('basic'); addHeat(HEAT_LASH, aim); }
-      if (wheelLock) { if (!inp.fire) wheelLock = false; holdT = 0; streaming = false; }
+      if (inp.fireDown && slid && slideFire && slidePresses === 1 && vent <= 0 && diveT < 0 && cds.ok(c, 'fire.flame_wheel') && c.useFire(1)) { flameWheel(); wheelLock = true; kinN = 0; c.verb('basic'); addHeat(HEAT_BALL, aim); }
+      if (wheelLock) { if (!inp.fire) wheelLock = false; holdT = 0; chargeReady = false; pend = 0; }
 
       // ---- LMB: tap = Ember Lash, hold = Flame Stream. Both build HEAT.
       if (vent > 0) {
@@ -865,60 +940,46 @@ export function fireKit(c: Combat, remote: boolean): Kit {
         if (ventSendT <= 0) { ventSendT = 0.12; ventFx(aim.hx, aim.hy, aim.hz); c.send('vent', [aim.hx, aim.hy, aim.hz]); }
         heat = VENT_TO + (1 - VENT_TO) * Math.max(0, vent / VENT);
         if (vent <= 0) { heat = VENT_TO; idleT = 0; }
-        streaming = false; holdT = 0;
+        holdT = 0; chargeReady = false; pend = 0;
       } else if (wheelLock) {
         // the wheel's press: nothing more until you let go
-      } else if (inp.fire) {
-        holdT += dt;
-        if (holdT > TAP) {
-          if (!streaming) { streaming = true; streamT = 0; tickT = 0; sendT = 0; zoneT = 0.25; kinN = 0; c.io.cast('basic'); c.verb('fire.stream'); }
-          streamT += dt;
-          let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
-          const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-          const half = STREAM_HALF0 + Math.min(1, streamT / 1.5) * (STREAM_HALF1 - STREAM_HALF0);
-          const s = streams[0];
-          s.x = aim.hx; s.y = aim.hy; s.z = aim.hz; s.dx = dx; s.dy = dy; s.dz = dz; s.half = half; s.ttl = 0.05;
-          sendT -= dt;
-          if (sendT <= 0) { sendT = 0.1; c.send('fs', [aim.hx, aim.hy, aim.hz, dx, dy, dz, half]); }
-          // damage ticks in the cone
-          tickT -= dt;
-          if (tickT <= 0) {
-            tickT = STREAM_TICK;
-            const range = STREAM_RANGE * c.stats.size, dmg = STREAM_DMG * heatMul();
-            for (const o of c.foes.targets()) {
-              const ox = o.x - aim.hx, oy = o.y + o.h * 0.5 - aim.hy, oz = o.z - aim.hz;
-              const d = Math.hypot(ox, oy, oz);
-              if (d > range + o.r || d < 0.01) continue;
-              const cos = (ox * dx + oy * dy + oz * dz) / d;
-              if (cos < Math.cos(half + Math.atan2(o.r * 0.8, d))) continue;
-              c.dealt(o.id, dmg, 0.6, aim.hx, aim.hz, o.x, o.y + o.h, o.z);
-            }
-          }
-          // now and then the stream sets the ground alight where it licks it
-          zoneT -= dt;
-          if (zoneT <= 0) {
-            zoneT = 0.4;
-            const d = Math.hypot(aim.ax - aim.hx, aim.ay - aim.hy, aim.az - aim.hz);
-            const g = c.groundY(aim.ax, aim.az);
-            if (d < STREAM_RANGE * c.stats.size + 0.5 && g > -50 && aim.ay - g < 0.6) {
-              const zx = aim.ax + (rnd() - 0.5) * 1.2, zz = aim.az + (rnd() - 0.5) * 1.2;
-              c.zone('fire', zx, zz, 1.1, 3, g);
-              fx.scorch.add(zx, g, zz, 1.1, 5, 0.8);
-            }
-          }
-          addHeat(HEAT_STREAM * dt, aim);
-        }
       } else {
-        if (inp.fireUp && !streaming && holdT > 0 && holdT <= TAP && c.useFire(LASH_RATE / c.info.basic.rate)) {
-          // quick double lash, pause for the flare, lash: the third is Kindling (when it is off its cooldown)
-          if (kinStep()) { kindling(aim); addHeat(HEAT_KIN, aim); } else { lash(aim); addHeat(HEAT_LASH, aim); }
-          c.verb('basic');
+        // hold = charge (the palms flare when it is ready), let go = throw. A press a hair too early for the rate limit is kept for a moment.
+        if (inp.fire) {
+          holdT += dt;
+          if (holdT > 0.15) {
+            chargeFxT -= dt;
+            const k = Math.min(1, holdT / CHARGE_T);
+            if (chargeFxT <= 0) {
+              chargeFxT = 0.05;
+              // flame gathers in the palm and sparks are drawn in
+              fx.flames.add(aim.hx + (rnd() - 0.5) * 0.15, aim.hy + 0.05, aim.hz + (rnd() - 0.5) * 0.15, (rnd() - 0.5) * 0.6, 0.6 + k * 2, (rnd() - 0.5) * 0.6, 0.22 + k * 0.15, 0.05 + k * 0.1, -2, 2, 1.4);
+              const a = rnd() * TAU; fx.embers.add(aim.hx + Math.cos(a) * 0.9, aim.hy + (rnd() - 0.3) * 0.5, aim.hz + Math.sin(a) * 0.9, -Math.cos(a) * 4, 0.5, -Math.sin(a) * 4, 0.2, 0.025, 0, 1);
+            }
+            if (holdT >= CHARGE_T && !chargeReady) { chargeReady = true; handCue(aim, true); }
+          }
         }
-        streaming = false; holdT = 0;
+        if (inp.fireUp && holdT > 0) { pend = holdT >= CHARGE_T ? 2 : 1; pendT = 0.18; }
+        if (pend) {
+          {
+            if (pend === 2) {
+              if (c.useFire(CHARGE_RATE)) { launch(aim, true, false, 0, 1); c.verb('basic'); kinN = 0; addHeat(CHARGE_HEAT, aim); pend = 0; }
+            } else if (c.useFire(1)) {
+              // two quick balls, a pause for the flare, a third: the third is Kindling (when it is off its cooldown)
+              if (kinStep()) { kindling(aim); addHeat(HEAT_KIN, aim); }
+              else if (c.stats.evo1) { launch(aim, false, false, -0.13, 0.7); launch(aim, false, false, 0, 0.7); launch(aim, false, false, 0.13, 0.7); addHeat(HEAT_BALL, aim); }
+              else { launch(aim, false, false, 0, 1); addHeat(HEAT_BALL, aim); }
+              c.verb('basic');
+              pend = 0;
+            }
+          }
+          if (pend && (pendT -= dt) <= 0) pend = 0;
+        }
+        if (!inp.fire) { holdT = 0; chargeReady = false; }
       }
       // cooling: after a short pause the heat bleeds away
       if (vent <= 0 && idleT > COOL_DELAY) heat = Math.max(0, heat - dt * COOL_RATE);
-      c.charge = heat;
+      c.charge = Math.max(heat, inp.fire && vent <= 0 && holdT > 0.15 ? Math.min(1, holdT / CHARGE_T) : 0);
       handHeat(dt, aim.hx, aim.hy, aim.hz);
 
       // ---- combo: climb on the Flame Jet, let go, RMB at the top of the arc = Meteor Dive (instead of a Firebreak).
@@ -1020,8 +1081,9 @@ export function fireKit(c: Combat, remote: boolean): Kit {
     },
 
     remote(t, d) {
-      if (t === 'lash') drawLash(d[0], d[1], d[2], d[3], d[4], d[5], d[6]);
-      else if (t === 'fs') { const s = streams.find((q) => q.ttl > 0 && (q.x - d[0]) ** 2 + (q.z - d[2]) ** 2 < 4) ?? streams.find((q) => q.ttl <= 0) ?? streams[1]; s.x = d[0]; s.y = d[1]; s.z = d[2]; s.dx = d[3]; s.dy = d[4]; s.dz = d[5]; s.half = d[6]; s.ttl = 0.12; }
+      if (t === 'fbl') remoteBall(d);
+      else if (t === 'fbx') remoteBurst(d);
+      else if (t === 'clu') ballBurst(d[0], d[1], d[2], d[3], false);
       else if (t === 'vent') ventFx(d[0], d[1], d[2]);
       else if (t === 'fb') breakPoint(d[0], d[1], d[2], d[3] ?? BREAK_LIFE, d[4] ?? 0);
       else if (t === 'ovh') overheatFx(d[0], d[1], d[2]);
@@ -1038,7 +1100,7 @@ export function fireKit(c: Combat, remote: boolean): Kit {
       else if (t === 'met') meteorFx(d[0], d[1], d[2], d[3], false);
       else if (t === 'wf') startWild(d[0], d[1], d[2], d[3], d[4], d[5], d[6], false);
       else if (t === 'brn') statusFx(c).setBurn(d[0], d[1], d[2]);
-      else if (t === 'kin') kindleFx(d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]);
+      else if (t === 'kin') kindleFx(d[0], d[1], d[2]);
       else if (t === 'dive') diveFx(d[0], d[1], d[2], d[3], false);
       else if (t === 'whl') wheelFx(d[0], d[1], d[2], d[3], false);
       else if (t === 'seed') plantSeed(seeds, d[0], d[1], d[2], 0.75, false);

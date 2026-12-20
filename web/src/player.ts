@@ -55,6 +55,9 @@ const SURF_CLIMB = 5.2;
 /** Slam (C in the air): cooldown, and the least height above the ground it needs (lower = a normal landing). */
 export const SLAM_CD = 3.5, SLAM_MIN_H = 2.5;
 
+/** Look up/down limit (85 degrees), enough to shoot fliers overhead. */
+const PITCH_MAX = 1.4835;
+
 const keys = new Set<string>();
 addEventListener('keydown', (e) => { keys.add(e.code); if (e.code === 'Space' || e.code === 'Tab') e.preventDefault(); });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -157,14 +160,30 @@ export class LocalPlayer {
     });
     canvas.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
-      // Browsers sometimes report a huge bogus jump (right after locking, or on some Windows mice when
-      // clicking): ignore the first events after the lock and any single event that is far too large.
-      if (performance.now() - lockedAt < 120) return;
-      const mx = e.movementX, my = e.movementY;
-      if (Math.abs(mx) > 400 || Math.abs(my) > 400) return;
-      this.camYaw -= mx * 0.0022 * settings.sens;
-      this.camPitch = THREE.MathUtils.clamp(this.camPitch + my * 0.0022 * settings.sens * (settings.invertY ? -1 : 1), -1.45, 1.45);
+      // Chrome sometimes reports one bogus huge jump (right after locking, or on some frames): drop the first
+      // events after a lock, anything absurd, and any single event many times larger than the last few.
+      // A real flick ramps up over several events, so it passes.
+      if (performance.now() - lockedAt < 100) return;
+      const mx = e.movementX, my = e.movementY, m = Math.max(Math.abs(mx), Math.abs(my));
+      const recent = Math.max(this.recent[0], this.recent[1], this.recent[2], this.recent[3]);
+      this.recent[this.recentI++ & 3] = m;
+      if (m > 1200 || (m > 160 && m > recent * 8 + 40)) { this.recent[(this.recentI - 1) & 3] = 0; return; }
+      // collected here, applied once per frame at the top of update() so the camera and the aim ray use the same look
+      this.dx += mx; this.dy += my;
     });
+  }
+
+  private dx = 0;
+  private dy = 0;
+  private recent = [0, 0, 0, 0];
+  private recentI = 0;
+  /** Turn the camera by the mouse movement collected since the last frame. 1:1, linear, no smoothing. */
+  private applyLook(): void {
+    if (this.dx === 0 && this.dy === 0) return;
+    const k = 0.0022 * settings.sens;
+    this.camYaw -= this.dx * k;
+    this.camPitch = THREE.MathUtils.clamp(this.camPitch + this.dy * k * (settings.invertY ? -1 : 1), -PITCH_MAX, PITCH_MAX);
+    this.dx = 0; this.dy = 0;
   }
 
   setAvatar(a: THREE.Group): void { this.avatar = a; }
@@ -264,6 +283,7 @@ export class LocalPlayer {
   }
 
   update(dt: number, locked: boolean): void {
+    this.applyLook();
     const can = !this.down && locked;
     const fwd = can ? (held('forward') ? 1 : 0) - (held('back') ? 1 : 0) : 0;
     const side = can ? (held('right') ? 1 : 0) - (held('left') ? 1 : 0) : 0;
