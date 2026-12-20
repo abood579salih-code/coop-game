@@ -4,9 +4,26 @@ import type { El } from './game/elements';
  * Player settings: saved in this browser, applied live.
  * Opened from the start screen (gear) or the pause menu (Esc in game).
  */
-export type Quality = 'auto' | 'high' | 'low';
-/** Scene detail: grass density, shadow resolution and glow. Separate from Quality (render resolution). */
-export type Detail = 'high' | 'medium' | 'low';
+/** Graphics preset. Auto picks one of the others from the frame rate it measures (and remembers it). */
+export type Quality = 'auto' | Tier;
+export type Tier = 'low' | 'medium' | 'high' | 'ultra';
+export const TIERS: Tier[] = ['low', 'medium', 'high', 'ultra'];
+
+/**
+ * What each preset changes. Render scale is pixels per CSS pixel (dynamic resolution moves between min and max
+ * in Auto); the painted sky is drawn live (drifting clouds) or baked once into a texture (same look, frozen clouds).
+ */
+export interface Preset { scaleMin: number; scaleMax: () => number; shadowSize: number; grass: number; bloom: boolean; liveSky: boolean }
+/** The render scale that keeps the drawn image at or under `px` pixels (big or high-DPI screens). */
+const pixelCap = (px: number) => Math.max(0.5, Math.sqrt(px / Math.max(1, innerWidth * innerHeight)));
+export const PRESETS: Record<Tier, Preset> = {
+  low: { scaleMin: 0.5, scaleMax: () => 0.7, shadowSize: 1024, grass: 0.3, bloom: false, liveSky: false },
+  medium: { scaleMin: 0.6, scaleMax: () => 0.85, shadowSize: 1536, grass: 0.6, bloom: true, liveSky: false },
+  high: { scaleMin: 0.7, scaleMax: () => Math.min(devicePixelRatio, 1.5, pixelCap(2560 * 1440)), shadowSize: 2048, grass: 1, bloom: true, liveSky: true },
+  ultra: { scaleMin: 1, scaleMax: () => Math.min(devicePixelRatio, 2, pixelCap(3840 * 2160)), shadowSize: 4096, grass: 1, bloom: true, liveSky: true },
+};
+/** The preset in use now: the chosen one, or Auto's current pick. */
+export const tier = (): Tier => settings.quality === 'auto' ? settings.autoTier ?? 'high' : settings.quality;
 export type View = 'third' | 'first';
 
 export interface Settings {
@@ -16,17 +33,25 @@ export interface Settings {
   speedFov: boolean; // widen view when moving fast
   shake: number; // camera shake 0..1
   quality: Quality;
-  detail: Detail;
+  /** Auto's last pick, remembered so the next session starts there. */
+  autoTier?: Tier;
+  showFps: boolean; // small frame-rate counter in the corner
   bloom: boolean;
   shadows: boolean;
   numbers: boolean; // floating damage numbers
   view: View; // third person (over the shoulder) or first person
   camDist: number; // third-person camera distance (m)
+  masterVol: number; // 0..1
+  musicVol: number;
+  sfxVol: number; // effects and menus
 }
 
-const DEFAULTS: Settings = { sens: 1, invertY: false, fov: 76, speedFov: true, shake: 1, quality: 'auto', detail: 'high', bloom: true, shadows: true, numbers: true, view: 'third', camDist: 3.6 };
+const DEFAULTS: Settings = { sens: 1, invertY: false, fov: 76, speedFov: true, shake: 1, quality: 'auto', showFps: true, bloom: true, shadows: true, numbers: true, view: 'third', camDist: 3.6, masterVol: 0.8, musicVol: 0.6, sfxVol: 0.8 };
 
 export const settings: Settings = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem('settings') ?? '{}') as Partial<Settings>) };
+// older saves had a separate Detail setting and only Auto/High/Low
+delete (settings as { detail?: unknown }).detail;
+if (!['auto', ...TIERS].includes(settings.quality)) settings.quality = 'auto';
 
 const listeners: (() => void)[] = [];
 export function onSettings(fn: () => void): void { listeners.push(fn); fn(); }
@@ -71,7 +96,7 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
     r.append(input);
     page.append(r);
   };
-  const slider = (key: 'sens' | 'fov' | 'shake' | 'camDist', min: number, max: number, step: number, fmt: (v: number) => string): HTMLElement => {
+  const slider = (key: 'sens' | 'fov' | 'shake' | 'camDist' | 'masterVol' | 'musicVol' | 'sfxVol', min: number, max: number, step: number, fmt: (v: number) => string): HTMLElement => {
     const wrap = document.createElement('div');
     wrap.className = 'set-slider';
     const s = document.createElement('input');
@@ -84,7 +109,7 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
     return wrap;
   };
   /** On/off: a gem in a carved socket. */
-  const toggle = (key: 'invertY' | 'speedFov' | 'bloom' | 'shadows' | 'numbers'): HTMLElement => {
+  const toggle = (key: 'invertY' | 'speedFov' | 'bloom' | 'shadows' | 'numbers' | 'showFps'): HTMLElement => {
     const c = document.createElement('input');
     c.type = 'checkbox'; c.className = 'gem-toggle'; c.checked = settings[key];
     c.setAttribute('aria-label', key);
@@ -117,11 +142,19 @@ export function settingsPanel(onBack: () => void): HTMLDivElement {
       row('Screen shake', slider('shake', 0, 1, 0.05, (v) => Math.round(v * 100) + '%'));
     } },
     { name: 'Graphics', build: () => {
-      row('Quality', pick<Quality>([['auto', 'Auto'], ['high', 'High'], ['low', 'Low']], () => settings.quality, (v) => { settings.quality = v; }), 'Auto keeps 100+ FPS');
-      row('Detail', pick<Detail>([['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], () => settings.detail, (v) => { settings.detail = v; }), 'Grass, shadows, glow');
+      const name = (t: Tier) => t[0].toUpperCase() + t.slice(1);
+      row('Quality', pick<Quality>([['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], () => settings.quality, (v) => { settings.quality = v; }),
+        settings.quality === 'auto' ? `Auto picks for your PC (now ${name(tier())})` : 'Resolution, shadows, grass, sky, glow');
+      row('Show FPS', toggle('showFps'), 'Frame rate in the corner (F3: full report)');
       row('Glow (bloom)', toggle('bloom'));
       row('Shadows', toggle('shadows'));
       row('Damage numbers', toggle('numbers'));
+    } },
+    { name: 'Audio', build: () => {
+      const pct = (v: number) => Math.round(v * 100) + '%';
+      row('Master volume', slider('masterVol', 0, 1, 0.01, pct));
+      row('Music', slider('musicVol', 0, 1, 0.01, pct), 'Changes with the place and the fight');
+      row('Effects', slider('sfxVol', 0, 1, 0.01, pct), 'Abilities, hits, footsteps, menus');
     } },
     { name: 'Controls', build: () => {
       const sheet = document.createElement('div');

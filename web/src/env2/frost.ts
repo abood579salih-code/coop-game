@@ -126,6 +126,7 @@ function buildSky(scene: THREE.Scene): THREE.Mesh {
   mat.colorNode = sky;
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(950, 48, 24), mat);
   mesh.renderOrder = -1; mesh.frustumCulled = false;
+  mesh.userData.sky = true; // baked on lower graphics presets (src/render/skybake.ts)
   scene.add(mesh);
 
   // haze: lavender in shadow, peach toward the sun, thicker low down (valley mist)

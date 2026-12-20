@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { audio } from '../audio';
 import { attribute, color, float, instancedDynamicBufferAttribute, mix, positionLocal, sin, smoothstep, time, uniform, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { El, INFO, St, affinity } from './elements';
@@ -279,6 +280,7 @@ export class EnemyView {
   addHazards(d: ArrayLike<number>): void {
     for (let i = 0; i + HZ_ROW - 1 < d.length; i += HZ_ROW) {
       if (this.hz.length > 80) this.hz.shift();
+      audio.hazard(d[i], d[i + 1], d[i + 2], d[i + 3]);
       this.hz.push({ k: d[i], x: d[i + 1], y: d[i + 2], z: d[i + 3], dx: d[i + 4], dz: d[i + 5], len: d[i + 6], w: d[i + 7], t: d[i + 8], max: d[i + 8] });
     }
   }
@@ -454,6 +456,7 @@ export class EnemyView {
       f.hp = foes[i + 5]; f.status = foes[i + 6]; f.tyaw = foes[i + 8];
       const state = packed & 15;
       if (state === BOSS_STATES.SLAM && f.state !== BOSS_STATES.SLAM) this.onSlam(f);
+      if (state !== f.state && !f.spawning) audio.foeState(f.type, state, f.x, f.y, f.z);
       f.state = state; f.phase = (packed >> 4) & 1; f.spawning = (packed & 32) !== 0;
     }
     for (const [id, f] of this.foes) if (!seen.has(id)) { this.foes.delete(id); this.onDeath(f); }
@@ -470,8 +473,9 @@ export class EnemyView {
     this.waves.push({ mesh, r: 3, speed, maxR });
   }
 
-  bossFoe(): SeenFoe | null {
-    for (const f of this.foes.values()) if (f.type === Foe.Boss || f.flags & FL.Champion) return f;
+  /** The level boss, or the side map's champion when `champion` (both can be up at once in co-op). */
+  bossFoe(champion = false): SeenFoe | null {
+    for (const f of this.foes.values()) if (champion ? f.flags & FL.Champion : f.type === Foe.Boss) return f;
     return null;
   }
 
@@ -704,12 +708,19 @@ export class EnemyView {
    * Hit targets for local attacks. `attune` = element it carries (-1 none); `exposed` = a weak spot is open
    * (broken shield, flipped shell, downed flier, mirror up against another move).
    */
-  targets(): { id: number; x: number; y: number; z: number; r: number; h: number; attune: number; exposed: boolean }[] {
+  targets(): { id: number; type: Foe; x: number; y: number; z: number; r: number; h: number; attune: number; exposed: boolean; yaw: number; scale: number; critOpen: boolean }[] {
     const out = [];
     for (const f of this.foes.values()) {
       if (f.spawning) continue;
       const d = FOES[f.type], big = f.flags & FL.Champion ? CHAMP_SCALE : 1;
-      out.push({ id: f.id, x: f.x, y: f.y, z: f.z, r: d.r * big, h: d.height * big, attune: f.attune, exposed: (f.flags & FL.Exposed) !== 0 });
+      const exposed = (f.flags & FL.Exposed) !== 0;
+      // crit point open? Bulwark: its chest core only once the shield is broken. Shellback: its belly only on its back.
+      // Prism: its gem is closed while the mirror is raised. Boss: its heart only once every plate is off.
+      const critOpen = f.type === Foe.Bulwark || f.type === Foe.Shellback ? exposed
+        : f.type === Foe.Prism ? (f.flags & (FL.MirrorArm | FL.Mirror)) === 0
+          : f.type === Foe.Boss ? ((f.flags >> 8) & 7) === 0
+            : f.type !== Foe.Pylon;
+      out.push({ id: f.id, type: f.type, x: f.x, y: f.y, z: f.z, r: d.r * big, h: d.height * big, attune: f.attune, exposed, yaw: f.yaw, scale: big, critOpen });
     }
     return out;
   }

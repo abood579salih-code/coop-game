@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { audio } from './audio';
 import { pass, renderOutput } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -8,9 +9,10 @@ import { Game } from './game/game';
 import { createHero, preloadHeroes } from './game/heroes';
 import { El, ELEMENTS, INFO } from './game/elements';
 import { describeMismatch, Net, roomFromUrl } from './net';
-import { DynRes, Perf, button, toast, yieldMain } from './perf';
+import { DynRes, Perf, button, gpuGuess, gpuWarning, showWarning, toast, yieldMain } from './perf';
+import { SkyBaker } from './render/skybake';
 import { BUILD, watchForUpdates } from './version';
-import { onSettings, settings, settingsPanel } from './settings';
+import { changed, onSettings, PRESETS, settings, settingsPanel, tier, TIERS } from './settings';
 import { TitleScreen, copyInvite, drawPartyHud } from './ui/lobby';
 import { UI_ICON } from './ui/icons';
 import { loading } from './ui/loading';
@@ -24,6 +26,7 @@ import './ui/ui.css';
 import { moveBookHtml } from './game/movebook';
 import { HeroInfo } from './ui/heroinfo';
 import { TalentScreen } from './ui/talents';
+import { VictoryScreen } from './ui/victory';
 import { COMBOS } from './game/kits/combos';
 import { TRANSFORMERS } from './game/kits/mods';
 import { profile, type SavedRun } from './game/profile';
@@ -39,6 +42,7 @@ const canvas = document.getElementById('game') as HTMLCanvasElement;
 /** Startup phase marks (ms since navigation), shown in the perf report. */
 const startup: Record<string, number> = {};
 const mark = (name: string) => { startup[name] = Math.round(performance.now()); performance.mark('sb:' + name); };
+let perfRef: Perf | null = null;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 async function main(): Promise<void> {
@@ -52,7 +56,11 @@ async function main(): Promise<void> {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
-  const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2 (fallback)';
+  const isWebGPU = !!(renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend;
+  const backend = isWebGPU ? 'WebGPU' : 'WebGL2 (fallback)';
+  // Graphics preset for Auto: remembered from last time, else a first guess from the GPU's name
+  const gpu = await gpuGuess(isWebGPU, isWebGPU ? undefined : (renderer.backend as unknown as { gl: WebGL2RenderingContext }).gl);
+  if (!settings.autoTier) settings.autoTier = gpu.tier;
   mark('renderer');
   // Count GPU pipeline builds. "sync" ones are built inside a frame and stall it (on Windows a D3D12 compile can
   // freeze the whole tab for 50-300 ms); "async" ones come from compileAsync and build in the background.
@@ -72,9 +80,8 @@ async function main(): Promise<void> {
     };
   }
 
-  // Resolution scale adapts to keep frame rate above 100.
-  const targetScale = () => settings.quality === 'low' ? 0.75 : Math.min(devicePixelRatio, 1.5);
-  let renderScale = targetScale();
+  // Resolution: the preset's top scale; in Auto it moves within the preset's range to hold the frame rate (DynRes).
+  let renderScale = PRESETS[tier()].scaleMax();
   const resize = () => {
     renderer.setPixelRatio(renderScale);
     renderer.setSize(innerWidth, innerHeight, false);
@@ -105,14 +112,20 @@ async function main(): Promise<void> {
   const finish = (c: Parameters<typeof grade>[0]) => fxaa(renderOutput(grade(c)) as unknown as Parameters<typeof fxaa>[0]);
   const outBloom = finish(withBloom), outPlain = finish(sceneColor);
   let bloomOn: boolean | null = null;
+  const skyBake = new SkyBaker(renderer, scene);
+  let fpsCorner: boolean | null = null;
   onSettings(() => {
-    // Detail: Low drops the glow, thins grass to a third and halves shadow resolution; Medium sits between.
-    const wantBloom = settings.bloom && settings.detail !== 'low';
+    // The graphics preset sets glow, grass density, shadow resolution, the sky (live or baked) and the resolution range.
+    const P = PRESETS[tier()];
+    const wantBloom = settings.bloom && P.bloom;
     if (bloomOn !== wantBloom) { bloomOn = wantBloom; pipeline.outputNode = bloomOn ? outBloom : outPlain; pipeline.needsUpdate = true; }
-    world.setDetail(settings.detail === 'high' ? 1 : settings.detail === 'medium' ? 0.6 : 0.35, settings.detail === 'high' ? 2048 : settings.detail === 'medium' ? 1536 : 1024);
+    world.setDetail(P.grass, P.shadowSize);
+    skyBake.enabled = !P.liveSky;
     scene.traverse((o) => { if ((o as THREE.DirectionalLight).isDirectionalLight && !o.userData.noShadow) o.castShadow = settings.shadows; });
-    const t = targetScale(); if (settings.quality !== 'auto' && renderScale !== t) { renderScale = t; resize(); }
-    else if (settings.quality === 'auto' && renderScale > t) { renderScale = t; resize(); }
+    const max = P.scaleMax(), min = Math.min(max, P.scaleMin);
+    const want = settings.quality !== 'auto' ? max : Math.min(max, Math.max(min, renderScale));
+    if (Math.abs(want - renderScale) > 0.001) { renderScale = want; resize(); }
+    if (fpsCorner !== settings.showFps) { fpsCorner = settings.showFps; perfRef?.showCorner(settings.showFps); }
   });
 
   // Players
@@ -346,6 +359,21 @@ async function main(): Promise<void> {
     game = new Game(scene, camera, canvas, net, world, ui, me.el as El);
     if (resumeWith) { if (!game.resume(resumeWith)) toast('Could not continue the saved run'); resumeWith = null; }
     mark('gameBuilt');
+    // Beating a boss moves the run to the next level: its whole world is new, and drawing it before its shaders are
+    // built froze the game for many seconds (it looked like a crash after the win). Cover it like the first entry:
+    // the loading veil, a background compile, then the warm-up frames.
+    game.onLevel = (name) => {
+      if (entering) return;
+      entering = 'compiling';
+      void loading.show(`Entering ${name}`).then(() => {
+        void Promise.race([warm(), new Promise((r) => setTimeout(r, 6000))]).then(() => {
+          queueShadowStages();
+          queueFullWarm();
+          entering = 'warmframe';
+          void loading.step(0.85, 'Almost there');
+        });
+      });
+    };
     entering = 'compiling';
     void loading.step(0.4, 'Warming up effects');
     prewarm();
@@ -433,6 +461,8 @@ async function main(): Promise<void> {
   // Raw mouse input (no Windows pointer acceleration), so sensitivity is the same on every PC.
   // Falls back to a normal lock where the browser doesn't support it.
   const lock = () => {
+    // already captured: asking again re-locks the mouse in Chrome (a lock change, movement dropped for a moment)
+    if (document.pointerLockElement === canvas) return;
     const req = canvas.requestPointerLock as unknown as (o?: { unadjustedMovement?: boolean }) => Promise<void> | undefined;
     let p: Promise<void> | undefined;
     try { p = req.call(canvas, { unadjustedMovement: true }); } catch { p = undefined; }
@@ -441,6 +471,7 @@ async function main(): Promise<void> {
   canvas.addEventListener('click', () => { if (!title && !pause.isConnected) lock(); });
 
   // Pause menu: Esc releases the mouse and opens this; Resume captures it again.
+  const victory = new VictoryScreen(ui, { again: () => { victory.hide(); game?.restart(); lock(); }, lobby: () => location.reload() });
   // Hold F1 (rebindable): hero info slides up from the bottom while you keep playing.
   new HeroInfo(ui, () => (game && !title && !pause.isConnected ? { el: game.combat.el, perks: game.perkSummary(), res: game.combat.kit.resource?.() ?? null } : null));
   const pause = document.createElement('div');
@@ -486,30 +517,38 @@ async function main(): Promise<void> {
   pause.append(pauseCard, pauseSide);
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) pause.remove();
-    else if (game && !title && !testMode) openPause();
+    else if (game && !title && !testMode && !victory.shown) openPause();
   });
-  addEventListener('keydown', (e) => { if (e.code === 'KeyR' && game?.run.phase === 'victory') game.restart(); });
+  addEventListener('keydown', (e) => { if (e.code === 'KeyR' && game?.run.phase === 'victory' && net.isHost()) { victory.hide(); game.restart(); lock(); } });
 
   // Performance log
   const perfCtx = {
     backend,
-    gpu: 'unknown',
+    gpu: gpu.name,
     peers: () => net.peers.size,
     pingMs: () => net.avgPing(),
     drawCalls: () => renderer.info.render.drawCalls,
     triangles: () => renderer.info.render.triangles,
     renderScale: () => renderScale,
     pipelines: () => ({ sync: pipes.sync, async: pipes.async }),
+    traffic: () => net.trafficSummary(),
+    refreshHz: () => 1000 / dynRes.refreshMs,
     startup,
   };
   const perf = new Perf(perfCtx, ui);
-  void gpuName().then((g) => { perfCtx.gpu = g; });
+  perfRef = perf;
+  perf.showCorner(settings.showFps);
+  // a strong PC with a low frame rate is almost always the browser on the wrong graphics (or none): say so
+  const warnHtml = gpuWarning(gpu.name, isWebGPU);
+  if (warnHtml && !testMode && sessionStorage.getItem('gpuWarned') !== gpu.name) { sessionStorage.setItem('gpuWarned', gpu.name); showWarning(warnHtml, ui); }
+  perf.extra = () => ({ preset: settings.quality === 'auto' ? `auto (${tier()})` : tier(), sky: skyBake.enabled ? 'baked' : 'live' });
   if (new URL(location.href).searchParams.has('perf')) perf.toggle(true);
 
   // Main loop
   const timer = new THREE.Timer();
   let sendAcc = 0;
   const dynRes = new DynRes();
+  let tierUpAt = -1e9, noTierUp = false;
   let revealed = false;
   let skipStats = 0;
   const idle = new THREE.Vector3(0, 0, 0);
@@ -527,12 +566,16 @@ async function main(): Promise<void> {
       const frozen = pause.isConnected && net.peers.size === 0;
       if (!frozen) try { game.update(dt, testMode || document.pointerLockElement === canvas); } catch (err) { if (now - lastErr > 2000) { lastErr = now; console.error(err); } }
       world.update(dt, game.player.pos);
+      // victory screen: shows once the run is won, goes away when the host restarts
+      const vv = game.run.phase === 'victory' ? game.victoryView() : null;
+      if (vv && !victory.shown) victory.show(vv); else if (!vv && victory.shown) victory.hide();
       sendAcc += dt;
       if (sendAcc >= 1 / 20) { sendAcc = 0; net.broadcast(game.player.state()); }
     } else {
       title?.update(dt);
       world.update(dt, idle);
     }
+    try { audio.frame(dt, camera, game); } catch (err) { console.warn('audio', err); }
     const t1 = performance.now();
 
     // Until the lobby stage is compiled nothing 3D is drawn (the menu is already up): these frames also tell
@@ -549,6 +592,7 @@ async function main(): Promise<void> {
       } else dynRes.idleFrame(rawDt * 1000);
       return;
     }
+    skyBake.update(); // lower presets: the sky is baked once into a texture (and rebaked after a level change)
     if (renderer.getRenderTarget() !== null) renderer.setRenderTarget(null); // a background compile may leave one bound
     const warmFrame = warmFrames.length > 0 && --warmFrames[0].wait <= 0;
     if (warmFrame) {
@@ -572,23 +616,30 @@ async function main(): Promise<void> {
     perf.cpu(t1 - t0, t2 - t1);
     // Resolution follows the frame rate in Auto quality (see DynRes).
     if (settings.quality === 'auto') {
-      const max = targetScale(), min = Math.min(max, 0.6);
+      const P = PRESETS[tier()];
+      const max = P.scaleMax(), min = Math.min(max, P.scaleMin);
       const next = dynRes.frame(rawDt * 1000, t2 - t0, rawDt, renderScale, min, max);
       if (next !== null && Math.abs(next - renderScale) > 0.001) { renderScale = next; resize(); }
+      // Still too slow at this preset's lowest resolution: a lighter preset. A long easy stretch: try one up
+      // (never above High, and not again this session once a step up had to be undone).
+      if (dynRes.tierStep !== 0) {
+        const i = TIERS.indexOf(tier()), step = dynRes.tierStep;
+        dynRes.tierStep = 0;
+        if (step < 0 && i > 0) {
+          if (now - tierUpAt < 30000) noTierUp = true;
+          settings.autoTier = TIERS[i - 1]; changed();
+          renderScale = PRESETS[TIERS[i - 1]].scaleMax(); resize();
+          toast(`Graphics: ${TIERS[i - 1]} preset for a smoother frame rate (Settings > Graphics)`);
+        } else if (step > 0 && i < TIERS.indexOf('high') && !noTierUp) {
+          tierUpAt = now;
+          settings.autoTier = TIERS[i + 1]; changed();
+        }
+      }
     }
   });
 
   // registries are exposed so automated tests can add sample combos / transformers at runtime
-  (window as unknown as Record<string, unknown>).dbg = { renderer, scene, camera, net, perf, pipes, startup, game: () => game, pause: openPause, combos: COMBOS, transformers: TRANSFORMERS };
-}
-
-async function gpuName(): Promise<string> {
-  try {
-    const gpu = (navigator as unknown as { gpu?: { requestAdapter: () => Promise<{ info?: Record<string, string> } | null> } }).gpu;
-    const a = await gpu?.requestAdapter();
-    if (a?.info) return [a.info.vendor, a.info.architecture, a.info.description].filter(Boolean).join(' ') || 'unknown';
-  } catch { /* not available */ }
-  return 'unknown';
+  (window as unknown as Record<string, unknown>).dbg = { renderer, scene, camera, net, perf, pipes, startup, pipeline, world, settings, changed, skyBake, setScale: (s: number) => { renderScale = s; resize(); }, game: () => game, pause: openPause, combos: COMBOS, transformers: TRANSFORMERS };
 }
 
 function esc(s: string): string {

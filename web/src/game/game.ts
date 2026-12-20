@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
+import { audio } from '../audio';
 import type { Net, RemotePeer } from '../net';
 import { LocalPlayer, SLAM_CD, heroOf, makeAvatar, smoothRemote } from '../player';
 import { held, matches } from '../input/bindings';
 import { changed, settings } from '../settings';
 import type { CastKind, Drive } from './animator';
+import type { VictoryView } from '../ui/victory';
 import { nearScale, occluder } from './materials';
 import type { World } from '../world';
 import { Combat, baseStats, type Fx } from './combat';
@@ -11,7 +13,7 @@ import { El, INFO, REACTION_COLOR, REACTION_NAME, Rx } from './elements';
 import { EnemySim, HZ, type ReactionEvent, type TargetPlayer } from './enemies';
 import { EnemyView } from './enemyView';
 import { Hud } from './hud';
-import { BRIDGES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, groundAt, inPool, islandAt, partyScale, setDifficulty, spawnPoint, tickPools, wallAt, wallGap, WALLS as WALLS_REF, SIDE } from './level';
+import { BRIDGES, DIFFICULTIES, DUMMIES, ENCOUNTERS, Foe, ISLANDS, LEVEL, groundAt, inPool, islandAt, partyScale, setDifficulty, spawnPoint, tickPools, wallAt, wallGap, WALLS as WALLS_REF, SIDE } from './level';
 import { resetWallState, tickWalls, type CoverEvent } from './cover';
 import { LEVELS } from '../levels';
 import type { FoeEvent, SeenFoe } from './enemyView';
@@ -40,12 +42,17 @@ export interface RunState {
   wave: number; waves: number; left: number;
   phase: 'explore' | 'fight' | 'wipe' | 'victory';
   respawn: number;     // bumps when everyone should return to the checkpoint
-  stats?: { name: string; el: number; dmg: number; rx: number; downs: number }[];
+  /** End-of-run numbers per player (host-counted). rx = elemental reactions + learned combos, shown as Combos;
+   *  reactions and combos are also given apart. crits is left out while nobody has landed one. */
+  stats?: { name: string; el: number; dmg: number; rx: number; downs: number; kills: number; crits?: number; reactions: number; combos: number }[];
   time?: number;
   /** Level of the run (0 = Sunreach Valley, 1 = Rimefall Pass) and difficulty tier (index in DIFFICULTIES). */
   level?: number; diff?: number;
   /** Side maps cleared this run: bit per level. */
   side?: number;
+  /** The side map's own fight, which runs beside the main path (only the players who walked in take part):
+   *  sw = its wave (-1 / missing = not running), sws = its wave count, sl = foes left, sideFail bumps when it is lost. */
+  sw?: number; sws?: number; sl?: number; sideFail?: number;
 }
 
 /** Difficulty the host picked in the lobby (index in DIFFICULTIES). */
@@ -56,6 +63,8 @@ const LAST = ISLANDS.filter((i) => !i.side).length - 1; // the boss area (side m
  *  health on revive, and what a health crystal gives. */
 const ISLAND_HEAL = 0.3, REVIVE_HP = 0.35, HEALTH_DROP = 18;
 const SELF = 'self';
+/** Set on a hit's src (HitRow.crit) when it struck a crit point: host stats only. */
+const CRIT_BIT = 8;
 /** Shards (talent currency): per island won, for the Stormheart, for the win, and 1 per KILL_SHARDS kills. Each player
  *  earns their own; in co-op kills count / partyScale().count, since more players face more enemies. */
 const ISLAND_SHARDS = 5, BOSS_SHARDS = 20, WIN_SHARDS = 10, KILL_SHARDS = 10;
@@ -114,6 +123,8 @@ export class Game {
   private rerolls = 1;
   /** Shards breakdown for the run-end screen. */
   private shardNote = '';
+  /** Difficulty tier this win opened (-1 none), for the victory screen. */
+  private unlockedTier = -1;
   /** This run wrote (or resumed) the saved solo run: clear it when the run ends. */
   private ownsSave = false;
   /** Host: seconds after a restart before an island fight may start. */
@@ -121,6 +132,7 @@ export class Game {
   /** Seconds until the "RUN CONTINUED" banner (0 = none). */
   private resumeFlash = 0;
   /** The level state the last phase event saw. */
+  private seenSide = { sw: -1, fail: -1 };
   private seenPhase: Pick<RunState, 'phase' | 'wave' | 'active' | 'checkpoint'> = { phase: 'explore', wave: 0, active: -1, checkpoint: 0 };
   /** Start-of-run talent picks still to show. */
   private pendingStart = false;
@@ -130,7 +142,9 @@ export class Game {
   private seenRespawn = 0;
   private seenRunId = 1;
   private reviveT = 0;
-  private stats = new Map<string, { dmg: number; rx: number; downs: number }>();
+  private stats = new Map<string, { dmg: number; rx: number; downs: number; kills: number; crits: number; combos: number }>();
+  /** Host: who was down last frame, so each fall counts once for everyone (not only the host). */
+  private wasDown = new Map<string, boolean>();
   private startTime = performance.now();
   private tips = new Set<string>();
   private aimRay = new THREE.Raycaster();
@@ -170,11 +184,12 @@ export class Game {
 
     this.combat = new Combat(el, this.vfx, this.view, {
       hit: (h) => {
-        if (this.net.isHost()) this.hostHit(h.id, h.el, h.dmg, SELF, h.sx, h.sz, h.knock, h.src ?? 0);
+        const src = (h.src ?? 0) | ((h as { crit?: boolean }).crit ? CRIT_BIT : 0);
+        if (this.net.isHost()) this.hostHit(h.id, h.el, h.dmg, SELF, h.sx, h.sz, h.knock, src);
         if (this.net.isHost()) { if (h.up) this.sim.launch(h.id, h.up); }
-        else this.pendingHits.push(h.id, h.el, h.dmg, h.knock, Math.round(h.sx * 10) / 10, Math.round(h.sz * 10) / 10, h.up, h.src ?? 0);
+        else this.pendingHits.push(h.id, h.el, h.dmg, h.knock, Math.round(h.sx * 10) / 10, Math.round(h.sz * 10) / 10, h.up, src);
       },
-      fx: (f) => this.send.fx(f),
+      fx: (f) => { this.send.fx(f); audio.fx(f, 'me', this.player.pos); },
       heal: (x, z, r, a) => { this.healAt(x, z, r, a); this.send.heal([x, z, r, a]); },
       blink: (dx, dz) => this.blink(dx, dz),
       cast: (k, alt) => this.onCast(k, alt),
@@ -201,6 +216,7 @@ export class Game {
     this.hud.setElement(el);
 
     this.view.onDeath = (f) => {
+      audio.foeDeath(f.type, f.x, f.y, f.z);
       if (this.net.isHost() && this.run.phase === 'fight') this.hostDrops(f.type, f.x, f.y, f.z);
       if (this.run.phase === 'fight') this.onKill(f.id, f.type, f.x, f.y, f.z);
       // the crystal creature shatters into shards instead of a glowing ball
@@ -211,6 +227,7 @@ export class Game {
     };
     this.view.onEvent = (k, f) => this.foeEvent(k, f);
     this.view.onHazard = (k, x, y, z, x2, z2) => {
+      audio.hazardHit(k, x, y, z);
       const frost = LEVEL.index === 1;
       if (k === HZ.Tide) { this.world.setTide(y); return; }
       const near = Math.hypot(this.player.pos.x - x, this.player.pos.z - z) < 16;
@@ -225,6 +242,7 @@ export class Game {
       if (near) this.vfx.shake = Math.max(this.vfx.shake, k === HZ.Line ? 0.25 : 0.18);
     };
     this.view.onSlam = (f) => {
+      audio.foeSlam(f.type, f.x, f.y, f.z);
       if (f.type === Foe.Brute) {
         this.vfx.burst(f.x, f.y + 0.1, f.z, 4.2, [3, 0.6, 0.5], 0.4, true);
         this.vfx.sparksAt(f.x, f.y, f.z, El.Earth, 20, 8, 0.15);
@@ -283,6 +301,7 @@ export class Game {
     waves.onMessage((d) => { for (let i = 0; i + 4 < d.length; i += 5) this.view.addWave(d[i], d[i + 1], d[i + 2], d[i + 3], d[i + 4]); });
     hurt.onMessage((d) => this.hurtMe(d[0], d[1], d[2], d[3]));
     fx.onMessage((d, { peerId }) => {
+      audio.fx(d, peerId, this.remotes.get(peerId)?.obj.position ?? null);
       if (d.k === 'c') { this.remoteCombo(peerId, d.id); return; }
       this.combat.showRemote(d);
     });
@@ -313,7 +332,7 @@ export class Game {
   private freshRun(): void {
     this.applyTalents();
     this.combat.resetCombos();
-    this.runShards = 0; this.killAcc = 0; this.secondUsed = false; this.islandPicks = 0; this.openPick = null; this.shardNote = '';
+    this.runShards = 0; this.killAcc = 0; this.unlockedTier = -1; this.secondUsed = false; this.islandPicks = 0; this.openPick = null; this.shardNote = '';
     this.player.hp = this.combat.stats.maxHp;
     this.combat.ult = profile.has(T.headstart) ? 0.3 : 0;
     this.pendingStart = profile.has(elId(this.combat.el, 'power')) || profile.has(T.prepared);
@@ -332,6 +351,7 @@ export class Game {
   private onKill(id: number, type: Foe, x: number, y: number, z: number): void {
     this.killAcc += 1 / partyScale(this.party()).count;
     if (!this.combat.foeDied(id) || type === Foe.Boss) return;
+    audio.kill();
     // my kill: talent drops, for me only
     if (this.tal.scavenger && Math.random() < 0.06) this.drops.spawn(Math.random() < 0.55 ? Drop.Ult : Drop.Ember, x, y, z);
     if (this.tal.prospector && type === Foe.Brute && Math.random() < 0.08) this.drops.spawn(Drop.Shard, x, y, z);
@@ -401,6 +421,7 @@ export class Game {
   /** A kit used an ability: hands in first person, the body in third person, and friends see it too. */
   private onCast(k: CastKind, alt = false): void {
     this.vm.cast(k);
+    audio.cast(this.combat.el, k, this.player.pos, true);
     const charged = alt || (this.combat.el === El.Earth && k === 'basic' && this.lastCharge > 0.35);
     heroOf(this.player.avatar)?.cast(k, charged);
     this.player.castSeq = (this.player.castSeq + 1) % 1000;
@@ -416,15 +437,19 @@ export class Game {
 
   // ---------------------------------------------------------------- host side
 
+  /** `src` may carry CRIT_BIT (a crit-point hit, for the stats); the sim gets the move kind without it. */
   private hostHit(id: number, el: El, dmg: number, by: string, sx: number, sz: number, knock: number, src = -1): void {
+    const crit = src >= 0 && (src & CRIT_BIT) !== 0;
+    if (src >= 0) src &= CRIT_BIT - 1;
     const dealt = this.sim.hit(id, el, dmg, by, sx, sz, knock, src);
     const s = this.statFor(by);
     s.dmg += dealt;
+    if (crit && dealt > 0) s.crits++;
   }
 
   private statFor(id: string) {
     let s = this.stats.get(id);
-    if (!s) { s = { dmg: 0, rx: 0, downs: 0 }; this.stats.set(id, s); }
+    if (!s) { s = { dmg: 0, rx: 0, downs: 0, kills: 0, crits: 0, combos: 0 }; this.stats.set(id, s); }
     return s;
   }
 
@@ -444,20 +469,20 @@ export class Game {
   /** Players in the game right now (me + connected peers). Read at every spawn, so joiners raise new waves. */
   private party(): number { return this.net.peers.size + 1; }
 
-  private startWave(): void {
-    const list = ENCOUNTERS[this.run.active][this.run.wave];
-    const ps = partyScale(this.party());
+  private startWave(island = this.run.active, wave = this.run.wave, party = this.party()): void {
+    const list = ENCOUNTERS[island][wave];
+    const ps = partyScale(party);
     const foes = list.filter((f) => f !== Foe.Boss);
     // more players: more foes (count x ps.count, rounded) and tougher ones (hp x ps.hp)
     const extra = Math.round(foes.length * ps.count) - foes.length;
     const all = [...list];
     for (let i = 0; i < extra; i++) all.push(foes[i % foes.length]);
     for (const f of all) {
-      const e = this.sim.spawn(f, this.run.active, f === Foe.Boss ? ps.boss : ps.hp);
+      const e = this.sim.spawn(f, island, f === Foe.Boss ? ps.boss : ps.hp);
       // attack sooner after spawning (they used to idle 1-2 s)
       e.cd = 0.4 + Math.random() * 0.6;
     }
-    this.waveSize = all.length;
+    if (island === this.run.active) this.waveSize = all.length;
   }
 
   /** Host: roll what a defeated foe drops and give every player their own copy. */
@@ -471,6 +496,7 @@ export class Game {
 
   /** I collected a drop: apply it to me only. */
   private pickDrop(t: Drop, x: number, y: number, z: number): void {
+    audio.pickup(t);
     const st = this.combat.stats;
     if (t === Drop.Health) this.player.hp = Math.min(st.maxHp, this.player.hp + HEALTH_DROP);
     else if (t === Drop.Ult) this.combat.ult = Math.min(1, this.combat.ult + 0.15);
@@ -519,7 +545,9 @@ export class Game {
   /** I landed a learned combo: its name punches in, NEW the first time ever; friends see it over my head. */
   private onCombo(id: string): void {
     const el = this.combat.el;
+    if (this.net.isHost()) this.statFor(SELF).combos++;
     const isNew = learn(id);
+    audio.combo();
     this.hud.combo(comboName(el, id), isNew, '#' + INFO[el].color.toString(16).padStart(6, '0'));
     this.vfx.shake = Math.max(this.vfx.shake, 0.18);
     this.send.fx({ k: 'c', id });
@@ -529,6 +557,7 @@ export class Game {
   private remoteCombo(peerId: string, id: string): void {
     const r = this.remotes.get(peerId);
     if (!r || typeof id !== 'string') return;
+    if (this.net.isHost()) this.statFor(peerId).combos++;
     r.combo = anyCombo(id)?.name ?? '';
     r.comboT = r.combo ? 1.6 : 0;
   }
@@ -557,16 +586,19 @@ export class Game {
     }
     const players = this.targets();
     const rs = this.run;
-    const foes = () => this.sim.enemies.filter((e) => !e.dummy).length;
+    // stats: a fall counts once per player, whoever's machine it happened on; kills go to the last hitter
+    for (const p of players) { if (p.down && !this.wasDown.get(p.id)) this.statFor(p.id).downs++; this.wasDown.set(p.id, p.down); }
+    for (const by of this.sim.kills) this.statFor(by).kills++;
+    this.sim.kills = [];
+    const sideIsl = ISLANDS[SIDE.island]?.side ? SIDE.island : -1;
+    const foes = () => this.sim.enemies.filter((e) => !e.dummy && e.island !== sideIsl).length;
+    if (this.restartGrace <= 0) this.hostSide(dt, players);
+    // players inside a running side map sit out the main path (a wipe needs everyone else down)
+    const sideOn = (rs.sw ?? -1) >= 0;
+    const mainPlayers = sideOn ? players.filter((p) => !this.inSide(p.x, p.y, p.z)) : players;
 
     if (this.restartGrace > 0) this.restartGrace -= dt;
-    else if (rs.phase === 'explore' && this.sideOpen(rs) && players.some((p) => !p.down && this.inSide(p.x, p.y, p.z))) {
-      // someone came through the hidden door: the side map's challenge starts
-      rs.phase = 'fight'; rs.active = SIDE.island; rs.wave = 0; rs.waves = ENCOUNTERS[SIDE.island].length;
-      this.startWave();
-      if (SIDE.kind === 'tide') this.sim.startFlood(SIDE.island);
-      this.broadcastRun();
-    } else if (rs.phase === 'explore' && rs.checkpoint < LAST) {
+    else if (rs.phase === 'explore' && rs.checkpoint < LAST) {
       const next = rs.checkpoint + 1;
       const isl = ISLANDS[next];
       const inside = players.some((p) => !p.down && (p.x - isl.x) ** 2 + (p.z - isl.z) ** 2 < (isl.r - 3.5) ** 2 && Math.abs(p.y - isl.y) < 2);
@@ -576,7 +608,7 @@ export class Game {
         this.broadcastRun();
       }
     } else if (rs.phase === 'fight') {
-      if (players.every((p) => p.down)) {
+      if (mainPlayers.length > 0 && mainPlayers.every((p) => p.down)) {
         rs.phase = 'wipe'; this.waveDelay = 4;
         this.broadcastRun();
       } else if (rs.wave + 1 < rs.waves && rs.active !== LAST && foes() > 0 && foes() <= Math.max(1, Math.floor(this.waveSize * 0.25))) {
@@ -589,12 +621,7 @@ export class Game {
         if (this.waveDelay <= -0.8) {
           this.waveDelay = 0;
           if (rs.wave + 1 < rs.waves) { rs.wave++; this.startWave(); }
-          else if (ISLANDS[rs.active]?.side) {
-            // side map cleared: its prize (a boss's loot, twice) at the way out; the main route is unchanged
-            rs.side = (rs.side ?? 0) | (1 << (rs.level ?? 0)); rs.active = -1; rs.phase = 'explore';
-            this.sim.stopFlood();
-            for (let k = 0; k < 2; k++) this.hostDrops(Foe.Boss, SIDE.exit.x + (k - 0.5) * 2, ISLANDS[SIDE.island].y, SIDE.exit.z + 2);
-          } else {
+          else {
             rs.checkpoint = rs.active; rs.active = -1;
             rs.phase = rs.checkpoint >= LAST ? 'victory' : 'explore';
             // a level's boss is down and another level follows: on to it (same run, upgrades kept)
@@ -657,7 +684,11 @@ export class Game {
   private endStats(): RunState['stats'] {
     const list = [{ id: SELF, name: this.net.me.name, el: this.net.me.el }];
     for (const p of this.net.peers.values()) if (p.hello) list.push({ id: p.id, name: p.hello.name, el: p.hello.el });
-    return list.map((p) => { const s = this.statFor(p.id); return { name: p.name, el: p.el, dmg: Math.round(s.dmg), rx: s.rx, downs: s.downs }; });
+    const anyCrit = list.some((p) => this.statFor(p.id).crits > 0);
+    return list.map((p) => {
+      const s = this.statFor(p.id);
+      return { name: p.name, el: p.el, dmg: Math.round(s.dmg), rx: s.rx + s.combos, downs: s.downs, kills: s.kills, ...(anyCrit ? { crits: s.crits } : {}), reactions: s.rx, combos: s.combos };
+    });
   }
 
   private broadcastRun(): void { this.send.run(this.run); this.runAcc = 0; }
@@ -668,7 +699,7 @@ export class Game {
   restart(): void {
     if (!this.net.isHost()) return;
     this.run = { id: this.run.id + 1, checkpoint: 0, active: -1, wave: 0, waves: 0, left: 0, phase: 'explore', respawn: this.run.respawn + 1, level: 0, diff: chosenDiff() };
-    this.stats.clear(); this.startTime = performance.now();
+    this.stats.clear(); this.wasDown.clear(); this.startTime = performance.now();
     // everyone is still standing where they were for a moment (remote positions lag): don't start a fight
     // on the island they are teleported away from
     this.restartGrace = 1.5;
@@ -681,8 +712,12 @@ export class Game {
   // ---------------------------------------------------------------- everyone
 
   /** Everyone: the run moved to another level. Swap the world, clear what belonged to the old one. */
+  /** Set by main.ts: a new level's world was just built (cover its shader compile with the loading veil). */
+  onLevel?: (name: string) => void;
+
   private enterLevel(i: number): void {
     this.world.setLevel(i);
+    this.onLevel?.(LEVEL.name);
     this.zones.clear(); this.drops.clear();
     if (this.net.isHost()) { this.sim.clear(); this.spawnDummies(); }
     if (i > 0) this.hud.flash(LEVEL.name.toUpperCase(), '#bfe8ff', 'A new level');
@@ -693,6 +728,7 @@ export class Game {
   private coverEvent(ev: CoverEvent): void {
     const w = ev.w, y = ISLANDS[w.island].y, x = (w.ax + w.bx) / 2, z = (w.az + w.bz) / 2, len = Math.hypot(w.bx - w.ax, w.bz - w.az);
     const along = (f: (px: number, pz: number) => void, n: number) => { for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; f(w.ax + (w.bx - w.ax) * t, w.az + (w.bz - w.az) * t); } };
+    audio.wall(ev.k, x, y, z);
     switch (ev.k) {
       case 'ignite': along((px, pz) => this.vfx.burst(px, y + 1, pz, 1.2, [3, 1.2, 0.3], 0.5), Math.ceil(len / 1.5)); this.vfx.number(x, y + w.h + 0.8, z, 'BURNING', '#ffb060', true); break;
       case 'burnout': along((px, pz) => { this.vfx.burst(px, y + 0.8, pz, 1.5, [2.4, 0.9, 0.2], 0.6); this.vfx.burst(px, y + 1.6, pz, 1.2, [0.35, 0.3, 0.28], 1.2); }, Math.ceil(len / 1.2)); break;
@@ -714,11 +750,56 @@ export class Game {
     const s = ISLANDS[SIDE.island];
     return !!s?.side && (x - s.x) ** 2 + (z - s.z) ** 2 < s.r * s.r && Math.abs(y - s.y) < 14;
   }
-  /** Everyone: the hidden door takes you into the side map, the ring there takes you back. */
+  private sideDelay = 0;
+  /**
+   * Host: the side map's fight, separate from the main path. It starts when someone walks in through the door,
+   * only the players inside it count for its size, and the others carry on (they can join through the door any
+   * time). It is lost when nobody standing is left inside (all down, or all walked out): its foes vanish and it
+   * can be tried again. Won: the prize at the way out, once per level.
+   */
+  private hostSide(dt: number, players: ReturnType<Game['targets']>): void {
+    const rs = this.run, isl = SIDE.island;
+    if (!ISLANDS[isl]?.side) return;
+    const inside = players.filter((p) => this.inSide(p.x, p.y, p.z));
+    const on = (rs.sw ?? -1) >= 0;
+    if (!on) {
+      if (!this.sideOpen(rs) || !inside.some((p) => !p.down) || rs.phase === 'wipe' || rs.phase === 'victory') return;
+      rs.sw = 0; rs.sws = ENCOUNTERS[isl].length; this.sideDelay = 0;
+      this.startWave(isl, 0, inside.length);
+      if (SIDE.kind === 'tide') this.sim.startFlood(isl);
+      rs.sl = this.sim.enemies.filter((e) => e.island === isl).length;
+      this.broadcastRun();
+      return;
+    }
+    const left = this.sim.enemies.filter((e) => e.island === isl && !e.dummy).length;
+    if (!inside.some((p) => !p.down)) {
+      // lost: everyone in it is down or gone; the downed are sent back to the door (clients read sideFail)
+      this.sim.enemies = this.sim.enemies.filter((e) => e.island !== isl);
+      this.sim.stopFlood();
+      rs.sw = -1; rs.sideFail = (rs.sideFail ?? 0) + 1;
+      this.broadcastRun();
+      return;
+    }
+    if (left === 0) {
+      this.sideDelay -= dt;
+      if (this.sideDelay > -0.8) return;
+      this.sideDelay = 0;
+      if (rs.sw! + 1 < (rs.sws ?? 1)) { rs.sw!++; this.startWave(isl, rs.sw!, inside.length); }
+      else {
+        rs.side = (rs.side ?? 0) | (1 << (rs.level ?? 0)); rs.sw = -1;
+        this.sim.stopFlood();
+        for (let k = 0; k < 2; k++) this.hostDrops(Foe.Boss, SIDE.exit.x + (k - 0.5) * 2, ISLANDS[isl].y, SIDE.exit.z + 2);
+      }
+      rs.sl = this.sim.enemies.filter((e) => e.island === isl).length;
+      this.broadcastRun();
+    } else if (rs.sl !== left) rs.sl = left;
+  }
+
+  /** Each player on their own: the hidden door takes you into the side map, the ring there takes you back out. */
   private sidePortals(): void {
     const s = ISLANDS[SIDE.island];
     if (!s?.side) return;
-    const rs = this.run, door = this.sideOpen(rs) && rs.phase === 'explore', exit = rs.phase === 'explore';
+    const rs = this.run, door = this.sideOpen(rs), exit = true;
     this.world.setPortals(door, exit);
     if (this.player.down) return;
     const p = this.player.pos, di = ISLANDS[SIDE.door.island];
@@ -755,6 +836,7 @@ export class Game {
   /** Effects and labels when a special foe changes: shield shattered, shell flipped, flier downed, mirror up. */
   private foeEvent(k: FoeEvent, f: SeenFoe): void {
     const y = f.y + 1.2;
+    audio.foeEvent(k, f.x, f.y, f.z);
     if (k === 'shatter') {
       this.vfx.burst(f.x, y, f.z, 2.2, [2.2, 1.4, 3.2], 0.35, true);
       for (let i = 0; i < 14; i++) this.vfx.rocks.add(f.x + Math.sin(f.yaw) * 1.1, y, f.z + Math.cos(f.yaw) * 1.1, (Math.random() - 0.5) * 7, 2 + Math.random() * 4, (Math.random() - 0.5) * 7, 1, 0.06 + Math.random() * 0.08, 18);
@@ -770,7 +852,7 @@ export class Game {
     setDifficulty(rs.diff ?? 0);
     if ((rs.level ?? 0) !== LEVEL.index) this.enterLevel(rs.level ?? 0);
     for (const b of BRIDGES) if (b.gate >= 0) this.world.setGate(b.gate, rs.checkpoint >= b.gate);
-    ISLANDS.forEach((_, i) => this.world.setBarrier(i, rs.phase === 'fight' && rs.active === i));
+    ISLANDS.forEach((_, i) => this.world.setBarrier(i, ISLANDS[i].side ? (rs.sw ?? -1) >= 0 : rs.phase === 'fight' && rs.active === i));
 
     if (rs.id !== this.seenRunId) {
       // level restarted: fresh hero
@@ -791,7 +873,7 @@ export class Game {
     // If a fight starts far from me (a friend ran ahead), bring me in so nobody is locked out.
     // Players at the edge or on the path walk in themselves: no snapping when you step into an area.
     const fightIsl = rs.phase === 'fight' ? ISLANDS[rs.active] : null;
-    if (fightIsl && !this.player.down && Math.hypot(this.player.pos.x - fightIsl.x, this.player.pos.z - fightIsl.z) > fightIsl.r + 30) {
+    if (fightIsl && !this.player.down && !this.inSide(this.player.pos.x, this.player.pos.y, this.player.pos.z) && Math.hypot(this.player.pos.x - fightIsl.x, this.player.pos.z - fightIsl.z) > fightIsl.r + 30) {
       const isl = fightIsl;
       const a = Math.atan2(this.player.pos.x - isl.x, this.player.pos.z - isl.z);
       this.player.teleport(isl.x + Math.sin(a) * (isl.r - 3), isl.y + 0.2, isl.z + Math.cos(a) * (isl.r - 3));
@@ -804,11 +886,37 @@ export class Game {
     }
     // Compared with the last state SEEN, not `prev`: the host mutates this.run in place, so prev === rs there
     // (before this fix the host, i.e. every solo player, never got phase events: no AREA CLEARED, no island heal).
+    this.sideEvents(rs);
     const seen = this.seenPhase;
     if (seen.phase !== rs.phase || seen.wave !== rs.wave || seen.active !== rs.active) {
       const was = { ...seen };
       seen.phase = rs.phase; seen.wave = rs.wave; seen.active = rs.active; seen.checkpoint = rs.checkpoint;
       this.onPhase(was, rs);
+    }
+  }
+
+  /** The side map's fight as I see it: only the players inside get its banners; losing it sends them to the door. */
+  private sideEvents(rs: RunState): void {
+    const sw = rs.sw ?? -1, ss = this.seenSide, p = this.player.pos;
+    const mine = this.inSide(p.x, p.y, p.z);
+    if (ss.fail < 0) ss.fail = rs.sideFail ?? 0;
+    if (sw !== ss.sw) {
+      const was = ss.sw; ss.sw = sw;
+      if (mine && sw === 0 && was < 0) {
+        this.hud.flash(ISLANDS[SIDE.island].name.toUpperCase(), '#ffffff', SIDE.kind === 'tide' ? 'The water is rising: climb!' : 'It learns the move you lean on');
+        const bn = document.querySelector('.boss-name'); if (bn && SIDE.kind === 'duel') bn.textContent = 'MIRROR CHAMPION';
+      } else if (mine && sw > was && was >= 0) this.hud.flash(`WAVE ${sw + 1}`, '#ffd27a');
+      else if (mine && sw < 0 && ((rs.side ?? 0) & (1 << (rs.level ?? 0)))) this.hud.flash('CHALLENGE BEATEN', '#ffd86a', 'Two Shardstones wait by the way out');
+    }
+    if ((rs.sideFail ?? 0) !== ss.fail) {
+      ss.fail = rs.sideFail ?? 0;
+      if (mine) {
+        const di = ISLANDS[SIDE.door.island], s = ISLANDS[SIDE.island];
+        const a = Math.atan2(di.x - SIDE.door.x, di.z - SIDE.door.z);
+        this.player.teleport(SIDE.door.x + Math.sin(a) * 3, di.y + 0.2, SIDE.door.z + Math.cos(a) * 3);
+        if (this.player.down) this.reviveMe();
+        this.hud.flash('CHALLENGE LOST', '#ff8a6a', `${s.name}: try again when you are ready`);
+      }
     }
   }
 
@@ -823,7 +931,7 @@ export class Game {
     } else if (rs.phase === 'victory' && prev.phase !== 'victory') {
       const kills = this.killShards();
       this.earn(BOSS_SHARDS + WIN_SHARDS + kills);
-      this.shardNote = `Stormheart +${BOSS_SHARDS} &middot; victory +${WIN_SHARDS}${kills ? ` &middot; kills +${kills}` : ''}`;
+      this.shardNote = `${LEVEL.boss} +${BOSS_SHARDS} &middot; victory +${WIN_SHARDS}${kills ? ` &middot; kills +${kills}` : ''}`;
       profile.reachedIsland(el, LAST);
       profile.won(el, rs.time ?? Math.round((performance.now() - this.startTime) / 1000));
       if (this.ownsSave) { profile.clearRun(); this.ownsSave = false; }
@@ -839,7 +947,7 @@ export class Game {
       if (LEVEL.index === 0 && rs.active === LAST) this.tip('boss', 'Jump or dash over the shockwaves. Combos hit its crystal heart for double damage.');
     } else if (rs.phase === 'fight' && rs.wave > prev.wave) this.hud.flash(`WAVE ${rs.wave + 1}`, '#ffd27a');
     else if (rs.phase === 'explore' && prev.phase === 'fight') {
-      if (ISLANDS[prev.active]?.side) this.hud.flash('CHALLENGE BEATEN', '#ffd86a', 'Your prize waits by the way out');
+      if (ISLANDS[prev.active]?.side) this.hud.flash('CHALLENGE BEATEN', '#ffd86a', 'Two Shardstones wait by the way out');
       else this.hud.flash('AREA CLEARED', '#9dff6a', `Next: ${ISLANDS[rs.checkpoint + 1]?.name ?? ''}`);
       // a breather between islands, not a full heal
       this.player.hp = Math.min(this.combat.stats.maxHp, this.player.hp + this.combat.stats.maxHp * ISLAND_HEAL);
@@ -849,7 +957,10 @@ export class Game {
       this.hud.flash(`${LEVEL.boss.toUpperCase()} SHATTERED`, '#ffdf9e', 'Run complete!');
       // unlock the next difficulty: highest tier cleared (the lobby reads it)
       const cleared = Number(localStorage.getItem('diff-cleared') ?? -1);
-      if ((rs.diff ?? 0) > cleared) localStorage.setItem('diff-cleared', String(rs.diff ?? 0));
+      if ((rs.diff ?? 0) > cleared) {
+        localStorage.setItem('diff-cleared', String(rs.diff ?? 0));
+        this.unlockedTier = DIFFICULTIES.findIndex((d) => d.unlock === (rs.diff ?? 0));
+      }
     }
   }
 
@@ -865,6 +976,7 @@ export class Game {
 
   private showReaction(e: ReactionEvent): void {
     const col = REACTION_COLOR[e.rx];
+    audio.reaction(e.rx, e.x, e.y, e.z);
     this.vfx.number(e.x, e.y + 0.8, e.z, REACTION_NAME[e.rx], col, true);
     const rgb: Record<number, [number, number, number]> = {
       [Rx.Conduct]: [2.5, 2, 5], [Rx.Steam]: [3, 3, 3.2], [Rx.Magma]: [4, 1.2, 0.2], [Rx.Overload]: [4, 0.6, 3.5], [Rx.Mud]: [1.2, 0.8, 0.4], [Rx.Swirl]: [1.6, 3.6, 3.0],
@@ -900,6 +1012,7 @@ export class Game {
     dmg = this.combat.powers.absorb(dmg);
     if (dmg <= 0) { this.vfx.shake = Math.max(this.vfx.shake, 0.12); return; }
     this.player.hp -= dmg;
+    audio.hurt(dmg);
     this.combat.flow.hurt();
     this.hud.hit();
     heroOf(this.player.avatar)?.anim.hit();
@@ -918,7 +1031,6 @@ export class Game {
     }
     if (this.player.hp <= 0) {
       this.player.hp = 0; this.player.down = true;
-      if (this.net.isHost()) this.statFor(SELF).downs++;
     }
   }
 
@@ -1061,7 +1173,7 @@ export class Game {
         if (h) {
           const mb = st.m ?? 0, air = st.anim === 1;
           if (st.c && st.c[0] !== r.cast) {
-            if (r.cast >= 0) h.cast((['basic', 'tech', 'move', 'ult'] as CastKind[])[st.c[1]] ?? 'basic', st.c[2] === 1);
+            if (r.cast >= 0) { const ck = (['basic', 'tech', 'move', 'ult'] as CastKind[])[st.c[1]] ?? 'basic'; h.cast(ck, st.c[2] === 1); audio.cast(r.el as El, ck, r.obj.position); }
             r.cast = st.c[0];
           }
           if (st.hp < r.hp - 0.5 && st.anim !== 2) h.anim.hit();
@@ -1140,8 +1252,10 @@ export class Game {
       this.leechGlow -= dt;
       this.hud.perkState('vigor', this.leechGlow > 0);
     }
-    const boss = this.view.bossFoe();
-    this.hud.setBoss(boss && (this.run.active === LAST || ISLANDS[this.run.active]?.side) ? boss.hp : null);
+    const mp = this.player.pos, inSideFight = (this.run.sw ?? -1) >= 0 && this.inSide(mp.x, mp.y, mp.z);
+    const boss = this.view.bossFoe(inSideFight);
+    this.hud.setBoss(boss && (inSideFight || (this.run.active === LAST && this.run.phase === 'fight')) ? boss.hp : null);
+    if (!inSideFight && this.run.active === LAST) { const bn = document.querySelector('.boss-name'); if (bn && bn.textContent !== LEVEL.boss.toUpperCase()) bn.textContent = LEVEL.boss.toUpperCase(); }
     this.hud.setObjective(this.objective());
     this.hud.setCenter(this.centerText(reviving));
     this.hud.update(dt);
@@ -1150,6 +1264,8 @@ export class Game {
   private objective(): string {
     const rs = this.run;
     if (rs.phase === 'victory') return 'Level complete!';
+    const me = this.player.pos;
+    if ((rs.sw ?? -1) >= 0 && this.inSide(me.x, me.y, me.z)) return `<b>${ISLANDS[SIDE.island].name}</b> &middot; Wave ${rs.sw! + 1}/${rs.sws ?? 1} &middot; ${rs.sl ?? 0} left`;
     if (rs.phase === 'wipe') return 'Everyone is down...';
     if (rs.phase === 'fight') {
       if (rs.active === LAST) return `Defeat the <b>${LEVEL.boss}</b>`;
@@ -1161,12 +1277,14 @@ export class Game {
     return `Follow the path to <b>${next.name}</b>`;
   }
 
+  /** For the victory screen (src/ui/victory.ts): null while the run is not won. */
+  victoryView(): VictoryView | null {
+    if (this.run.phase !== 'victory') return null;
+    return { boss: LEVEL.boss, time: this.run.time ?? 0, stats: this.run.stats ?? [], shards: this.runShards, note: this.shardNote, host: this.net.isHost(), diff: this.run.diff ?? 0, unlocked: this.unlockedTier };
+  }
+
   private centerText(reviving: string | null): string {
-    if (this.run.phase === 'victory') {
-      const rows = (this.run.stats ?? []).map((s) => `<tr><td style="color:#${INFO[s.el as El].color.toString(16).padStart(6, '0')}">${escapeHtml(s.name)}</td><td>${s.dmg}</td><td>${s.rx}</td><td>${s.downs}</td></tr>`).join('');
-      const t = this.run.time ?? 0;
-      return `<h2>${LEVEL.boss.toUpperCase()} SHATTERED</h2><p>Cleared in ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}</p><table><tr><th></th><th>Damage</th><th>Combos</th><th>Downs</th></tr>${rows}</table><p class="run-shards"><b>+${this.runShards} Shards</b> this run <span class="muted">(${profile.shards} to spend in Talents)</span><br><small class="muted">${this.shardNote}</small></p><p class="muted">${this.net.isHost() ? 'Press R to play again' : 'Waiting for the host to restart'}</p>`;
-    }
+    if (this.run.phase === 'victory') return ''; // the victory screen shows it
     if (this.player.down) return this.net.peers.size ? '<h2>YOU\'RE DOWN</h2><p>A friend can revive you: they hold E next to you.</p>' : '<h2>YOU\'RE DOWN</h2>';
     if (reviving) return `<p>Hold <b>E</b> to revive &middot; ${Math.round((this.reviveT / 2) * 100)}%</p>`;
     return '';

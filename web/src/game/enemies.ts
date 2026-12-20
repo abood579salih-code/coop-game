@@ -46,6 +46,14 @@ export const TIDE = { rate: 0.11, top: 10.4, dps: 12, foeDps: 14 };
 /** Boss-only flag bits: plates left on the heart in bits 8-10, then these. */
 export const BFL = { Plates: 8, Charged: 1 << 11, Enraged: 1 << 12, Stunned: 1 << 13, Roar: 1 << 14 };
 /** Boss tuning: plates on the heart, how long it stays open, damage taken in each state. */
+/**
+ * Boss vs party size (k = players - 1, 0..3): more players also means more of everything aimed at them, not
+ * only more health (partyScale().boss). Plates: one more per extra player and slower to crack; shorter stun and
+ * open windows; less from reactions; faster attacks; fans and spokes at every player; chasing strikes laid over
+ * its other attacks; adds in the pylon phase. Tuned with a 1/2/4-bot simulation so a 4-player kill takes about
+ * as long as a solo one and each player takes at least as much damage.
+ */
+export const BOSS_PARTY = { plates: 1, plateCd: 0.6, open: 0.2, stun: 0.25, react: 0.2, pace: 0.2, stagger: 0.5, adds: 1 };
 export const BOSS = { plates: 4, plateCd: 0.35, openT: 7, platedMul: 0.55, openMul: 1.5, chargedMul: 0.3, stunT: 5.5, stunMul: 1.6, pylons: 3, ringMin: 0.62, ringTime: 22 };
 
 /**
@@ -80,6 +88,8 @@ export interface Enemy {
   x: number; z: number; y: number; vx: number; vz: number; yaw: number;
   hp: number; max: number;
   status: number; burnT: number; soakT: number; staggerT: number; shockT: number;
+  /** Jolt: a short element-free stun (no moves, windups cancelled). */
+  joltT: number;
   cd: number; state: number; stateT: number; spawnT: number; phase: number; summoned: number; second: boolean; dummy: boolean; lift: number; vy: number; slowT?: number;
   /** Knockback taken recently (poise damage), and when it was last updated (sim clock). */
   poise?: number; poiseT?: number;
@@ -96,7 +106,9 @@ export interface Enemy {
   /** Boss: recent slams taken (decays), so slam spam loses its punch. */
   slamHeat: number;
   /** Boss: phase (0 opening, 1 pylons, 2 enraged), plates on the heart, timers, closing ring radius, last attacks. */
-  bp?: number; plates?: number; plateCd?: number; openT?: number; stunT?: number; ring?: number; ringT?: number; atk?: string[]; strikesLeft?: number; strikeT?: number;
+  /** Last player to hit it. */
+  by?: string;
+  bp?: number; pk?: number; plates?: number; plateCd?: number; openT?: number; stunT?: number; ring?: number; ringT?: number; atk?: string[]; strikesLeft?: number; strikeT?: number;
   /** Pylon: id of its boss. */
   owner?: number;
   /** Grunts: allowed to attack now (see SMARTS.tokens), and who it is after. */
@@ -144,6 +156,8 @@ export class EnemySim {
   private clock = 0;
   reactions: ReactionEvent[] = [];
   hurts: HurtEvent[] = [];
+  /** Who landed the last hit on each foe that died this frame (host stats: kills). */
+  kills: string[] = [];
   shockwaves: { x: number; y: number; z: number; r: number; speed: number; maxR: number; dmg: number; hit: Set<string> }[] = [];
   onSummon: (island: number, count: number) => void = () => {};
 
@@ -160,7 +174,7 @@ export class EnemySim {
       x: x ?? (type === Foe.Boss ? isl.x : isl.x + Math.cos(a) * d),
       z: z ?? (type === Foe.Boss ? isl.z - 12 : isl.z + Math.sin(a) * d),
       y: isl.y, vx: 0, vz: 0, yaw: 0, hp: max, max,
-      status: 0, burnT: 0, soakT: 0, staggerT: 0, shockT: 0,
+      status: 0, burnT: 0, soakT: 0, staggerT: 0, shockT: 0, joltT: 0,
       cd: 1 + Math.random(), state: 0, stateT: 0, spawnT: 0.9, phase: 0, summoned: 0, second: false, dummy: false, lift: 0, vy: 0,
       attune: type !== Foe.Boss && LEVEL.attunes.length && Math.random() < LEVEL.attuneChance + DIFF.attune ? LEVEL.attunes[Math.floor(Math.random() * LEVEL.attunes.length)] : -1,
       guard: 0, flipT: 0, alt: type === Foe.Skywing ? EXPOSE.flyAlt : 0, downT: 0,
@@ -184,6 +198,7 @@ export class EnemySim {
   hit(id: number, el: El, dmg: number, by: string, sx: number, sz: number, knock: number, src = -1): number {
     const e = this.enemies.find((q) => q.id === id);
     if (!e || e.hp <= 0) return 0;
+    e.by = by;
     const heavy = dmg >= HEAVY.dmg || knock >= HEAVY.knock;
     if (src < 0) src = heavy ? Src.Tech : Src.Basic;
     if (src === Src.Basic) this.maybeDodge(e, sx, sz);
@@ -219,7 +234,7 @@ export class EnemySim {
         if (e.plates! > 0) {
           mul *= BOSS.platedMul;
           // heavy hits crack a plate off the heart (one per hit, a short gap so one blast can't strip them all)
-          if (heavy && e.plateCd! <= 0) { e.plates!--; e.plateCd = BOSS.plateCd; if (!e.plates) e.openT = BOSS.openT; }
+          if (heavy && e.plateCd! <= 0) { const k = this.partyK(); e.plates!--; e.plateCd = BOSS.plateCd * (1 + BOSS_PARTY.plateCd * k); if (!e.plates) e.openT = BOSS.openT / (1 + BOSS_PARTY.open * k); }
         } else mul *= BOSS.openMul;
         break;
       }
@@ -272,9 +287,21 @@ export class EnemySim {
     e.status |= s;
     if (s === St.Burn) e.burnT = STATUS_TIME;
     if (s === St.Soak) e.soakT = STATUS_TIME;
-    if (s === St.Stagger) { e.staggerT = e.type === Foe.Boss ? 1 : 1.6; if (e.state === STATE_WINDUP && e.type !== Foe.Boss) e.state = STATE_MOVE; }
+    if (s === St.Stagger) { e.staggerT = e.type === Foe.Boss ? 1 / (1 + BOSS_PARTY.stagger * this.partyK()) : 1.6; if (e.state === STATE_WINDUP && e.type !== Foe.Boss) e.state = STATE_MOVE; }
     if (s === St.Shock) e.shockT = STATUS_TIME;
     if (s === St.Soak && e.type === Foe.Skywing) this.ground(e); // wet wings
+  }
+
+  /**
+   * Jolt: a short stun with no element (no status, no reaction, attunement ignored). Cancels a windup and
+   * blocks attacks while it lasts. Bosses and pylons shrug it off; the Mirror Champion takes half.
+   */
+  jolt(id: number, t = 0.5): void {
+    const e = this.enemies.find((q) => q.id === id);
+    if (!e || e.hp <= 0 || e.type === Foe.Boss || e.type === Foe.Pylon || e.dummy) return;
+    const d = e.champ ? t * 0.5 : t;
+    e.joltT = Math.max(e.joltT, d);
+    if (e.state === STATE_WINDUP) { e.state = STATE_MOVE; e.stateT = 0; e.leapT = 0; e.cd = Math.max(e.cd, d + 0.3); }
   }
 
   /** Throw an enemy into the air (water whip finisher, tornadoes, geysers). Airborne foes can't act and take +25%. */
@@ -492,7 +519,7 @@ export class EnemySim {
   private react(e: Enemy, rx: Rx, by: string): number {
     const ev: ReactionEvent = { rx, x: e.x, y: e.y + 1, z: e.z, by };
     let extra = 0;
-    const boss = e.type === Foe.Boss ? 2 : 1; // the boss's crystal core takes double from reactions
+    const boss = e.type === Foe.Boss ? 2 / (1 + BOSS_PARTY.react * this.partyK()) : 1; // the boss's crystal core takes double from reactions (less in a big party)
     switch (rx) {
       case Rx.Conduct: {
         extra += this.damage(e, 22 * boss);
@@ -579,7 +606,7 @@ export class EnemySim {
       }
       const dist = Math.sqrt(best);
       e.tgt = tgt?.id;
-      const slow = (e.status & St.Stagger ? 0.35 : 1) * (e.status & St.Soak ? 0.8 : 1);
+      const slow = (e.status & St.Stagger ? 0.35 : 1) * (e.status & St.Soak ? 0.75 : 1);
       let mx = 0, mz = 0;
       if (tgt) {
         const dx = tgt.x - e.x, dz = tgt.z - e.z, d = dist || 1;
@@ -613,7 +640,8 @@ export class EnemySim {
         } else if (e.state === STATE_MOVE && dist > def.range * 0.7) { mx = dx / d; mz = dz / d; }
       }
       e.cd -= dt;
-      if (e.lift > 0.4 || e.flipT > 0 || (e.downT > 0 && e.type === Foe.Skywing)) { mx = 0; mz = 0; if (e.state === STATE_WINDUP) e.state = STATE_MOVE; }
+      if (e.joltT > 0) e.joltT = Math.max(0, e.joltT - dt);
+      if (e.lift > 0.4 || e.flipT > 0 || (e.downT > 0 && e.type === Foe.Skywing) || e.joltT > 0) { mx = 0; mz = 0; if (e.state === STATE_WINDUP) e.state = STATE_MOVE; }
       else this.think(e, def, tgt, dist, dt, difficulty);
 
       if (tgt && (mx || mz) && e.alt < 2.5) [mx, mz] = steerAround(e.x, e.z, tgt.x, tgt.z, mx, mz, def.r);
@@ -656,6 +684,7 @@ export class EnemySim {
         }
       }
     }
+    for (const e of this.enemies) if (e.hp <= 0 && !e.dummy && e.by) this.kills.push(e.by);
     this.enemies = this.enemies.filter((e) => e.hp > 0);
 
     // orbs
@@ -918,7 +947,9 @@ export class EnemySim {
     const isl = ISLANDS[e.island];
     const frost = LEVEL.index === 1;
     e.plateCd = Math.max(0, e.plateCd! - dt);
-    if (e.openT! > 0) { e.openT! -= dt; if (e.openT! <= 0) e.plates = BOSS.plates; } // plates grow back
+    const k = this.partyK(), pace = 1 / (1 + BOSS_PARTY.pace * k);
+    if (e.pk === undefined) { e.pk = k; e.plates = this.bossPlates(); }
+    if (e.openT! > 0) { e.openT! -= dt; if (e.openT! <= 0) e.plates = this.bossPlates(); } // plates grow back
     if (e.stunT! > 0) { e.stunT! -= dt; if (e.stunT! <= 0) { e.state = STATE_MOVE; e.cd = 0.8; } return; }
     // phase changes: a roar (no damage taken), then the new rules
     if (e.bp === 0 && e.hp < e.max * 0.66) {
@@ -929,6 +960,7 @@ export class EnemySim {
         pz.owner = e.id; pz.attune = -1; pz.cd = 2 + k;
       }
       if (frost) for (let k = 0; k < 2; k++) this.spawn(Foe.Skywing, e.island, 1);
+      if (k > 0) this.onSummon(e.island, Math.round(BOSS_PARTY.adds * k * 1.5)); // a party also gets grunts to deal with
       return;
     }
     if (e.bp === 1 && e.hp < e.max * 0.33) {
@@ -938,7 +970,7 @@ export class EnemySim {
     }
     if (e.state === STATE_ROAR) { if (e.stateT <= 0) { e.state = STATE_MOVE; e.cd = 0.6; } return; }
     // last pylon broken: stunned, heart wide open
-    if (e.bp! >= 1 && e.summoned === 0 && this.pylonsOf(e) === 0) { e.summoned = 1; e.stunT = BOSS.stunT; e.state = STATE_STUN; return; }
+    if (e.bp! >= 1 && e.summoned === 0 && this.pylonsOf(e) === 0) { e.summoned = 1; e.stunT = BOSS.stunT / (1 + BOSS_PARTY.stun * k); e.state = STATE_STUN; return; }
     // enraged: the arena edge closes in, hurting anyone outside
     if (e.bp === 2) {
       e.ringT = Math.min(1, e.ringT! + dt / BOSS.ringTime);
@@ -957,12 +989,16 @@ export class EnemySim {
     const fast = e.bp === 2 ? 0.7 : 1;
     if (e.state === STATE_MOVE) {
       if (e.cd > 0 || !tgt) return;
+      // in a party it turns on a random player each time, and lays chasing strikes over its other attacks
+      const alive = this.lastPlayers.filter((p) => !p.down && Math.abs(p.y - isl.y) < 6);
+      if (k > 0 && alive.length) tgt = alive[Math.floor(Math.random() * alive.length)];
       // pick an attack: never the same one three times running; strikes only from the pylon phase on
       const pool = e.bp === 0 ? ['ring', 'volley', 'lines'] : ['ring', 'volley', 'lines', 'strikes'];
       const last = e.atk!;
       let pick = pool[Math.floor(Math.random() * pool.length)];
       if (last.length >= 2 && last[last.length - 1] === pick && last[last.length - 2] === pick) pick = pool[(pool.indexOf(pick) + 1) % pool.length];
       last.push(pick); if (last.length > 3) last.shift();
+      if (k >= 2 && pick !== 'strikes' && e.bp! >= 1) { e.strikesLeft = Math.max(e.strikesLeft!, 1); e.strikeT = 0.6; }
       if (pick === 'ring') { e.state = STATE_WINDUP; e.stateT = 1.1 * fast; }
       else if (pick === 'volley') { e.state = STATE_VOLLEY; e.stateT = 0.9 * fast; }
       else if (pick === 'lines') {
@@ -974,6 +1010,11 @@ export class EnemySim {
           const a = base + (k / n) * Math.PI * 2;
           this.hazard({ k: HZ.Line, x: e.x + Math.sin(a) * 3, y: isl.y, z: e.z + Math.cos(a) * 3, dx: Math.sin(a), dz: Math.cos(a), len: isl.r * 1.5, w: 1.1, t: 1.15 * fast, dmg: dmg * 1.1 });
         }
+        // a spoke straight at every other player too
+        for (const p of alive) if (p !== tgt) {
+          const a = Math.atan2(p.x - e.x, p.z - e.z);
+          this.hazard({ k: HZ.Line, x: e.x + Math.sin(a) * 3, y: isl.y, z: e.z + Math.cos(a) * 3, dx: Math.sin(a), dz: Math.cos(a), len: isl.r * 1.5, w: 1.1, t: 1.15 * fast, dmg: dmg * 1.1 });
+        }
       } else { e.state = STATE_STRIKES; e.stateT = 1.2; e.strikesLeft = e.bp === 2 ? 5 : 3; e.strikeT = 0; }
       return;
     }
@@ -983,15 +1024,20 @@ export class EnemySim {
       this.slamAt(e.x, e.z, 4.5, dmg * 1.5, 14);
     } else if (e.state === STATE_SLAM && e.stateT <= 0) {
       if (e.bp === 2 && !e.second) { e.second = true; this.addWave(e.x, e.y, e.z, frost ? 14 : 16, dmg); e.stateT = 0.6; return; }
-      e.second = false; e.state = STATE_MOVE; e.cd = (e.bp ? 1.7 : 2.5) * DIFF.cd;
+      e.second = false; e.state = STATE_MOVE; e.cd = (e.bp ? 1.7 : 2.5) * DIFF.cd * pace;
     } else if (e.state === STATE_VOLLEY && e.stateT <= 0 && tgt) {
+      // a fan at its target; in a party a smaller fan at everyone else as well
       const n = e.bp === 2 ? 11 : e.bp === 1 ? 9 : 7;
-      for (let k = 0; k < n; k++) this.shoot(e, tgt.x, tgt.z, frost ? 15 : 17, dmg * 0.8, (k - (n - 1) / 2) * 0.13, 1);
-      e.state = STATE_MOVE; e.cd = (e.bp ? 1.7 : 2.5) * DIFF.cd;
-    } else if ((e.state === STATE_LINES || e.state === STATE_STRIKES) && e.stateT <= 0) { e.state = STATE_MOVE; e.cd = (e.bp ? 1.4 : 2.2) * DIFF.cd; }
+      for (let j = 0; j < n; j++) this.shoot(e, tgt.x, tgt.z, frost ? 15 : 17, dmg * 0.8, (j - (n - 1) / 2) * 0.13, 1);
+      if (k > 0) for (const p of this.lastPlayers) if (!p.down && p.id !== tgt.id && Math.abs(p.y - isl.y) < 6) for (let j = 0; j < 3; j++) this.shoot(e, p.x, p.z, frost ? 15 : 17, dmg * 0.8, (j - 1) * 0.13, 1);
+      e.state = STATE_MOVE; e.cd = (e.bp ? 1.7 : 2.5) * DIFF.cd * pace;
+    } else if ((e.state === STATE_LINES || e.state === STATE_STRIKES) && e.stateT <= 0) { e.state = STATE_MOVE; e.cd = (e.bp ? 1.4 : 2.2) * DIFF.cd * pace; }
   }
   private ringAcc = 0;
   private dtNow = 0;
+  /** Extra players in the fight (0..3). */
+  private partyK(): number { return Math.max(0, Math.min(3, this.lastPlayers.length - 1)); }
+  private bossPlates(): number { return Math.min(7, BOSS.plates + BOSS_PARTY.plates * this.partyK()); }
 
   /** Pylons: arc lightning at a player now and then (telegraphed line from the pylon). */
   private pylonThink(e: Enemy, tgt: TargetPlayer | null, dist: number, dmg: number): void {

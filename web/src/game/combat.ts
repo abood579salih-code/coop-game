@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { audio } from '../audio';
 import { El, INFO } from './elements';
 import type { EnemyView } from './enemyView';
 import type { Vfx } from './vfx';
@@ -275,7 +276,7 @@ export class Combat {
   }
 
   /** Skill meter rewards for one of my hits landing on enemy `id`. */
-  private skillHit(id: number): void {
+  private skillHit(id: number): boolean {
     const f = this.flow;
     f.hit();
     if (this.lastHitAt.size > 300) for (const [k, t] of this.lastHitAt) if (this.clock - t > 3) this.lastHitAt.delete(k);
@@ -285,13 +286,15 @@ export class Combat {
       if (adv.exposed) f.gain('weakspot');
       if (adv.weak) f.gain('advantage');
     }
+    const crit = !!adv?.exposed;
     // multi-hit: one cast catching 3 different enemies within 0.4 s
     if (this.grpSeq !== this.castSeq || this.clock - this.grpT > 0.4) { this.grpSeq = this.castSeq; this.grpT = this.clock; this.grpN = 0; }
     if (this.grpN < 3) {
-      for (let i = 0; i < this.grpN; i++) if (this.grpIds[i] === id) return;
+      for (let i = 0; i < this.grpN; i++) if (this.grpIds[i] === id) return crit;
       this.grpIds[this.grpN++] = id;
       if (this.grpN === 3) f.gain('multi');
     }
+    return crit;
   }
 
   /** C in the air: slam into the ground with your element. `fall` reads as the height you came down
@@ -352,7 +355,7 @@ export class Combat {
       this.vfx.sparksAt(x, y, z, this.el, 10, 7);
     }
     const d = Math.round(dmg * glass * this.stats.dmg * (1 + this.stats.momentum * this.momentumFrac()) * this.flowMul());
-    this.skillHit(id);
+    audio.hit(this.skillHit(id));
     if (this.stats.leech > 0) this.leechAcc += d * this.stats.leech;
     const row = this.queue[this.queueN] ?? (this.queue[this.queueN] = { id: 0, el: this.el, dmg: 0, knock: 0, sx: 0, sz: 0, up: 0, src: 0 });
     this.queueN++;

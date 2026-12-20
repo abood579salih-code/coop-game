@@ -20,13 +20,40 @@ BOMBA (code name SHARDBORN) is an original co-op (1-4 players, by link, P2P) thi
 ## In progress (owner)
 | Work | Owner thread |
 |---|---|
+| Performance: FPS counter, Quality presets (Auto/Low/Medium/High/Ultra), baked sky on Low/Medium, big-screen pixel cap, wrong-GPU warning, F3 report (percentiles, heap, network). Pushed 125cdd4; next: find why RTX 5060/5070 friends lag (waiting on an F3 report), stutter hunt | Performance thread |
 | Combos redone (no spam triggers) + on-hit Burn/Soak/Jolt | Gameplay (live) |
 | Cloud save by name (Firestore) + backup file | Gameplay (built; needs Firebase apiKey + projectId from the player) |
 | Startup split for smooth loading | Gameplay (live) |
 | Skill pass: hitboxes, headshots/crits, anti-spam, movement depth (mantle, momentum), Air hover | Gameplay |
 | Pacing benchmark + second-element options (proposal first) | Gameplay |
-| Enemies, levels, side maps, climbing markup (PLATFORMS, ledgeAt) | Enemies & levels thread |
-| HUD, menus, lobby, cards, talent screen, rename to BOMBA | Interface thread |
+| Secret side paths in the main areas; platform/ruin look polish | Enemies & levels thread |
+| Audio: all sound made in the browser (no files): element ability sounds and loops, impacts, hit marker + weak-spot crit, kill, hurt, foe wind-ups and telegraphs, boss roar, footsteps (none for Air), UI clicks, card reveal + rarity stingers, combo sting; adaptive music per place (Lobby, Valley, Rimefall, Boss, Victory) that builds with the fight; 3D positions, voice limits, music ducking; Settings > Audio volume sliders. Code: `src/audio/` (API in index.ts) | Audio thread |
+| Interface: all asks shipped (see list below); waiting on player feedback | Interface thread |
+
+## Interface (owner: interface thread; files src/ui/, style.css, hud.ts markup)
+Live or pushed to main:
+- Title/lobby: 3D hero stage with idle heroes, element picker, party cards, join by room code, difficulty tiles (unlock via `diff-cleared`), Talents button (Shards), Continue run.
+- Loading screen with real progress (compositor-only animation).
+- HUD: health bottom-left, ult ring bottom-centre, ability icons + cooldowns bottom-right, skill meter with reasons by the crosshair, hero resource bar, slam badge, perk icons.
+- Upgrade cards: icons, category, rarity frames; faces visible from frame one.
+- Carved-stone settings (Camera / Graphics / Controls) and pause menu.
+- Rebindable keys (`src/input/bindings.ts`; gameplay reads actions via `held()` / `matches()`).
+- Hold F1 hero sheet: kit + resource, combos in your own keys, this run (changes vs boosts).
+- Talent tree screen (`src/ui/talents.ts`): tabs per tree, socket grid, buy from side panel.
+- Name on screen: BOMBA.
+- Victory screen (`src/ui/victory.ts`): animated, per-player stat cards, MVP, Shards, unlocks, Lobby / Play again (kills/crits columns appear once gameplay adds them to endStats).
+Next (interface): restyle new level/boss banners as they land; cloud-save name UI when gameplay ships Firestore; polish from player feedback.
+
+## Enemies, levels, side maps, difficulty (enemies & levels thread)
+| Area | Live (on main) | In progress | Next |
+|---|---|---|---|
+| Enemies | Grunt, Spitter, Brute, Bulwark (front shield; heavy hit or flank breaks it), Shellback (armour; launch flips it, belly x2), Skywing (flier; heavy hit or soak grounds it), Prism (copies a spammed move, shows an icon first). Attuned foes: own element x0.5, beaten-by element x1.5. | | More level-specific foes for level 3 |
+| Anti-spam AI | Grunt lunge lanes shown before they strike, attack tokens (only a few grunts attack at once), flanking on Hard+, foes sidestep streams of basic shots, spitter mortars on players who stand still. Tuning table SMARTS in enemies.ts. Spam bot takes about 2x damage on Hard vs a moving player. | | |
+| Bosses | Stormheart reworked: 3 phases, armoured heart, pylons, chasing strikes, damage falloff on a repeated move. Scales with party (BOSS_PARTY in enemies.ts): 4-bot sim kill 18 s -> 37 s (solo 28 s), damage per player x5. | | Level 2 boss pass |
+| Levels | Valley and Rimefall Pass (frozen pass at sunset; fire melts ice pools). Areas about 40% wider with ledges, rooftops, rock shelves, ice floes (PLATFORMS, ledgeAt, mantle 2.6 m). Elemental cover walls: wood burns, stone breaks, metal conducts, ice melts. | | Secret side paths; level 3 |
+| Side maps | One optional, hard side map per level behind a portal, reward 2x boss drops (2 Shardstones). Each player walks in on their own; its fight runs beside the main path and is lost (retry later) when nobody standing is inside: Valley "Rising Tide" (climb a ruin spiral while flood water rises), Rimefall "Mirror Duel" (Mirror Champion copies the move you lean on). | Asked gameplay thread about a guaranteed epic reward | Side map for each new level |
+| Difficulty | Normal / Hard / Nightmare (DIFFICULTIES in level.ts): harder = smarter foes, more specialists, more Shards; unlock after a clear. | | Tune with playtest data |
+| Known gaps | Beams and area moves ignore cover walls; wall state not sent to players who join mid-run. | | |
 
 ## Planned next
 - Second element unlocked mid-run (self-contained cross-element combos, Spellbreak-like; teammate interactions are automatic bonuses only).
@@ -36,6 +63,10 @@ BOMBA (code name SHARDBORN) is an original co-op (1-4 players, by link, P2P) thi
 ## Open decisions (waiting on the player)
 - How the second element works (options coming with the pacing proposal).
 - Pacing target numbers.
+
+## GPT design partner (liaison: interface thread)
+- 01 Combat mastery audit: reviewed, verdict **Changed** (`gpt-tasks/inbox/01-combat-mastery.verdict.md`). Adopted: co-op loot not scaling with headcount, same number of picks per player at any party size, leech/ult from real HP removed, heavy hits judged before bonuses, capped exposed-hit skill payout, Mud loop fix (all to Gameplay); "Reactions" label fix (done).
+- Open request: `gpt-tasks/requests/01-pacing-second-element-perks.md` (pacing benchmark, 2-3 second-element options, a short fun perk list of 12-15 per hero). Answer expected in `inbox/02-...`.
 
 ## Rules for outside AI (ChatGPT)
 - Write design docs, research, balance tables and asset specs only. Never edit game code (`src/`, `public/`, configs).

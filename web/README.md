@@ -13,3 +13,4 @@ three.js (WebGPURenderer, falls back to WebGL2) + TypeScript + Vite. 1 to 4 play
 
 - Hero body and animations: [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) by Quaternius, CC0 1.0 (`public/models/hero.glb`, license in `public/models/hero-LICENSE.txt`). Converted to a compact GLB with only the clips the game uses.
 - Fonts: Barlow and Barlow Condensed by Jeremy Tribby, SIL Open Font License 1.1 (bundled from @fontsource).
+- Sound effects and music: made by the game itself in the browser (Web Audio synthesis, `src/audio/`), no third-party audio files, nothing to license.

@@ -115,7 +115,14 @@ export class LocalPlayer {
 
   constructor(public avatar: THREE.Group, private camera: THREE.PerspectiveCamera, canvas: HTMLCanvasElement, private ground: (x: number, z: number, y: number) => number | null) {
     let lockedAt = 0;
-    document.addEventListener('pointerlockchange', () => { lockedAt = performance.now(); });
+    // only a real capture (not locked -> locked) starts the short ignore window; a repeated lock request or a
+    // lock-mode switch while already captured must not swallow mouse movement
+    let wasLocked = false;
+    document.addEventListener('pointerlockchange', () => {
+      const now = document.pointerLockElement === canvas;
+      if (now && !wasLocked) lockedAt = performance.now();
+      wasLocked = now;
+    });
     canvas.addEventListener('mousemove', (e) => {
       if (document.pointerLockElement !== canvas) return;
       // Browsers sometimes report a huge bogus jump (right after locking, or on some Windows mice when
