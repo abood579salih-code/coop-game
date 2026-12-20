@@ -1,4 +1,4 @@
-import { nearAt } from '../materials';
+import { fxCamera, nearAt, puffSpriteMaterial } from '../materials';
 import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, clamp, cos, dot, float, max, mix, mx_noise_float, normalLocal, normalView, normalWorld,
@@ -29,6 +29,7 @@ const rnd = Math.random;
 const TAU = Math.PI * 2;
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Euler();
 const _up = new THREE.Vector3(0, 1, 0), _z = new THREE.Vector3(0, 0, 1);
+const _qz = new THREE.Quaternion(), _zAxis = new THREE.Vector3(0, 0, 1);
 
 // ------------------------------------------------------------------ shading
 
@@ -189,7 +190,7 @@ export class WaterParts {
   private data: THREE.InstancedBufferAttribute;
   private next = 0;
 
-  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, private cap: number, private mode: 'stretch' | 'round', private ground: (x: number, z: number) => number) {
+  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, mat: THREE.Material, private cap: number, private mode: 'stretch' | 'round' | 'sprite', private ground: (x: number, z: number) => number) {
     const g = geo.clone();
     this.data = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     this.data.setUsage(THREE.DynamicDrawUsage);
@@ -232,6 +233,11 @@ export class WaterParts {
         if (sp > 0.01) _q.setFromUnitVectors(_up, _d.set(this.vx[i] / sp, this.vy[i] / sp, this.vz[i] / sp)); else _q.identity();
         s *= 1 - age * 0.4;
         _s.set(s * 0.75, s * Math.min(5, 1 + sp * 0.22), s * 0.75);
+      } else if (this.mode === 'sprite' && fxCamera.cam) {
+        // painted puff facing the camera, turning slowly (shape eroded by the material)
+        s *= (age < 0.1 ? 0.45 + age * 5.5 : 1) * 2.3;
+        _q.copy(fxCamera.cam.quaternion).multiply(_qz.setFromAxisAngle(_zAxis, this.seed[i] * 40 + age * (this.seed[i] - 0.5) * 1.2));
+        _s.set(s, s, s);
       } else {
         s *= age < 0.1 ? 0.45 + age * 5.5 : 1;
         _q.setFromEuler(_e.set(this.seed[i] * 6, this.seed[i] * 17 + age * 1.5, 0));
@@ -540,8 +546,8 @@ export class WaterFx {
     const ico = new THREE.IcosahedronGeometry(1, 1);
     const puff = new THREE.IcosahedronGeometry(1, 2);
     this.drops = new WaterParts(scene, ico, dropMaterial(), 900, 'stretch', ground);
-    this.spray = new WaterParts(scene, puff, sprayMaterial(0.88), 420, 'round', ground);
-    this.mist = new WaterParts(scene, puff, sprayMaterial(0.32), 90, 'round', ground);
+    this.spray = new WaterParts(scene, new THREE.PlaneGeometry(1, 1), puffSpriteMaterial(0xf6fdff, 0x7fb6dc, 0.9, true), 420, 'sprite', ground);
+    this.mist = new WaterParts(scene, new THREE.PlaneGeometry(1, 1), puffSpriteMaterial(0xf2faff, 0xa9c8de, 0.4, true), 90, 'sprite', ground);
     this.crowns = new Crowns(scene, 24);
     this.decals = new Decals(scene, 140);
     const sp = [[0, -1.0], [0.12, -0.75], [0.3, -0.45], [0.55, -0.12], [0.8, 0.18], [0.92, 0.4], [0.85, 0.6], [0.55, 0.8], [0, 0.9]].map(([r, y]) => new THREE.Vector2(r, y));

@@ -126,6 +126,8 @@ export function windMaterial(): THREE.Material {
  * (from Kenney's Particle Pack, CC0, see CREDITS.md). Loaded once, shared by every puff.
  */
 let puffTex: THREE.Texture | null = null;
+/** The game camera, for camera-facing sprites drawn outside vfx.ts (set by Vfx). */
+export const fxCamera: { cam: THREE.Camera | null } = { cam: null };
 function puffAtlas(): THREE.Texture {
   if (!puffTex) {
     puffTex = new THREE.TextureLoader().load('./fx/puffs.png');
@@ -141,9 +143,9 @@ function puffAtlas(): THREE.Texture {
  * (light top, shaded underside), and with age the thin parts are eaten away first, so a puff breaks up
  * into clumps and vanishes with crisp edges instead of turning into a see-through ball.
  */
-export function puffSpriteMaterial(light: number, shade: number, opacity = 0.7): THREE.Material {
+export function puffSpriteMaterial(light: number, shade: number, opacity = 0.7, data4 = false): THREE.Material {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-  const d = attribute('iData', 'vec2');
+  const d = data4 ? attribute('iData', 'vec4').xy : attribute('iData', 'vec2');
   const age = d.x, seed = d.y;
   const t = texture(puffAtlas(), uv());
   const ch = seed.mul(4).floor();
