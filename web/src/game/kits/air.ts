@@ -1,10 +1,11 @@
 import * as THREE from 'three/webgpu';
-import type { Aim, Combat, Input, MoveBody, Target } from '../combat';
+import type { Aim, Combat, Crit, Input, MoveBody, Target } from '../combat';
 import { El, INFO } from '../elements';
 import { AirFx, Swarm, type Center, type Cone, type Storm } from './air-fx';
 import { pushTracker } from './air-push';
 import { type Kit, type KitRes, slamDmg, slamK, slamSize } from './kit';
 import { ComboCds } from './combos';
+import { airWallRise } from './climb';
 import { cue } from './sfx';
 
 /**
@@ -36,6 +37,10 @@ const GALE_MAX = 3;
 const HOVER_MAX = 2.5;
 const CUT_RANGE = 26;
 const CUT_SPEED = 44;
+/** Cutter blade: half width and half thickness of its hit sweep (m, times its size). */
+const CUT_HALF = 0.5, CUT_THICK = 0.22;
+/** Cutter rate multiplier on the element rate (5/s -> 4.5/s: each throw should be worth aiming). */
+const CUT_RATE = 0.9, CUT_DMG = 1.1;
 /** Gust Leap: updraft time, wind-stream speed, and how long you ride it (tap / holding Shift). */
 const LIFT_T = 0.18, RIDE_SPEED = 16, RIDE_MIN = 0.7, RIDE_MAX = 1.6;
 /**
@@ -114,8 +119,8 @@ export function airKit(c: Combat, remote: boolean): Kit {
   };
   /** Pushes with poise (foes brace after a couple of hits) and impact damage when they slam into something. */
   const pusher = pushTracker(c, { streak, sand });
-  const push = (o: Target, dmg: number, knock: number, dx: number, dz: number, y: number) => {
-    const e = pusher.push(o, dmg * dmgMul(), knock * knockMul(), dx, dz, y);
+  const push = (o: Target, dmg: number, knock: number, dx: number, dz: number, y: number, up = 0, crit: Crit | null = null) => {
+    const e = pusher.push(o, dmg * dmgMul(), knock * knockMul(), dx, dz, y, up, crit);
     if (c.stats.evo3) recent.set(o.id, clock);
     return e;
   };
@@ -147,7 +152,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
     let targets: ReturnType<typeof c.foes.targets> | null = null;
     for (const cu of cutters) {
       if (!cu.live) continue;
-      const px = cu.x, pz = cu.z;
+      const px = cu.x, py = cu.y, pz = cu.z;
       let sp = CUT_SPEED;
       if (cu.back) {
         // fly back to the thrower's hand (remote copies return to where it was thrown from)
@@ -189,20 +194,21 @@ export function airKit(c: Combat, remote: boolean): Kit {
         else { endCutter(cu); continue; }
       }
       if (!cu.back && cu.d > CUT_RANGE) { if (cu.boom) turnBack(cu); else { endCutter(cu); continue; } }
-      // hits: a wide blade (segment test on the ground plane)
+      // hits: the blade's path this frame against each foe's hit volume. It is a flat blade: wide sideways (it used
+      // to reach 1.05 m + the foe's radius off its line at any height near the foe), thin up and down.
       if (cu.mine) {
-        const sx = cu.x - px, sz = cu.z - pz, l2 = sx * sx + sz * sz || 1, half = 1.05 * cu.s;
+        const half = CUT_HALF * cu.s;
         targets ??= c.foes.targets();
         for (const o of targets) {
-          if (cu.hit.has(o.id) || cu.y < o.y - 0.5 || cu.y > o.y + o.h + 0.6) continue;
-          const t = Math.max(0, Math.min(1, ((o.x - px) * sx + (o.z - pz) * sz) / l2));
-          if (Math.hypot(o.x - (px + sx * t), o.z - (pz + sz * t)) > half + o.r) continue;
+          if (cu.hit.has(o.id)) continue;
+          const h = c.sweepHit(o, px, py, pz, cu.x, cu.y, cu.z, half, CUT_THICK, 0.08);
+          if (!h) continue;
           cu.hit.add(o.id);
           const hl = Math.hypot(cu.dx, cu.dz) || 1;
-          push(o, c.info.basic.dmg * cu.k * (cu.back ? 0.8 : 1), 5, cu.dx / hl, cu.dz / hl, o.y + o.h * 0.7);
-          c.vfx.impact(El.Air, o.x, cu.y, o.z, 0.5, 0.4);
+          push(o, c.info.basic.dmg * CUT_DMG * cu.k * (cu.back ? 0.8 : 1), 5, cu.dx / hl, cu.dz / hl, h.y + 0.3, 0, c.critFrom(o, h, cu.k < 1 ? 0.6 : 1));
+          c.vfx.impact(El.Air, h.x, h.y, h.z, 0.5, 0.4);
           for (let i = 0; i < 4; i++) c.vfx.dust.add(o.x + (rnd() - 0.5), o.y + 0.2, o.z + (rnd() - 0.5), cu.dx * 2, 0.6, cu.dz * 2, 0.5, 0.3 + rnd() * 0.2, -0.3, 2.5, 1.6);
-          ringBurst(o.x, cu.y, o.z, cu.dx, cu.dy, cu.dz, 6, 6, 0.7);
+          ringBurst(h.x, h.y, h.z, cu.dx, cu.dy, cu.dz, 6, 6, 0.7);
         }
       }
       // draw: blade + two afterimages
@@ -719,13 +725,15 @@ export function airKit(c: Combat, remote: boolean): Kit {
     }
     jumpPrev = inp.jump;
     wasGrounded = b.grounded;
-    hovering = !b.grounded && inp.jump && b.vel.y <= 0 && b.vel.y > -5 && hoverFuel > 0;
+    // Wall Updraft (kits/climb.ts): hovering against a face rides the wind up it instead of sinking
+    const wallRise = airWallRise(c);
+    hovering = !b.grounded && inp.jump && (b.vel.y <= 0 || (wallRise !== null && b.vel.y < wallRise)) && b.vel.y > -5 && hoverFuel > 0;
     if (hovering) {
       if (clock - hoverAt > 0.3) c.verb('air.hover');
       hoverAt = clock;
       hoverFuel = Math.max(0, hoverFuel - dt);
       // hold altitude with a gentle sink instead of just falling slowly
-      b.vel.y += (-0.35 - b.vel.y) * Math.min(1, dt * 12);
+      b.vel.y += ((wallRise ?? -0.35) - b.vel.y) * Math.min(1, dt * 12);
       hoverCtr.x = b.pos.x; hoverCtr.y = b.pos.y; hoverCtr.z = b.pos.z;
       hoverFx(hoverCtr, dt);
       if ((hoverSend -= dt) <= 0) { hoverSend = 0.1; c.send('hov', [nid, b.pos.x, b.pos.y, b.pos.z]); }
@@ -868,7 +876,7 @@ export function airKit(c: Combat, remote: boolean): Kit {
         const lone = clock - lonePress >= SEED_LONE;
         lonePress = clock;
         loneOk = false; seedCue = false;
-        if (c.useFire()) { fireCutter(aim); loneOk = lone; }
+        if (c.useFire(CUT_RATE)) { fireCutter(aim); loneOk = lone; }
       }
       if (loneOk && !seedCue && lastCut && lastCut.live && !lastCut.back && lastCut.d > 5 && clock - cutAt < SEED_WINDOW && c.techCd <= 0 && cds.ok(c, 'air.twister')) { seedCue = true; handCue(aim); }
       // Pressure Drop: high over my own cyclone, a cue says a slam now would land in it

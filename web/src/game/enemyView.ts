@@ -4,7 +4,7 @@ import { attribute, color, float, instancedDynamicBufferAttribute, mix, position
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { El, INFO, St, affinity } from './elements';
 import { Foe, ISLANDS, LEVEL, bossIsland } from './level';
-import { BFL, BOSS_STATES, CHAMP_SCALE, FL, FOES, HZ, HZ_ROW, ORB_ROW, ROW } from './enemies';
+import { BFL, BOSS_STATES, CHAMP_SCALE, ELITE_SHIFT, FL, FOES, HZ, HZ_ROW, ORB_ROW, ROW } from './enemies';
 
 /** What every player sees of the enemies. Fed by host snapshots; smooths movement between them. */
 export interface SeenFoe {
@@ -253,6 +253,9 @@ export class EnemyView {
   private wings: THREE.InstancedMesh;
   private mirrors: THREE.InstancedMesh;
   private labels: THREE.Sprite[] = [];
+  /** Elite markers (no words): a glyph over the head in the twist's colour. */
+  private eliteIcons: THREE.Sprite[] = [];
+  private eliteMats: THREE.SpriteMaterial[] = [];
   private labelMats: THREE.SpriteMaterial[] = [];
   private e = new THREE.Euler();
   private q2 = new THREE.Quaternion();
@@ -339,6 +342,26 @@ export class EnemyView {
       const sp = new THREE.Sprite(this.labelMats[0]);
       sp.scale.set(2.4, 0.6, 1); sp.visible = false; sp.renderOrder = 5;
       scene.add(sp); this.labels.push(sp);
+    }
+    // elite glyphs: Swift = twin chevrons (amber), Warded = shield (ice blue), Volatile = burst (red)
+    const glyph = (kind: number, col: string) => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 96;
+      const g = cv.getContext('2d')!;
+      g.translate(48, 48); g.lineJoin = 'round'; g.lineCap = 'round';
+      g.beginPath();
+      if (kind === 1) { for (const o of [-14, 8]) { g.moveTo(-18, o + 12); g.lineTo(0, o - 4); g.lineTo(18, o + 12); } }
+      else if (kind === 2) { g.moveTo(0, -30); g.lineTo(26, -20); g.lineTo(22, 10); g.lineTo(0, 32); g.lineTo(-22, 10); g.lineTo(-26, -20); g.closePath(); }
+      else { for (let k = 0; k < 16; k++) { const a = (k / 16) * Math.PI * 2, r = k % 2 ? 13 : 32; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); }
+      g.lineWidth = 14; g.strokeStyle = 'rgba(15,8,25,0.85)'; g.stroke();
+      if (kind === 1) { g.lineWidth = 7; g.strokeStyle = col; g.stroke(); } else { g.fillStyle = col; g.fill(); }
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      return new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog: false });
+    };
+    this.eliteMats = [glyph(1, '#ffc23a'), glyph(1, '#ffc23a'), glyph(2, '#8fe3ff'), glyph(3, '#ff5a3a')];
+    for (let i = 0; i < 16; i++) {
+      const sp = new THREE.Sprite(this.eliteMats[1]);
+      sp.scale.setScalar(0.85); sp.visible = false; sp.renderOrder = 5;
+      scene.add(sp); this.eliteIcons.push(sp);
     }
     // Boss: a towering crystal golem with a glowing heart.
     this.boss = new THREE.Group();
@@ -483,7 +506,7 @@ export class EnemyView {
     const k = Math.min(1, dt * 14);
     const counts: Record<number, number> = {};
     for (const t of KINDS) counts[t] = 0;
-    let rings = 0, nShield = 0, nWing = 0, nMirror = 0, nLabel = 0;
+    let rings = 0, nShield = 0, nWing = 0, nMirror = 0, nLabel = 0, nElite = 0;
     this.boss.visible = false;
     this.closing.visible = false;
     let bossSeen: SeenFoe | null = null;
@@ -543,7 +566,13 @@ export class EnemyView {
       } else if (f.type === Foe.Bulwark && slam) pitch = 0.25;
       this.e.set(pitch, f.yaw, roll, 'YXZ');
       this.q.setFromEuler(this.e);
-      const big = f.flags & FL.Champion ? CHAMP_SCALE : 1;
+      const elite = (f.flags >> ELITE_SHIFT) & 3;
+      const big = (f.flags & FL.Champion ? CHAMP_SCALE : 1) * (elite ? 1.12 : 1);
+      if (elite && nElite < this.eliteIcons.length) {
+        const sp = this.eliteIcons[nElite++];
+        sp.material = this.eliteMats[elite]; sp.visible = true;
+        sp.position.set(f.x, f.y + FOES[f.type].height * big + 0.75 + bob * big, f.z);
+      }
       this.s.set(pop * spawnS * big, pop * spawnS * squash * big, pop * spawnS * big);
       this.m.compose(this.p.set(f.x, f.y + bob * big, f.z), this.q, this.s);
       im.setMatrixAt(i, this.m);
@@ -616,6 +645,7 @@ export class EnemyView {
     }
     for (const [im, n] of [[this.shields, nShield], [this.wings, nWing], [this.mirrors, nMirror]] as const) { im.count = n; im.instanceMatrix.needsUpdate = true; }
     for (let i = nLabel; i < this.labels.length; i++) this.labels[i].visible = false;
+    for (let i = nElite; i < this.eliteIcons.length; i++) this.eliteIcons[i].visible = false;
     this.rings.count = rings;
     this.rings.instanceMatrix.needsUpdate = true;
 
@@ -712,7 +742,7 @@ export class EnemyView {
     const out = [];
     for (const f of this.foes.values()) {
       if (f.spawning) continue;
-      const d = FOES[f.type], big = f.flags & FL.Champion ? CHAMP_SCALE : 1;
+      const d = FOES[f.type], big = (f.flags & FL.Champion ? CHAMP_SCALE : 1) * ((f.flags >> ELITE_SHIFT) & 3 ? 1.12 : 1);
       const exposed = (f.flags & FL.Exposed) !== 0;
       // crit point open? Bulwark: its chest core only once the shield is broken. Shellback: its belly only on its back.
       // Prism: its gem is closed while the mirror is raised. Boss: its heart only once every plate is off.

@@ -46,7 +46,7 @@ export function buildPlatforms(scene: THREE.Scene): void {
       }
     } else groups[key].push(bake(block(w + 0.15, H, d + 0.15, p.kind === 'ice' ? 0.04 : 0.14), p.x, top, p.z, p.yaw ?? 0));
     // a few loose stones at the foot so it sits in the ground
-    if (p.kind !== 'ice') for (let k = 0; k < 3; k++) {
+    if (p.kind !== 'ice' && !p.tier) for (let k = 0; k < 3; k++) {
       const a = rnd() * Math.PI * 2, rr = Math.max(w, d) / 2 + 0.3;
       const st = bake(block(0.5 + rnd() * 0.5, 0.4 + rnd() * 0.3, 0.5 + rnd() * 0.4, 0.2), p.x + Math.cos(a) * rr, base + 0.25, p.z + Math.sin(a) * rr, rnd() * 3);
       propFromGeometry(st, 0.8, base);

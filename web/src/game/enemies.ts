@@ -1,5 +1,5 @@
 import { BURN_DPS, El, HEAVY, Rx, Src, St, STATUS_OF, STATUS_TIME, affinity, reactionFor } from './elements';
-import { DIFF, Foe, ISLANDS, LEVEL, SIDE, WALLS, inPool, platformAt, pushOutOfPillars, wallAt, wallBetween, wallGap, wallUp } from './level';
+import { DIFF, Foe, ISLANDS, LEVEL, PLATFORMS, SIDE, WALLS, inPool, platformAt, platformTop, pushOutOfPillars, wallAt, wallBetween, wallGap, wallUp } from './level';
 import { BURN_REACH, SHOCK_REACH } from './cover';
 import type { Zone } from './zones';
 
@@ -15,7 +15,7 @@ export const FOES: Record<Foe, FoeDef> = {
   [Foe.Grunt]: { hp: 55, speed: 4.6, r: 0.6, dmg: 15, range: 4.2, cd: 1.6, height: 1.4 },
   [Foe.Spitter]: { hp: 42, speed: 3.4, r: 0.55, dmg: 14, range: 15, cd: 2.4, height: 1.8 },
   [Foe.Brute]: { hp: 300, speed: 2.4, r: 1.3, dmg: 30, range: 4.2, cd: 3.2, height: 2.8 },
-  [Foe.Boss]: { hp: 2300, speed: 1.6, r: 3.2, dmg: 28, range: 9, cd: 2.6, height: 7 },
+  [Foe.Boss]: { hp: 2700, speed: 1.6, r: 3.2, dmg: 28, range: 9, cd: 2.3, height: 7 },
   // Shield bearer: blocks from the front until a heavy hit shatters the shield (or someone hits it from behind).
   [Foe.Bulwark]: { hp: 170, speed: 2.9, r: 0.95, dmg: 20, range: 2.8, cd: 1.9, height: 2.2 },
   // Armoured roller: shrugs off hits until it is launched and lands on its back.
@@ -37,6 +37,16 @@ export const EXPOSE = {
 };
 /** Flag bits in the snapshot (row field 10). Bits 5-7 hold the move a mirror is turned against. */
 export const FL = { Shield: 1, Exposed: 2, Flying: 4, MirrorArm: 8, Mirror: 16, Champion: 1 << 15 };
+/**
+ * Elites (user, 2026-12-20: "too easy, make it more fun"): a few foes per wave carry one twist that changes
+ * how you fight them, not just more health. Sent in flag bits 16-17 (Elite.*).
+ *   Swift    faster on its feet and quicker to attack: keep moving
+ *   Warded   body shots barely scratch it (x`ward`); crits, techniques and elemental moves get through: aim
+ *   Volatile bursts where it dies after a short warning ring: don't finish it point-blank
+ */
+export const Elite = { None: 0, Swift: 1, Warded: 2, Volatile: 3 } as const;
+export const ELITE = { hp: 1.35, speed: 1.4, cd: 0.7, ward: 0.35, blastR: 3.4, blastT: 0.9, blastDmg: 2.2 };
+export const ELITE_SHIFT = 16;
 /** The side-map champion is drawn (and hit) this much bigger than its kind. */
 export const CHAMP_SCALE = 2.1;
 /** Side-map champion: health multiplier over its kind, and how much faster it learns your habits. */
@@ -54,7 +64,7 @@ export const BFL = { Plates: 8, Charged: 1 << 11, Enraged: 1 << 12, Stunned: 1 <
  * as long as a solo one and each player takes at least as much damage.
  */
 export const BOSS_PARTY = { plates: 1, plateCd: 0.6, open: 0.2, stun: 0.25, react: 0.2, pace: 0.2, stagger: 0.5, adds: 1 };
-export const BOSS = { plates: 4, plateCd: 0.35, openT: 7, platedMul: 0.55, openMul: 1.5, chargedMul: 0.3, stunT: 5.5, stunMul: 1.6, pylons: 3, ringMin: 0.62, ringTime: 22 };
+export const BOSS = { plates: 5, plateCd: 0.35, openT: 6, platedMul: 0.5, openMul: 1.35, chargedMul: 0.3, stunT: 5, stunMul: 1.45, pylons: 3, ringMin: 0.62, ringTime: 22 };
 
 /**
  * A boss hazard: something that erupts where it was telegraphed after `t` seconds.
@@ -119,6 +129,8 @@ export interface Enemy {
   floor?: number; leapT?: number;
   /** The side map's champion (bigger, much tougher, learns faster, extra attacks). */
   champ?: boolean;
+  /** Elite twist (Elite.*), and whether it holds a perch on an upper tier. */
+  elite?: number; perch?: boolean;
 }
 
 /**
@@ -132,7 +144,7 @@ export function poiseScale(acc: number): number { return Math.max(POISE.floor, M
 /** Poise damage left after `dt` seconds. */
 export function poiseDecay(acc: number, dt: number): number { return acc * Math.exp(-dt / POISE.decay); }
 
-export interface Orb { id: number; x: number; y: number; z: number; vx: number; vz: number; life: number; dmg: number; big: number }
+export interface Orb { id: number; x: number; y: number; z: number; vx: number; vz: number; vy?: number; life: number; dmg: number; big: number }
 
 export interface TargetPlayer { id: string; x: number; y: number; z: number; down: boolean }
 
@@ -184,9 +196,29 @@ export class EnemySim {
     if (type === Foe.Prism && isl.side && SIDE.kind === 'duel' && !this.enemies.some((q) => q.champ)) {
       e.champ = true; e.hp = e.max = Math.round(e.max * CHAMP.hp); e.attune = LEVEL.bossAttune; e.x = isl.x; e.z = isl.z - isl.r * 0.4; e.atk = [];
     }
+    // ranged foes take the high ground where an area has an upper tier: climb up, or bring them down
+    if ((type === Foe.Spitter || type === Foe.Prism) && x === undefined && !e.champ) {
+      const tops = PLATFORMS.filter((p) => p.tier && p.island === island && p.w! >= 6);
+      if (tops.length && Math.random() < 0.6) {
+        const t = tops[Math.floor(Math.random() * tops.length)], along = (Math.random() - 0.5) * (t.w! - 2), c = Math.cos(t.yaw ?? 0), sn = Math.sin(t.yaw ?? 0);
+        e.x = t.x + along * c; e.z = t.z - along * sn; e.floor = platformTop(t); e.y = e.floor; e.perch = true;
+      }
+    }
     if (type === Foe.Boss) { e.attune = LEVEL.bossAttune; e.bp = 0; e.plates = BOSS.plates; e.plateCd = 0; e.openT = 0; e.stunT = 0; e.ring = isl.r; e.ringT = 0; e.atk = []; e.strikesLeft = 0; e.strikeT = 0; }
     this.enemies.push(e);
     return e;
+  }
+
+  /** Give `n` of these fresh foes an elite twist (never bosses, pylons, dummies or the champion). */
+  promote(list: Enemy[], n: number): void {
+    const pool = list.filter((e) => e.type !== Foe.Boss && e.type !== Foe.Pylon && !e.dummy && !e.champ && !e.elite);
+    for (let k = 0; k < n && pool.length; k++) {
+      const e = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+      // Shellbacks and Bulwarks already ask for a special answer: they only get Swift
+      const kinds = e.type === Foe.Shellback || e.type === Foe.Bulwark ? [Elite.Swift] : [Elite.Swift, Elite.Warded, Elite.Volatile];
+      e.elite = kinds[Math.floor(Math.random() * kinds.length)];
+      e.hp = e.max = Math.round(e.max * ELITE.hp);
+    }
   }
 
   clear(): void { this.enemies = []; this.orbs = []; this.shockwaves = []; this.hazards = []; this.stopFlood(); }
@@ -195,7 +227,7 @@ export class EnemySim {
    * Damage from a player. Returns the damage actually dealt (after shock bonus).
    * `src` is the kind of move (Src); without it, heavy hits count as techniques and the rest as basics.
    */
-  hit(id: number, el: El, dmg: number, by: string, sx: number, sz: number, knock: number, src = -1): number {
+  hit(id: number, el: El, dmg: number, by: string, sx: number, sz: number, knock: number, src = -1, crit = false): number {
     const e = this.enemies.find((q) => q.id === id);
     if (!e || e.hp <= 0) return 0;
     e.by = by;
@@ -203,6 +235,7 @@ export class EnemySim {
     if (src < 0) src = heavy ? Src.Tech : Src.Basic;
     if (src === Src.Basic) this.maybeDodge(e, sx, sz);
     let mul = affinity(e.attune, el).mul;
+    if (e.elite === Elite.Warded && src === Src.Basic && !crit) mul *= ELITE.ward;
 
     switch (e.type) {
       case Foe.Bulwark:
@@ -602,7 +635,8 @@ export class EnemySim {
       let tgt: TargetPlayer | null = null, best = 1e9;
       for (const p of alive) {
         const d = (p.x - e.x) ** 2 + (p.z - e.z) ** 2;
-        if (d < best && Math.abs(p.y - isl.y) < 4 + (e.type === Foe.Skywing ? 6 : 0)) { best = d; tgt = p; }
+        const up = p.y - isl.y, onTier = up > -1 && up < 7 && (p.x - isl.x) ** 2 + (p.z - isl.z) ** 2 < (isl.r + 2) ** 2;
+        if (d < best && (Math.abs(up) < 4 + (e.type === Foe.Skywing ? 6 : 0) || onTier)) { best = d; tgt = p; }
       }
       const dist = Math.sqrt(best);
       e.tgt = tgt?.id;
@@ -639,14 +673,15 @@ export class EnemySim {
           if (e.state === STATE_MOVE) [mx, mz] = this.gruntMove(e, tgt, dist);
         } else if (e.state === STATE_MOVE && dist > def.range * 0.7) { mx = dx / d; mz = dz / d; }
       }
-      e.cd -= dt;
+      e.cd -= dt * (e.elite === Elite.Swift ? 1 / ELITE.cd : 1);
       if (e.joltT > 0) e.joltT = Math.max(0, e.joltT - dt);
       if (e.lift > 0.4 || e.flipT > 0 || (e.downT > 0 && e.type === Foe.Skywing) || e.joltT > 0) { mx = 0; mz = 0; if (e.state === STATE_WINDUP) e.state = STATE_MOVE; }
       else this.think(e, def, tgt, dist, dt, difficulty);
 
+      if (e.perch) { if ((e.floor ?? isl.y) < isl.y + 1) e.perch = false; else { mx = 0; mz = 0; } }
       if (tgt && (mx || mz) && e.alt < 2.5) [mx, mz] = steerAround(e.x, e.z, tgt.x, tgt.z, mx, mz, def.r);
       if (e.slowT) e.slowT = Math.max(0, e.slowT - dt);
-      const sp = def.speed * slow * (e.slowT ? 0.35 : 1) * (e.type === Foe.Boss && e.phase ? 1.35 : 1) * (e.type === Foe.Bulwark && e.guard ? 1.2 : 1);
+      const sp = def.speed * slow * (e.elite === Elite.Swift ? ELITE.speed : 1) * (e.slowT ? 0.35 : 1) * (e.type === Foe.Boss && e.phase ? 1.35 : 1) * (e.type === Foe.Bulwark && e.guard ? 1.2 : 1);
       // moved in steps of at most 0.4 m (knockbacks and rolls are fast), so nothing skips through a rock or a wall
       const stepX = (mx * sp + e.vx) * dt, stepZ = (mz * sp + e.vz) * dt;
       const nStep = Math.min(8, Math.max(1, Math.ceil(Math.hypot(stepX, stepZ) / 0.4)));
@@ -691,11 +726,15 @@ export class EnemySim {
       }
     }
     for (const e of this.enemies) if (e.hp <= 0 && !e.dummy && e.by) this.kills.push(e.by);
+    for (const e of this.enemies) if (e.hp <= 0 && e.elite === Elite.Volatile) {
+      const f = e.floor ?? ISLANDS[e.island].y;
+      this.hazard({ k: HZ.Strike, x: e.x, y: f, z: e.z, dx: 0, dz: 1, len: 0, w: ELITE.blastR, t: ELITE.blastT, dmg: FOES[e.type].dmg * ELITE.blastDmg * LEVEL.dmg * DIFF.dmg });
+    }
     this.enemies = this.enemies.filter((e) => e.hp > 0);
 
     // orbs
     for (const o of this.orbs) {
-      o.life -= dt; o.x += o.vx * dt; o.z += o.vz * dt;
+      o.life -= dt; o.x += o.vx * dt; o.z += o.vz * dt; if (o.vy) o.y += o.vy * dt;
       if (wallAt(o.x, o.y, o.z, 0.2)) { o.life = 0; continue; } // cover stops shots
       for (const p of alive) {
         const r = o.big ? 1.1 : 0.7;
@@ -737,9 +776,12 @@ export class EnemySim {
     }
   }
 
-  private shoot(e: Enemy, tx: number, tz: number, speed: number, dmg: number, spread = 0, big = 0): void {
+  private shoot(e: Enemy, tx: number, tz: number, speed: number, dmg: number, spread = 0, big = 0, ty?: number): void {
     const a = Math.atan2(tx - e.x, tz - e.z) + spread;
-    this.orbs.push({ id: this.nextOrb++, x: e.x + Math.sin(a) * FOES[e.type].r, y: e.y + FOES[e.type].height * 0.7, z: e.z + Math.cos(a) * FOES[e.type].r, vx: Math.sin(a) * speed, vz: Math.cos(a) * speed, life: 4, dmg, big });
+    const y0 = e.y + FOES[e.type].height * 0.7, t = ty === undefined ? 0 : Math.max(0.3, Math.hypot(tx - e.x, tz - e.z) / speed);
+    // from a perch (or at someone on one) the shot drops or climbs to chest height at the target
+    const vy = t ? Math.max(-12, Math.min(12, (ty! + 1 - y0) / t)) : 0;
+    this.orbs.push({ id: this.nextOrb++, x: e.x + Math.sin(a) * FOES[e.type].r, y: y0, z: e.z + Math.cos(a) * FOES[e.type].r, vx: Math.sin(a) * speed, vz: Math.cos(a) * speed, vy, life: 4, dmg, big });
   }
 
   private think(e: Enemy, def: FoeDef, tgt: TargetPlayer | null, dist: number, dt: number, difficulty: number): void {
@@ -782,7 +824,7 @@ export class EnemySim {
               const off = k === 0 ? 0 : 2.6 * (k === 1 ? 1 : -1);
               this.hazard({ k: HZ.Mortar, x: tgt.x + Math.cos(a) * off, y, z: tgt.z - Math.sin(a) * off, dx: 0, dz: 1, len: 0, w: 2.2, t: 1.15, dmg: dmg * 1.2 });
             }
-          } else { const [ax, az] = this.aim(e, tgt, 15); this.shoot(e, ax, az, 15, dmg); }
+          } else { const [ax, az] = this.aim(e, tgt, 15); this.shoot(e, ax, az, 15, dmg, 0, 0, tgt.y); }
           e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd;
         }
       }
@@ -846,7 +888,7 @@ export class EnemySim {
       // a fan of three slow shards; strafe between them
       if (tgt && dist < def.range + 4 && e.cd <= 0 && !(e.status & St.Stagger) && e.mirror < 0) {
         if (e.state !== STATE_WINDUP) { e.state = STATE_WINDUP; e.stateT = 0.6; }
-        else if ((e.stateT -= dt) <= 0) { const [ax, az] = this.aim(e, tgt, 13); for (let k = -1; k <= 1; k++) this.shoot(e, ax, az, 13, dmg, k * 0.16); e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd; }
+        else if ((e.stateT -= dt) <= 0) { const [ax, az] = this.aim(e, tgt, 13); for (let k = -1; k <= 1; k++) this.shoot(e, ax, az, 13, dmg, k * 0.16, 0, tgt.y); e.state = STATE_MOVE; e.cd = def.cd * DIFF.cd; }
       }
     }
   }
@@ -882,6 +924,7 @@ export class EnemySim {
     if (e.type === Foe.Prism && e.mirrorT > 0 && e.mirrorT <= EXPOSE.mirrorT) f |= FL.Mirror;
     if (e.mirror >= 0) f |= e.mirror << 5;
     if (e.champ) f |= FL.Champion;
+    if (e.elite) f |= e.elite << ELITE_SHIFT;
     if (e.type === Foe.Boss) {
       f |= (e.plates ?? 0) << 8;
       if (this.pylonsOf(e) > 0) f |= BFL.Charged;

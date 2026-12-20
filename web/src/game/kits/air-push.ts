@@ -1,4 +1,4 @@
-import type { Combat, Target } from '../combat';
+import type { Combat, Crit, Target } from '../combat';
 import { El, INFO } from '../elements';
 import { poiseDecay, poiseScale } from '../enemies';
 import { DYN_PILLARS, ISLANDS, PILLARS, islandAt } from '../level';
@@ -63,14 +63,14 @@ export function pushTracker(c: Combat, f: PushFx) {
      * Hit `o` with a push of strength `knock` along (dx, dz). Returns the push the foe actually feels (after poise),
      * so callers can scale their own effects. Damage and the push itself go through c.dealt as usual.
      */
-    push(o: Target, dmg: number, knock: number, dx: number, dz: number, y: number, up = 0): number {
-      if (o.r > BOSS_R) { c.dealt(o.id, dmg, knock, o.x - dx * 2, o.z - dz * 2, o.x, y, o.z, up); return 0; }
+    push(o: Target, dmg: number, knock: number, dx: number, dz: number, y: number, up = 0, crit: Crit | null = null): number {
+      if (o.r > BOSS_R) { c.dealt(o.id, dmg, knock, o.x - dx * 2, o.z - dz * 2, o.x, y, o.z, up, crit); return 0; }
       const r = rec(o.id);
       r.acc = poiseDecay(r.acc, clock - r.t); r.t = clock;
       const s = poiseScale(r.acc);
       r.acc += knock * (o.r > BRUTE_R ? 0.3 : 1);
       const eff = knock * s * (o.r > BRUTE_R ? 0.3 : 1);
-      c.dealt(o.id, dmg, knock, o.x - dx * 2, o.z - dz * 2, o.x, y, o.z, up);
+      c.dealt(o.id, dmg, knock, o.x - dx * 2, o.z - dz * 2, o.x, y, o.z, up, crit);
       if (s < 0.45) {
         if (clock - r.braceT > 0.22) { r.braceT = clock; braceFx(o.x, o.y, o.z, o.r, dx, dz); c.send('brc', [o.x, o.y, o.z, o.r, dx, dz]); }
       } else if (eff >= 2.5) {

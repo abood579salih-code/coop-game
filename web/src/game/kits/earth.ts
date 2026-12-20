@@ -7,6 +7,7 @@ import { nearAt, stoneMaterial } from '../materials';
 import { type Kit, type KitRes, slamDmg, slamK } from './kit';
 import { ComboCds } from './combos';
 import { cue } from './sfx';
+import { stoneSteps } from './climb';
 import { held } from '../../input/bindings';
 
 /**
@@ -42,6 +43,11 @@ const SLABS = 90;
 const TAP = 0.22;
 /** Fissure teeth start this far ahead of you, so your own punch never fills your screen. */
 const FIS_START = 2.4;
+/** Fissure: a quick tap is a light line (it was 24 a hit, 1.8 m wide: mashing it beat everything else Earth does);
+ *  charging (standing still up to 1 s) builds it back to the old full strength and width. */
+const FIS_DMG = 14, FIS_CHARGE = 34, FIS_W = 1.5;
+/** A ground punch is a heavy move: fissures come at 75% of the element rate (1.2/s; kicks keep their own pace). */
+const FIS_RATE = 0.75;
 
 /** Dithered fade for solid rock right in front of the camera: big in the world, never a wall of brown on screen. */
 const nearMask = (near: number, far: number) => interleavedGradientNoise(screenCoordinate.xy).lessThan(nearAt(near, far));
@@ -63,6 +69,8 @@ const ROCK_CD = 1.6, ROCK_MAX = 3, ROCK_LIFE = 10, ROCK_R = 0.5, KICK_GAP = 0.26
  * (shoulder and above the head), one low on the right. Quarry adds two more.
  */
 const SLOTS: [number, number, number][] = [[-1.4, 1.45, 0.35], [1.75, 0.95, 0.45], [-0.55, 2.55, 0.6], [-1.95, 0.85, 0.7], [1.6, 2.2, 0.3]];
+/** A kicked rock's crit weight: heavy and roomy, so its weak-point bonus is smaller than a precise shot's. */
+const KICK_CRIT = 0.7, KICK_DMG = 44;
 const KICK_SPEED = 34, ROCK_GRAV = 7, ROCK_RANGE = 42, ROCK_AHEAD = 2.0, SKY_GRAV = 24;
 /** Pillar Launch: column height (zones.ts pillars are 4.2 m) and how long it takes to rise (matches its grow-in). */
 const PILLAR_H = 4.2, RISE = 0.15;
@@ -353,34 +361,22 @@ export function earthKit(c: Combat, remote: boolean): Kit {
     }
     for (let i = 0; i < 3; i++) { const a = Math.random() * Math.PI * 2; c.vfx.dust.add(bx + Math.cos(a) * 0.3, by, bz + Math.sin(a) * 0.3, Math.cos(a) * 2.5, Math.random() * 1.2, Math.sin(a) * 2.5, 0.4, 0.22 + Math.random() * 0.12, 0, 3, 1.2); }
   };
-  /** A little aim assist for a slow, heavy shot: the enemy closest to the aim line within a narrow cone. */
-  const nearAim = (aim: Aim) => {
-    let dx = aim.ax - aim.hx, dy = aim.ay - aim.hy, dz = aim.az - aim.hz;
-    const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
-    let best: ReturnType<typeof c.rayHit> = null, bs = 0.13;
-    for (const o of c.foes.targets()) {
-      const ox = o.x - aim.hx, oy = o.y + o.h * 0.5 - aim.hy, oz = o.z - aim.hz, t = ox * dx + oy * dy + oz * dz;
-      if (t < 2 || t > ROCK_RANGE) continue;
-      const off = Math.hypot(ox - dx * t, oz - dz * t) / t; // sideways only: height is handled by the low flight
-      if (off < bs) { bs = off; best = o; }
-    }
-    return best;
-  };
   const kickNow = (b: Boulder, aim: Aim) => {
-    // at the enemy under the crosshair (its chest), else along the aim but kept low: a heavy rock skims at body
-    // height instead of sailing over everyone toward a far wall
-    const o = c.rayHit(aim, ROCK_RANGE) ?? nearAim(aim);
-    let dx: number, dy: number, dz: number;
-    if (o) { dx = o.x - b.x; dy = o.y + o.h * 0.55 - b.y; dz = o.z - b.z; }
-    else { dx = aim.ax - b.x; dy = aim.ay - b.y; dz = aim.az - b.z; }
+    // straight at the point under the crosshair: no pull toward a nearby enemy (it used to snap to the foe under the
+    // aim ray, or to one within ~7 degrees of it). With a foe under the crosshair the kick is lofted just enough
+    // to land on that point despite the drop, so a well-placed kick can hit the head; at nothing it skims low.
+    const onFoe = c.aimRay(aim, ROCK_RANGE, 0.05, 0) !== null;
+    let dx = aim.ax - b.x, dy = aim.ay - b.y, dz = aim.az - b.z;
     let l = Math.hypot(dx, dy, dz);
     if (l < 3) { dx = aim.ax - aim.hx; dy = aim.ay - aim.hy; dz = aim.az - aim.hz; l = Math.hypot(dx, dy, dz) || 1; }
     dx /= l; dy /= l; dz /= l;
-    dy = Math.max(-0.4, Math.min(o ? 0.5 : 0.1, dy)) + 0.03; // a touch of loft against the drop (weight)
+    const sp0 = b.prime === 'shrap' ? 46 : KICK_SPEED;
+    if (onFoe) dy = Math.max(-0.5, Math.min(0.6, dy)) + 0.5 * (b.prime === 'shrap' ? 0 : ROCK_GRAV) * (l / sp0) / sp0;
+    else dy = Math.max(-0.4, Math.min(0.1, dy)) + 0.03; // a touch of loft against the drop (weight)
     const sp = b.prime === 'shrap' ? 46 : KICK_SPEED;
     if (c.hasMod('earth.skystone')) {
       // Skystone: lob it high; it comes down on the crosshair (or the enemy under it)
-      let tx = o ? o.x : aim.ax, tz = o ? o.z : aim.az;
+      let tx = aim.ax, tz = aim.az;
       const hd = Math.hypot(tx - b.x, tz - b.z);
       if (hd > ROCK_RANGE) { tx = b.x + ((tx - b.x) / hd) * ROCK_RANGE; tz = b.z + ((tz - b.z) / hd) * ROCK_RANGE; }
       let ty = c.groundY(tx, tz); if (ty < -50) ty = b.gy;
@@ -595,10 +591,13 @@ export function earthKit(c: Combat, remote: boolean): Kit {
         }
         if (b.prime === 'magma' && Math.random() < dt * 8 && b.y - gy < 2) c.zone('fire', b.x, b.z, 1.4, 4);
         for (const o of c.foes.targets()) {
-          if (b.hit.has(o.id) || (o.x - b.x) ** 2 + (o.z - b.z) ** 2 > (o.r + b.r) ** 2 || b.y < o.y - b.r || b.y > o.y + o.h + b.r) continue;
+          if (b.hit.has(o.id)) continue;
+          // the rock's flight this frame against the foe's hit volume (a big rock: a generous pad, a weaker crit)
+          const h = c.sweepHit(o, b.x - b.vx * dt, b.y - b.vy * dt, b.z - b.vz * dt, b.x, b.y, b.z, b.r * 0.8, b.r * 0.8, b.r * 0.3);
+          if (!h) continue;
           b.hit.add(o.id);
           // a heavy hit: big damage, staggers (Earth status), knocks back and up
-          c.dealt(o.id, (b.prime === 'none' ? 40 : 55) * b.dmgMul, 12, b.x - b.vx, b.z - b.vz, o.x, o.y + o.h, o.z, 5);
+          c.dealt(o.id, (b.prime === 'none' ? KICK_DMG : 55) * b.dmgMul, 12, b.x - b.vx, b.z - b.vz, h.x, h.y + 0.3, h.z, 5, c.critFrom(o, h, KICK_CRIT));
           c.vfx.shake = Math.max(c.vfx.shake, 0.2);
           shatter(b, true);
           break;
@@ -736,6 +735,8 @@ export function earthKit(c: Combat, remote: boolean): Kit {
   const stoneLabels = new Map<number, string>();
   const stoneLabel = (n: number, max: number) => { const k = n * 16 + max; let l = stoneLabels.get(k); if (!l) { l = `STONES ${n}/${max}`; stoneLabels.set(k, l); } return l; };
   const cds = new ComboCds();
+  // Stone Steps: Earth's wall climb (kits/climb.ts)
+  const stepTick = remote ? null : stoneSteps(c);
 
   return {
     resource() {
@@ -751,6 +752,7 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       tickBoulders(dt);
       tickQuakes(dt);
       if (remote) return;
+      stepTick?.(dt);
       const aim = inp.aim, b = c.body;
       cds.tick(dt);
       eclock += dt;
@@ -811,15 +813,15 @@ export function earthKit(c: Combat, remote: boolean): Kit {
       // LMB: tap fissure / hold deep fissure
       if (inp.fire && holdT >= 0 && c.fireCd <= 0) { holdT += dt; c.charge = Math.min(1, Math.max(0, holdT - TAP) / 0.8); }
       if (!inp.fire) {
-        if (holdT > 0 && c.useFire()) {
+        if (holdT > 0 && c.useFire(FIS_RATE)) {
           const ch = Math.min(1, Math.max(0, holdT - TAP) / 0.8);
           const [dx, dz] = aimDir(aim);
           const size = c.stats.size;
-          const len = (11 + ch * 8) * size, w = (1.8 + ch * 1.4) * size;
-          startRunner(aim.px, aim.py, aim.pz, dx, dz, len, w, 24 + ch * 24, 3 + ch * 2, ch > 0.5 ? 11 : 5, ch > 0.3, true, c.stats.evo3);
+          const len = (11 + ch * 8) * size, w = (FIS_W + ch * 1.7) * size;
+          startRunner(aim.px, aim.py, aim.pz, dx, dz, len, w, FIS_DMG + ch * FIS_CHARGE, 3 + ch * 2, ch > 0.5 ? 11 : 5, ch > 0.3, true, c.stats.evo3);
           punchFx(aim.px, aim.py, aim.pz, dx, dz, ch);
           c.verb('basic');
-          if (c.hasMod('earth.aftershock') && shocks.length < 4) shocks.push({ t: 0.5, x: aim.px, y: aim.py, z: aim.pz, dx, dz, len, w, dmg: (24 + ch * 24) * 0.6 });
+          if (c.hasMod('earth.aftershock') && shocks.length < 4) shocks.push({ t: 0.5, x: aim.px, y: aim.py, z: aim.pz, dx, dz, len, w, dmg: (FIS_DMG + ch * FIS_CHARGE) * 0.6 });
           if (c.hasMod('earth.rampart') && ch >= 0.6) {
             // a wall of stone pillars rises along the line, alternating sides of the crack
             let k = 0;

@@ -3,6 +3,7 @@ import { El, ELEMENTS, INFO } from '../game/elements';
 import { DIFFICULTIES, ISLANDS, type Difficulty } from '../game/level';
 import { profile } from '../game/profile';
 import { talents } from '../game/talents';
+import { confirmBox } from './confirm';
 import type { Net } from '../net';
 import { toast } from '../perf';
 import { wireControls } from './controls';
@@ -83,7 +84,7 @@ export class TitleScreen {
     // name: edited on your own party card
     this.nameInput = document.createElement('input');
     this.nameInput.maxLength = 16; this.nameInput.placeholder = 'Your name'; this.nameInput.value = me.name; this.nameInput.spellcheck = false;
-    this.nameInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') this.onPlay?.(); });
+    this.nameInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') this.primary(); });
     this.nameInput.addEventListener('input', () => { this.me.name = this.nameInput.value.trim(); this.drawLabels(); });
 
     // icon buttons: settings, controls, invite
@@ -103,7 +104,7 @@ export class TitleScreen {
     tal.addEventListener('click', (e) => { e.stopPropagation(); this.onTalents?.(); });
     icons.prepend(tal);
     profile.onChange(() => { if (this.root.isConnected) this.drawMeta(); });
-    q<HTMLButtonElement>('.ts-play').addEventListener('click', (e) => { e.stopPropagation(); this.onPlay?.(); });
+    q<HTMLButtonElement>('.ts-play').addEventListener('click', (e) => { e.stopPropagation(); this.primary(); });
 
     // element picker
     const picker = q<HTMLElement>('.ts-picker');
@@ -129,7 +130,7 @@ export class TitleScreen {
     else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       const i = ELEMENTS.indexOf(this.me.el as El), d = e.key === 'ArrowRight' ? 1 : -1;
       this.pick(ELEMENTS[(i + d + ELEMENTS.length) % ELEMENTS.length]);
-    } else if (e.key === 'Enter') this.onPlay?.();
+    } else if (e.key === 'Enter') this.primary();
   };
 
   get name(): string { return this.nameInput.value.trim().slice(0, 16); }
@@ -164,18 +165,38 @@ export class TitleScreen {
       tal.innerHTML = `<i>${SHARD}</i><b>${profile.shards}</b>`;
       tal.classList.toggle('can', can);
     }
+    // One rule: with a saved solo run, the big button continues it and "New run" (asks first) replaces it.
+    // With friends in the room, Play joins them (saved runs are solo only).
     const c = this.root.querySelector('.ts-cont') as HTMLButtonElement;
-    const r = profile.savedRun();
-    const show = !!r && !this.net.peers.size;
-    c.hidden = !show;
-    if (!show || !r) return;
-    const k = `${r.el}|${r.checkpoint}`;
-    if (c.dataset.k === k) return;
-    c.dataset.k = k;
-    c.style.setProperty('--c', hex(INFO[r.el].color));
-    c.innerHTML = `<i>${EMBLEM[r.el]}</i><span><b>Continue run</b><small>${esc(INFO[r.el].name)} &middot; ${esc(ISLANDS[r.checkpoint]?.name ?? 'Island ' + (r.checkpoint + 1))}</small></span>`;
-    if (!c.onclick) c.onclick = (e) => { e.stopPropagation(); this.onContinue?.(); };
+    const play = this.root.querySelector('.ts-play span') as HTMLElement;
+    const r = this.savedRun();
+    c.hidden = !r;
+    play.textContent = r ? 'Continue' : 'Play';
+    this.root.querySelector('.ts-play')!.classList.toggle('cont', !!r);
+    let sub = this.root.querySelector('.ts-play small') as HTMLElement | null;
+    if (r) {
+      if (!sub) { sub = document.createElement('small'); play.after(sub); }
+      sub.textContent = `${INFO[r.el].name} \u00B7 ${ISLANDS[r.checkpoint]?.name ?? 'Island ' + (r.checkpoint + 1)}`;
+      sub.style.setProperty('--c', hex(INFO[r.el].color));
+    } else sub?.remove();
+    if (!c.dataset.k) {
+      c.dataset.k = '1';
+      c.innerHTML = '<span><b>New run</b><small>Replaces your saved run</small></span>';
+      c.onclick = (e) => {
+        e.stopPropagation();
+        void confirmBox(this.root, 'Start a new run?', 'Your saved run will be replaced. Shards and talents you earned stay.', 'New run').then((ok) => {
+          if (!ok) return;
+          profile.clearRun();
+          this.onPlay?.();
+        });
+      };
+    }
   }
+
+  /** The saved solo run the big button continues (null with friends in the room). */
+  private savedRun() { return this.net.peers.size ? null : profile.savedRun(); }
+  /** Enter / the big button: continue the saved run if there is one, else play. */
+  private primary(): void { if (this.savedRun()) this.onContinue?.(); else this.onPlay?.(); }
 
   /**
    * Difficulty: three carved tiles above Play. Only the host's choice counts, so friends see it but can't

@@ -43,7 +43,7 @@ export interface Pillar { x: number; z: number; r: number; h: number; island: nu
  * Its sides block like walls until your feet are near the top. `climb: false` marks a sheer face that the
  * universal mantle can't take (element moves only). `kind` picks the look.
  */
-export interface Platform { x: number; z: number; r?: number; w?: number; d?: number; yaw?: number; h: number; island: number; kind: 'ruin' | 'rock' | 'ice' | 'wood'; climb?: boolean }
+export interface Platform { x: number; z: number; r?: number; w?: number; d?: number; yaw?: number; h: number; island: number; kind: 'ruin' | 'rock' | 'ice' | 'wood'; climb?: boolean; /** part of an upper tier (terrace): ranged foes post up there; no loose stones at its foot */ tier?: boolean }
 /** Highest a ledge can be above your feet for the everyone-can-do-it mantle. */
 export const MANTLE = 2.6;
 
@@ -217,6 +217,30 @@ export function rimSteps(islands: Island[], island: number, steps: [number, numb
   return steps.map(([a, h]) => ({ x: i.x + Math.sin(a) * (i.r - 3), z: i.z + Math.cos(a) * (i.r - 3), w: 4.4, d: 3.4, yaw: a, h, island, kind, climb: climb ? undefined : false }));
 }
 
+export const GROW = { pos: 1.25, rad: 1.4 };
+
+/**
+ * An upper tier (user, 2026-12-20: "layers, you have to go up"): a long walkway `len` m along the rim at
+ * angle `a`, `h` m up, with a staircase of 0.525 m steps (walkable, no jump) hugging its inner face and rising
+ * toward one end. Ranged foes post up on it (tier platforms), so fights happen across heights.
+ */
+export function terrace(islands: Island[], island: number, a: number, len: number, h: number, kind: Platform['kind'], inset = 4.2): Platform[] {
+  // laid out at grown size (growLevel scales offsets from the area's centre by GROW.rad, not box sizes),
+  // so offsets are divided by GROW.rad here and the steps stay flush after growing
+  const G = GROW.rad, i = islands[island], R = (i.r * G - inset) / G, cx = i.x + Math.sin(a) * R, cz = i.z + Math.cos(a) * R;
+  const tx = Math.cos(a) / G, tz = -Math.sin(a) / G, ox = Math.sin(a) / G, oz = Math.cos(a) / G; // along the rim, outward
+  const D = 4.2, out: Platform[] = [{ x: cx, z: cz, w: len, d: D, yaw: a, h, island, kind, tier: true }];
+  const n = Math.round(h / 0.525), sw = Math.min(1.3, (len - 1) / n), sd = 2.6;
+  for (let k = 0; k < n - 1; k++) {
+    const along = -len / 2 + sw * (k + 0.5), inward = D / 2 + sd / 2;
+    out.push({ x: cx + tx * along - ox * inward, z: cz + tz * along - oz * inward, w: sw + 0.02, d: sd, yaw: a, h: (h * (k + 1)) / n, island, kind, tier: true });
+  }
+  // the top landing beside the walkway's end, level with it
+  const along = -len / 2 + sw * (n - 0.5) + 0.6;
+  out.push({ x: cx + tx * along - ox * (D / 2 + sd / 2), z: cz + tz * along - oz * (D / 2 + sd / 2), w: sw + 1.2, d: sd, yaw: a, h, island, kind, tier: true });
+  return out;
+}
+
 /** A climb: `n` ledges in a ring of radius `rad` around an area's centre, each `da` further round and `dh` higher. */
 export function spiral(islands: Island[], island: number, rad: number, n: number, da: number, h0: number, dh: number, kind: Platform['kind']): Platform[] {
   const i = islands[island], out: Platform[] = [];
@@ -236,10 +260,14 @@ export const PLATFORMS: Platform[] = [
   { x: -12, z: -36, w: 5, d: 4, yaw: 0.4, h: 2.2, island: 1, kind: 'rock' },
   ...rimSteps(ISLANDS, 1, [[0.85, 1.2], [1.2, 2.4], [1.55, 3.5], [1.9, 2.4]], 'rock'),
   { x: -8, z: -55, w: 4, d: 4, yaw: 0.2, h: 4.6, island: 1, kind: 'rock', climb: false },
+  // upper tier: a cliff walkway with steps cut into it (ranged foes post up there)
+  ...terrace(ISLANDS, 1, -1.44, 12, 4.2, 'rock'),
   // Pillar Court: ruin rooftops and a broken tower
   ...rimSteps(ISLANDS, 2, [[0.95, 1.4], [1.35, 2.8], [1.75, 4], [2.15, 2.8]], 'ruin'),
   { x: 19, z: -88, w: 4, d: 5, yaw: 0.3, h: 2.6, island: 2, kind: 'ruin' },
   { x: 33, z: -86, r: 2, h: 5, island: 2, kind: 'ruin', climb: false },
+  // upper tier: a ruined rampart with a stair up its inner face
+  ...terrace(ISLANDS, 2, 0.51, 12, 4.2, 'ruin'),
   // The Rise: cliff ledges
   ...rimSteps(ISLANDS, 3, [[-0.85, 1.2], [-1.2, 2.4], [-1.55, 3.6]], 'rock'),
   { x: -8, z: -155, w: 4, d: 4, yaw: -0.2, h: 2.2, island: 3, kind: 'rock' },
@@ -258,7 +286,6 @@ export const PLATFORMS: Platform[] = [
  * walls, dummies, the boss spire) moves out with it, so paths between areas stay about as long as before
  * while every fight gets more room. Walls keep their length (more gaps to move through).
  */
-export const GROW = { pos: 1.25, rad: 1.4 };
 export function growLevel(d: { islands: Island[]; bridges: Bridge[]; pools: Pool[]; pillars: Pillar[]; walls: Wall[]; platforms: Platform[]; dummies: { x: number; z: number }[]; bossSpire: { x: number; z: number }; side?: SideMap }): void {
   const old = d.islands.map((i) => ({ ...i }));
   const home = (x: number, z: number) => { let k = 0, b = 1e9; old.forEach((i, j) => { const dd = Math.hypot(x - i.x, z - i.z) - i.r; if (dd < b) { b = dd; k = j; } }); return k; };
@@ -492,11 +519,15 @@ export interface Difficulty {
   id: 'normal' | 'hard' | 'nightmare'; name: string; blurb: string; unlock: number;
   hp: number; dmg: number; cd: number; attune: number; swap: number; reward: number;
   lead: number; smart: boolean;
+  /** Elite foes per wave (enemies.ts ELITE), from the second area on. */
+  elites: number;
 }
+// Retuned 2026-12-20 after playtests found Normal (and its boss) too easy: every tier hits harder, attacks
+// sooner, leads its shots a little and brings elites (twists, not just health).
 export const DIFFICULTIES: Difficulty[] = [
-  { id: 'normal', name: 'Normal', blurb: 'The way the game is meant to be learned.', unlock: -1, hp: 1, dmg: 1, cd: 1, attune: 0, swap: 0, reward: 1, lead: 0, smart: false },
-  { id: 'hard', name: 'Hard', blurb: 'Tougher foes that attack more often, aim ahead of you and bring more specialists.', unlock: 0, hp: 1.3, dmg: 1.3, cd: 0.82, attune: 0.2, swap: 0.2, reward: 1.5, lead: 0.5, smart: false },
-  { id: 'nightmare', name: 'Nightmare', blurb: 'Foes adapt fast, regrow shields, dive in pairs and roll twice. No mercy.', unlock: 1, hp: 1.65, dmg: 1.6, cd: 0.68, attune: 0.35, swap: 0.35, reward: 2.2, lead: 1, smart: true },
+  { id: 'normal', name: 'Normal', blurb: 'The way the game is meant to be learned.', unlock: -1, hp: 1.15, dmg: 1.25, cd: 0.9, attune: 0.1, swap: 0.1, reward: 1, lead: 0.25, smart: false, elites: 1 },
+  { id: 'hard', name: 'Hard', blurb: 'Tougher foes that attack more often, aim ahead of you and bring more specialists.', unlock: 0, hp: 1.45, dmg: 1.5, cd: 0.78, attune: 0.25, swap: 0.25, reward: 1.5, lead: 0.6, smart: false, elites: 2 },
+  { id: 'nightmare', name: 'Nightmare', blurb: 'Foes adapt fast, regrow shields, dive in pairs and roll twice. No mercy.', unlock: 1, hp: 1.8, dmg: 1.8, cd: 0.66, attune: 0.35, swap: 0.4, reward: 2.2, lead: 1, smart: true, elites: 3 },
 ];
 /** The difficulty in play. Set with setDifficulty() on every player when the run starts (host's choice). */
 export let DIFF: Difficulty = DIFFICULTIES[0];

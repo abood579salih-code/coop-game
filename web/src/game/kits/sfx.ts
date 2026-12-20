@@ -53,3 +53,25 @@ export function cue(pitch = 880, vol = 0.09): void {
     o.start(t + delay); o.stop(t + delay + 0.25);
   }
 }
+
+/** Two quick sine partials with a fast decay (a struck bell / glass). */
+function tone(freqs: readonly number[], dur: number, vol: number, type: OscillatorType = 'sine', drop = 1): void {
+  const a = audio();
+  if (!a || a.state === 'closed') return;
+  if (a.state === 'suspended') void a.resume();
+  const t = a.currentTime;
+  for (const f of freqs) {
+    const o = a.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f, t); if (drop !== 1) o.frequency.exponentialRampToValueAtTime(f * drop, t + dur);
+    const g = a.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(a.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+}
+/** A plain hit landing: a soft, short tick (quiet: it plays often). */
+export const hitTick = (): void => { burst(3400, 4, 0.04, 0.035); };
+/** A critical hit: a bright glassy ping over a crisp click, clearly apart from the plain tick. */
+export const critPing = (): void => { tone([1760, 2637], 0.16, 0.07); burst(6000, 2, 0.05, 0.06); };
+/** A kill: a low thud and a falling ping. */
+export const killThud = (): void => { tone([150], 0.18, 0.14, 'triangle', 0.5); tone([1320], 0.22, 0.05, 'sine', 0.6); };
