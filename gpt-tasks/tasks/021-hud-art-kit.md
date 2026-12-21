@@ -1,4 +1,4 @@
-Status: TODO
+Status: DONE (PR #106)
 
 # 021: HUD art kit (key-cap glyphs, power icons, ping stickers, caption portrait frames)
 
